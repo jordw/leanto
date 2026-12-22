@@ -36,7 +36,7 @@ a rule or a spec.
 - Expected values in host tests come from Lean, not from you:
   `{{eval}} '<expr>' [<arg.json>...]` prints the value of `<expr>`
   (`{{name}}`'s namespace open), applied to arguments read from JSON
-  files, as JSON the generated decoders read.
+  files, as JSON.
 - `{{dir}}/lean-toolchain` pins the Lean version leanto supports; do not
   change it, or leanto's version in `{{dir}}/lakefile.toml`, unless asked.
   The commands above provision that toolchain themselves through

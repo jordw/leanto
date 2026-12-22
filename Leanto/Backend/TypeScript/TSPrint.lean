@@ -309,16 +309,12 @@ def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := fa
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
       let ts ← (← dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then tsHostType (← inferType y) mirrors else tsType (← inferType y) mirrors
       return (name, (fs.zip ts).map fun ((f, _), t) => s!"readonly {f}: {t}")
-  -- the JSON codec internals (Leanto.Core.Json.* are types, not API):
-  -- other helpers are already unexported functions, types should be too
-  let isJson := (c.toString.splitOn ".").take 3 == ["Leanto", "Core", "Json"]
-  let exp := if isJson then "" else "export "
   match shapeOf ti with
-  | .enum => return s!"{exp}type {n} = {" | ".intercalate (ctors.map (quote ·.1))};\n"
-  | .struct => return s!"{exp}interface {n} \{\n" ++ String.join (ctors.head!.2.map (s!"  {·};\n")) ++ "}\n"
+  | .enum => return s!"export type {n} = {" | ".intercalate (ctors.map (quote ·.1))};\n"
+  | .struct => return s!"export interface {n} \{\n" ++ String.join (ctors.head!.2.map (s!"  {·};\n")) ++ "}\n"
   | _ =>
     let cs := ctors.map fun (c, fs) => s!"  | \{ {"; ".intercalate (s!"readonly tag: {quote c}" :: fs)} }"
-    return s!"{exp}type {n} =\n{"\n".intercalate cs};\n"
+    return s!"export type {n} =\n{"\n".intercalate cs};\n"
 
 def cfgOf (st : St) (wrapped : List String := []) : Cfg where
   D := st.types.toList.map fun t =>

@@ -216,37 +216,6 @@ def diffSchemas (o n : Json) : List String × List String := Id.run do
           bad := bad ++ [s!"incompatible: added variant {lean}.{strGet w "name"} (host code that matches on {lean} must handle it)"]
       let (b, gd) := nameDiffs s!"type {lean}" t g bad good
       bad := b; good := gd
-      -- its JSON codecs, per direction and language: host code calls these by name.
-      -- A single-instantiation type carries one `codec` object; a type used at
-      -- several instantiations carries a `codecs` list keyed by instantiation.
-      let codecEntries (j : Json) : List (String × Json) :=
-        (match objGet j "codec" with | some cj => [("", cj)] | none => []) ++
-          (objsOf j "codecs").map fun e => (strGet e "type", e)
-      let ocs := codecEntries t
-      let ncs := codecEntries g
-      for (lab, oe) in ocs do
-        let labAt := if lab.isEmpty then "" else s!" ({lab})"
-        match ncs.find? (·.1 == lab) with
-        | none =>
-          for dir in ["encode", "decode"] do
-            for (lang, v) in langVals oe dir do
-              bad := bad ++ [s!"incompatible: type {lean}{labAt} has no JSON {dir} function in {lang} anymore (was {v.compress})"]
-        | some (_, ne) =>
-          for dir in ["encode", "decode"] do
-            for (lang, v) in langVals oe dir do
-              match (langVals ne dir).lookup lang with
-              | none => bad := bad ++ [s!"incompatible: type {lean}{labAt} has no JSON {dir} function in {lang} anymore (was {v.compress})"]
-              | some v' => unless sameJson v v' do
-                  bad := bad ++ [s!"incompatible: the JSON {dir} function of {lean}{labAt} in {lang} changed from {v.compress} to {v'.compress}"]
-            for (lang, v) in langVals ne dir do
-              unless (langVals oe dir).any (·.1 == lang) do
-                good := good ++ [s!"compatible: type {lean}{labAt} gained a JSON {dir} function in {lang} ({v.compress})"]
-      for (lab, ne) in ncs do
-        unless ocs.any (·.1 == lab) do
-          let labAt := if lab.isEmpty then "" else s!" ({lab})"
-          for dir in ["encode", "decode"] do
-            for (lang, v) in langVals ne dir do
-              good := good ++ [s!"compatible: type {lean}{labAt} gained a JSON {dir} function in {lang} ({v.compress})"]
   for g in nts do
     unless ots.any (fun t => strGet t "lean" == strGet g "lean") do
       good := good ++ [s!"compatible: added type {strGet g "lean"}"]

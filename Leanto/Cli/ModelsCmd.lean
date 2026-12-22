@@ -487,7 +487,7 @@ unsafe def loadDeps (root : FilePath) (cfg : Cfg) (models : List ModelInfo) :
   let mut bad : List (String × List (String × String)) := []
   for m in models do
     let mod := (m.name ++ ".Api").toName
-    let (roots, _) ← Leanto.Cli.Gen.rootsOf env mod
+    let roots ← Leanto.Cli.Gen.rootsOf env mod
     match ← Leanto.Cli.Gen.run1 env (Leanto.Cli.Gen.computeDeps mod roots) with
     | .error e => return .error s!"model {m.name}: {e}"
     | .ok ds => deps := deps ++ [(m.name, ds.map fun d => (d.model.toString, d.ops.map toString))]

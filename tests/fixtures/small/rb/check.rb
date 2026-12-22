@@ -48,7 +48,7 @@ same = ->(x) { x }
 two = [int, int]
 args = {
   "nats" => two, "ints" => two, "intConv" => two, "u8" => two, "u16" => two, "u32" => two, "u64" => two, "uConv" => two,
-  "strs" => [same, same], "initials" => [same], "text" => [same, same], "splits" => [same, same], "json" => [same],
+  "strs" => [same, same], "initials" => [same], "text" => [same, same], "splits" => [same, same],
   "checked" => [ints, int], "depth" => [same], "narrow" => [int], "digits" => [same], "total" => [int], "shift" => [int], "arrs" => [ints, int, int],
   "noNats" => [], "sumDown" => [int, int], "bigSum" => [], "mulN53" => [int, int], "addN53" => [int, int], "mulI53" => [int, int], "cmp53" => [int, int], "bigMap" => [], "bigFilter" => [], "bigFoldr" => [], "bigAppend" => [], "bigFlatMap" => [], "bigSumR" => [], "bigDblR" => [], "bigFilterR" => [], "bigIdsR" => [], "bigCountR" => [], "bigPickR" => [], "bigStock" => [int], "stockUp" => [same], "notes" => [same], "lists" => [ints, ints], "arrays" => [ints], "slices" => [ints, ints, int, int],
   "stock" => [map, same, int], "stockTotal" => [map], "tierPct" => [:to_sym.to_proc],

@@ -10,7 +10,7 @@ else echo "$out"; exit 1; fi
 leanto --root .. summary Specs proposals Proofs > /dev/null
 step "runtime models (Leanto/Backend/<Language>/): no sorry or axiom, the quoted runtime source current (tests/runtime-quotes/run.sh)"
 bash tests/runtime-quotes/run.sh
-step "Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
+step "Lean-side tests (tests/lean: the JSON decoder and workflow runs)"
 for f in tests/lean/*.lean; do (cd dev && lake env lean "/work/$f"); done
 step "relative links in tracked markdown (tests/links/check.py)"
 python tests/links/check.py
@@ -26,11 +26,9 @@ step "gen --require-spec: constants are exempt (tests/genout/constant.sh)"
 bash tests/genout/constant.sh
 step "gen --emit-schema: the public interface as JSON, names checked against the generated code (tests/genout/schema.sh)"
 bash tests/genout/schema.sh "$S"
-step "gen cache: a hit prints the fresh gen's warnings (tests/genout/cache-warnings.sh)"
-bash tests/genout/cache-warnings.sh "$S"
 step "gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh)"
 bash tests/genout/cache-audit.sh "$S"
-step "schema diff: field order and codecs; gen: the cache key and the schema path; api: Map and Except (tests/genout/audit.sh)"
+step "schema diff: field order; gen: the cache key and the schema path; api: Map and Except (tests/genout/audit.sh)"
 bash tests/genout/audit.sh "$S"
 step "models: schema model/dependencies/guarantees/targets (tests/models/schema.sh)"
 bash tests/models/schema.sh "$S"

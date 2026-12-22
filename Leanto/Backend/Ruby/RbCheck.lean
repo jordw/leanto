@@ -13,7 +13,7 @@ namespace Check
 
 def ops : List (String × Op) :=
   [("nat_sub", .natSub), ("nat_div", .natDiv), ("nat_mod", .natMod), ("int_div", .intDiv), ("int_mod", .intMod), ("int_to_nat", .intToNat),
-   ("chars", .strChars), ("str", .strOfChars), ("json_tokens", .jsonTokens), ("json_quote", .jsonQuote), ("char_of_nat", .charOfNat), ("arr_set", .arrSet),
+   ("chars", .strChars), ("str", .strOfChars), ("char_of_nat", .charOfNat), ("arr_set", .arrSet),
    ("arr_slice", .arrSlice), ("array", .arrOfList), ("list", .arrToList), ("reverse_onto", .listRevAppend)]
 
 /-- What checks a callback's result. -/

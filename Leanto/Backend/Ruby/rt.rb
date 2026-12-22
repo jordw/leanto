@@ -174,39 +174,6 @@ module Leanto
       def chars(s) = list(s.codepoints)
       def str(l) = array(l).pack("U*")
 
-      # a string and whether it ends, or punctuation, or a run of anything else
-      JSON_PIECES = /"([^"\\\x00-\x1f]*(?:\\.[^"\\\x00-\x1f]*)*)("?)|([,:{}\[\]]|[^,:{}\[\]" \n\r\t]+)/m
-      JSON_ESCAPE = /\\(?:u([dD][89abAB]\h\h)\\u([dD][c-fC-F]\h\h)|u(\h{4})|(.))/m
-      JSON_UNESCAPED = { '"' => '"', "\\" => "\\", "/" => "/", "n" => "\n", "t" => "\t", "r" => "\r", "b" => "\b", "f" => "\f" }.freeze
-      JSON_ESCAPED = (0..31).to_h { |c| [c.chr, format("\\u%04x", c)] }
-        .merge('"' => '\"', "\\" => "\\\\", "\n" => "\\n", "\t" => "\\t", "\r" => "\\r", "\b" => "\\b", "\f" => "\\f").freeze
-      private_constant :JSON_PIECES, :JSON_ESCAPE, :JSON_UNESCAPED, :JSON_ESCAPED
-
-      # The pieces of JSON text (Leanto/Core/JsonText.lean); `["!"]` if a string is malformed.
-      def json_tokens(text)
-        out = []
-        text.scan(JSON_PIECES) do |s, close, piece|
-          next out << piece if piece
-          s = json_unescape(s) if close != "" && s.include?("\\")
-          return list(["!"]) if close == "" || s.nil?
-          out << '"' << s
-        end
-        list(out)
-      end
-
-      def json_unescape(s)
-        s.gsub(JSON_ESCAPE) do
-          if $1 then (0x10000 + (($1.hex - 0xD800) << 10) + $2.hex - 0xDC00).chr("UTF-8")
-          elsif $3
-            return nil if $3.hex.between?(0xD800, 0xDFFF)
-            $3.hex.chr("UTF-8")
-          else JSON_UNESCAPED[$4] || (return nil)
-          end
-        end
-      end
-
-      def json_quote(s) = %("#{s.gsub(/["\\\x00-\x1f]/, JSON_ESCAPED)}")
-
       # Not a character: the character 0.
       def char_of_nat(n) = n < 0xD800 || (n > 0xDFFF && n <= 0x10FFFF) ? n : 0
 

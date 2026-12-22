@@ -119,8 +119,7 @@ JSON, the trace shape of safety counterexamples plus a cycle:
 `stem` runs from `init` to the state where the cycle starts (its last
 entry); `cycle` lists the steps from there back to it (empty: the machine
 stops). `triggerAt` is the stem index where the trigger holds. The text
-before it names the property, the fairness assumed and the sizes. It is
-not yet a `leanto replay` shape.
+before it names the property, the fairness assumed and the sizes.
 
 ## The certificate for a pass
 

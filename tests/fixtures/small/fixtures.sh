@@ -8,19 +8,19 @@ cd "$(dirname "$0")/../../.."
 root="$(pwd)"
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
-(cd dev && lake build -q leanto tests.fixtures.small.Fixtures.NegativeJson tests.fixtures.small.Fixtures.Pricing tests.fixtures.small.Fixtures.Names tests.fixtures.small.Fixtures.OwnKey tests.fixtures.small.Fixtures.Builtins tests.fixtures.small.Fixtures.Trial tests.fixtures.small.Fixtures.Lists tests.fixtures.small.Fixtures.NatRecursion tests.fixtures.small.Fixtures.TypeArguments tests.fixtures.small.Fixtures.Foldr tests.fixtures.small.Fixtures.Unions tests.fixtures.small.Fixtures.LocalFns tests.fixtures.small.Fixtures.Models.B.Api tests.fixtures.small.Fixtures.Models.B.Internal tests.fixtures.small.Fixtures.Models.A.Api tests.fixtures.small.Fixtures.NestedOption tests.fixtures.small.Fixtures.OptionalFields tests.fixtures.small.Fixtures.NestedOptionCheck.Answers tests.fixtures.small.Fixtures.HostTwins tests.fixtures.small.Fixtures.HostTwinsCheck.Answers tests.fixtures.small.Fixtures.Callbacks tests.fixtures.small.Fixtures.CallbacksCheck.Answers tests.fixtures.small.Fixtures.CallbacksCountCheck.Answers tests.fixtures.small.Fixtures.CallbacksOrder tests.fixtures.small.Fixtures.CallbacksOrderCheck.Answers tests.fixtures.small.Fixtures.CallbacksDead tests.fixtures.small.Fixtures.CallbacksDeadCheck.Answers tests.fixtures.small.Fixtures.CallbacksRepr tests.fixtures.small.Fixtures.CallbacksReprCheck.Answers tests.fixtures.machine.MachineCounter tests.fixtures.machine.MachineBuggy tests.fixtures.small.Fixtures.HigherOrder tests.fixtures.small.Fixtures.HigherOrderCheck.Answers tests.fixtures.small.Fixtures.NameClashCodec tests.fixtures.small.Fixtures.NameClashRoots tests.fixtures.small.Fixtures.NameClashTypes)
+(cd dev && lake build -q leanto tests.fixtures.small.Fixtures.Negative tests.fixtures.small.Fixtures.Pricing tests.fixtures.small.Fixtures.Names tests.fixtures.small.Fixtures.OwnKey tests.fixtures.small.Fixtures.Builtins tests.fixtures.small.Fixtures.Trial tests.fixtures.small.Fixtures.Lists tests.fixtures.small.Fixtures.NatRecursion tests.fixtures.small.Fixtures.TypeArguments tests.fixtures.small.Fixtures.Foldr tests.fixtures.small.Fixtures.Unions tests.fixtures.small.Fixtures.LocalFns tests.fixtures.small.Fixtures.Models.B.Api tests.fixtures.small.Fixtures.Models.B.Internal tests.fixtures.small.Fixtures.Models.A.Api tests.fixtures.small.Fixtures.NestedOption tests.fixtures.small.Fixtures.OptionalFields tests.fixtures.small.Fixtures.NestedOptionCheck.Answers tests.fixtures.small.Fixtures.HostTwins tests.fixtures.small.Fixtures.HostTwinsCheck.Answers tests.fixtures.small.Fixtures.Callbacks tests.fixtures.small.Fixtures.CallbacksCheck.Answers tests.fixtures.small.Fixtures.CallbacksCountCheck.Answers tests.fixtures.small.Fixtures.CallbacksOrder tests.fixtures.small.Fixtures.CallbacksOrderCheck.Answers tests.fixtures.small.Fixtures.CallbacksDead tests.fixtures.small.Fixtures.CallbacksDeadCheck.Answers tests.fixtures.small.Fixtures.CallbacksRepr tests.fixtures.small.Fixtures.CallbacksReprCheck.Answers tests.fixtures.machine.MachineCounter tests.fixtures.machine.MachineBuggy tests.fixtures.small.Fixtures.HigherOrder tests.fixtures.small.Fixtures.HigherOrderCheck.Answers tests.fixtures.small.Fixtures.NameClashRoots tests.fixtures.small.Fixtures.NameClashTypes)
 gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); }
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
 # each gen does all six languages at once (the shared proofs once); the chain
 # into one directory per language keeps its order, Names runs beside it
-# NegativeJson then Pricing then NegativeJson again into one directory (a
+# Negative then Pricing then Negative again into one directory (a
 # module's gen keeps the other's files); every other fixture into its own,
 # side by side (bin/slot bounds how many gens run at once)
 solo="Builtins Trial Lists NatRecursion TypeArguments Foldr Unions LocalFns NestedOption OptionalFields HostTwins HigherOrder Callbacks CallbacksOrder CallbacksDead CallbacksRepr"
 pids=""
-( for m in NegativeJson Pricing NegativeJson; do gen tests.fixtures.small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
-gen tests.fixtures.small.Fixtures.Names $(to names_) --no-codecs & pids="$pids $!"
+( for m in Negative Pricing Negative; do gen tests.fixtures.small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
+gen tests.fixtures.small.Fixtures.Names $(to names_) & pids="$pids $!"
 for m in $solo; do gen tests.fixtures.small.Fixtures.$m $(to "${m}_") & pids="$pids $!"; done
 # Machines: the step functions of the @[leanto_machine] fixtures
 # (tests.fixtures.machine.MachineCounter, tests.fixtures.machine.MachineBuggy) are ordinary @[leanto]
@@ -33,7 +33,7 @@ for m in MachineCounter MachineBuggy; do gen tests.fixtures.machine.$m $(to "${m
 st=0; for p in $pids; do wait $p || st=1; done
 [ $st = 0 ] || { echo "fixtures: a gen failed (its output above)"; exit 1; }
 for l in $langs; do
-  grep -q "tests.fixtures.small.Fixtures.NegativeJson" "$out/gen/$l/.leanto-files" && grep -q "tests.fixtures.small.Fixtures.Pricing" "$out/gen/$l/.leanto-files" ||
+  grep -q "tests.fixtures.small.Fixtures.Negative" "$out/gen/$l/.leanto-files" && grep -q "tests.fixtures.small.Fixtures.Pricing" "$out/gen/$l/.leanto-files" ||
     { echo "$l: the second module's gen removed the first's files"; exit 1; }
 done
 # models: A's file exports A's operations, not B's (B's are in B's file)
@@ -157,37 +157,28 @@ if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.s
 fi
 grep -q "called recursively with a different function argument" "$out/refused-changing.log" || { cat "$out/refused-changing.log"; exit 1; }
 grep -q "no finite specialisation" "$out/refused-changing.log" || { cat "$out/refused-changing.log"; exit 1; }
-# per-language name clashes: a codec against a root (NameClashCodec: `decodeFoo`
-# against `decode_foo`), roots against roots (NameClashRoots: `fooBar` against
-# `foo_bar`) and types against types (NameClashTypes: `BarBaz` against
-# `Bar_Baz`, generated --no-codecs so the types clash, not their codecs). The
-# Lean names differ, but each printer's spelling collides, so gen refuses by
-# name in every language whose spelling collides; TypeScript's names are the
-# Lean ones, so there the codec module still generates cleanly
-(cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.NameClashCodec --to ts --out "$out/gen/nameclash-ts" > "$out/nameclash-ts.log" 2>&1) || { cat "$out/nameclash-ts.log"; exit 1; }
-grep -q "export function encodeFoo" "$out/gen/nameclash-ts/tests/fixtures/small/Fixtures/NameClashCodec.ts" && grep -q "export function decode_foo" "$out/gen/nameclash-ts/tests/fixtures/small/Fixtures/NameClashCodec.ts" || { echo "nameclash-ts: TypeScript does not keep both names"; exit 1; }
+# per-language name clashes: roots against roots (NameClashRoots: `fooBar`
+# against `foo_bar`) and types against types (NameClashTypes: `BarBaz` against
+# `Bar_Baz`). The Lean names differ, but each printer's spelling collides, so
+# gen refuses by name in every language whose spelling collides; TypeScript's
+# names are the Lean ones, so there the module still generates cleanly
+(cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.NameClashRoots --to ts --out "$out/gen/nameclash-ts" > "$out/nameclash-ts.log" 2>&1) || { cat "$out/nameclash-ts.log"; exit 1; }
+grep -q "export function fooBar" "$out/gen/nameclash-ts/tests/fixtures/small/Fixtures/NameClashRoots.ts" && grep -q "export function foo_bar" "$out/gen/nameclash-ts/tests/fixtures/small/Fixtures/NameClashRoots.ts" || { echo "nameclash-ts: TypeScript does not keep both names"; exit 1; }
 for l in py rb go java rs; do
-  if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.NameClashCodec --to $l --out "$out/gen/nameclash-codec-$l" > "$out/nameclash-codec-$l.log" 2>&1); then
-    echo "nameclash-codec: gen accepted a codec against a root in $l"; exit 1
-  fi
-done
-grep -q "exported functions are both called encode_foo in Python" "$out/nameclash-codec-py.log" || { cat "$out/nameclash-codec-py.log"; exit 1; }
-grep -q "exported functions are both called encode_foo in Ruby" "$out/nameclash-codec-rb.log" || { cat "$out/nameclash-codec-rb.log"; exit 1; }
-grep -q "exported functions are both called EncodeFoo in Go" "$out/nameclash-codec-go.log" || { cat "$out/nameclash-codec-go.log"; exit 1; }
-grep -q "exported functions are both called encodeFoo in Java" "$out/nameclash-codec-java.log" || { cat "$out/nameclash-codec-java.log"; exit 1; }
-grep -q "exported functions are both called encode_foo in Rust" "$out/nameclash-codec-rs.log" || { cat "$out/nameclash-codec-rs.log"; exit 1; }
-for l in py go; do
   if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.NameClashRoots --to $l --out "$out/gen/nameclash-roots-$l" > "$out/nameclash-roots-$l.log" 2>&1); then
     echo "nameclash-roots: gen accepted two roots with one name in $l"; exit 1
   fi
 done
 grep -q "exported functions are both called foo_bar in Python" "$out/nameclash-roots-py.log" || { cat "$out/nameclash-roots-py.log"; exit 1; }
+grep -q "exported functions are both called foo_bar in Ruby" "$out/nameclash-roots-rb.log" || { cat "$out/nameclash-roots-rb.log"; exit 1; }
 grep -q "exported functions are both called FooBar in Go" "$out/nameclash-roots-go.log" || { cat "$out/nameclash-roots-go.log"; exit 1; }
-if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.NameClashTypes --to py --out "$out/gen/nameclash-types-py" --no-codecs > "$out/nameclash-types-py.log" 2>&1); then
+grep -q "exported functions are both called fooBar in Java" "$out/nameclash-roots-java.log" || { cat "$out/nameclash-roots-java.log"; exit 1; }
+grep -q "exported functions are both called foo_bar in Rust" "$out/nameclash-roots-rs.log" || { cat "$out/nameclash-roots-rs.log"; exit 1; }
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.NameClashTypes --to py --out "$out/gen/nameclash-types-py" > "$out/nameclash-types-py.log" 2>&1); then
   echo "nameclash-types: gen accepted two types with one name in Python"; exit 1
 fi
 grep -q "types are both called BarBaz in Python" "$out/nameclash-types-py.log" || { cat "$out/nameclash-types-py.log"; exit 1; }
-# a function with a callback has no JSON form: the schema is written without it
+# a function with a callback: the schema is written without it
 (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.Callbacks --to ts --out "$out/gen/callbacks-schema" --emit-schema "$out/callbacks-schema.json" > "$out/callbacks-schema.log" 2>&1) || { cat "$out/callbacks-schema.log"; exit 1; }
 test -s "$out/callbacks-schema.json" || { echo "callbacks-schema: no schema written"; exit 1; }
 if grep -q '"twice"' "$out/callbacks-schema.json"; then echo "callbacks-schema: a function with a callback is in the schema"; exit 1; fi

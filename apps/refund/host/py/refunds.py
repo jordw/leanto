@@ -1,10 +1,8 @@
 """The Python side of the refund workflow: a synchronous interpreter (a
 worker process, say) around the generated code (gen/py/logic). It performs
-the requests and writes the run's trace (`workflow_trace`), for `leanto
-replay`; every rule is generated."""
+the requests; every rule is generated."""
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Protocol
 
 from logic.refund import workflow as w
@@ -35,15 +33,9 @@ def perform(fx: Effects, q: w.Request) -> w.Response:
             return w.ResponseNotified()
 
 
-def refund(fx: Effects, request: w.RefundRequest, trace: Callable[[str], None] | None = None) -> w.Outcome:
-    """Runs the workflow for `request`. `trace` receives the run's trace, also
-    when an effect raises: the latest run is kept in a variable."""
-    run = w.workflow_start(request)
-    try:
-        while isinstance(run.step, w.StepAwait):
-            run = w.workflow_next(run, perform(fx, run.step.request))
-        assert isinstance(run.step, w.StepDone)
-        return run.step.result
-    finally:
-        if trace is not None:
-            trace(w.workflow_trace(run))
+def refund(fx: Effects, request: w.RefundRequest) -> w.Outcome:
+    """Runs the workflow for `request` to its end."""
+    step = w.start(request)
+    while isinstance(step, w.StepAwait):
+        step = w.resume(step.state, perform(fx, step.request))
+    return step.result

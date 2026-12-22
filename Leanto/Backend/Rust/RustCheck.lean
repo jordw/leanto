@@ -70,7 +70,7 @@ where
     | _ => []
 
 def rtCalls : List (String × (Op × List Nat)) :=
-  [("str_lt", .strLt, [0, 1]), ("chars", .strChars, [0]), ("string", .strOfChars, [0]), ("json_tokens", .jsonTokens, [0]), ("json_quote", .jsonQuote, [0]),
+  [("str_lt", .strLt, [0, 1]), ("chars", .strChars, [0]), ("string", .strOfChars, [0]),
    ("char_of_nat", .charOfNat, [0]), ("set", .arrSet, [2, 0, 1]), ("push", .arrPush, [1, 0]), ("append", .arrAppend, [0, 1]), ("slice", .arrSlice, [0, 1, 2]),
    ("array", .arrOfList, [0]), ("list_of", .arrToList, [0]), ("reverse_onto", .listRevAppend, [0, 1])]
 

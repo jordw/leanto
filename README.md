@@ -328,7 +328,7 @@ Generate TypeScript for the bill and the rollout rules with these commands.
 
 ```sh
 bin/dev --dev lake exe leanto gen Examples.SplitBill \
-  --to ts --out ../.lake/readme-bill/ts --no-codecs
+  --to ts --out ../.lake/readme-bill/ts
 bin/dev --dev lake exe leanto gen Examples.FeatureFlags \
   --to ts --out ../.lake/readme-rollout \
   --proofs Specs.FeatureFlags Proofs.FeatureFlags

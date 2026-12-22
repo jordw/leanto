@@ -17,7 +17,7 @@
 #   host      tests/explore, tests/host, tests/machine/hardening
 #   init      leanto init and init.sh in fresh host projects
 #   apps      apps/billing in all six languages
-#   workflows apps/refund and apps/consent, and leanto replay of their traces
+#   workflows apps/refund and apps/consent, and their hosts
 # build runs first, alone, in one container; then the other lanes run in
 # parallel in a second one. Each
 # lane's log is .lake/lanes/<lane>.log; a failed lane prints its name, its

@@ -79,7 +79,7 @@ end
 
 def ops : List (String × Op) :=
   [("natSub", .natSub), ("natDiv", .natDiv), ("natMod", .natMod), ("intDiv", .intDiv), ("intMod", .intMod), ("intToNat", .intToNat), ("strLt", .strLt),
-   ("strChars", .strChars), ("strOfChars", .strOfChars), ("jsonTokens", .jsonTokens), ("jsonQuote", .jsonQuote), ("charOfNat", .charOfNat),
+   ("strChars", .strChars), ("strOfChars", .strOfChars), ("charOfNat", .charOfNat),
    ("arrSet", .arrSet), ("arrOfList", .arrOfList), ("arrToList", .arrToList), ("listRevAppend", .listRevAppend)] ++
   [8, 16, 32, 64].flatMap fun w => [(s!"uOfNat{w}", .uOfNat w), (s!"uAdd{w}", .uAdd w), (s!"uSub{w}", .uSub w), (s!"uMul{w}", .uMul w), (s!"uXor{w}", .uXor w), (s!"uShr{w}", .uShr w)]
 def isBig : Option Ty → Bool | some .nat | some .int | some (.u 64) => true | _ => false

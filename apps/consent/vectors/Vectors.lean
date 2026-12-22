@@ -7,8 +7,7 @@ import Examples.Consent
 from dev/). Each vector is a trace (`Leanto.Workflow.Trace`): an input and
 every step the workflow takes when the host gives it these responses. The
 TypeScript conformance test (check/) feeds the same responses to the
-generated code, through its recorder, and must reproduce Lean's trace text
-byte for byte; run.sh also replays every vector with `leanto replay`.
+generated code, which must take the same steps.
 
 Scenarios: happy purchase (low tier, "buy it"), refused prompt injection
 (only a `modelClaim` says buy it: never executes), grant-then-expiry,

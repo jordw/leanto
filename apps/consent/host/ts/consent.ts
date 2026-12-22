@@ -9,10 +9,8 @@ import type {
   Outcome,
   Request,
   Response,
-  State,
 } from "../../gen/ts/Examples/Consent.ts";
-import { defaultPolicy, purchaseAction, workflowNext, workflowStart, workflowTrace } from "../../gen/ts/Examples/Consent.ts";
-import type { WorkflowRun } from "../../gen/ts/Examples/Consent.ts";
+import { defaultPolicy, purchaseAction, resume, start } from "../../gen/ts/Examples/Consent.ts";
 
 /** The effects a host provides. Provenance is the host's job: `waitInput`
 must return `userMessage`/`reaction` evidence only for events on the
@@ -62,28 +60,16 @@ async function perform(fx: Effects, q: Request, lastActionOk: boolean): Promise<
   }
 }
 
-/** Run one consent request to its end, recording its trace (for
-`leanto replay`) with the generated `workflowTrace`. A run is a plain
-value, so the latest one is kept in a variable and its trace is written in
-`finally`, also when an effect throws. */
-export async function runConsent(
-  fx: Effects,
-  request: ConsentRequest,
-  trace?: (json: string) => void,
-): Promise<Outcome> {
-  let run: WorkflowRun<State, Request, Outcome> = workflowStart(request);
-  try {
-    let lastActionOk = false;
-    while (run.step.tag === "await") {
-      const asked = run.step.request;
-      const response = await perform(fx, asked, lastActionOk);
-      if (asked.tag === "executeAction") lastActionOk = response.tag === "actionDone" && response.ok;
-      run = workflowNext(run, response);
-    }
-    return run.step.result;
-  } finally {
-    trace?.(workflowTrace(run));
+/** Run one consent request to its end. */
+export async function runConsent(fx: Effects, request: ConsentRequest): Promise<Outcome> {
+  let step = start(request);
+  let lastActionOk = false;
+  while (step.tag === "await") {
+    const response = await perform(fx, step.request, lastActionOk);
+    if (step.request.tag === "executeAction") lastActionOk = response.tag === "actionDone" && response.ok;
+    step = resume(step.state, response);
   }
+  return step.result;
 }
 
 /** The agent-tool wrapper: the model proposes a purchase, the wrapper runs
@@ -93,7 +79,6 @@ to the model — which can re-ask, but cannot self-grant. */
 export async function buyWithConsent(
   fx: Effects,
   args: { id: string; merchant: string; item: string; amountCents: number; currency: string; agentId: string; now: bigint; expiresAt: bigint },
-  trace?: (json: string) => void,
 ): Promise<Outcome> {
   const request: ConsentRequest = {
     action: purchaseAction(args.id, args.merchant, args.item, { val: BigInt(args.amountCents) }, args.currency),
@@ -102,5 +87,5 @@ export async function buyWithConsent(
     expiresAt: args.expiresAt,
     policy: defaultPolicy(),
   };
-  return runConsent(fx, request, trace);
+  return runConsent(fx, request);
 }

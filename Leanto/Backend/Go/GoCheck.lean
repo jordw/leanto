@@ -13,7 +13,7 @@ open Leanto.Backend.Check Leanto.Backend.Check.Read
 namespace Check
 
 def ops : List (String × Op) :=
-  [("StrLt", .strLt), ("StrChars", .strChars), ("StrOfChars", .strOfChars), ("JSONTokens", .jsonTokens), ("JSONQuote", .jsonQuote), ("CharOfNat", .charOfNat),
+  [("StrLt", .strLt), ("StrChars", .strChars), ("StrOfChars", .strOfChars), ("CharOfNat", .charOfNat),
    ("Len", .arrSize), ("SetAt", .arrSet), ("Push", .arrPush), ("Append", .arrAppend), ("Slice", .arrSlice), ("OfList", .arrOfList), ("SliceOfChars", .arrOfList),
    ("ToList", .arrToList), ("ReverseOnto", .listRevAppend), ("ReverseCharsOnto", .listRevAppend)]
 def chars : Ty := .data "List<Char>"

@@ -8,10 +8,7 @@
      "name": "choice"},
     {"type": {"list": "nat"},
      "names": {"ts": "votes", "rs": "votes"},
-     "name": "votes"}],
-   "codec":
-   {"encode": {"ts": "encodeBallot", "rs": "encode_ballot"},
-    "decode": {"ts": "decodeBallot", "rs": "decode_ballot"}}}],
+     "name": "votes"}]}],
  "targets": ["ts", "rs"],
  "schema": 1,
  "requireSpec": "all",

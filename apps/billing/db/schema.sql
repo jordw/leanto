@@ -2,7 +2,7 @@
 --
 -- This table is the schema the TypeScript adapter in
 -- host/ts/account_adapter.ts maps to Billing.Account: the scalar fields are
--- columns, and the nested values (Subscription, List Invoice) are canonical
+-- columns, and the nested values (Subscription, List Invoice) are
 -- JSON text. host/ts/schema_check.ts fails when this file and the adapter
 -- disagree (ask for it in the host's CI).
 CREATE TABLE accounts (

@@ -27,7 +27,7 @@ def counter : Leanto.Machine Counter Input where
 Tag the machine `@[leanto_machine]` and `leanto check <Module>` runs it
 (`Leanto.Cli`): a compiled breadth-first search over the reachable states.
 On a broken invariant it prints the *shortest* input sequence reaching the
-bad state, as a JSON trace in the shape `leanto replay` uses for workflows
+bad state, as a JSON trace
 (`EncodeJson`: `{"machine": …, "steps":[{"state": …, "input": …}, …]}`,
 the first step's `input` being `null`: it is the initial state).
 

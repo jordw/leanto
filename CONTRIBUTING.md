@@ -24,8 +24,8 @@ tests/fixtures/small/check.sh go               # from the host: one language's c
 | Path | Contents |
 |---|---|
 | `Leanto/` | the compiler and the `leanto` command line (`Main.lean`, `Leanto/Cli/Main.lean`); `Leanto/Machine/` and `Leanto/Cli/MachinesCmd.lean` are the model checker behind `leanto check` and `leanto machines check` |
-| `Leanto/Frontend/` | translation from Lean, what `leanto gen` runs through: `Translate.lean` turns each Lean function into a core, `HostTwin.lean` the host twins, `Workflow.lean` the workflows |
-| `Leanto/Core/` | the core language: `Core.lean` (syntax, semantics, operations), `Kernel.lean`, `Lib.lean` (`Leanto.Map`, `Leanto.Set` and `Leanto.Key`), `Strings.lean`, and `Json.lean`/`JsonText.lean`, the codecs |
+| `Leanto/Frontend/` | translation from Lean, what `leanto gen` runs through: `Translate.lean` turns each Lean function into a core, `HostTwin.lean` the host twins |
+| `Leanto/Core/` | the core language: `Core.lean` (syntax, semantics, operations), `Kernel.lean`, `Lib.lean` (`Leanto.Map`, `Leanto.Set` and `Leanto.Key`), and `Strings.lean` |
 | `Leanto/Verification/` | the JS model (`JS.lean`, semantics of the printed JavaScript) and the `ToJS*.lean` proofs: the `*OK` theorems prove the generated code against the core, checked by the kernel |
 | `Leanto/Schema/` | `Schema.lean`: `--emit-schema`'s public interface as JSON |
 | `Leanto/Backend/<Language>/` | one folder per language (`TypeScript`, `Python`, `Ruby`, `Go`, `Java`, `Rust`): its `<Lang>Ops.lean` and `<Lang>Print.lean` (operations and printer), `<Lang>Read.lean` and `<Lang>Check.lean` (reading the printed text back and comparing it with the proved tree, on `Backend/Check/`), its shipped runtime sources, and the Lean models of that runtime quoting them verbatim |
@@ -35,7 +35,7 @@ tests/fixtures/small/check.sh go               # from the host: one language's c
 | `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money, Validators and others, plus explorer models (`Examples/Explore/`) |
 | `Specs/`, `Proofs/` | specifications and their proofs |
 | `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be, in all six languages |
-| `apps/refund/`, `apps/consent/` | workflows with effects (`Leanto.Step`) and `leanto replay` of their hosts' traces |
+| `apps/refund/`, `apps/consent/` | workflows with effects (`Leanto.Step`), and hosts for them |
 | `tests/` | the lanes (`tests/lanes/`), `keys/` (the lane keys), and the smaller suites the lanes run: `lean/`, `host/`, `init/`, `explore/`, `genout/`, `machine/` (the machine checks, their fixtures' projects and the trust and hardening suites), `links/`, `runtime-quotes/`, `workflows/` |
 | `bin/` | `dev` (run anything in the dev container), `test`, `keys` (the lane keys that reuse earlier passes), `bump-version`, and the release scripts |
 | `docs/` | design, findings, limitations and the guides |
@@ -167,8 +167,7 @@ A new case goes in files of its own, so parallel branches don't conflict.
    import list.
 2. To have it generated and compiled in all six languages, add it to
    `tests/fixtures/small/fixtures.sh`: its module in the `lake build` line and a `gen` call
-   in the loop. A module that should be generated without codecs follows
-   `Names`.
+   in the loop.
 3. If the result of a function matters, not only that the code compiles, add
    the call to `tests/fixtures/small/Vectors.lean` or `tests/fixtures/small/SampleVectors.lean` so Lean
    computes the expected value and each language's check compares it. Never

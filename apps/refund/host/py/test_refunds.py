@@ -1,10 +1,7 @@
-"""The Python host with in-memory effects. With REFUND_TRACES set (run.sh),
-the runs' traces are written there for `leanto replay`."""
+"""The Python host with in-memory effects."""
 from __future__ import annotations
 
 import dataclasses
-import os
-import pathlib
 
 from logic.refund import workflow as w
 from refunds import refund
@@ -40,35 +37,22 @@ def request(rid: str, cents: int) -> w.RefundRequest:
     return w.RefundRequest(refund_id=rid, payment_id="pay_1", amount_cents=cents, reason="damaged")
 
 
-def save(name: str, text: str) -> None:
-    d = os.environ.get("REFUND_TRACES")
-    if d:
-        pathlib.Path(d).mkdir(parents=True, exist_ok=True)
-        (pathlib.Path(d) / f"py-{name}.json").write_text(text)
-
-
 def test_retried_then_refunded() -> None:
     world = World(w.ProviderResultUnavailable(), w.ProviderResultUnavailable())
-    traces: list[str] = []
-    assert refund(world, request("re_1", 2500), traces.append) == w.OutcomeRefunded(provider_ref="pr_re_1")
+    assert refund(world, request("re_1", 2500)) == w.OutcomeRefunded(provider_ref="pr_re_1")
     assert world.keys == ["re_1", "re_1", "re_1"]
     assert world.slept == [1000, 2000]
     assert world.payments["pay_1"].refunded_cents == 3500
     assert world.mail == ["cus_1: We refunded 2500 cents of payment pay_1."]
-    save("retried", traces[0])
 
 
 def test_given_up() -> None:
     world = World(w.ProviderResultUnavailable(), w.ProviderResultUnavailable(), w.ProviderResultUnavailable())
-    traces: list[str] = []
-    assert refund(world, request("re_1", 2500), traces.append) == w.OutcomeFailed(reason="the provider was unavailable 3 times")
+    assert refund(world, request("re_1", 2500)) == w.OutcomeFailed(reason="the provider was unavailable 3 times")
     assert world.payments["pay_1"].refunded_cents == 1000
-    save("given-up", traces[0])
 
 
 def test_no_such_payment() -> None:
     world = World()
-    traces: list[str] = []
-    out = refund(world, dataclasses.replace(request("re_1", 10), payment_id="pay_404"), traces.append)
+    out = refund(world, dataclasses.replace(request("re_1", 10), payment_id="pay_404"))
     assert out == w.OutcomeRejected(reason="no payment pay_404")
-    save("no-payment", traces[0])

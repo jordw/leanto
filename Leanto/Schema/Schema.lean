@@ -9,8 +9,7 @@ import Leanto.Backend.Rust.RustPrint
 # `--emit-schema`: the generated public interface as JSON
 
 What a caller in another language needs to enumerate the exported functions
-and types of a generated module, generate dispatchers from, or replay calls
-against: each exported function's name, its parameters and result; each user
+and types of a generated module, or generate dispatchers from: each exported function's name, its parameters and result; each user
 type its signatures mention, as a record, an enum or a union of its variants;
 and, for every language generated in the same run, the name that thing has in
 that language's code. No function bodies, no core language, no proofs.
@@ -155,195 +154,23 @@ partial def closeTypes (acc : Array Name) : MetaM (Array Name) := do
   let all := (acc ++ found.foldl (· ++ ·) #[]).toList.eraseDups.toArray.filter (!builtin ·)
   if all.size == acc.size then return acc else closeTypes all
 
-/-! ## JSON codec names (shared with `Gen`)
-
-`Gen` derives a codec for each type with constructors of their own in a
-signature, in the order `codecTypes` collects them. A head with one
-instantiation in the module keeps the plain name (`encodeTrail`); a head with
-more names each codec from the head and its type arguments, separated by `Of`
-(`encodeTrailOfNat`, `encodeTrailOfListNat`), so an ordinary type called
-`TrailNat` cannot spell a `Trail Nat` codec. `codecTable` makes every naming
-decision once — first type wins, a later type whose name is taken is refused
-— and both `Gen` (which emits according to it) and the schema (which reports
-only what it assigns) read that one table, so the schema can never attach a
-codec to a type it does not encode. -/
-
-/-- The types with constructors of their own, with their arguments, in what `t` is made of: those that a
-field has come first. -/
-partial def jsonTypes (t : Expr) (seen : Array Expr) : MetaM (Array Expr) := do
-  let t ← whnf t
-  if seen.contains t then return seen
-  if t.isForall then return ← forallTelescope t fun xs r => do
-    let mut s := seen
-    for x in xs do
-      unless (← isProp (← inferType x)) || (← inferType x).isSort do s ← jsonTypes (← inferType x) s
-    jsonTypes r s
-  let .const c us := t.getAppFn | return seen
-  let some (.inductInfo iv) := (← getEnv).find? c | return seen
-  let mut s := seen
-  for a in t.getAppArgs do
-    if (← whnf (← inferType a)).isSort then s ← jsonTypes a s
-  if iv.isRec || iv.numIndices > 0 || [``Nat, ``Int, ``Bool, ``Char, ``String, ``UInt8, ``UInt16, ``UInt32, ``UInt64,
-      ``Array, ``Option, ``Prod, ``Except, ``Leanto.Set, ``Unit, ``PUnit].contains c then return s
-  for k in iv.ctors do
-    let kt ← instantiateForall (← inferType (.const k us)) (t.getAppArgs.extract 0 iv.numParams)
-    s ← forallTelescope kt fun ys _ => do
-      let mut s := s
-      for y in ys do
-        let yt ← inferType y
-        unless (← isProp yt) || yt.hasFVar do s ← jsonTypes yt s
-      return s
-  return s.push t
-
-/-- An identifier fragment for a JSON codec name: alphanumerics only, first
-character upper-case, `Value` when nothing is left. -/
-def jsonNamePartClean (s : String) : String :=
-  let t := String.ofList (s.toList.filter fun c => c.isAlphanum)
-  match t.toList with
-  | c :: r => String.ofList (c.toUpper :: r)
-  | [] => "Value"
-
-/-- The codec-name fragment of a type (argument): `Nat` for `Nat`,
-`ListNat` for `List Nat`, `Fin3` for `Fin 3`, and so on, recursively. -/
-partial def jsonNamePart (e : Expr) : String :=
-  if let some c := e.getAppFn.constName? then
-    let short := match c with | .str _ s => s | _ => "Value"
-    jsonNamePartClean short ++ String.join (e.getAppArgs.toList.map jsonNamePart)
-  else match e with
-    | .forallE _ dom cod _ => jsonNamePart dom ++ "To" ++ jsonNamePart cod
-    | .lam _ dom cod _ => jsonNamePart dom ++ "To" ++ jsonNamePart cod
-    | .lit (.natVal n) => toString n
-    | .lit (.strVal s) => jsonNamePartClean s
-    | .mdata _ inner => jsonNamePart inner
-    | .sort _ => "Sort"
-    | _ => "Value"
-
-/-- A type head's name as its codec names spell it (`Trail` in `encodeTrail`). -/
-def codecShort (c : Name) : String := match c with | .str _ s => s | _ => "Value"
-
-/-- The base of an instantiation's codec names (`TrailOfNat` in
-`encodeTrailOfNat`), plain or from its type arguments. A multi-instantiation
-name separates each type argument with `Of`, which the printers keep intact
-in every language, where the plain concatenation let an ordinary type
-(`TrailNat`) spell an instantiation's name (`Trail Nat`). -/
-def codecBaseName (t : Expr) (multi : Bool) : String :=
-  codecShort (t.getAppFn.constName!) ++
-    if multi then String.join (t.getAppArgs.toList.map fun a => "Of" ++ jsonNamePart a) else ""
-
-/-- One entry of the codec-name table `codecTable` decides: the type, how it is
-spelled, the base its codec names take, and — when that name was already taken —
-the taken name and what took it (a type's spelling, or a root function's name). -/
-structure CodecAssign where
-  ty : Expr
-  tyStr : String
-  base : String
-  clash : Option (String × String)
-
-/-- A type as the schema spells it in a `codecs` entry. -/
-def ppTypeStr (t : Expr) : MetaM String := do
-  return " ".intercalate (((← ppExpr t).pretty.replace "\n" " ").splitOn " " |>.filter (· != ""))
-
-/-- The one codec-name table: for `types` in order (the order `codecTypes`
-collects, the order `Gen` derives in), each type's codec base and whether the
-name was free. `taken0` holds names already in use that are not codecs (the
-roots' own names). The first type to spell a name keeps it; a later type with
-the same base — its own or a root's — is refused and records the clash, so
-`Gen` can name both types in its log and the schema attaches nothing to it. -/
-def codecTable (types : List Expr) (taken0 : List String) : MetaM (List CodecAssign) := do
-  let heads := types.filterMap (·.getAppFn.constName?)
-  let multi (c : Name) : Bool := (heads.filter (· == c)).length > 1
-  let mut taken : List (String × String) := taken0.map fun n => (n, n)
-  let mut out : List CodecAssign := []
-  for t in types do
-    let base := codecBaseName t (multi (t.getAppFn.constName!))
-    let tyStr ← ppTypeStr t
-    match taken.find? (fun (n, _) => n == "encode" ++ base || n == "decode" ++ base) with
-    | some (n, owner) => out := out ++ [⟨t, tyStr, base, some (n, owner)⟩]
-    | none =>
-      taken := ("encode" ++ base, tyStr) :: ("decode" ++ base, tyStr) :: taken
-      out := out ++ [⟨t, tyStr, base, none⟩]
-  return out
-
-/-- The types `Gen` derives JSON codecs for, in derivation order: those with
-constructors of their own in the roots' and workflows' signatures (a
-dependency model's types keep their own codecs, in their own file). The one
-collection both `Gen.json` and the schema's codec table start from. -/
-def codecTypes (mod : Name) (roots workflows : List Name) : MetaM (List Expr) := do
-  let mut s := #[]
-  for r in roots do s ← jsonTypes (← getConstInfo r).type s
-  for w in workflows do
-    for a in (← whnf (← getConstInfo w).type).getAppArgs do s ← jsonTypes a s
-  let env ← getEnv
-  return s.toList.filter fun t =>
-    match t.getAppFn.constName? with
-    | some c => match Leanto.declModel env c with
-      | some mm => mm == Leanto.targetModel mod
-      | none => true
-    | none => true
-
-/-- The `codec` field of a type that has a generated JSON codec (`encode<Type>` /
-`decode<Type>` under `<module>.json`, the names the printers gave those roots):
-the single `codec` object when one instantiation of the type has a codec, and a
-`codecs` list — one entry per instantiation that has one, ordered by derived
-codec name, each naming its Lean type — when several do. Nothing for a type
-without a codec. -/
-def codecFields (mod : Name) (c : Name) (table : List CodecAssign)
-    (pubs : List (String × List (String × String × List String))) : MetaM (List (String × Json)) := do
-  let names (base kind : String) : List (String × Json) :=
-    let lean := (mod ++ `json ++ Name.mkSimple (kind ++ base)).toString
-    pubs.filterMap fun (code, ps) => (ps.lookup lean).map fun (p, _) => (code, Json.str p)
-  let codecOf (base : String) : Option (Json × Json) :=
-    let enc := names base "encode"
-    let dec := names base "decode"
-    if enc.isEmpty || dec.isEmpty then none else some (Json.mkObj enc, Json.mkObj dec)
-  -- only what the one table assigns to this head, and only when the printers
-  -- actually exported it: a refused (clashing) name, and a name `Gen` never
-  -- emitted, attach nothing -- the schema never points at another type's codec
-  let mut entries : List (String × String × Json × Json) := []
-  for a in table do
-    if a.clash.isNone && a.ty.getAppFn.constName? == some c then
-      match codecOf a.base with
-      | some (enc, dec) => entries := entries ++ [(a.base, a.tyStr, enc, dec)]
-      | none => pure ()
-  let sorted := entries.mergeSort (fun a b => a.1 < b.1 || (a.1 == b.1 && a.2.1 ≤ b.2.1))
-  let mut uniq : List (String × String × Json × Json) := []
-  for e in sorted do
-    unless uniq.any (·.1 == e.1) do uniq := uniq ++ [e]
-  match uniq with
-  | [] =>
-    -- no collected instantiation has a codec (the collector above leaves out
-    -- recursive types): fall back to the plain name, but only when the table
-    -- gives that name to no other type
-    let plain := codecShort c
-    let ownedElsewhere := table.any fun a =>
-      a.clash.isNone && a.base == plain && a.ty.getAppFn.constName? != some c
-    if ownedElsewhere then pure []
-    else match codecOf plain with
-    | none => pure []
-    | some (enc, dec) => pure [("codec", Json.mkObj [("encode", enc), ("decode", dec)])]
-  | [(_, _, enc, dec)] => pure [("codec", Json.mkObj [("encode", enc), ("decode", dec)])]
-  | _ => pure [("codecs", Json.arr (uniq.map fun (_, ty, enc, dec) =>
-      Json.mkObj [("type", Json.str ty), ("encode", enc), ("decode", dec)]).toArray)]
-
 /-- One user type of the schema. -/
-def typeJson (mod : Name) (codes : List String) (c : Name)
-    (pubs : List (String × List (String × String × List String))) (table : List CodecAssign := []) : MetaM Json := do
+def typeJson (codes : List String) (c : Name) : MetaM Json := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c} is not a type"
   let names := typeNames codes c
-  let codec ← codecFields mod c table pubs
   let one (cn : Name) : MetaM (List Json) := ctorFields codes cn iv.numParams
   match iv.ctors with
   | [cn] =>
-    return Json.mkObj (([("lean", Json.str c.toString), ("kind", Json.str "record"), ("fields", Json.arr (← one cn).toArray),
-      ("names", names)] : List (String × Json)) ++ codec)
+    return Json.mkObj [("lean", Json.str c.toString), ("kind", Json.str "record"), ("fields", Json.arr (← one cn).toArray),
+      ("names", names)]
   | cs =>
     let allFields ← cs.mapM one
     let enum := allFields.all (·.isEmpty)
     let tagged := (cs.zip allFields).map fun (cn, fs) =>
       Json.mkObj [("name", cn.getString!), ("fields", Json.arr fs.toArray),
         ("names", variantNames codes c enum cn.getString!)]
-    return Json.mkObj (([("lean", Json.str c.toString), ("kind", Json.str (if enum then "enum" else "union")),
-      ("variants", Json.arr tagged.toArray), ("names", names)] : List (String × Json)) ++ codec)
+    return Json.mkObj [("lean", Json.str c.toString), ("kind", Json.str (if enum then "enum" else "union")),
+      ("variants", Json.arr tagged.toArray), ("names", names)]
 
 /-- The constants reachable from `roots`' bodies (through this model's and
 shared helpers' definitions), for the schema's dependencies. -/
@@ -406,8 +233,7 @@ def dependenciesJson (mod : Name) (roots : List Name) : MetaM Json := do
 types their signatures mention in declaration order, and `pubs` (per generated language,
 by Lean name) the public names the printers computed. -/
 def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List (String × String × List String)))
-    (guarantees : List Guarantee := []) (workflows : List Name := []) :
-    MetaM Json := do
+    (guarantees : List Guarantee := []) : MetaM Json := do
   let codes := pubs.map (·.1)
   let roots ← byDecl roots
   let perRoot ← roots.mapM fun r => do forallTelescope (← getConstInfo r).type fun xs res => do
@@ -450,10 +276,7 @@ def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List (St
       return Json.mkObj [("lean", r.toString), ("params", Json.arr ps.toArray),
         ("returns", ← schemaTy res), ("guarantees", guar false), ("testedOnly", guar true),
         ("names", Json.mkObj names)]
-  -- the one codec-name table, over the same collection `Gen` derives from
-  -- (roots and workflows), for the types' `codec`/`codecs` fields
-  let table ← codecTable (← codecTypes mod roots workflows) (roots.map (·.getString!))
-  let tys ← ordered.mapM (fun c => typeJson mod codes c pubs table)
+  let tys ← ordered.mapM (typeJson codes)
   return Json.mkObj [("schema", toJson 1), ("module", mod.toString),
     ("model", (Leanto.targetModel mod).toString),
     ("targets", Json.arr (codes.map Json.str).toArray),
@@ -463,8 +286,7 @@ def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List (St
 
 /-- The schema as pretty JSON text. -/
 def schemaText (mod : Name) (roots : List Name) (pubs : List (String × List (String × String × List String)))
-    (guarantees : List Guarantee := []) (workflows : List Name := []) :
-    MetaM String := do
-  return (← schemaJson mod roots pubs guarantees workflows).pretty ++ "\n"
+    (guarantees : List Guarantee := []) : MetaM String := do
+  return (← schemaJson mod roots pubs guarantees).pretty ++ "\n"
 
 end Leanto.Schema

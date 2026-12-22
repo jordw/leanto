@@ -3,7 +3,7 @@
 // refunded, retries, backoff, what to tell the customer) is generated; this
 // file only talks to the database, the payment provider, the clock and email.
 import type { Outcome, Payment, ProviderResult, RefundRequest, Request, Response } from "../../gen/ts/Refund/Workflow.ts";
-import { workflowNext, workflowStart, workflowTrace } from "../../gen/ts/Refund/Workflow.ts";
+import { resume, start } from "../../gen/ts/Refund/Workflow.ts";
 
 /** The effects a host provides. */
 export interface Effects {
@@ -60,14 +60,9 @@ async function perform(fx: Effects, q: Request): Promise<Response> {
   }
 }
 
-/** Run a refund to its end. `trace` receives the run's trace (for `leanto
-replay`), also when an effect throws: the latest run is kept in a variable. */
-export async function refund(fx: Effects, request: RefundRequest, trace?: (json: string) => void): Promise<Outcome> {
-  let run = workflowStart(request);
-  try {
-    while (run.step.tag === "await") run = workflowNext(run, await perform(fx, run.step.request));
-    return run.step.result;
-  } finally {
-    trace?.(workflowTrace(run));
-  }
+/** Run a refund to its end. */
+export async function refund(fx: Effects, request: RefundRequest): Promise<Outcome> {
+  let step = start(request);
+  while (step.tag === "await") step = resume(step.state, await perform(fx, step.request));
+  return step.result;
 }

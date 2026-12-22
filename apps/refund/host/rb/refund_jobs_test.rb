@@ -1,8 +1,6 @@
 # The Ruby host with an in-memory job table, payments table, provider,
-# mailer and scheduler. With REFUND_TRACES set (run.sh), the jobs' traces are
-# written there for `leanto replay`.
+# mailer and scheduler.
 require "minitest/autorun"
-require "fileutils"
 require_relative "refund_jobs"
 
 class RefundJobsTest < Minitest::Test
@@ -57,33 +55,26 @@ class RefundJobsTest < Minitest::Test
 
   def request(id, cents) = W::RefundRequest.new(id, "pay_1", cents, "damaged")
 
-  def save(name, id)
-    dir = ENV["REFUND_TRACES"] or return
-    FileUtils.mkdir_p(dir)
-    File.write(File.join(dir, "rb-#{name}.json"), @jobs.trace(id))
-  end
-
   def test_resumes_from_stored_state_after_each_timer
     assert_nil @jobs.submit("job_1", request("re_1", 2500))
     assert_equal [["job_1", 1000]], @timers.pending
-    # what a later process sees: only JSON
-    state = JSON.parse(@store["job_1"]["state"])
-    assert_equal({ "tag" => "backoff", "attempt" => "0" }, state["waiting"])
+    # what a later process sees: only bytes
+    assert_instance_of String, @store["job_1"]["state"]
+    assert_equal W::Waiting::Backoff.new(0), Marshal.load(@store["job_1"]["state"]).waiting
     assert_nil @jobs.fire("job_1")
     assert_equal [["job_1", 1000], ["job_1", 2000]], @timers.pending
     assert_equal W::Outcome::Refunded.new("pr_re_1"), @jobs.fire("job_1")
     assert_equal %w[re_1 re_1 re_1], @provider.keys
     assert_equal 3500, @payments.rows["pay_1"].refunded_cents
     assert_equal ["cus_1: We refunded 2500 cents of payment pay_1."], @mail
-    assert_equal '{"tag":"refunded","providerRef":"pr_re_1"}', @store["job_1"]["outcome"]
-    save("retried", "job_1")
+    assert_nil @store["job_1"]["state"]
+    assert_equal W::Outcome::Refunded.new("pr_re_1"), Marshal.load(@store["job_1"]["outcome"])
   end
 
   def test_rejects_more_than_is_left
     assert_equal W::Outcome::Rejected.new("at most 4000 cents of payment pay_1 can be refunded"),
                  @jobs.submit("job_2", request("re_2", 4500))
     assert_empty @provider.keys
-    save("too-much", "job_2")
   end
 
   def test_declined
@@ -92,6 +83,5 @@ class RefundJobsTest < Minitest::Test
       m.define_singleton_method(:deliver) { |_c, _m| nil }
     }, timers: @timers)
     assert_equal W::Outcome::Rejected.new("the provider declined: card expired"), @jobs.submit("job_3", request("re_3", 100))
-    save("declined", "job_3")
   end
 end

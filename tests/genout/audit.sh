@@ -1,8 +1,8 @@
 #!/bin/bash
 # Four edges of the schema and of gen's options, each once wrong:
 #   bash tests/genout/audit.sh <scratch>      (from tests/lanes/checks.sh, in /work)
-# 1. `schema diff` (Leanto/Cli/SchemaCmd.lean): two fields of one type swapped,
-#    and a type's JSON codecs gone, are incompatible (exit 1), not exit 0.
+# 1. `schema diff` (Leanto/Cli/SchemaCmd.lean): two fields of one type swapped
+#    are incompatible (exit 1), not exit 0.
 # 2. gen's cache key (Leanto/Cli/Gen.lean): only the path after
 #    --emit-schema is left out, not every argument spelled like it: a schema
 #    named `js` must not make `--ts-imports js` and `--ts-imports bare` one key.
@@ -20,7 +20,7 @@ bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
 expected=/work/tests/genout/schema-expected.json
 
-# 1. schema diff: a field swap, and codecs removed
+# 1. schema diff: a field swap
 python - "$expected" "$d" <<'PY'
 import json, sys
 s = json.load(open(sys.argv[1]))
@@ -29,12 +29,8 @@ names = [f["name"] for f in item["fields"]]
 i, j = names.index("unitCents"), names.index("qty")
 item["fields"][i], item["fields"][j] = item["fields"][j], item["fields"][i]
 json.dump(s, open(sys.argv[2] + "/swapped.json", "w"))
-s = json.load(open(sys.argv[1]))
-for t in s["types"]:
-    t.pop("codec", None)
-json.dump(s, open(sys.argv[2] + "/nocodecs.json", "w"))
 PY
-for c in "swapped:changed order" "nocodecs:no JSON encode function"; do
+for c in "swapped:changed order"; do
   f="${c%%:*}"; want="${c#*:}"
   if leanto schema diff "$expected" "$d/$f.json" > "$d/$f.log" 2>&1; then bad "schema diff ($f): exit 0"; cat "$d/$f.log"
   elif ! grep -q "incompatible: .*$want" "$d/$f.log"; then bad "schema diff ($f): no '$want' line"; cat "$d/$f.log"
@@ -44,8 +40,8 @@ done
 # 2. a schema file named like another argument (`js`) is not that argument in the cache key
 # (run in $d, for the bare names: `leanto` runs in /work/dev)
 here() { (cd /work/dev && lake env bash -c "cd '$d' && /work/.lake/build/bin/leanto $*"); }
-here gen tests.fixtures.small.Fixtures.Pricing --to ts --out js-out --no-codecs --ts-imports js --emit-schema js > "$d/js.log" 2>&1 &&
-  here gen tests.fixtures.small.Fixtures.Pricing --to ts --out bare-out --no-codecs --ts-imports bare --emit-schema bare > "$d/bare.log" 2>&1 ||
+here gen tests.fixtures.small.Fixtures.Pricing --to ts --out js-out --ts-imports js --emit-schema js > "$d/js.log" 2>&1 &&
+  here gen tests.fixtures.small.Fixtures.Pricing --to ts --out bare-out --ts-imports bare --emit-schema bare > "$d/bare.log" 2>&1 ||
   { cat "$d/js.log" "$d/bare.log"; exit 1; }
 [ -f "$d/js" ] && [ -f "$d/bare" ] || bad "cache key: the schemas js and bare were not both written"
 if ! grep -rqE 'from "[^"]*\.js"' "$d/js-out"; then bad "cache key: --ts-imports js wrote no .js import"

@@ -76,8 +76,6 @@ def opTy (D : Types) (o : Op) (ts : List Ty) : Option Ty :=
   | .strAppend, [.str, .str] => some .str
   | .strChars, [.str] => listOf D .char
   | .strOfChars, [.data l] => if elemOf D l = some .char then some .str else none
-  | .jsonTokens, [.str] => listOf D .str
-  | .jsonQuote, [.str] => some .str
   | .natRepr, [.nat] => some .str
   | .charToNat, [.char] => some .nat
   | .charOfNat, [.nat] => some .char

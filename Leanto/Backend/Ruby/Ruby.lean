@@ -30,8 +30,8 @@ Nothing is an axiom, `sorry` or `native_decide`.
 * **H6** `n.chr(Encoding::UTF_8)` for a valid code point `n` is the character of
   code point `n`, and `"\0"` is code point 0. Code points are modelled as `Nat`.
 
-Not modelled, so not proved: string and format functions, the JSON and value
-codecs (the `!` validators such as `n53!`), floats, and the fixed-width
+Not modelled, so not proved: string and format functions, the checks of
+values (the `!` validators such as `n53!`), floats, and the fixed-width
 operators emitted inline by the backend (`Leanto/Backend/Ruby/RbPrint.lean`),
 except the wrap expression, quoted from that file. Ruby has no
 runtime `nat_pow`, so there is nothing to prove for it.
@@ -210,8 +210,7 @@ Scope: the operator semantics are modelled. The operand precedences and parenthe
 printer inserts are not modelled: the printed text is taken to parse as the arithmetic it
 stands for. Not covered here: the `sint<s>_to_sint<t>` wrap (`to_sint<t>`), `of_bool`, the
 `sint` `of_nat` / `of_uint` printers (they print the same wrap as `of_int`, which is proved, but
-are not stated separately), the `uint` `to_nat` printer (the identity), floats, repr, and the
-JSON codecs.
+are not stated separately), the `uint` `to_nat` printer (the identity), floats and repr.
 
 -/
 

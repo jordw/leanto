@@ -15,7 +15,7 @@ variable {σ ι : Type} (m : Machine σ ι)
 
 /-! ## The compiled breadth-first search -/
 
-/-- One step of a machine trace, in `leanto replay`'s trace shape: the
+/-- One step of a machine trace: the
 state reached, and the input that reached it (`none` for the initial
 state). -/
 structure TraceEntry (σ ι : Type) where
@@ -24,9 +24,7 @@ structure TraceEntry (σ ι : Type) where
   deriving Repr, BEq, Leanto.EncodeJson, Leanto.DecodeJson
 
 /-- A run of a machine, as JSON (`EncodeJson`): the machine's name and
-every step with the input that produced it — the shape of a workflow
-trace for `leanto replay`, with `machine` for `workflow` and `state`
-for `step`. -/
+every step with the input that produced it. -/
 structure Trace (σ ι : Type) where
   machine : String
   steps : List (TraceEntry σ ι)

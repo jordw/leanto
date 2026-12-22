@@ -148,8 +148,7 @@ def finish (s : State) (o : Outcome) : Step State Request Outcome :=
   | .notify o, .notified => .done o
   | _, _ => .done (.failed "the host answered with the wrong kind of response")
 
-/-- The workflow, for Lean (vectors, proofs, `leanto replay`) and for the
-generated trace recorder (`workflowRecorder` in TypeScript). -/
-@[leanto] def workflow : Workflow RefundRequest State Request Response Outcome := { start, resume }
+/-- The workflow, for Lean (vectors, proofs). -/
+def workflow : Workflow RefundRequest State Request Response Outcome := { start, resume }
 
 end Refund

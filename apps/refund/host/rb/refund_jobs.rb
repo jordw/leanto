@@ -1,18 +1,18 @@
 # The Ruby side of the refund workflow, as a Rails app would run it: each
-# refund is a job row holding the workflow's run as JSON (the step through the
-# generated encode/decode functions), so a timer can resume it in another
-# process, hours later. Requests that can be answered at once are; a `sleep`
-# schedules a timer and returns. Every rule is in the generated code (gen/rb);
-# this file performs effects, stores runs and writes the trace for `leanto
-# replay` (workflow_trace of the run).
-require "json"
+# refund is a job row holding the workflow's state, so a timer can resume it
+# in another process, hours later. Requests that can be answered at once are;
+# a `sleep` schedules a timer and returns. Every rule is in the generated code
+# (gen/rb); this file performs effects and stores states.
+#
+# A state is stored with Marshal, which is only for data that nobody else can
+# write: here, the app's own job table.
 require_relative "../../gen/rb/refund/workflow"
 
 class RefundJobs
   W = Refund::Workflow
   Step = W::Step
 
-  # store: id → row (a Hash: "state", "outcome", "trace", all JSON text);
+  # store: id → row (a Hash: "state", "outcome", each nil or marshalled);
   # payments: #find(id) → Payment or nil, #record_refund(refund_id:,
   # payment_id:, amount_cents:, provider_ref:); provider: #refund(payment_id,
   # amount_cents, idempotency_key) → ProviderResult; mailer:
@@ -27,47 +27,32 @@ class RefundJobs
 
   # Start a refund; its outcome, or nil while a timer is pending.
   def submit(id, request)
-    drive(id, W.workflow_start(request))
+    drive(id, W.start(request))
   end
 
   # A timer of job `id` fired (the scheduler calls this): resume from the
-  # stored run.
+  # stored state.
   def fire(id)
-    drive(id, W.workflow_next(load_run(@store.fetch(id).fetch("run")), W::Response::TimerFired.new))
+    state = Marshal.load(@store.fetch(id).fetch("state"))
+    drive(id, W.resume(state, W::Response::TimerFired.new))
   end
-
-  def trace(id) = W.workflow_trace(load_run(@store.fetch(id).fetch("run")))
 
   private
 
-  def drive(id, run)
+  def drive(id, step)
     loop do
-      case run.step
+      case step
       in Step::Done[result:]
-        @store[id] = { "state" => nil, "outcome" => W.encode_outcome(result), "run" => dump_run(run) }
+        @store[id] = { "state" => nil, "outcome" => Marshal.dump(result) }
         return result
       in Step::Await[state:, request: W::Request::Sleep[ms:]]
-        @store[id] = { "state" => W.encode_state(state), "outcome" => nil, "run" => dump_run(run) }
+        @store[id] = { "state" => Marshal.dump(state), "outcome" => nil }
         @timers.schedule(id, ms)
         return nil
-      in Step::Await[request:]
-        run = W.workflow_next(run, perform(request))
+      in Step::Await[state:, request:]
+        step = W.resume(state, perform(request))
       end
     end
-  end
-
-  # A run is a plain value: the step, the input's JSON text and the entries
-  # recorded so far (newest first, each one JSON text).
-  def dump_run(run)
-    JSON.generate("step" => W.encode_step(run.step), "input" => run.input, "answered" => run.answered)
-  end
-
-  def load_run(text)
-    row = JSON.parse(text)
-    step = W.decode_step(row.fetch("step"))
-    raise "stored step: #{step.a}" if step.is_a?(W::Except::Error)
-
-    W::WorkflowRun.new(step.a, row.fetch("input"), row.fetch("answered"))
   end
 
   def perform(request)

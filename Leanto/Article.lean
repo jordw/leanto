@@ -1,10 +1,8 @@
 /-!
 # "a" or "an"
 
-The decode errors of every codec (Lean's `Leanto.DecodeJson` and each
-language's generated codecs) name the expected type with an article, "a Cart
-(an object)" but "an Event (an object with a \"tag\")". One function picks it,
-so every language's message text stays the same.
+The decode errors of `Leanto.DecodeJson` name the expected type with an article: "a Cart
+(an object)" but "an Event (an object with a \"tag\")".
 -/
 
 namespace Leanto

@@ -2,18 +2,17 @@
 // code (gen/ts). It stores accounts as JSON, shows customers what a plan
 // change would cost before they confirm it, and applies events. Every rule
 // (proration, coupons, tax, credit, dunning) is in the generated code.
-import { catalog, decodeAccount, encodeAccount, formatMoney, step, type Account, type Action, type Event, type Invoice } from "../../gen/ts/Billing.ts";
+import { catalog, formatMoney, step, type Account, type Action, type Event, type Invoice } from "../../gen/ts/Billing.ts";
+import { accountFromJson, toJson } from "./account_json.ts";
 
 /** Accounts kept as JSON text, as in a database column. */
 export class AccountStore {
   private readonly rows = new Map<string, string>();
-  save(a: Account): void { this.rows.set(a.id, encodeAccount(a)); }
+  save(a: Account): void { this.rows.set(a.id, toJson(a)); }
   load(id: string): Account {
     const row = this.rows.get(id);
     if (row === undefined) throw new Error(`no account ${id}`);
-    const r = decodeAccount(row);
-    if (r.tag === "error") throw new Error(`account ${id}: ${r.a}`);
-    return r.a;
+    return accountFromJson(row);
   }
 }
 

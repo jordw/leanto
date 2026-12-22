@@ -1,97 +1,123 @@
 // The generated Go against Lean's own runs (vectors/refund.json, computed by
 // vectors/Vectors.lean). Fed Lean's responses, the generated workflow takes
-// Lean's steps, and the generated WorkflowTrace of the run is Lean's trace
-// text, byte for byte.
+// Lean's steps.
 package refundcheck
 
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
 	"leanto.gen/refund/workflow"
+	"leanto.gen/rt"
 )
 
-// vectorTraces returns the traces of vectors/refund.json: Lean writes one
-// per line, between the array's brackets.
-func vectorTraces(t *testing.T) []string {
+type step = workflow.Step[workflow.State, workflow.Request, workflow.Outcome]
+type await = workflow.StepAwait[workflow.State, workflow.Request, workflow.Outcome]
+
+// The parts of Lean's JSON that the workflow is given: a number is a string
+// of digits, a constructor its name as the "tag" beside its fields.
+type vector struct {
+	Input struct{ RefundId, PaymentId, AmountCents, Reason string }
+	Steps []struct {
+		Step     any
+		Response *response
+	}
+}
+type response struct {
+	Tag     string
+	Payment *struct{ Id, Customer, AmountCents, RefundedCents string }
+	Result  struct{ Tag, Ref, Reason string }
+}
+
+func (r response) value(t *testing.T) workflow.Response {
 	t.Helper()
+	switch r.Tag {
+	case "payment":
+		if r.Payment == nil {
+			return workflow.ResponsePayment{}
+		}
+		p := r.Payment
+		return workflow.ResponsePayment{Payment: &workflow.Payment{Id: p.Id, Customer: p.Customer,
+			AmountCents: rt.NatFromString(p.AmountCents), RefundedCents: rt.NatFromString(p.RefundedCents)}}
+	case "provider":
+		switch r.Result.Tag {
+		case "accepted":
+			return workflow.ResponseProvider{Result: workflow.ProviderResultAccepted{Ref: r.Result.Ref}}
+		case "declined":
+			return workflow.ResponseProvider{Result: workflow.ProviderResultDeclined{Reason: r.Result.Reason}}
+		case "unavailable":
+			return workflow.ResponseProvider{Result: workflow.ProviderResultUnavailable{}}
+		}
+	case "timerFired":
+		return workflow.ResponseTimerFired{}
+	case "recorded":
+		return workflow.ResponseRecorded{}
+	case "notified":
+		return workflow.ResponseNotified{}
+	}
+	t.Fatalf("response %+v", r)
+	return nil
+}
+
+func lower(s string) string { return strings.ToLower(s[:1]) + s[1:] }
+
+// toJSON is what Lean's JSON has for v.
+func toJSON(v reflect.Value) any {
+	if n, ok := v.Interface().(rt.Nat); ok {
+		return n.String()
+	}
+	switch v.Kind() {
+	case reflect.String:
+		return v.String()
+	case reflect.Interface: // a union: its constructor's type is named after it
+		union, _, _ := strings.Cut(v.Type().Name(), "[")
+		ctor, _, _ := strings.Cut(v.Elem().Type().Name(), "[")
+		o := toJSON(v.Elem()).(map[string]any)
+		o["tag"] = lower(strings.TrimPrefix(ctor, union))
+		return o
+	case reflect.Struct:
+		o := map[string]any{}
+		for i := range v.NumField() {
+			o[lower(v.Type().Field(i).Name)] = toJSON(v.Field(i))
+		}
+		return o
+	}
+	panic(v.Type().String())
+}
+
+func TestStepsAreLeans(t *testing.T) {
 	b, err := os.ReadFile("../../vectors/refund.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out []string
-	for _, line := range strings.Split(string(b), "\n") {
-		line = strings.TrimSuffix(line, ",")
-		if !strings.HasPrefix(line, "{") {
-			continue
-		}
-		if !strings.HasSuffix(line, "}") {
-			t.Fatalf("a vector that is not one trace on one line: %.80s", line)
-		}
-		out = append(out, line)
-	}
-	if len(out) <= 40 {
-		t.Fatalf("%d vectors, expected more than 40", len(out))
-	}
-	return out
-}
-
-// rawTrace keeps each field's bytes as Lean wrote them; the expected values
-// are only read from it.
-type rawTrace struct {
-	Input json.RawMessage `json:"input"`
-	Steps []struct {
-		Response json.RawMessage `json:"response"`
-	} `json:"steps"`
-}
-
-// recordTrace runs the generated workflow (WorkflowStart, WorkflowNext) on a
-// vector's input and responses, and returns the trace it wrote.
-func recordTrace(t *testing.T, line string) string {
-	t.Helper()
-	var raw rawTrace
-	if err := json.Unmarshal([]byte(line), &raw); err != nil {
+	var vectors []vector
+	if err := json.Unmarshal(b, &vectors); err != nil {
 		t.Fatal(err)
 	}
-	in, ok := workflow.DecodeRefundRequest(string(raw.Input)).(workflow.ExceptOk[string, workflow.RefundRequest])
-	if !ok {
-		t.Fatalf("input: %s", raw.Input)
+	if len(vectors) <= 40 {
+		t.Fatalf("%d vectors, expected more than 40", len(vectors))
 	}
-	run := workflow.WorkflowStart(in.A)
-	for k, e := range raw.Steps {
-		if string(e.Response) == "null" {
-			break
+	for i, v := range vectors {
+		var s step = workflow.Start(workflow.RefundRequest{RefundId: v.Input.RefundId, PaymentId: v.Input.PaymentId,
+			AmountCents: rt.NatFromString(v.Input.AmountCents), Reason: v.Input.Reason})
+		for k, e := range v.Steps {
+			if got := toJSON(reflect.ValueOf(&s).Elem()); !reflect.DeepEqual(got, e.Step) {
+				t.Fatalf("vector %d, step %d:\n lean: %v\n go:   %v", i, k, e.Step, got)
+			}
+			if e.Response == nil {
+				if k != len(v.Steps)-1 {
+					t.Fatalf("vector %d: no response to step %d", i, k)
+				}
+				break
+			}
+			a, ok := s.(await)
+			if !ok {
+				t.Fatalf("vector %d: step %d is done, but Lean has a response to it", i, k)
+			}
+			s = workflow.Resume(a.State, e.Response.value(t))
 		}
-		if _, ok := run.Step.(workflow.StepAwait[workflow.State, workflow.Request, workflow.Outcome]); !ok {
-			t.Fatalf("step %d is done, but Lean recorded a response after it", k)
-		}
-		r, ok := workflow.DecodeResponse(string(e.Response)).(workflow.ExceptOk[string, workflow.Response])
-		if !ok {
-			t.Fatalf("response %d: %s", k, e.Response)
-		}
-		run = workflow.WorkflowNext(run, r.A)
-	}
-	return workflow.WorkflowTrace(run)
-}
-
-func TestTracesAreLeans(t *testing.T) {
-	for i, line := range vectorTraces(t) {
-		if got := recordTrace(t, line); got != line {
-			t.Fatalf("vector %d differs from Lean's trace text:\n lean: %s\n go:   %s", i, line, got)
-		}
-	}
-}
-
-// Was "Resume before Start panics": a run only comes from WorkflowStart now.
-// What is left to check is a run that is done: a response changes nothing.
-func TestResponseToADoneRun(t *testing.T) {
-	run := workflow.WorkflowStart(workflow.RefundRequest{})
-	if _, done := run.Step.(workflow.StepDone[workflow.State, workflow.Request, workflow.Outcome]); !done {
-		t.Fatal("an amount of 0 is rejected at once")
-	}
-	if got := workflow.WorkflowTrace(workflow.WorkflowNext(run, workflow.ResponseNotified{})); got != workflow.WorkflowTrace(run) {
-		t.Fatalf("a response to a done run changed its trace:\n %s\n %s", workflow.WorkflowTrace(run), got)
 	}
 }

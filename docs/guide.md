@@ -117,7 +117,6 @@ Options:
 
 | | |
 | --- | --- |
-| `--no-codecs` | leave out the JSON encoders and decoders of the exported types |
 | `--emit-schema <file>` | also write a JSON description of the public interface (below) to `<file>` |
 | `--ts-imports ts\|js\|bare` | TypeScript: how generated files import each other (`./rt.ts`, `./rt.js` or `./rt`) |
 | `--module <path>`, `--no-go-mod` | Go: the module path; write no `go.mod` (the packages join the host's module) |
@@ -148,7 +147,7 @@ lake exe leanto gen Logic --to ts --out ../src/logic --to go --out ../svc/logic 
 
 writes, besides the code, a machine-readable description of the generated
 public interface: what tools that enumerate exported functions and types,
-generate dispatchers, or replay calls in one language against another need
+or generate dispatchers need
 — no function bodies, no core language, no proof details. (This replaces
 the old `dump-ir` output.)
 
@@ -162,9 +161,7 @@ the old `dump-ir` output.)
   "types": [ { "lean": "Logic.LineItem", "kind": "record",
                "fields": [ { "name": "sku", "type": "string",
                              "names": {"ts": "sku", "go": "Sku"} } ],
-               "names": {"ts": "LineItem", "go": "LineItem"},
-               "codec": {"encode": {"ts": "encodeLineItem", "go": "EncodeLineItem"},
-                          "decode": {"ts": "decodeLineItem", "go": "DecodeLineItem"}} } ] }
+               "names": {"ts": "LineItem", "go": "LineItem"} } ] }
 ```
 
 Functions and types are in declaration order. `names` holds the identifier
@@ -173,16 +170,7 @@ as generated — after the printer's renaming for reserved words and clashes
 generated in that run, keyed by that language's `--to` code. A type is a
 `record` (its one constructor's `fields`), an `enum` (variants with no
 fields), or a `union` (its constructors with their fields); every variant
-and field carries its own `names`. A type with a generated JSON codec also
-carries `codec.encode`/`codec.decode` names per language; without codecs
-(`--no-codecs`) the key is absent. A type used at several instantiations
-carries `codecs` instead: a list, ordered by codec name, with one entry per
-instantiation — its Lean type (such as `Trail Nat`) and its
-`encode`/`decode` names per language. Those names are decided once, for gen
-and the schema alike: one instantiation keeps the plain name, several are
-named from their type arguments separated by `Of` (`encodeTrailOfNat`,
-`encodeTrailOfListNat`); a name an earlier type (or a root) already took
-leaves that type with no JSON functions, and gen says so naming both. Every type the exported signatures
+and field carries its own `names`. Every type the exported signatures
 mention is listed, transitively through fields, variants and the elements
 of lists, options, pairs, maps and sets, so every `{"ref": …}` in the file
 resolves to a type in it.
@@ -250,7 +238,7 @@ linked lists; a mirrored record's `Core` type). So B's output also exports
 its core layer under internal names (`totalCore`, `_total_core`,
 `unchecked_total`, `TotalCore`, `totalUnchecked`, `total_core`); only the
 host-shaped wrappers are B's public API, and B's schema lists only those.
-A host using A and B then has one `Decision` type (and one codec), not two.
+A host using A and B then has one `Decision` type, not two.
 
 Generate the models together, into the same `--out` (B first): A's proof
 still covers B's code as part of A's program, and referring to B's file
@@ -471,16 +459,14 @@ in the Lean project, `leanto eval <Module> '<expr>' …` takes the module
 that holds the rules (`Logic` in a flat project, `Logic.Api` in a
 model-convention one); an `Array` argument is written `#[…]`, not `[…]`.
 
-`eval` prints the value as JSON in the same encoding the generated codecs read
-and write, so a test can feed it straight to the generated decoder.
+`eval` prints the value as JSON: records as objects, enums as strings, unions as
+objects with a `tag`, and numbers as strings, so none loses digits.
 
 ## State machines
 
 - `leanto explore` checks a model (`@[leanto_explore]`, `Leanto.Explore`) up to
   bounds: every reachable state, its properties, counterexamples as traces.
   `--record <file>` saves the result for `gen --explored`.
-- `leanto replay <trace.json>…` runs a trace your application recorded through
-  the Lean workflow and reports the first step that differs.
 
 ### Machines: `leanto check`
 
