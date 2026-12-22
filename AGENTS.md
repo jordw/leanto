@@ -34,19 +34,19 @@ Generated code behaves exactly like the Lean it came from.
   committed; the tests generate it.
 - While working: `bin/test --lang <lane>` (fast: the kernel's proof checks
   are skipped, unchanged lanes are reused).
-- Before handing over: one `bin/test` (fast) on the committed tree, then
-  commit. CI runs the full suite with every proof checked on every push to
+- Before handing over: commit, then run one `bin/test` (fast) on the committed
+  tree. CI runs the full suite with every proof checked on every push to
   main (`slow.yml`); if it fails, fix it with a new commit.
 - Per-push CI (`test.yml`) stays short, about a minute, and builds
   nothing. A check that takes longer goes in a lane (local `bin/test`) or
   in `slow.yml` (on pushes to main, and by hand), never in `test.yml`.
 - Don't create git repositories or large scratch files inside the
-  worktree; use `$TMPDIR`. Before reporting, delete any `.lake/test.*`
-  left behind: nested repos there stop your work from being collected.
+  worktree; use `$TMPDIR`. Nested repos in the worktree stop your work
+  from being collected.
 - What you learned goes in the commit message, not in a doc. No
   changelog fragments: CHANGELOG.md is written at release.
-- A new test or fixture goes in files of its own (CONTRIBUTING.md, "A
-  regression test or a new fixture"), so parallel branches don't conflict.
+- A new test or fixture goes in files of its own (CONTRIBUTING.md, "Add a
+  regression case"), so parallel branches don't conflict.
 
 ## Reporting
 
