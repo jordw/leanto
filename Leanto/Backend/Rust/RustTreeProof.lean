@@ -1,4 +1,5 @@
-import Leanto.Backend.Rust.RustSame
+import Leanto.Backend.Rust.RustState
+import Leanto.Backend.Rust.RustUnused
 /-!
 # The Rust tree means what the proved tree means
 
@@ -14,12 +15,6 @@ open Correctness.Runtime.Rust (Z.ofNat_spec natAdd_spec natSub_spec natMul_spec 
 
 attribute [local instance] rustLang
 
-/-- The variables of the proved tree and of Rust hold the same values. -/
-structure State (W : W) (c : Cx) (ρ : JEnv) (σ : Model.Env) : Prop where
-  w : c.w = W
-  vars : ∀ x y t w, c.vars.lookup x = some (y, t) → c.unset.contains x = false → ρ.lookup x = some w → ∃ v, σ.lookup y = some v ∧ Same W t w v
-  names : ∀ y ∈ ["true", "false", "None"], σ.lookup y = none
-
 variable [JHost] {W : W} {K : Calls} {M : Module}
 
 /-- `x` gives what `e` gives, a value of type `t`. -/
@@ -34,8 +29,8 @@ variable {r : Rec} {c : Cx} {ρ : JEnv} {σ : Model.Env}
 
 theorem ev_bool (hs : State W c ρ σ) (b : Bool) : Evals M σ (bool b) (.bool b) := by
   cases b
-  · exact ev_name (hs.names _ (by simp)) (by simp [global])
-  · exact ev_name (hs.names _ (by simp)) (by simp [global])
+  · exact ev_name (hs.reserved _ (by simp [Tree.W.reserved])).2 (by simp [global])
+  · exact ev_name (hs.reserved _ (by simp [Tree.W.reserved])).2 (by simp [global])
 theorem var_does (hs : State W c ρ σ) {x y t t'} (hx : c.vars.lookup x = some (y, t)) (hu : c.unset.contains x = false) (ht : t' = t) :
     Does W K M ρ σ t' (.var x) (.path [y]) := by
   intro w h; cases h with | var h =>
@@ -243,44 +238,41 @@ theorem no_intEq : OpIs "!=" .intEq Opp := by cmp_is intEq_eq
 
 /-! ## Truth values -/
 
-theorem same_boolTy {w v} (h : Same W boolTy w v) (hb : W.data boolTy = none) : ∃ b, w = .bool b ∧ v = .bool b := by
-  generalize ht : boolTy = t at h hb
-  cases h <;> simp_all <;> cases ht
-theorem not_does {ρ' e x} (hb : W.data boolTy = none) (h : Does W K M ρ' σ boolTy e x) : Does W K M ρ' σ boolTy (.not e) (.un "!" x) := by
+theorem not_does {ρ' e x} (hb : W.ok = true) (h : Does W K M ρ' σ boolTy e x) : Does W K M ρ' σ boolTy (.not e) (.un "!" x) := by
   intro w hw; cases hw with | not hw =>
   obtain ⟨v, hv, hs⟩ := h _ hw
-  obtain ⟨b, e, rfl⟩ := same_boolTy hs hb; cases e
+  obtain ⟨b, e, rfl⟩ := same_boolTy hb hs; cases e
   exact ⟨_, ev_un hv (by simp [unop]), .bool⟩
-theorem and_does {a b x y} (hb : W.data boolTy = none) (ha : Does W K M ρ σ boolTy a x)
+theorem and_does {a b x y} (hb : W.ok = true) (ha : Does W K M ρ σ boolTy a x)
     (h : DEv K ρ a (.bool true) → Does W K M ρ σ boolTy b y) : Does W K M ρ σ boolTy (.and a b) (.bin "&&" x y) := by
   intro w hw; cases hw with
   | andF hw =>
     obtain ⟨v, hv, hs⟩ := ha _ hw
-    obtain ⟨b, e, rfl⟩ := same_boolTy hs hb; cases e
+    obtain ⟨b, e, rfl⟩ := same_boolTy hb hs; cases e
     exact ⟨.bool false, ev_and hv (fun h => by cases h) (fun _ => rfl), .bool⟩
   | andT hw hw' =>
     obtain ⟨v, hv, hs⟩ := ha _ hw
-    obtain ⟨b, e, rfl⟩ := same_boolTy hs hb; cases e
+    obtain ⟨b, e, rfl⟩ := same_boolTy hb hs; cases e
     obtain ⟨u, hu, hs'⟩ := h hw _ hw'
     exact ⟨u, ev_and hv (fun _ => hu) (fun h => by cases h), hs'⟩
-theorem or_does {a b x y} (hb : W.data boolTy = none) (ha : Does W K M ρ σ boolTy a x)
+theorem or_does {a b x y} (hb : W.ok = true) (ha : Does W K M ρ σ boolTy a x)
     (h : DEv K ρ a (.bool false) → Does W K M ρ σ boolTy b y) : Does W K M ρ σ boolTy (.or a b) (.bin "||" x y) := by
   intro w hw; cases hw with
   | orT hw =>
     obtain ⟨v, hv, hs⟩ := ha _ hw
-    obtain ⟨b, e, rfl⟩ := same_boolTy hs hb; cases e
+    obtain ⟨b, e, rfl⟩ := same_boolTy hb hs; cases e
     exact ⟨.bool true, ev_or hv (fun h => by cases h) (fun _ => rfl), .bool⟩
   | orF hw hw' =>
     obtain ⟨v, hv, hs⟩ := ha _ hw
-    obtain ⟨b, e, rfl⟩ := same_boolTy hs hb; cases e
+    obtain ⟨b, e, rfl⟩ := same_boolTy hb hs; cases e
     obtain ⟨u, hu, hs'⟩ := h hw _ hw'
     exact ⟨u, ev_or hv (fun _ => hu) (fun h => by cases h), hs'⟩
-theorem if_does {t q a b x y z} (hb : W.data boolTy = none) (hq : Does W K M ρ σ boolTy q x)
+theorem if_does {t q a b x y z} (hb : W.ok = true) (hq : Does W K M ρ σ boolTy q x)
     (h1 : DEv K ρ q (.bool true) → Does W K M ρ σ t a y) (h2 : DEv K ρ q (.bool false) → Does W K M ρ σ t b z) :
     Does W K M ρ σ t (.cond q a b) (.ifE x (one y) (some (one z))) := by
   intro w hw; cases hw with | @cond _ _ _ u _ hw hw' =>
   obtain ⟨v, hv, hs⟩ := hq _ hw
-  obtain ⟨b, e, rfl⟩ := same_boolTy hs hb; cases e
+  obtain ⟨b, e, rfl⟩ := same_boolTy hb hs; cases e
   cases u
   · obtain ⟨u, hu, hs⟩ := h2 hw _ hw'; exact ⟨u, ev_if hv hu, hs⟩
   · obtain ⟨u, hu, hs⟩ := h1 hw _ hw'; exact ⟨u, ev_if hv hu, hs⟩
