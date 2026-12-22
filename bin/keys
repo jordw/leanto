@@ -52,6 +52,15 @@ own() {
     paxos) echo "tests/machine/paxos-sym.sh tests/machine/PaxosSymAnswers.lean tests/machine/paxos-two.sh tests/machine/PaxosTwoAnswers.lean tests/lanes/paxos.sh" ;;
   esac
 }
+# Paths another lane owns that <lane> reads too, so they stay in its key: apps
+# compiles the java lane's Json.java (apps/billing/run.sh); the site generates
+# from apps/billing and quotes it (tests/lanes/site.sh, demo/*/page.html)
+also() {
+  case "$1" in
+    apps) echo "tests/fixtures/small/java/Json.java" ;;
+    site) echo "apps/billing" ;;
+  esac
+}
 # What a language lane reads besides its own files: the samples its Show
 # module writes (by exact file: the lane copies its runtime in beside them),
 # Lean's answers (.lake/vectors, computed once by build), its runtime, the
@@ -79,7 +88,7 @@ outkey() {
 # a --verify run keys it on everything, like the other lanes.
 narrow() {
   case "$1" in
-    init) echo "tests/init init.sh npm templates Leanto/Cli/Scaffold.lean Leanto/Host.lean lakefile.toml lean-toolchain bin docker tests/lanes/init.sh tests/lanes/lib.sh tests/lanes/run.sh" ;;
+    init) echo "tests/init init.sh npm templates skills Leanto/Cli/Scaffold.lean Leanto/Host.lean lakefile.toml lean-toolchain bin docker tests/lanes/init.sh tests/lanes/lib.sh tests/lanes/run.sh" ;;
   esac
 }
 # read by no lane (verify.yml runs them)
@@ -99,11 +108,12 @@ excluded() {
 }
 # The prose a lane reads: checks (tests/links reads every tracked *.md, and
 # bin/bump-version --check the files that name the version) and site
-# (demo/build and demo/check read README.md and the logos in docs/)
+# (demo/build and demo/check read README.md, the logos in docs/, and the
+# excerpt of docs/guide.md that demo/index.html shows)
 readsprose() {
   case "$1" in
     checks) excluded ;;
-    site) printf '%s\n' README.md docs/logo.svg docs/logo-small.svg ;;
+    site) printf '%s\n' README.md docs/guide.md docs/logo.svg docs/logo-small.svg ;;
   esac
 }
 
@@ -126,6 +136,7 @@ lanekey() {
   fi
   { excluded | grep -vxF -f <(readsprose "$lane"; echo) || true; for l in $drop; do echo "$l"; done; } | tr '\n' '\0' |
     GIT_INDEX_FILE="$d/index" xargs -0 git rm -r --cached -q --ignore-unmatch -- > /dev/null
+  [ -z "$(also "$lane")" ] || GIT_INDEX_FILE="$d/index" git add -- $(also "$lane")
   t="$("$root/bin/keys-hash" "$(GIT_INDEX_FILE="$d/index" git write-tree)")"
   rm -rf "$d"
   printf '%s %s %s\n' "$lane" "$t" "$salt" | git hash-object --stdin

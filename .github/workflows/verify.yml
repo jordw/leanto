@@ -140,12 +140,22 @@ jobs:
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         timeout-minutes: 5
         with:
-          path: .verify-result
+          path: verify-result
           key: verify-lane-${{ matrix.lane }}-${{ matrix.key }}
           fail-on-cache-miss: true
       - run: |
-          cat ".verify-result/${{ matrix.lane }}"
-          { echo "lane ${{ matrix.lane }}: reused"; echo; echo '```'; cat ".verify-result/${{ matrix.lane }}"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cat "verify-result/${{ matrix.lane }}"
+          { echo "lane ${{ matrix.lane }}: reused"; echo; echo '```'; cat "verify-result/${{ matrix.lane }}"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # pages.yml builds the site from a run's `gen` artifact: a reused site
+      # lane hands on the tree its cached result holds, so every passing run
+      # has the one for its own inputs
+      - if: matrix.lane == 'site'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        timeout-minutes: 5
+        with:
+          name: gen
+          path: verify-result/gen.tar.gz
+          retention-days: 30
 
   # Lake's build tree, when a lane must run and none is cached for these
   # sources: restored from the nearest older one, built, saved.
@@ -289,42 +299,41 @@ jobs:
         timeout-minutes: 50
         env:
           LEANTO_LANE_TIMEOUT: "2880"
-      # The lane passed: keep its result for these inputs. (Not on a run from
-      # scratch, which is there to check the keys.)
-      - name: Record the result under the lane key
-        if: success() && needs.plan.outputs.fresh != 'true'
-        run: |
-          mkdir -p .verify-result
-          { echo "lane ${{ matrix.lane }} passed, kernel-checked (bin/test --verify --full)"
-            echo "key     ${{ matrix.key }}"
-            echo "commit  ${{ github.sha }} (${{ github.ref_name }})"
-            echo "run     ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-            echo "at      $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > ".verify-result/${{ matrix.lane }}"
-      - if: success() && needs.plan.outputs.fresh != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        timeout-minutes: 5
-        with:
-          path: .verify-result
-          key: verify-lane-${{ matrix.lane }}-${{ matrix.key }}
-      - if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: logs-${{ matrix.lane }}
-          path: .lake/lanes/
       # What pages.yml builds the demo site from: the TypeScript the site lane
-      # generated (it is not committed), so pages.yml needs no Lean. A run that
-      # reuses the site lane uploads none: pages.yml takes the newest run that
-      # has one, and the site's inputs are the same.
+      # generated (it is not committed), so pages.yml needs no Lean. Kept with
+      # the lane's result below.
       - if: matrix.lane == 'site'
-        run: tar -czf gen.tar.gz .lake/pagesgen
+        run: mkdir -p verify-result && tar -czf verify-result/gen.tar.gz .lake/pagesgen
         timeout-minutes: 2
       - if: matrix.lane == 'site'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         timeout-minutes: 5
         with:
           name: gen
-          path: gen.tar.gz
+          path: verify-result/gen.tar.gz
           retention-days: 30
+      # The lane passed: keep its result for these inputs. (Not on a run from
+      # scratch, which is there to check the keys.)
+      - name: Record the result under the lane key
+        if: success() && needs.plan.outputs.fresh != 'true'
+        run: |
+          mkdir -p verify-result
+          { echo "lane ${{ matrix.lane }} passed, kernel-checked (bin/test --verify --full)"
+            echo "key     ${{ matrix.key }}"
+            echo "commit  ${{ github.sha }} (${{ github.ref_name }})"
+            echo "run     ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "at      $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > "verify-result/${{ matrix.lane }}"
+      - if: success() && needs.plan.outputs.fresh != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 5
+        with:
+          path: verify-result
+          key: verify-lane-${{ matrix.lane }}-${{ matrix.key }}
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: logs-${{ matrix.lane }}
+          path: .lake/lanes/
 
   # The verdict on the suite: every job above must have succeeded (a lane
   # that was reused, or a build that was cached, is skipped or green).

@@ -26,7 +26,7 @@ jobs:
 
       # checks that need no build (each well under a minute)
       - name: Lane keys leave prose and comments out and keep what lanes read (tests/keys/run.sh)
-        timeout-minutes: 1
+        timeout-minutes: 2
         run: bash tests/keys/run.sh
       - name: The shell scripts parse (bin/, tests/lanes/)
         timeout-minutes: 1

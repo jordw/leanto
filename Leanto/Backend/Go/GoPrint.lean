@@ -1,5 +1,6 @@
 import Leanto.Backend.TypeScript.TSPrint
 import Leanto.Backend.Go.GoOps
+import Leanto.Backend.Go.GoCheck
 /-!
 # The same trees to Go text, and modules
 
@@ -18,16 +19,6 @@ namespace Leanto.Backend.Go
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 
 /-! ## Names -/
-
-def cap (s : String) : String := match s.toList with | c :: r => String.ofList (c.toUpper :: r) | [] => s
-def uncap (s : String) : String := match s.toList with | c :: r => String.ofList (c.toLower :: r) | [] => s
-/-- `a_bc` as `aBc`. -/
-def camel (s : String) : String :=
-  match (s.splitOn "_").filter (· ≠ "") with
-  | a :: r => a ++ String.join (r.map cap)
-  | [] => "x"
-/-- A field's or a constructor's name: one other packages can use. -/
-def exported (s : String) : String := let s := cap (camel s); if s.front.isUpper then s else "X" ++ s
 
 /-- Words of Go's, and names that generated code uses. -/
 def reserved : List String :=
@@ -50,20 +41,6 @@ def runeLit (n : Nat) : String :=
   else if 32 ≤ n && n < 127 then s!"'{Char.ofNat n}'" else s!"rune({n})"
 
 /-! ## What the printer knows -/
-
-/-- `chars`: a list of characters. -/
-inductive Kind where | bool | list | chars | opt | map | pair | set | user deriving BEq, Inhabited
-/-- A type with constructors: `text`, its Go name with its arguments `args`. -/
-structure Data where
-  kind : Kind
-  shape : Shape
-  base : String
-  args : String
-  ctors : List (String × List (String × Ty))
-  deriving Inhabited
-def Data.text (d : Data) : String := if d.kind == .bool then "bool" else if d.kind == .chars then "rt.Chars" else if d.shape == .nul then s!"*{d.base}{d.args}" else d.base ++ d.args
-/-- The struct of a constructor. -/
-def Data.ctor (d : Data) (c : String) : String := d.base ++ exported c ++ d.args
 
 /-- The value that `path` reads was made by `ctor`; `name`: a variable that holds it as that struct. -/
 structure Fact where
@@ -1171,8 +1148,8 @@ partial def mirrorLabelsGo (st : St) (all : List Ty) (sigs : List Ty) : List Str
       if add.isEmpty then mirrors else fix (fuel - 1) (mirrors ++ add)
   fix (reach.length + 1) []
 
-/-- The module's text, and each exported function's public name. `Gen`'s schema uses the same list. -/
-def moduleText (st : St) (roots : List Name) (package : String) (goModule : String := "leanto") : MetaM (String × List (String × String × List String)) := do
+/-- The module's text, and each exported function's public name. `Gen`'s schema uses the same list. `look` sees each function's text. -/
+def moduleText (st : St) (roots : List Name) (package : String) (goModule : String := "leanto") (look : Check.Look := Check.insist "Go" Check.check) : MetaM (String × List (String × String × List String)) := do
   let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TypeScript.walkTysB st expSigTysB
@@ -1218,6 +1195,11 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let convLinesB := convDeclsGo st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsGo st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
   let mut out := if convLinesB.isEmpty then "" else "\n" ++ "\n".intercalate convLinesB
   -- a twin whose function Go does not wrap (a list of characters is `rt.Chars` on both sides)
+  let types' := ("Bool", (⟨.bool, .bool, "bool", "", boolDef.ctors⟩ : Data)) :: data
+  let goText (t : Ty) : String := match (Ctx.go { types := types', sigs := cfg.S, fns } t).run {} with | .ok (s, _) => s | .error _ => "?"
+  let ctorName (d : Data) (k : String) : String := d.base ++ exported k
+  -- (an option's name is that of what it holds)
+  let world : Check.World := { types := types'.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d), sigs := cfg.S, fns, field := exported, cls := ctorName, name := ctorName, typed := Check.typedBy goText types' cfg.S }
   let idle := st.twins.filterMap fun (o, tw) => if wrappedB.contains o then none else some tw
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name && !idle.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
@@ -1238,6 +1220,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
       return s!"func {(fns.lookup f.name).get!}({", ".intercalate ps}) {← c.go r} \{\n{"\n".intercalate (inner body)}\n}\n"
     match text.run {} with
     | .ok (t, _) =>
+      look world f.name fn (spaced t)
       out := out ++ "\n" ++ comment (← TypeScript.fnDoc st roots f) ++ t
       if wrappedB.contains f.name then
         let toCoreName (ty : Ty) : String := match ty with

@@ -1,5 +1,6 @@
 import Leanto.Backend.Ruby.RbPrint
 import Leanto.Backend.Java.JavaOps
+import Leanto.Backend.Java.JavaCheck
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -856,8 +857,9 @@ def mirrorConvDeclJava (st : St) (all : List Ty) (mirrors : List String) (l : St
 def mirrorConvDeclsJava (st : St) (all : List Ty) (mirrors : List String) : List String :=
   mirrors.flatMap (mirrorConvDeclJava st all mirrors)
 
-/-- The class's text, and each exported function's public name. `Gen`'s schema uses the same list. -/
-def moduleText (st : St) (roots : List Name) (outer : String) (package : String := "gen") : MetaM (String × List (String × String × List String)) := do
+/-- The class's text, and each exported function's public name. `Gen`'s schema uses the same list. `look` sees each method's
+text, without the checks of what other code passes in. -/
+def moduleText (st : St) (roots : List Name) (outer : String) (package : String := "gen") (look : Check.Look := Check.insist "Java" Check.check) : MetaM (String × List (String × String × List String)) := do
   let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TypeScript.walkTysB st expSigTysB
@@ -916,6 +918,10 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   let convLinesB := convDeclsJava st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsJava st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
   let mut out : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
   let mut numbers : List String := []
+  let types' := ("Bool", (⟨.bool, .bool, "boolean", "", boolDef.ctors⟩ : Data)) :: data
+  -- (`long` doesn't say which number of fixed width it holds)
+  let typed (s : String) : Option Ty := if s == "long" || s == "Long" then none else Check.typedBy (text types' false) types' cfg.S s
+  let world : Check.World := { types := types', sigs := cfg.S, fns, field := safe, cls := classOf, name := fun d k => s!"{d.base}.{constant k}", typed }
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     -- the public signature: with a host twin, the twin's (a top-level array a `java.util.List`,
@@ -932,7 +938,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
         let ps ← xs.toList.mapM fun x => do javaHostType m false mirrorNamesB (← inferType x)
         return (ps, ← javaHostType m false mirrorNamesB (← inferType b))
     let c : Go.Ctx := { types := ("Bool", ⟨.bool, .bool, "boolean", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns := fns ++ pub }
-    let go : P (List (List String)) := do
+    let go : P (List (List String) × List String) := do
       let c ← (fn.params.zip ts).foldlM (fun c (x, t) => return (← declare c x t).1) c
       let body ← stmts c r fn.loop fn.body
       let body := if fn.loop then "while (true) {" :: inner body ++ ["}"] else body
@@ -943,7 +949,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
         | some q => refuse s!"{(pub.lookup f.name).getD ""}: {p}" p q | none => []
       let some n := fns.lookup f.name | throw f.name
       match shared.lookup f.name with
-      | some shownAs => return [method "public" shownAs (checks ++ lines s!"return {call n ps};"), method "public" n body]
+      | some shownAs => return ([method "public" shownAs (checks ++ lines s!"return {call n ps};"), method "public" n body], method "public" n body)
       | none =>
         if wrappedB.contains f.name then
           -- the host's arguments converted (null refused where the type has no null), then
@@ -987,10 +993,11 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
               (convT, checksT, s!"{twN}({", ".intercalate (arr.map nm)})")
             | none => (conv, checksC, ret)
           let wrapper := lines (call s!"public static {sigH.2} {pubN}" psH ++ " {") ++ inner (conv ++ checksC ++ [s!"return {ret};"]) ++ ["}"]
-          return [wrapper, method "public" n body]
-        else return [if isRoot f then method "public" n (checks ++ body) else method "private" n body]
+          return ([wrapper, method "public" n body], method "public" n body)
+        else return ([if isRoot f then method "public" n (checks ++ body) else method "private" n body], method "private" n body)
     match go.run {} with
-    | .ok (t, s) => do
+    | .ok ((t, core), s) => do
+      look world f.name fn ("\n".intercalate core)
       let doc := comment (← TypeScript.fnDoc st roots f)
       out := out ++ match t with | t :: r => (doc ++ t) :: r | [] => []
       numbers := numbers ++ (s.used.filter (·.startsWith "#")).map (·.drop 1 |>.toString)

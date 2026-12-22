@@ -1,10 +1,11 @@
+import Leanto.Backend.Rust.RustCheck
 import Leanto.Backend.Ruby.RbPrint
 import Leanto.Backend.Rust.RustOps
 /-!
 # The same trees to Rust text, and modules
 
-The trees of Leanto/Verification/JS.lean, with Rust's operations (Leanto/Backend/Rust/RustOps.lean). The text is trusted to be the
-Rust that does what the tree means:
+The trees of Leanto/Verification/JS.lean, with Rust's operations (Leanto/Backend/Rust/RustOps.lean). The text is the Rust that
+does what the tree means, which RustCheck.lean checks of every function that a gen writes (the check is trusted, not proved):
 
 * `null` is `None`, or an empty list or map; an object of fields is a struct;
 * an object with a `tag` (`Shape.union`) is a variant of an enum, whose fields a pattern names; a
@@ -1060,8 +1061,8 @@ def mirrorConvDeclsRs (st : St) (all : List Ty) (mirrors : List String) : List (
   mirrors.flatMap (mirrorConvDeclRs st all mirrors)
 
 /-- The module's text, and each exported function's public name with how each parameter
-is passed. `Gen`'s schema uses the same list. -/
-def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × String × List String)) := do
+is passed. `Gen`'s schema uses the same list. `look` sees each function's text: the tests look at more. -/
+def moduleText (st : St) (roots : List Name) (look : Check.Look := Check.insist "Rust" Check.check) : MetaM (String × List (String × String × List String)) := do
   let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TypeScript.walkTysB st expSigTysB
@@ -1159,6 +1160,7 @@ def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × 
         else (fn.params.zip ts).zip own |>.map fun ((_, t), ow) => passKind (ow || copy env t) t)]
     match go.run {} with
     | .ok (t, _) =>
+      look { types := env.go.types, sigs := cfg.S, fns, field := safe, variant := variantName } f.name fn ("\n".intercalate t)
       out := out ++ [comment (← TypeScript.fnDoc st roots f) ++ t]
       if wrappedB.contains f.name then
         let toCoreName (ty : Ty) : String := match ty with

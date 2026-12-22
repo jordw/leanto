@@ -619,10 +619,18 @@ proposed transition specs as invariants.
 ## What is trusted
 
 The translation proofs go from your Lean, through a small core language, to a
-model of each target language. They trust Lean's kernel, the printers to emit
-the modeled code, and the runtime and language to behave as modeled; the
-project tests the generated code against Lean's answers in all six languages to
-check those.
+model of each target language. They trust Lean's kernel, and the runtime and
+language to behave as modeled; the project tests the generated code against
+Lean's answers in all six languages to check that.
+
+The text that gen writes is checked, not proved. gen reads the body of each
+function back, runs it on unknown arguments beside the modeled code, and
+compares every path: the tests, the results, and the calls of callbacks and how
+their results are checked. If it can't show that the two agree, it writes
+nothing. That check ([Leanto/Backend/Check/](../Leanto/Backend/Check/)) is
+itself trusted. It does not look at type declarations, which the target's
+compiler or type checker checks, or at the code that checks and converts
+arguments where they come in.
 
 The boundary is proved too. An exported function whose signature holds a
 list keeps core types inside (under `<Name>Core` / `<name>Core`), and gen

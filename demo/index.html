@@ -3,26 +3,26 @@
 <style>/*HOME*/</style>
 <header>
   <a class="brand" href="index.html"><!--LOGO-->leanto</a>
-  <nav aria-label="Main"><a href="#trust">Design</a><a href="#explore">Demos</a><a class="opt" href="https://github.com/jordw/leanto/blob/main/docs/guide.md">Guide</a><a href="https://github.com/jordw/leanto">GitHub</a></nav>
+  <nav aria-label="Main"><a href="#trust">How it works</a><a href="#explore">Demos</a><a class="opt" href="https://github.com/jordw/leanto/blob/main/docs/guide.md">Guide</a><a href="https://github.com/jordw/leanto">GitHub</a></nav>
 </header>
 <main>
   <div class="camp"><div>
     <div class="text">
       <h1>Verified code generation from Lean</h1>
-      <p>leanto translates a subset of Lean 4 into TypeScript, Rust, Python, Ruby, Java and Go. Lean checks a proof of each translation against a formal model of the target language.</p>
+      <p>Use Lean for the logic you can’t afford to get wrong, and prove what it must do. leanto turns it into TypeScript, Rust, Python, Ruby, Java or Go that your application can call, and proves each translation correct against a model of that language.</p>
     </div>
     <!--CAMP-->
   </div></div>
 
   <section id="compiler">
-    <h2>One definition, six languages</h2>
+    <h2>Split a bill without losing a cent</h2>
+    <p style="max-width:68ch">Split $100 three ways, round each share, and you get $33.33 three times. A cent is gone. This function can’t do that. The theorem under it proves that the shares always add up to the bill, for any amount and any number of people from one up. leanto turns the function into code for your language.</p>
     <div class="panes">
       <div>
-        <div class="bar"><span>You write</span><a href="https://github.com/jordw/leanto/blob/main/Examples/Cart.lean">Examples/Cart.lean</a></div>
-        <pre>/*SRC:README.md::^@\[leanto\] structure LineItem::^  items\.foldl [^\n]{0,80}$*/
+        <div class="bar"><span>You write</span><a href="https://github.com/jordw/leanto/blob/main/Examples/SplitBill.lean">Examples/SplitBill.lean</a></div>
+        <pre>/*SRC:Examples/SplitBill.lean::^@\[leanto\] def split::share\) others$*/
 
--- Proofs/Cart.lean
-/*SRC:Proofs/Cart.lean::^theorem subtotal_append::^  \| cons x xs ih => rw[^\n]+omega*/</pre>
+/*SRC:Examples/SplitBill.lean::^/-- The shares always::Nat\.div_le_self*/</pre>
       </div>
       <div>
         <div class="bar"><span>leanto writes</span><div id="languages" role="group" aria-label="Generated language"><!--LANGS--></div></div>
@@ -31,93 +31,70 @@
     </div>
   </section>
 
+  <section id="specifications">
+    <h2>Make sure the rule itself is right</h2>
+    <p style="max-width:68ch">leanto translates a wrong rule as faithfully as a right one, so check the rule first. Say you’re rolling a feature out to a percentage of your users, and raising the percentage must never take it away from someone who already has it.</p>
+    <div class="pair step">
+      <div>
+        <h3>Prove it for every user</h3>
+        <p>You write the rule in Lean, then prove it. A test tries a few users. The proof covers every flag, every user ID and every percentage.</p>
+      </div>
+      <pre>/*SRC:Specs/FeatureFlags.lean::^def monotone::inRollout flag userId q = true*/</pre>
+    </div>
+    <div class="pair step">
+      <div>
+        <h3>Ask a colleague if it’s the right rule</h3>
+        <p>You can prove a rule and still have picked <a href="verification.html#discount">one that allows too much</a>. <code>leanto review</code> puts it into English, so people who don’t read Lean can check it too.</p>
+      </div>
+      <div class="said"><blockquote><!--RULE--></blockquote><p><span class="pass">✓ Proved</span> · <a href="verification.html#review">Try the rollout</a></p></div>
+    </div>
+    <div class="pair step">
+      <div>
+        <h3>Look for a sequence that breaks it</h3>
+        <p>Some bugs take several steps to show up. Take a different rule: a customer may use five credits, and each request costs two. <code>leanto check</code> tries every sequence of requests, up to a limit you set, and gives you the shortest one that goes wrong.</p>
+      </div>
+      <div class="said"><pre class="plain"><!--TRACE--></pre><p><span class="fail">✗ Over the limit</span> · <a href="verification.html#quota">Replay it and see the fix</a></p></div>
+    </div>
+  </section>
+
   <section id="trust">
-    <h2>What holds it up</h2>
-    <p style="max-width:68ch">On its way to your application a function takes four forms. Where the beam is solid, Lean’s kernel has checked a theorem saying that the two forms agree. The dashed end is tested against Lean’s answers and is not proved.</p>
+    <h2>Why you can trust the generated code</h2>
+    <p style="max-width:68ch">leanto could have a bug like any other program, so you don’t have to take its word for it. It gets from your function to a source file in three steps, and each one has to show that the answers stay the same. If any step can’t, you get an error and no file.</p>
     <!--BEAM-->
     <ol class="stages">
-      <li><strong>Lean definition</strong>What you wrote, as Lean elaborated it.<em>Proved for each function</em></li>
-      <li><strong>Core</strong>A small first-order language with its own <a href="https://github.com/jordw/leanto/blob/main/Leanto/Core/Core.lean">evaluation rules</a>.<em>Proved once per language</em></li>
-      <li><strong>Target model</strong>Statements, loops and objects, with <a href="https://github.com/jordw/leanto/blob/main/Leanto/Verification/JS.lean">their meaning</a> defined in Lean.<em>Tested, not proved</em></li>
-      <li><strong>Source file</strong>What the printer writes and your compiler reads.</li>
+      <li><strong>1. Simplify</strong>leanto rewrites your function in a <a href="https://github.com/jordw/leanto/blob/main/Leanto/Core/Core.lean">much smaller language</a>. It also writes a proof that both versions always give the same answer, and Lean checks that proof.<em>Proved for every function</em></li>
+      <li><strong>2. Translate</strong>The small version becomes loops, objects and numbers as your language has them. We proved once that this step never changes an answer, whatever the function, based on <a href="https://github.com/jordw/leanto/blob/main/Leanto/Verification/JS.lean">a description of each language</a>.<em>Proved once, for all functions</em></li>
+      <li><strong>3. Write the file</strong>leanto turns the result into text, reads the text back, and compares the two. This is a check and not a proof, so the beam is dashed here.<em>Checked for every function</em></li>
+      <li><strong>What you get</strong>An ordinary source file that your application calls like any other code.</li>
     </ol>
+    <p style="max-width:68ch;margin-top:30px">We also make sure that mistakes get caught, by making them on purpose. <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/Reject.lean">One test</a> swaps the two branches of an <code>if</code> during step 1, and the proof has to fail. <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/CheckWritten.lean">Another</a> changes one word of the text in step 3, thousands of times over, and the check has to catch every change that matters.</p>
   </section>
 
-  <section class="pair">
+  <section class="pair" id="limits">
     <div>
-      <h2>The translator can be wrong</h2>
-      <p>One pass turns a Lean term into core. A second writes a proof that the core evaluates to what the Lean function returns. Neither is trusted, because the kernel checks the theorem that comes out. If the translation is wrong, the proof fails and no files are written.</p>
-      <p>A <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/Reject.lean">test in the repo</a> takes the ballot comparison from Paxos, swaps the results of its branches and asks for a proof anyway. The build breaks if it gets one.</p>
-    </div>
-    <pre>/*SRC:tests/fixtures/small/Reject.lean::^partial def swapArms::^  \| e => e*/
-
--- for both the right code and the wrong code:
-/*SRC:tests/fixtures/small/Reject.lean::^    unless ::was \{r\}"*/</pre>
-  </section>
-
-  <section class="pair">
-    <div>
-      <h2>Core has nine kinds of expression</h2>
-      <p>There are no loops, closures or assignments, so the meaning of a program is nine evaluation rules, one for each form. Higher-order helpers become first-order copies on the way in.</p>
-      <p>On the way out, a function that ends by calling itself becomes a <code>while</code> loop. That is how <code>foldl</code> turns into the loop in the cart example, and the backend proof covers the change.</p>
-    </div>
-    <pre>/*SRC:Leanto/Core/Core.lean::^inductive E where::^  \| host \(f*/</pre>
-  </section>
-
-  <section class="pair">
-    <div>
-      <h2>Six languages share one theorem</h2>
-      <p>A backend says how its language holds numbers and what its operations do. Then it proves <code>op_ok</code>: given arguments that represent core values, each operation returns something that represents the core result.</p>
-      <p>With that, <code>ts_ok</code> covers any program that translates to the language. The name is left over from TypeScript, which came first.</p>
-    </div>
-    <div>
-      <pre>/*SRC:Leanto/Verification/ToJSRep.lean::^  op_ok \{D::Rep D τ v w*/</pre>
-      <table>
-        <thead><tr><th>Language</th><th>Holds a <code>Nat</code> as</th><th>Proof</th></tr></thead>
-        <tbody><!--BACKENDS--></tbody>
-      </table>
-      <details><summary>The statement of <code>ts_ok</code></summary>
-        <pre>/*SRC:Leanto/Verification/ToJSProof.lean::^theorem ts_ok ::Rep C.D r v w*/</pre>
-        <p><code>Ev P ρ e v</code> says that core expression <code>e</code> evaluates to <code>v</code>. <code>Rep</code> relates a core value to the value the target holds for it, and <code>Runs</code> runs a function in the target model.</p>
-      </details>
-    </div>
-  </section>
-
-  <section class="pair" id="specifications">
-    <div>
-      <h2>Your rules need their own proofs</h2>
-      <p>A bad refund rule is translated just as faithfully as a good one. You say what the rule must guarantee in Lean, and prove it there. <code>leanto review</code> prints each statement in English next to its proof status, so that someone who doesn’t read Lean can object to it.</p>
-    </div>
-    <div>
-      <h2>Model checking runs the same step</h2>
-      <p>Protocols and workflows are written as a step function. <code>leanto check</code> explores the states it can reach within a bound and prints the shortest path to a violation. Tag the step with <code>@[leanto]</code> and the function you checked is also the one you compile.</p>
-      <p>Try it: <a href="verification.html#quota">a quota bug</a>, <a href="verification.html#review">a rollout rule in English</a>, <a href="verification.html#discount">a specification that says too little</a>.</p>
-    </div>
-  </section>
-
-  <section class="pair">
-    <div>
-      <h2>What you still have to trust</h2>
-      <p>Lean’s kernel, and the dashed end of the beam. Generated programs in all six languages are run against answers computed by Lean to test it. The guide has <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">the full account</a>.</p>
+      <h2>What isn’t proved</h2>
+      <p>A proof is only as good as what it assumes. These are the parts you still have to trust. We test them by running generated programs in all six languages and comparing their answers with Lean’s.</p>
+      <p>The guide <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">goes into detail</a>.</p>
     </div>
     <ul class="unproved">
-      <li><strong>The printer</strong> writes the code that was modeled.</li>
-      <li><strong>The runtime and the language</strong> behave as the model says.</li>
-      <li><strong>Two conversions at the edge.</strong> Java copies a <code>List</code> into the runtime’s array, and Rust moves a <code>Vec</code> into its own.</li>
-      <li><strong>Your callbacks</strong> are pure and total, and agree with the Lean functions they stand in for.</li>
+      <li><strong>The language you run it on.</strong> The proofs rely on a description of each language, such as <a href="https://github.com/jordw/leanto/blob/main/Leanto/Backend/TypeScript/HostTS.lean">how JavaScript divides a <code>BigInt</code></a>. Lean can’t check that your runtime matches it.</li>
+      <li><strong>The check of the saved file.</strong> The <a href="https://github.com/jordw/leanto/tree/main/Leanto/Backend/Check">checker</a> is ordinary code and could have a bug. It also skips the code that validates and converts arguments.</li>
+      <li><strong>Reading and writing JSON text.</strong> Splitting JSON into pieces and quoting strings use each language’s own string functions.</li>
+      <li><strong>Lists passed to Java and Rust.</strong> Both copy or move your list into leanto’s own array type first.</li>
+      <li><strong>Functions you pass in.</strong> If your code hands leanto a callback, the proof assumes it behaves like the Lean function it stands for.</li>
     </ul>
   </section>
 
   <section id="subset">
-    <h2>The Lean it accepts</h2>
-    <p style="max-width:68ch">Only the functions you compile have to stay inside the subset. Specifications and proofs can use all of Lean. Anything outside it is refused with a line number and a reason.</p>
+    <h2>What you can write</h2>
+    <p style="max-width:68ch">leanto translates part of Lean: enough for pricing rules, permissions, parsers and state machines. If a function uses something else, you get the line and a suggestion, as shown here. Your proofs can use all of Lean.</p>
     <div class="pair" style="margin-top:28px">
       <dl>
-        <dt>Data</dt><dd><code>Nat</code>, <code>Int</code>, <code>UInt8</code> to <code>UInt64</code>, booleans, characters, strings, pairs, options, lists, arrays, structures, inductives that aren’t recursive, <code>Leanto.Map</code> and <code>Leanto.Set</code>.</dd>
-        <dt>Control</dt><dd>Pattern matching, folds and recursion.</dd>
-        <dt>Functions</dt><dd>Exports have concrete types. A helper can take a function if every call passes a known one.</dd>
-        <dt>Callbacks</dt><dd>An export can take a host function of one or two scalar arguments.</dd>
-        <dt>I/O</dt><dd>Stays in your application. <code>Leanto.Workflow</code> models the requests and responses.</dd>
+        <dt>Data</dt><dd><code>Nat</code>, <code>Int</code>, <code>UInt8</code> to <code>UInt64</code>, booleans, characters, strings, pairs, options, lists, arrays, structures, <code>Leanto.Map</code> and <code>Leanto.Set</code>. Your own types can have several cases, but can’t be recursive yet.</dd>
+        <dt>Control</dt><dd>Pattern matching, folds and recursion. No <code>for</code> loops yet.</dd>
+        <dt>Functions</dt><dd>A function you export can’t be generic. A helper can take another function as an argument, if every call names which one.</dd>
+        <dt>Callbacks</dt><dd>Your application can pass in a function that takes one or two numbers, strings or booleans.</dd>
+        <dt>I/O</dt><dd>Network calls and storage stay in your application. <code>Leanto.Workflow</code> lets you describe the requests and replies, and check the logic between them.</dd>
       </dl>
       <pre class="plain">/*SRC:docs/guide.md::^Logic\.lean:12::^leanto: Logic: 4 of 5*/</pre>
     </div>

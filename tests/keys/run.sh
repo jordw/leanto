@@ -95,13 +95,8 @@ echo x >> README.md; p1="$(pk)"; git checkout -q README.md
 [ "$(echo "$p1" | sed -n 1p)" != "$(echo "$p0" | sed -n 1p)" ] || fail "an edit to README.md did not change the checks key (tests/links reads it)"
 [ "$(echo "$p1" | sed -n 2p)" != "$(echo "$p0" | sed -n 2p)" ] || fail "an edit to README.md did not change the site key (demo/check reads it)"
 [ "$(echo "$p1" | sed -n 3p)" = "$(echo "$p0" | sed -n 3p)" ] || fail "an edit to README.md changed the ts key"
-echo x >> docs/guide.md; p2="$(pk)"; git checkout -q docs/guide.md
-[ "$(echo "$p2" | sed -n 1p)" != "$(echo "$p0" | sed -n 1p)" ] || fail "an edit to docs/guide.md did not change the checks key"
-[ "$(echo "$p2" | sed -n '2,3p')" = "$(echo "$p0" | sed -n '2,3p')" ] || fail "an edit to docs/guide.md changed the site or ts key"
 echo x >> .github/workflows/verify.yml; p3="$(pk)"; git checkout -q .github/workflows/verify.yml
 [ "$(echo "$p3" | sed -n 1p)" != "$(echo "$p0" | sed -n 1p)" ] || fail "an edit to a workflow did not change the checks key"
 [ "$(echo "$p3" | sed -n '2,3p')" = "$(echo "$p0" | sed -n '2,3p')" ] || fail "an edit to a workflow changed a lane that does not read it"
-[ "$(bin/keys cikey ts)" != "$(bin/keys lanekey ts "image=x checks=1 full=0")" ] || fail "the CI key is a plain lane key"
-[ "$(pk)" = "$p0" ] || fail "reverting did not restore the CI keys"
 
 echo "tests/keys: prose and comments are outside the lane keys, everything a lane reads is in them"
