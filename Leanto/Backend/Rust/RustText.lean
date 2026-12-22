@@ -272,8 +272,9 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
     Kernel.addThm { name := rb ++ `world_ok, levelParams := [], type := isTrue (mkApp (mkConst ``Tree.W.ok) W), value := refl }
     let args := #[C, cx, U, F]
     let n := tails.size - 1
-    -- (what the names are is worked out again in each: a file of up to so many functions has one)
-    let chunk := 150
+    -- (what the names are is worked out again in each, and the kernel keeps what it worked out until the end of one: fewer take less
+    -- time and more memory)
+    let chunk := 40
     let mut pf := mkAppN (mkConst ``Tree.written_nil) args
     for i in ((List.range ((n + chunk - 1) / chunk)).map (· * chunk)).reverse do
       let k := min chunk (n - i)
