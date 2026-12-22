@@ -29,10 +29,12 @@ structure Cx where
   vars : List (String × String × Ty) := []
   /-- the names in use -/
   taken : List String := []
-  /-- the constructor of the value at a path, and the names that a pattern gave its fields -/
-  facts : List (List String × String × Option (List (String × String))) := []
-  /-- constructors that the value at a path hasn't -/
-  nots : List (List String × String) := []
+  /-- variables that have no value yet -/
+  unset : List String := []
+  /-- the type and the constructor of the value at a path, and the names that a pattern gave its fields -/
+  facts : List (List String × Ty × String × Option (List (String × String))) := []
+  /-- constructors that the value at a path hasn't, which is of that type -/
+  nots : List (List String × Ty × String) := []
 
 /-- `x.f.g`, the last first. -/
 def key : JE → Option (List String)
@@ -42,12 +44,12 @@ def key : JE → Option (List String)
   | _ => none
 
 def Cx.data (c : Cx) : Ty → Option Data | .data l => c.types.lookup l | _ => none
-/-- The constructor that the value at `e` is known to have. -/
-def Cx.known (c : Cx) (d : Data) (e : JE) : Option (String × Option (List (String × String))) := do
+/-- The constructor that the value at `e`, of type `t`, is known to have. -/
+def Cx.known (c : Cx) (t : Ty) (d : Data) (e : JE) : Option (String × Option (List (String × String))) := do
   let k ← key e
-  match c.facts.find? (·.1 == k) with
-  | some f => some f.2
-  | none => match d.ctors.filter fun (n, _) => !c.nots.contains (k, n) with
+  match c.facts.find? fun f => decide (f.1 = k) with
+  | some f => if f.2.1 = t then some f.2.2 else none
+  | none => match d.ctors.filter fun (n, _) => !c.nots.any fun f => decide (f = (k, t, n)) with
     | [(n, _)] => some (n, none)
     | _ => none
 def listOf (t : Ty) : Ty := .data ("List<" ++ t.key ++ ">")
@@ -62,13 +64,10 @@ def says (b : Bool) : JE → List (JE × String) × List (JE × String)
   | .and x y => if b then ((says b x).1 ++ (says b y).1, (says b x).2 ++ (says b y).2) else ([], [])
   | .or x y => if b then ([], []) else ((says b x).1 ++ (says b y).1, (says b x).2 ++ (says b y).2)
   | _ => ([], [])
-def Cx.learn' (c : Cx) (b : Bool) (e : JE) : Cx :=
-  { c with facts := (says b e).1.filterMap (fun (e, s) => (key e).map (·, s, none)) ++ c.facts
-           nots := (says b e).2.filterMap (fun (e, s) => (key e).map (·, s)) ++ c.nots }
 /-- `x` has a new value. -/
 def Cx.forget (c : Cx) (x : String) : Cx :=
   let other (k : List String) : Bool := k.getLast? != some x
-  { c with facts := c.facts.filter (other ·.1), nots := c.nots.filter (other ·.1) }
+  { c with unset := c.unset.filter (· != x), facts := c.facts.filter (other ·.1), nots := c.nots.filter (other ·.1) }
 
 /-- The type of `e`, if it is known without knowing what it is for. -/
 def ty (c : Cx) (e : JE) : Option Ty :=
@@ -77,8 +76,9 @@ def ty (c : Cx) (e : JE) : Option Ty :=
   | .big _ nat => some (if nat then .nat else .int)
   | .num .. => some .char
   | .mem e f => do
-    let d ← c.data (← ty c e)
-    let ts : List (String × List (String × Ty)) := match c.known d e with | some (k, _) => d.ctors.filter (·.1 == k) | none => d.ctors
+    let t ← ty c e
+    let d ← c.data t
+    let ts : List (String × List (String × Ty)) := match c.known t d e with | some (k, _) => d.ctors.filter (·.1 == k) | none => d.ctors
     match ts.filterMap fun (_, fs) => fs.lookup f with
     | t :: r => if r.all (· == t) then some t else none
     | [] => none
@@ -86,7 +86,7 @@ def ty (c : Cx) (e : JE) : Option Ty :=
   | .call f _ => (c.sigs.lookup f).map (·.2)
   | .host f _ _ => do some (← ty c f).uncurry.2
   | .bool _ | .not _ | .and .. | .or .. | .isNull _ | .eqs .. | .ncmp .. => some boolTy
-  | .cond q a b => match ty (c.learn' true q) a with | some t => some t | none => ty (c.learn' false q) b
+  | .cond _ a b => match ty c a with | some t => some t | none => ty c b
   | .spread e _ _ => ty c e
   | .str _ | .obj .. | .arr _ | .null => none
   | .prim o es => match o with
@@ -103,19 +103,35 @@ def ty (c : Cx) (e : JE) : Option Ty :=
     | .arrToList => match es with | a :: _ => (ty c a).bind arrOf |>.map listOf | [] => none
     | .natLt | .natLe | .natEq | .intLt | .intLe | .intEq | .strEq | .strLt => some boolTy
 
+def Cx.learn' (c : Cx) (b : Bool) (e : JE) : Cx :=
+  let at' (p : JE × String) : Option (List String × Ty × String) := do some (← key p.1, ← ty c p.1, p.2)
+  { c with facts := (says b e).1.filterMap (fun p => (at' p).map fun f => (f.1, f.2.1, f.2.2, none)) ++ c.facts
+           nots := (says b e).2.filterMap at' ++ c.nots }
 /-- `e` with the test for an empty option as the test for its constructor, and without tests of literals. -/
-def norm (c : Cx) : JE → JE
+def norm (c : Cx) (e : JE) : JE := match e with
   | .isNull e => match key e, (ty c e).bind c.data with
     | some _, some d => match d.kind, d.ctors with | .opt, (n, _) :: _ => .eqs (.mem e "tag") n | _, _ => .isNull e
     | _, _ => .isNull e
   | .ncmp o (.num a _) (.num b _) => .bool (o.run a b)
   | .not e => match norm c e with | .bool b => .bool (!b) | .not e => e | e => .not e
   | .and a b => match norm c a, norm c b with
-    | .bool true, b | b, .bool true => b | .bool false, _ => .bool false | a, b => .and a b
+    | .bool true, _ => b | _, .bool true => a | .bool false, _ => .bool false | _, _ => .and a b
   | .or a b => match norm c a, norm c b with
-    | .bool false, b | b, .bool false => b | .bool true, _ => .bool true | a, b => .or a b
+    | .bool false, _ => b | _, .bool false => a | .bool true, _ => .bool true | _, _ => .or a b
   | e => e
-def Cx.learn (c : Cx) (b : Bool) (e : JE) : Cx := c.learn' b (norm c e)
+/-- What is known where `e` is `b`. -/
+def Cx.learn (c : Cx) (b : Bool) (e : JE) : Cx := match e with
+  | .and x y => if b then (c.learn true x).learn true y else c
+  | .or x y => if b then c else (c.learn false x).learn false y
+  | .not e => c.learn (!b) e
+  | e => c.learn' b (norm c e)
+
+/-- The values of which that says something. -/
+def told (c : Cx) (b : Bool) (e : JE) : List JE := match e with
+  | .and x y => if b then told c b x ++ told c b y else []
+  | .or x y => if b then [] else told c b x ++ told c b y
+  | .not e => told c (!b) e
+  | e => ((says b (norm c e)).1 ++ (says b (norm c e)).2).map (·.1)
 
 /-! ## Trees -/
 
@@ -185,216 +201,243 @@ def Cx.test (c : Cx) (q : JE) : Option (JE × String × Bool) := do
 
 /-- Names for the fields of what constructor `k` made at `e`, the names in use, and what is known then. -/
 def Cx.name (c : Cx) (e : JE) (k : String) : Option (List (String × String) × Data × Cx) := do
-  let d ← (ty c e).bind c.data
+  let t ← ty c e
+  let d ← c.data t
   let p ← key e
   let hint (f : String) : String := if d.kind != .opt then f else match e with | .mem _ g => if g == "val" then "value" else g | _ => "value"
   let (fs, taken) := ((d.ctors.lookup k).getD []).foldl (init := (([] : List (String × String)), c.taken)) fun (fs, taken) (f, _) =>
     let y := c.free taken (hint f)
     (fs ++ [(f, y)], y :: taken)
-  some (fs, d, { c with facts := (p, k, some fs) :: c.facts, taken })
+  some (fs, d, { c with facts := (p, t, k, some fs) :: c.facts, taken })
 
-/-! ## Expressions -/
+/-! ## Expressions
 
-mutual
-/-- `e`, a value of type `t`. -/
-def ex : Nat → Cx → Ty → JE → Option RE
-  | 0, _, _, _ => none
-  | n + 1, c, t, e =>
-    -- a value of the type that it is known to have
-    let on (c : Cx) (e : JE) : Option RE := do ex n c (← ty c e) e
-    let side (c : Cx) (e : JE) (lit : Bool) : Option RE := match (if lit then small e else none) with | some x => some x | none => on c e
-    let compare (o : Cmp) (no : Bool) (a b : JE) : Option RE := do some (.bin (sign o no) (← side c a ((small b).isNone)) (← side c b true))
-    let strEq (no : Bool) (a b : JE) : Option RE := do
-      if b matches .str "" then
-        let x := RE.method (← ex n c .str a) "is_empty" []
-        some (if no then .un "!" x else x)
-      else some (.bin (if no then "!=" else "==") (← ex n c .str a) (← ex n c .str b))
-    -- two characters, or numbers of fixed width
-    let plain (o : Cmp) (no : Bool) (a b : JE) : Option RE := do
-      let tyN (e : JE) : Option Ty := match e with | .num _ false => none | .num _ true => some .char | e => ty c e
-      let ta := tyN a; let tb := tyN b
-      let t := ta <|> tb
-      let same := match ta, tb with | some a, some b => a == b | _, _ => true
-      let side (e : JE) (t' : Option Ty) : Option RE := do
-        match e, t with
-        | .num n _, some .char => some (if same && decide n.isValidChar then .chr n else num n)
-        | .num n _, _ => some (num n)
-        | e, _ =>
-          let x ← ex n c (t'.getD .char) e
-          let cast := if same then (match a, b with | .num n _, _ | _, .num n _ => t == some .char && !decide n.isValidChar | _, _ => false) else true
-          some (if cast then .cast x "u64" else x)
-      some (.bin (sign o no) (← side a ta) (← side b tb))
-    let isNull (e : JE) (no : Bool) : Option RE := do
-      let t ← ty c e
-      let d ← c.data t
-      let (e, k) := if d.kind == .list then tails e else (e, 0)
-      let x ← ex n c t e
-      let un (q : RE) : RE := if no then .un "!" q else q
-      if k > 0 then some (un (.method x "ends_at" [num k])) else
-      match d.kind with
-      | .opt => some (.method x (if no then "is_some" else "is_none") [])
-      | _ => some (un (.method x "is_empty" []))
-    match norm c e with
-    | .var x => (c.vars.lookup x).map fun y => .path [y.1]
-    | .big i nat =>
-      let t := if nat then "Nat" else "Int"
-      some (if i == 0 then .path [t, "ZERO"] else match small (.big i nat) with
-        | some n => call [t, "from"] [n]
-        | none => call [t, "lit"] [.str (toString i)])
-    | .num n char => some (if char then .chr n else num n)
-    | .str s => match t with
-      | .str => some (.str s)
-      | t => do let d ← c.data t; if d.shape == .enum then some (.path (c.ctor d s)) else none
-    | .bool b => some (bool b)
-    | .null => do
-      match (← c.data t).kind with
-      | .list => some (call ["rt", "List", "new"] []) | .map => some (call ["rt", "Map", "new"] []) | _ => some (.path ["None"])
-    | .obj fs es => do
-      let d ← c.data t
-      let make (k : String) (es : List JE) : Option (List (String × RE)) := do
-        let ts ← d.ctors.lookup k
-        if ts.length ≠ es.length then none else some ((ts.map (·.1)).zip (← exs n c (ts.map (·.2)) es))
-      let struct (p : List String) (fs : List (String × RE)) : RE := if fs.isEmpty then .path p else .struct p (fs.map fun (f, a) => (c.field f, a)) none
-      match d.shape, d.kind, d.ctors, es with
-      | .union, _, _, .str k :: es => if fs.head? == some "tag" then do some (struct (c.ctor d k) (← make k es)) else none
-      | .struct, _, [(k, _)], _ => do some (struct (base d) (← make k es))
-      | .nul, .opt, [_, (k, _)], _ => do some (call ["Some"] ((← make k es).map (·.2)))
-      | .nul, .list, [_, (k, _)], _ => do some (rt "cons" ((← make k es).map (·.2)))
-      | .nul, .map, [_, (k, _)], _ => do some (rt "node" ((← make k es).map (·.2)))
-      | _, _, _, _ => none
-    | .arr es => do match (← c.data t).ctors with
-      | [(_, ts)] => if ts.length ≠ es.length then none else do some (.tuple (← exs n c (ts.map (·.2)) es))
-      | _ => none
-    | .spread e fs es => do
-      let d ← c.data t
-      match d.shape, d.ctors with
-      | .struct, [(_, ts)] =>
-        let new := ts.filterMap fun (f, t) => ((fs.zip es).lookup f).map fun e => (f, t, e)
-        let as ← exs n c (new.map (·.2.1)) (new.map (·.2.2))
-        let b ← ex n c t e
-        some (.struct (base d) ((new.map (c.field ·.1)).zip as) (if new.length == ts.length then none else some b))
-      | _, _ => none
-    | .mem e f => do
-      let t ← ty c e
-      let d ← c.data t
-      let named : Option RE := match c.known d e with | some (_, some fs) => (fs.lookup f).map fun y => .path [y] | _ => none
-      match d.kind, d.shape with
-      | .opt, _ => do match named with | some x => some x | none => some (.method (← ex n c t e) "unwrap" [])
-      | _, .union => match named with
-        | some x => some x
-        | none => do some (.matchE (← ex n c t e) [([c.pattern d (← c.known d e).1 [(f, "x")]], .path ["x"]), ([.wild], .unreachable)])
-      | .list, _ =>
-        if f == "tail" then do some (.method (← ex n c t e) "tail" []) else
-        let (e, k) := tails e
-        let x ← ex n c t e
-        some (if k == 0 then .method x "head" [] else .method x "nth" [num k])
-      | .map, _ => do some (.field (.method (← ex n c t e) "node" []) f)
-      | _, _ => do some (.field (← ex n c t e) (c.field f))
-    | .idx e i => do some (.field (← on c e) (toString i))
-    | .isNull e => isNull e false
-    | .not (.isNull e) => isNull e true
-    | .eqs (.mem e "tag") s => do
-      let t ← ty c e
-      let d ← c.data t
-      if d.kind == .opt then some (.method (← ex n c t e) (if d.ctors.head?.map (·.1) == some s then "is_none" else "is_some") [])
-      else some (.isMatch (← ex n c t e) [c.pattern d s []])
-    | .eqs e s => do let t ← ty c e; some (.bin "==" (← ex n c t e) (.path (c.ctor (← c.data t) s)))
-    | .not (.eqs (.mem e "tag") s) => do
-      let d ← (ty c e).bind c.data
-      match d.kind, d.ctors.find? (·.1 != s) with
-      | .opt, some (k, _) => ex n c boolTy (.eqs (.mem e "tag") k)
-      | _, _ => do some (.un "!" (← ex n c boolTy (.eqs (.mem e "tag") s)))
-    | .not (.eqs e s) => do let t ← ty c e; some (.bin "!=" (← ex n c t e) (.path (c.ctor (← c.data t) s)))
-    | .ncmp o a b => plain o false a b
-    | .not (.ncmp o a b) => plain o true a b
-    | .not (.prim .natEq [a, b]) | .not (.prim .intEq [a, b]) => compare .eq true a b
-    | .not (.prim .natLt [a, b]) | .not (.prim .intLt [a, b]) => compare .lt true a b
-    | .not (.prim .natLe [a, b]) | .not (.prim .intLe [a, b]) => compare .le true a b
-    | .not (.prim .strEq [a, b]) => strEq true a b
-    | .not e => do some (.un "!" (← ex n c boolTy e))
-    | .and a b => do some (.bin "&&" (← ex n c boolTy a) (← ex n (c.learn true a) boolTy b))
-    | .or a b => do some (.bin "||" (← ex n c boolTy a) (← ex n (c.learn false a) boolTy b))
-    | .cond q a b =>
-      let one (e : RE) : B := .mk [] (some e)
-      let either : Option RE := do some (.ifE (← ex n c boolTy q) (one (← ex n (c.learn true q) t a)) (some (one (← ex n (c.learn false q) t b))))
-      match c.test (norm c q) with
-      | some (x, k, yes) => do
-        let (a, b) := if yes then (a, b) else (b, a)
-        let (fs, d, c') ← c.name x k
-        let a' ← ex n c' t a
-        let fs := fs.filter fun f => uses f.2 a'
-        if fs.isEmpty then either
-        else some (.ifLet (c.pattern d k fs) (← on c x) (one a') (some (one (← ex n (c.learn (!yes) q) t b))))
-      | none => either
-    | .call f es => do some (call [← c.fns.lookup f] (← exs n c (← c.sigs.lookup f).1 es))
-    | .host f _ es => do some (.call (← on c f) (← exs n c (← ty c f).uncurry.1 es))
-    | .prim o es =>
-      let arith (s : String) (t : Ty) (a b : JE) : Option RE :=
-        let side (e : JE) (lit : Bool) : Option RE := match (if lit then small e else none) with | some x => some x | none => ex n c t e
-        do some (.bin s (← side a ((small b).isNone)) (← side b true))
-      let wide (w : Nat) (e : JE) : Option RE := match e with
-        | .prim (.uOfNat _) [.big n _] => some (.int (n.toNat % 2 ^ w) (some w))
-        | e => ex n c (.u w) e
-      let wrapping (m : String) (w : Nat) (a b : JE) : Option RE := do some (.method (← wide w a) m [← ex n c (.u w) b])
-      match o, es with
-      | .natAdd, [a, b] => arith "+" .nat a b | .intAdd, [a, b] => arith "+" .int a b
-      | .natMul, [a, b] => arith "*" .nat a b | .intMul, [a, b] => arith "*" .int a b
-      | .natSub, [a, b] => arith "-" .nat a b | .intSub, [a, b] => arith "-" .int a b
-      | .natDiv, [a, b] => arith "/" .nat a b | .intDiv, [a, b] => arith "/" .int a b
-      | .natMod, [a, b] => arith "%" .nat a b | .intMod, [a, b] => arith "%" .int a b
-      | .natLt, [a, b] | .intLt, [a, b] => compare .lt false a b
-      | .natLe, [a, b] | .intLe, [a, b] => compare .le false a b
-      | .natEq, [a, b] | .intEq, [a, b] => compare .eq false a b
-      | .strEq, [a, b] => strEq false a b
-      | .strLt, [a, b] => do some (rt "str_lt" (← exs n c [.str, .str] [a, b]))
-      | .strAppend, [a, b] => do some (.bin "+" (← ex n c .str a) (← ex n c .str b))
-      | .intOfNat, [.big i _] => ex n c .int (.big i false)
-      | .intOfNat, [a] => do some (call ["Int", "from"] [← ex n c .nat a])
-      | .charToNat, [a] => do some (call ["Nat", "from"] [.cast (← ex n c .char a) "u64"])
-      | .uToNat w, [a] => do
-        let x ← ex n c (.u w) a
-        some (call ["Nat", "from"] [if w == 64 then x else .cast x "u64"])
-      | .intToNat, [a] => do some (.method (← ex n c .int a) "to_nat" [])
-      | .uOfNat w, [.big n _] => some (num (n.toNat % 2 ^ w))
-      | .uOfNat w, [.prim (.uToNat v) [x]] => do
-        let x ← ex n c (.u v) x
-        some (if v == w then x else .cast x s!"u{w}")
-      | .uOfNat w, [.prim .charToNat [x]] => do
-        let x := RE.cast (← ex n c .char x) "u32"
-        some (if w == 32 then x else .cast x s!"u{w}")
-      | .uOfNat w, [a] => do some (.method (← ex n c .nat a) s!"to_u{w}_wrapping" [])
-      | .uAdd w, [a, b] => wrapping "wrapping_add" w a b
-      | .uSub w, [a, b] => wrapping "wrapping_sub" w a b
-      | .uMul w, [a, b] => wrapping "wrapping_mul" w a b
-      | .uXor w, [a, b] => do some (.bin "^" (← ex n c (.u w) a) (← ex n c (.u w) b))
-      | .uShr w, [a, b] => do
-        let y ← match b with
-          | .prim (.uOfNat _) [.big n _] => some (num (n.toNat % 2 ^ w % w))
-          | _ => do some (RE.bin "&" (← ex n c (.u w) b) (num (w - 1)))
-        some (.bin ">>" (← wide w a) y)
-      | .strChars, [a] => do some (rt "chars" [← ex n c .str a])
-      | .strOfChars, [a] => do some (rt "string" [← ex n c (listOf .char) a])
-      | .natRepr, [a] => do some (.method (← ex n c .nat a) "to_string" [])
-      | .charOfNat, [a] => do some (rt "char_of_nat" [← ex n c .nat a])
-      | .arrEmpty _, [] => some (call ["rt", "Array", "new"] [])
-      | .arrSize, [a] => do some (.method (← on c a) "size" [])
-      | .arrGet, [a, .big i _] => do some (.index (← on c a) (num i.toNat))
-      | .arrGet, [a, i] => do some (.index (← on c a) (rt "index" [← ex n c .nat i]))
-      | .arrSet, [a, i, x] => do some (rt "set" (← exs n c [.nat, ← arrOf t, t] [i, x, a]))
-      | .arrPush, [a, x] => do some (rt "push" (← exs n c [← arrOf t, t] [x, a]))
-      | .arrAppend, [a, b] => do some (rt "append" (← exs n c [t, t] [a, b]))
-      | .arrSlice, [a, i, j] => do some (rt "slice" (← exs n c [t, .nat, .nat] [a, i, j]))
-      | .arrOfList, [a] => do some (rt "array" [← ex n c (listOf (← arrOf t)) a])
-      | .arrToList, [a] => do some (rt "list_of" [← ex n c (.arr (← elemOf c t)) a])
-      | .listRevAppend, [a, b] => if b matches .null then do some (rt "reverse" [← ex n c t a]) else do some (rt "reverse_onto" (← exs n c [t, t] [a, b]))
-      | _, _ => none
-def exs : Nat → Cx → List Ty → List JE → Option (List RE)
-  | 0, _, _, _ => none
-  | n + 1, c, ts, es => match ts, es with
-    | [], [] => some []
-    | t :: ts, e :: es => do some ((← ex n c t e) :: (← exs n c ts es))
-    | _, _ => none
+Each form is a function of `r`, which writes the expressions in it. -/
+
+/-- `r c t e`: the tree of `e`, a value of type `t`. -/
+abbrev Rec := Cx → Ty → JE → Option RE
+/-- Expressions of the types `ts`. -/
+def all (r : Ty → JE → Option RE) : List Ty → List JE → Option (List RE)
+  | [], [] => some []
+  | t :: ts, e :: es => do some ((← r t e) :: (← all r ts es))
+  | _, _ => none
+section
+variable (r : Rec) (c : Cx)
+
+/-- A value of the type that it is known to have. -/
+def on (e : JE) : Option RE := do r c (← ty c e) e
+def orNot (no : Bool) (x : RE) : RE := if no then .un "!" x else x
+/-- An operand of type `t`; `lit`: the other one says what type a literal is of. -/
+def side (t : Ty) (e : JE) (lit : Bool) : Option RE := match (if lit then small e else none) with | some x => some x | none => r c t e
+/-- An operator on two values of type `t`. -/
+def arith (s : String) (t : Ty) (a b : JE) : Option RE := do some (.bin s (← side r c t a (small b).isNone) (← side r c t b true))
+def strEq (no : Bool) (a b : JE) : Option RE := do
+  if b matches .str "" then some (orNot no (.method (← r c .str a) "is_empty" []))
+  else some (.bin (if no then "!=" else "==") (← r c .str a) (← r c .str b))
+def tyN (e : JE) : Option Ty := match e with | .num _ false => none | .num _ true => some .char | e => ty c e
+/-- One of two characters, or numbers of fixed width. `t`: the type of both, if they have one; `u64`: they haven't. -/
+def exNum (t : Option Ty) (wide : Bool) (e : JE) : Option RE := match e with
+  | .num n _ => some (if t == some .char && !wide then .chr n else num n)
+  | e => do let x ← r c (← ty c e) e; some (if wide then .cast x "u64" else x)
+def exCmp (o : Cmp) (no : Bool) (a b : JE) : Option RE := do
+  let bad : JE → Bool | .num n _ => !decide n.isValidChar | _ => false
+  let t := tyN c a <|> tyN c b
+  let wide := match tyN c a, tyN c b with
+    | some ta, some tb => ta != tb || ta == .char && (bad a || bad b)
+    | _, _ => t == some .char && (bad a || bad b)
+  some (.bin (sign o no) (← exNum r c t wide a) (← exNum r c t wide b))
+def exNull (e : JE) (no : Bool) : Option RE := do
+  let t ← ty c e
+  let d ← c.data t
+  match d.kind with
+  | .opt => some (.method (← r c t e) (if no then "is_some" else "is_none") [])
+  | .list =>
+    if (tails e).2 == 0 then some (orNot no (.method (← r c t e) "is_empty" []))
+    else some (orNot no (.method (← r c t (tails e).1) "ends_at" [num (tails e).2]))
+  | _ => some (orNot no (.method (← r c t e) "is_empty" []))
+def exStr (t : Ty) (s : String) : Option RE := match t with
+  | .str => some (.str s)
+  | t => do let d ← c.data t; if d.shape == .enum then some (.path (c.ctor d s)) else none
+def exEmpty (t : Ty) : Option RE := do
+  match (← c.data t).kind with
+  | .list => some (call ["rt", "List", "new"] []) | .map => some (call ["rt", "Map", "new"] []) | .opt => some (.path ["None"]) | _ => none
+/-- The fields `ts` at `es`. -/
+def exFields (ts : List (String × Ty)) (es : List JE) : Option (List (String × RE)) := do
+  some ((ts.map (c.field ·.1)).zip (← all (r c) (ts.map (·.2)) es))
+def exObj (t : Ty) (fs : List String) (es : List JE) : Option RE := do
+  let d ← c.data t
+  let struct (p : List String) (fs : List (String × RE)) : RE := if fs.isEmpty then .path p else .struct p fs none
+  match d.kind, d.shape, d.ctors with
+  | .opt, _, [_, (_, ts)] => if fs == ts.map (·.1) then do some (call ["Some"] (← all (r c) (ts.map (·.2)) es)) else none
+  | .list, _, [_, (_, ts)] => if fs == ts.map (·.1) then do some (rt "cons" (← all (r c) (ts.map (·.2)) es)) else none
+  | .map, _, [_, (_, ts)] => if fs == ts.map (·.1) then do some (rt "node" (← all (r c) (ts.map (·.2)) es)) else none
+  | _, .struct, [(_, ts)] => if fs == ts.map (·.1) then do some (struct (base d) (← exFields r c ts es)) else none
+  | _, .union, _ => match es with
+    | .str k :: es => do
+      let ts ← d.ctors.lookup k
+      if fs == "tag" :: ts.map (·.1) then some (struct (c.ctor d k) (← exFields r c ts es)) else none
+    | _ => none
+  | _, _, _ => none
+def exTuple (t : Ty) (es : List JE) : Option RE := do
+  let d ← c.data t
+  match d.shape, d.ctors with
+  | .pair, [(_, ts)] => do some (.tuple (← all (r c) (ts.map (·.2)) es))
+  | _, _ => none
+def exSpread (t : Ty) (e : JE) (fs : List String) (es : List JE) : Option RE := do
+  let d ← c.data t
+  match d.shape, d.ctors with
+  | .struct, [(_, ts)] =>
+    let new := ts.filterMap fun (f, t) => ((fs.zip es).lookup f).map fun e => (f, t, e)
+    let as ← all (r c) (new.map (·.2.1)) (new.map (·.2.2))
+    let b ← r c t e
+    some (.struct (base d) ((new.map (c.field ·.1)).zip as) (if new.length == ts.length then none else some b))
+  | _, _ => none
+/-- The name that a pattern gave field `f` of the value at `e`. -/
+def Cx.named (c : Cx) (t : Ty) (d : Data) (e : JE) (f : String) : Option String := do ((← (← c.known t d e).2)).lookup f
+def exMem (e : JE) (f : String) : Option RE := do
+  let t ← ty c e
+  let d ← c.data t
+  match d.kind with
+  | .opt => match c.named t d e f with | some y => some (.path [y]) | none => do some (.method (← r c t e) "unwrap" [])
+  | .list =>
+    if f == "tail" then do some (.method (← r c t e) "tail" [])
+    else if (tails e).2 == 0 then do some (.method (← r c t e) "head" [])
+    else do some (.method (← r c t (tails e).1) "nth" [num (tails e).2])
+  | .map => do some (.field (.method (← r c t e) "node" []) f)
+  | _ => match d.shape with
+    | .union => match c.named t d e f with
+      | some y => some (.path [y])
+      | none => do some (.matchE (← r c t e) [([c.pattern d (← c.known t d e).1 [(f, "x")]], .path ["x"]), ([.wild], .unreachable)])
+    | _ => do some (.field (← r c t e) (c.field f))
+/-- Whether constructor `s` made `e`, or not. -/
+def exTag (e : JE) (s : String) (no : Bool) : Option RE := do
+  let t ← ty c e
+  let d ← c.data t
+  if d.kind == .opt then some (.method (← r c t e) (if (d.ctors.head?.map (·.1) == some s) != no then "is_none" else "is_some") [])
+  else some (orNot no (.isMatch (← r c t e) [c.pattern d s []]))
+def exIs (e : JE) (s : String) (no : Bool) : Option RE := do
+  let t ← ty c e
+  some (.bin (if no then "!=" else "==") (← r c t e) (.path (c.ctor (← c.data t) s)))
+def exNot (e : JE) : Option RE := match e with
+  | .isNull e => exNull r c e true
+  | .eqs (.mem e "tag") s => exTag r c e s true
+  | .eqs e s => exIs r c e s true
+  | .ncmp o a b => exCmp r c o true a b
+  | .prim .natEq [a, b] => do some (.bin "!=" (← side r c .nat a (small b).isNone) (← side r c .nat b true))
+  | .prim .intEq [a, b] => do some (.bin "!=" (← side r c .int a (small b).isNone) (← side r c .int b true))
+  | .prim .natLt [a, b] => arith r c ">=" .nat a b
+  | .prim .intLt [a, b] => arith r c ">=" .int a b
+  | .prim .natLe [a, b] => arith r c ">" .nat a b
+  | .prim .intLe [a, b] => arith r c ">" .int a b
+  | .prim .strEq [a, b] => strEq r c true a b
+  | e => do some (.un "!" (← r c boolTy e))
+def one (e : RE) : B := .mk [] (some e)
+def exIf (t : Ty) (q a b : JE) : Option RE := do
+  some (.ifE (← r c boolTy q) (one (← r (c.learn true q) t a)) (some (one (← r (c.learn false q) t b))))
+def exCond (t : Ty) (q a b : JE) : Option RE :=
+  match c.test (norm c q) with
+  | some (x, k, yes) => do
+    let (fs, d, c') ← c.name x k
+    let a' ← r c' t (if yes then a else b)
+    let fs := fs.filter fun f => uses f.2 a'
+    if fs.isEmpty then exIf r c t q a b
+    else some (.ifLet (c.pattern d k fs) (← on r c x) (one a') (some (one (← r (c.learn (!yes) q) t (if yes then b else a)))))
+  | none => exIf r c t q a b
+/-- A number whose width its text says. -/
+def exWide (w : Nat) (e : JE) : Option RE := match e with
+  | .prim (.uOfNat _) [.big n _] => some (.int (n.toNat % 2 ^ w) (some w))
+  | e => r c (.u w) e
+def exOfNat (w : Nat) (e : JE) : Option RE := match e with
+  | .big n _ => some (num (n.toNat % 2 ^ w))
+  | .prim (.uToNat v) [x] => do let x ← r c (.u v) x; some (if v == w then x else .cast x ("u" ++ toString w))
+  | .prim .charToNat [x] => do let x := RE.cast (← r c .char x) "u32"; some (if w == 32 then x else .cast x ("u" ++ toString w))
+  | a => do some (.method (← r c .nat a) ("to_u" ++ toString w ++ "_wrapping") [])
+def exBy (w : Nat) (e : JE) : Option RE := match e with
+  | .prim (.uOfNat _) [.big n _] => some (num (n.toNat % 2 ^ w % w))
+  | e => do some (.bin "&" (← r c (.u w) e) (num (w - 1)))
+def exOp (t : Ty) (o : Op) (es : List JE) : Option RE :=
+  let fn (f : String) (ts : List Ty) (es : List JE) : Option RE := do some (rt f (← all (r c) ts es))
+  match o, es with
+  | .natAdd, [a, b] => arith r c "+" .nat a b | .intAdd, [a, b] => arith r c "+" .int a b
+  | .natMul, [a, b] => arith r c "*" .nat a b | .intMul, [a, b] => arith r c "*" .int a b
+  | .natSub, [a, b] => arith r c "-" .nat a b | .intSub, [a, b] => arith r c "-" .int a b
+  | .natDiv, [a, b] => arith r c "/" .nat a b | .intDiv, [a, b] => arith r c "/" .int a b
+  | .natMod, [a, b] => arith r c "%" .nat a b | .intMod, [a, b] => arith r c "%" .int a b
+  | .natLt, [a, b] => arith r c "<" .nat a b | .intLt, [a, b] => arith r c "<" .int a b
+  | .natLe, [a, b] => arith r c "<=" .nat a b | .intLe, [a, b] => arith r c "<=" .int a b
+  | .natEq, [a, b] => arith r c "==" .nat a b | .intEq, [a, b] => arith r c "==" .int a b
+  | .strEq, [a, b] => strEq r c false a b
+  | .strLt, es => fn "str_lt" [.str, .str] es
+  | .strAppend, [a, b] => do some (.bin "+" (← r c .str a) (← r c .str b))
+  | .intOfNat, [.big i _] => r c .int (.big i false)
+  | .intOfNat, [a] => do some (call ["Int", "from"] [← r c .nat a])
+  | .charToNat, [a] => do some (call ["Nat", "from"] [.cast (← r c .char a) "u64"])
+  | .uToNat w, [a] => do
+    let x ← r c (.u w) a
+    some (call ["Nat", "from"] [if w == 64 then x else .cast x "u64"])
+  | .intToNat, [a] => do some (.method (← r c .int a) "to_nat" [])
+  | .uOfNat w, [a] => exOfNat r c w a
+  | .uAdd w, [a, b] => do some (.method (← exWide r c w a) "wrapping_add" [← r c (.u w) b])
+  | .uSub w, [a, b] => do some (.method (← exWide r c w a) "wrapping_sub" [← r c (.u w) b])
+  | .uMul w, [a, b] => do some (.method (← exWide r c w a) "wrapping_mul" [← r c (.u w) b])
+  | .uXor w, [a, b] => do some (.bin "^" (← r c (.u w) a) (← r c (.u w) b))
+  | .uShr w, [a, b] => do some (.bin ">>" (← exWide r c w a) (← exBy r c w b))
+  | .strChars, es => fn "chars" [.str] es
+  | .strOfChars, es => fn "string" [listOf .char] es
+  | .natRepr, [a] => do some (.method (← r c .nat a) "to_string" [])
+  | .charOfNat, es => fn "char_of_nat" [.nat] es
+  | .arrEmpty _, [] => some (call ["rt", "Array", "new"] [])
+  | .arrSize, [a] => do some (.method (← on r c a) "size" [])
+  | .arrGet, [a, i] => do
+    let i ← match i with | .big i _ => some (num i.toNat) | i => do some (rt "index" [← r c .nat i])
+    some (.index (← on r c a) i)
+  | .arrSet, [a, i, x] => do fn "set" [.nat, ← arrOf t, t] [i, x, a]
+  | .arrPush, [a, x] => do fn "push" [← arrOf t, t] [x, a]
+  | .arrAppend, es => fn "append" [t, t] es
+  | .arrSlice, es => fn "slice" [t, .nat, .nat] es
+  | .arrOfList, es => do fn "array" [listOf (← arrOf t)] es
+  | .arrToList, es => do fn "list_of" [.arr (← elemOf c t)] es
+  | .listRevAppend, [a, b] => if b matches .null then fn "reverse" [t] [a] else fn "reverse_onto" [t, t] [a, b]
+  | _, _ => none
+def exForm (t : Ty) (e : JE) : Option RE := match e with
+  | .var x => if c.unset.contains x then none else (c.vars.lookup x).map fun y => .path [y.1]
+  | .big i nat =>
+    let t := if nat then "Nat" else "Int"
+    some (if i == 0 then .path [t, "ZERO"] else match small (.big i nat) with
+      | some n => call [t, "from"] [n]
+      | none => call [t, "lit"] [.str (toString i)])
+  | .num n char => if char && decide n.isValidChar then some (.chr n) else none
+  | .str s => exStr c t s
+  | .bool b => some (bool b)
+  | .null => exEmpty c t
+  | .obj fs es => exObj r c t fs es
+  | .arr es => exTuple r c t es
+  | .spread e fs es => exSpread r c t e fs es
+  | .mem e f => exMem r c e f
+  | .idx e i => do some (.field (← on r c e) (toString i))
+  | .isNull e => exNull r c e false
+  | .eqs (.mem e "tag") s => exTag r c e s false
+  | .eqs e s => exIs r c e s false
+  | .ncmp o a b => exCmp r c o false a b
+  | .not e => exNot r c e
+  | .and a b => do some (.bin "&&" (← r c boolTy a) (← r (c.learn true a) boolTy b))
+  | .or a b => do some (.bin "||" (← r c boolTy a) (← r (c.learn false a) boolTy b))
+  | .cond q a b => exCond r c t q a b
+  | .call f es => do some (call [← c.fns.lookup f] (← all (r c) (← c.sigs.lookup f).1 es))
+  | .host f _ es => do some (.call (← on r c f) (← all (r c) (← ty c f).uncurry.1 es))
+  | .prim o es => exOp r c t o es
 end
+/-- What `e` is written for says its type, or that of what it is made of. -/
+def loose : JE → Bool
+  | .str _ | .obj .. | .arr _ | .null | .cond .. | .spread .. => true
+  | .prim o _ => match o with
+    | .arrSet | .arrPush | .arrOfList | .arrToList | .arrAppend | .arrSlice | .listRevAppend => true
+    | _ => false
+  | _ => false
+/-- `e`, a value of type `t`. -/
+def ex : Nat → Rec
+  | 0 => fun _ _ _ => none
+  | n + 1 => fun c t e => let e := norm c e; if loose e || decide (ty c e = some t) then exForm (ex n) c t e else none
 
 /-! ## Statements -/
 
@@ -476,6 +519,8 @@ end
 def Cx.declare (c : Cx) (x : String) (t : Ty) : Cx × String :=
   let y := c.free c.taken x
   ({ c.forget x with vars := (x, y, t) :: c.vars, taken := y :: c.taken }, y)
+/-- What is known after `s`: every way through it gives some variables their values. -/
+def Cx.past (c : Cx) (s : JS) : Cx := { c with unset := c.unset.filter fun x => !giving1 x s }
 /-- The type that a `let` says: only a literal's says what it is. -/
 def letTy (t : Ty) (e : JE) : List String := match t with
   | .u w => if e matches .num .. | .prim (.uOfNat _) _ then ["u" ++ toString w] else []
@@ -505,16 +550,16 @@ def settle (on : Cx → JE → Option RE) (c c' : Cx) (seen : List (List String)
   match es with
   | [] => body c'
   | e :: es =>
-    match key e, (ty c' e).bind c.data with
-    | some p, some d =>
+    match key e, ty c' e, (ty c' e).bind c.data with
+    | some p, some t, some d =>
       if seen.contains p then settle on c c' seen es body
-      else if (c.known d e).isSome then settle on c c' (p :: seen) es body
-      else match c'.known d e with
+      else if (c.known t d e).isSome then settle on c c' (p :: seen) es body
+      else match c'.known t d e with
         | none => settle on c c' (p :: seen) es body
         | some (k, _) => do
           let (b, pat, names) ← naming c' e k fun c'' => settle on c c'' (p :: seen) es body
           if names then some (after (.letElse pat (← on c' e) (gives .unreachable)) b) else some b
-    | _, _ => settle on c c' seen es body
+    | _, _, _ => settle on c c' seen es body
 
 /-- Some statements. `last`: what comes after them; `later`: whether what is after them reads a variable. -/
 def sts : Nat → F → Cx → Tail → (String → Bool) → List JS → Option B
@@ -522,10 +567,11 @@ def sts : Nat → F → Cx → Tail → (String → Bool) → List JS → Option
   | n + 1, f, c, last, later, ss =>
     let on (c : Cx) (e : JE) : Option RE := do ex n c (← ty c e) e
     let assuming (last : Tail) (later : String → Bool) (qs : List (Bool × JE)) (b : List JS) : Option B :=
-      settle on c (qs.foldl (fun c (v, q) => c.learn v q) c) [] ((qs.flatMap fun (v, q) => (says v (norm c q)).1 ++ (says v (norm c q)).2).map (·.1))
+      settle on c (qs.foldl (fun c (v, q) => c.learn v q) c) [] (qs.flatMap fun (v, q) => told c v q)
         fun c => sts n f c last later b
     let declared (x : String) (t : Ty) (rest : List JS) : Option B := do
       let (c, y) := c.declare x t
+      let c := { c with unset := x :: c.unset }
       some (after (.letS y [] none) (← sts n f c last later rest))
     let live (x : String) (ss : List JS) : Bool := live x (f.loop x) (later x) ss
     match ss with
@@ -543,7 +589,7 @@ def sts : Nat → F → Cx → Tail → (String → Bool) → List JS → Option
     | .decl x t :: s :: rest =>
       if giving1 x s then do
         let (c, y) := c.declare x t
-        let b ← sts n f c (.gives x) (live · rest) [s]
+        let b ← sts n f { c with unset := x :: c.unset } (.gives x) (live · rest) [s]
         some (after (.letS y [] (some (asValue b))) (← sts n f c last later rest))
       else declared x t (s :: rest)
     | .decl x t :: rest => declared x t rest
@@ -556,12 +602,12 @@ def sts : Nat → F → Cx → Tail → (String → Bool) → List JS → Option
       let s ← ex n c f.ret e
       some (if last == .result then gives s else block [.run (.ret s)])
     | .cont :: _ => some (block (if last == .round then [] else [.run .cont]))
-    | .block b :: rest => do some (andThen (← sts n f c (last.no !rest.isEmpty) (live · rest) b) (← sts n f c last later rest))
+    | .block b :: rest => do some (andThen (← sts n f c (last.no !rest.isEmpty) (live · rest) b) (← sts n f (c.past (.block b)) last later rest))
     | .ifS q a b :: rest =>
       let alone := TypeScript.leaves a && b.isEmpty
       let la := last.no !rest.isEmpty
       let later' := (live · rest)
-      let more (c : Cx) : Option B := sts n f c last later rest
+      let more (c : Cx) : Option B := sts n f (if alone then c else c.past (.ifS q a b)) last later rest
       let q := norm c q
       match c.test q with
       | some (e, k, true) => do
@@ -606,7 +652,7 @@ def sts : Nat → F → Cx → Tail → (String → Bool) → List JS → Option
         | [n'], none => some [([Pat.path (c.ctor data n')], other, false)]
         | _, _ => some [([Pat.wild], other, false)]
       let arms := arms ++ final
-      let more ← sts n f c last later rest
+      let more ← sts n f (c.past (.switch k cs d)) last later rest
       let arm : B → RE
         | .mk [.run (.ret e)] none => .ret e
         | .mk [] (some e) => if la == .result || (la matches .gives _) then e else .block (.mk [] (some e))
