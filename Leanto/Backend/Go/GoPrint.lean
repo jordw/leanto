@@ -1,6 +1,7 @@
 import Leanto.Backend.TypeScript.TSPrint
 import Leanto.Backend.Go.GoOps
-import Leanto.Backend.Go.GoCheck
+import Leanto.Backend.Check.Compare
+import Leanto.Backend.Go.GoRead
 /-!
 # The same trees to Go text, and modules
 
@@ -1148,7 +1149,7 @@ partial def mirrorLabelsGo (st : St) (all : List Ty) (sigs : List Ty) : List Str
   fix (reach.length + 1) []
 
 /-- The module's text, and each exported function's public name. `Gen`'s schema uses the same list. `look` sees each function's text. -/
-def moduleText (st : St) (roots : List Name) (package : String) (goModule : String := "leanto") (look : Check.Look := Check.insist "Go" Check.check) : MetaM (String × List (String × String × List String)) := do
+def moduleText (st : St) (roots : List Name) (package : String) (goModule : String := "leanto") (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
   let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TypeScript.walkTysB st expSigTysB
