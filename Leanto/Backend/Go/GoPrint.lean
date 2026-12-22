@@ -639,11 +639,12 @@ mutual
 /-- The lines of some statements, of a function that returns `r`. `last`: they end the loop's body, where
 `continue` says nothing. -/
 partial def stmts (c : Ctx) (r : Ty) (last : Bool) (b : List JS) : P (List String) := do
-  let outer := (← get).before
+  let outer ← get
   modify ({ · with before := [] })
   let ls ← stmts' c r last b
   let mine := (← get).before
-  modify ({ · with before := outer })
+  -- (a name that these statements give a copy is free again after them)
+  modify ({ · with before := outer.before, temps := outer.temps })
   return mine ++ ls
 partial def stmts' (c : Ctx) (r : Ty) (last : Bool) : List JS → P (List String)
   | [] => return []
