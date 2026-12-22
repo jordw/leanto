@@ -20,6 +20,31 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 Written at release, from `git log` since the last tag.
 
+## [0.9.2] - 2026-12-22
+
+Large models generate and prove much faster, and checking a machine's
+liveness no longer runs out of memory. Generated code is unchanged: there is
+nothing to regenerate.
+
+### Fixed
+
+- **Generating a large model took time that grew with the square of its
+  size, or worse.** Names and types are now looked up in search trees, the
+  axiom audit and the call graph are each done once, and functions that call
+  each other are found in one pass. On a real model of 491 functions, writing
+  TypeScript and Rust with every proof checked and no cache, the search trees
+  and the audit alone took it from 131 s to 47 s.
+- **Editing one model made `gen` prove the others again.** The gen cache is
+  now keyed on what the model and its proofs import, not on every built
+  module.
+- **The check of the written text refused some correct functions** ("too long
+  to compare"): it compared everything after an `if` once for each branch.
+  Go code for a record of 14 optional numbers was refused. Writing Go for the
+  model above took 27 s of the run; it now takes 0.2 s.
+- **Checking liveness with strong fairness could use far too much memory.** A
+  machine of 158,127 states was killed at a 24 GB limit; it now passes in
+  14 s with a peak of 346 MB.
+
 ## [0.9.1] - 2026-12-21
 
 `leanto gen` now reads back every function it writes, in all six
