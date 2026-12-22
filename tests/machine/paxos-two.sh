@@ -11,7 +11,7 @@
 set -euo pipefail
 . tests/lanes/lib.sh
 d="$(mktemp -d -t leanto-paxtwo.XXXXXX)"; trap 'rm -rf "$d"' EXIT
-(cd dev && lake build -q Examples.PaxosTwoProposers paxos-two-answers leanto-explore)
+dev_build Examples.PaxosTwoProposers paxos-two-answers leanto-explore
 (cd dev && ./.lake/build/bin/paxos-two-answers) > "$d/lean.txt"
 if leanto --root .. check Examples.PaxosTwoProposers > "$d/cli.txt" 2> "$d/cli.err"; then code=0; else code=$?; fi
 [ "$code" -eq 0 ] || { echo "FAIL: exit $code, want 0"; cat "$d/cli.txt" "$d/cli.err"; exit 1; }

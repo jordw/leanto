@@ -20,8 +20,8 @@ fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
 
-dev_build Examples.RaftMachineLive
-(cd dev && lake env lean ../tests/machine/RaftLiveAnswers.lean) > "$d/lean.txt"
+dev_build Examples.RaftMachineLive raftlive-answers
+(cd dev && ./.lake/build/bin/raftlive-answers) > "$d/lean.txt"
 
 section() { # section marker file: lines after the marker, up to the next marker or verdict line
   awk -v m="$1" 'found && /^== .* ==$/ {exit} found && /^(eventually|uncontested) ok=/ {exit} found {print} $0 == m {found=1}' "$2"
