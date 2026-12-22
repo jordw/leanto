@@ -228,7 +228,10 @@ def twinFn (r : Name) : GM (Option (Name × String)) := do
     if tys.any (·.hasFVar) || ret.hasFVar then return none
     let ps ← (tys.toList.zipIdx).mapM fun (ty, i) => do return s!"(x{i} : {← hostTy ty})"
     let args ← (tys.toList.zipIdx).mapM fun (ty, i) => do return s!"({← conv false ty s!"x{i}"})"
-    let body ← conv true ret s!"({nameText r}{String.join (args.map (" " ++ ·))})"
+    let call := s!"({nameText r}{String.join (args.map (" " ++ ·))})"
+    -- of a pair each half is converted: it is named, so that it is worked out once (and so that the kernel needn't work
+    -- out a constant to see that it is a pair)
+    let body ← if (← whnfR ret).isAppOf ``Prod && (← holdsList ret) then pure s!"let pair := {call}; {← conv true ret "pair"}" else conv true ret call
     let base := r.getString! ++ "Host"
     let cmds := (← get).cmds
     let taken (s : String) : Bool := cmds.any fun c => c.startsWith s!"def {s} "
