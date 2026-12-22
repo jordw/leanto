@@ -3,8 +3,7 @@ import Leanto.Verification.ToJSRep
 namespace Leanto.Verification.ToJS
 open Leanto.Verification Leanto.Core Correctness.Runtime
 
-variable {D : Types}
-variable [Lang]
+variable [Lang] [JHost] {D : Types}
 set_option linter.unusedSectionVars false
 
 theorem rep_nat {v w} (h : Rep D .nat v w) : ∃ n : Nat, v = .nat n ∧ w = Lang.nat n := by cases h; exact ⟨_, rfl, rfl⟩

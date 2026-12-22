@@ -53,7 +53,7 @@ theorem rep_unique {D t v a b} (h : Rep D t v a) (h' : Rep D t v b) : a = b := b
   | .str, .str => rfl
   | .char _, .char _ => rfl
   | .u _, .u _ => rfl
-  | .fn, .fn => rfl
+  | .fn _, .fn _ => rfl
   | .arr h, .arr h' => rw [repL_unique h h']
   | .data h1 h2 h3, .data h1' h2' h3' =>
     rw [h1] at h1'; cases h1'; rw [h2] at h2'; cases h2'; rw [repL_unique h3 h3']

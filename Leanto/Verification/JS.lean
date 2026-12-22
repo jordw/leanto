@@ -66,13 +66,14 @@ class Lang where
   u (w : Nat) : Nat → J
   op : Op → List J → Option J
 
-/-- The host's functions, as the language holds them: what the function `k` of type `τ` returns on arguments. A
+/-- The host's functions, as the language holds them: the type of the function `k`, and what it returns on arguments. A
 host's own; a language has none. -/
 class JHost where
+  ty : Nat → Ty
   host : Nat → Ty → List J → Option J
 
 /-- Where a theorem does not mention host functions, there are none. -/
-instance (priority := low) : JHost := ⟨fun _ _ _ => none⟩
+instance (priority := low) : JHost := ⟨fun _ => .nat, fun _ _ _ => none⟩
 
 def J.isNull : J → Bool | .null => true | _ => false
 
@@ -89,17 +90,18 @@ def build (s : Shape) (t : Nat) (c : String) (ns : List String) (js : List J) : 
 
 mutual
 /-- `w` is how JavaScript holds the core value `v` of type `τ`. -/
-inductive Rep [Lang] (D : Types) : Ty → V → J → Prop where
+inductive Rep [Lang] [JHost] (D : Types) : Ty → V → J → Prop where
   | nat {n : Nat} : Rep D .nat (.nat n) (Lang.nat n)
   | int {i} : Rep D .int (.int i) (Lang.int i)
   | str {s} : Rep D .str (.str s) (.str s)
   | char {n : Nat} : n.isValidChar → Rep D .char (.nat n) (.num n)
-  | fn {k a r} : Rep D (.fn a r) (.nat k) (.fn k (.fn a r))
+  /-- (A function is held as the type that it has, and no other.) -/
+  | fn {k a r} : JHost.ty k = .fn a r → Rep D (.fn a r) (.nat k) (.fn k (.fn a r))
   | u {w n} : n < 2 ^ w → Rep D (.u w) (.nat n) (Lang.u w n)
   | arr {t xs js} : RepL D (List.replicate xs.length t) xs js → Rep D (.arr t) (.arr xs) (.arr js)
   | data {l d t c fs vs js} : D.get l = some d → d.ctors[t]? = some (c, fs) → RepL D (fs.map (·.2)) vs js →
       Rep D (.data l) (.con t vs) (build d.shape t c (fs.map (·.1)) js)
-inductive RepL [Lang] (D : Types) : List Ty → List V → List J → Prop where
+inductive RepL [Lang] [JHost] (D : Types) : List Ty → List V → List J → Prop where
   | nil : RepL D [] [] []
   | cons {t ts v vs j js} : Rep D t v j → RepL D ts vs js → RepL D (t :: ts) (v :: vs) (j :: js)
 end
