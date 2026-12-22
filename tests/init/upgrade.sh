@@ -21,7 +21,7 @@ rm -rf "$t" && mkdir -p "$t/tag"
 git archive v0.7.3 | tar -x -C "$t/tag" || fail "extracting v0.7.3"
 [ -f "$t/tag/init.sh" ] || fail "v0.7.3 has no init.sh (?)"
 # built once, here: every host below that requires it by path uses this build
-(cd "$t/tag" && lake build leanto) > "$t/tag.out" 2>&1 || { cat "$t/tag.out"; fail "building v0.7.3"; }
+(cd "$t/tag" && lake build leanto leanto-init) > "$t/tag.out" 2>&1 || { cat "$t/tag.out"; fail "building v0.7.3"; }
 fi
 
 if in_part ts; then
