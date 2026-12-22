@@ -1754,20 +1754,17 @@ partial def callsOf : E → List String
 /-- What each function calls. -/
 def callGraph (fns : Array Fn) : Std.HashMap String (List String) :=
   .ofList (fns.toList.map fun f => (f.name, (callsOf f.code).eraseDups))
-/-- The functions that call each other with `fn`, in order, with `fn`. -/
-partial def groupOf (graph : Std.HashMap String (List String)) (fns : Array Fn) : Fn → List Fn := fun fn =>
-  let reach (f : String) : Std.HashSet String := Id.run do
-    let mut seen : Std.HashSet String := {}
-    let mut todo := graph.getD f []
-    while !todo.isEmpty do
-      let x := todo.head!
-      todo := todo.tail!
-      unless seen.contains x do
-        seen := seen.insert x
-        todo := graph.getD x [] ++ todo
-    return seen
-  let mine := reach fn.name
-  fns.toList.filter fun g => g.name == fn.name || (mine.contains g.name && (reach g.name).contains fn.name)
+/-- The functions that call each other with each function, in order, with itself. -/
+def callGroups (fns : Array Fn) : Std.HashMap String (List Fn) := Id.run do
+  let graph := callGraph fns
+  let mut group : Std.HashMap String Nat := {}
+  for c in Lean.SCC.scc (fns.toList.map (·.name)) (graph.getD · []), i in [0:fns.size + graph.size + 1] do
+    for f in c do group := group.insert f i
+  let mut members : Std.HashMap Nat (List Fn) := {}
+  for fn in fns.reverse do
+    let i := group.getD fn.name 0
+    members := members.insert i (fn :: members.getD i [])
+  return .ofList (fns.toList.map fun fn => (fn.name, members.getD (group.getD fn.name 0) [fn]))
 
 /-- Recursion that isn't on a part of an argument: induction on the size of an argument, or the sizes of two. -/
 def bySize (c : PCtx) (fn : Fn) : MetaM Expr := do
@@ -1906,8 +1903,7 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
   let mut c : PCtx := { o, P, fns := st.fns, thms := {}, found }
   let mut joint : Std.HashMap String (Name × List Fn × List Expr) := {}
   -- those that call each other wait for the last of them
-  let graph := callGraph st.fns
-  let groups : Std.HashMap String (List Fn) := .ofList (st.fns.toList.map fun fn => (fn.name, groupOf graph st.fns fn))
+  let groups := callGroups st.fns
   let seen ← IO.mkRef ({} : NameHashSet)
   let order := st.fns.toList.flatMap fun fn =>
     let g := groups.getD fn.name [fn]
