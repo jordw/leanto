@@ -335,16 +335,55 @@ def usesS (x : String) : List S → Bool | [] => false | s :: ss => uses1 x s ||
 def usesC (x : String) : List (List X × Option String × List S) → Bool | [] => false | (_, _, b) :: cs => usesS x b || usesC x cs
 end
 mutual
+/-- Whether `x` gets a new value, which isn't a use of it. -/
+def puts1 (x : String) : S → Bool
+  | .set y _ => y == x
+  | .block b | .loop b => putsS x b
+  | .ifS _ a b => putsS x a || putsS x b
+  | .switch _ cs none => putsC x cs
+  | .switch _ cs (some d) => putsC x cs || putsS x d
+  | _ => false
+def putsS (x : String) : List S → Bool | [] => false | s :: ss => puts1 x s || putsS x ss
+def putsC (x : String) : List (List X × Option String × List S) → Bool | [] => false | (_, _, b) :: cs => putsS x b || putsC x cs
+end
+mutual
+def sameX : X → X → Bool
+  | .id x, .id y | .str x, .str y | .sym x, .sym y => x == y
+  | .int m s, .int n t => m == n && s == t
+  | .chr m, .chr n => m == n
+  | .un o a, .un p b | .kw o a, .kw p b | .cast o a, .cast p b => o == p && sameX a b
+  | .mem a o, .mem b p => o == p && sameX a b
+  | .bin o a b, .bin p a' b' => o == p && sameX a a' && sameX b b'
+  | .cond a b c, .cond a' b' c' | .slice a b c, .slice a' b' c' => sameX a a' && sameX b b' && sameX c c'
+  | .call f as, .call g bs => sameX f g && sameL as bs
+  | .idx a b, .idx a' b' => sameX a a' && sameX b b'
+  | .tup as, .tup bs | .arr as, .arr bs => sameL as bs
+  | .new c as, .new d bs => c == d && sameL as bs
+  | .dots a, .dots b | .isNull a, .isNull b => sameX a b
+  | .obj c fs, .obj d gs => c == d && sameF fs gs
+  | .isA a ts x, .isA b us y => ts == us && x == y && sameX a b
+  | _, _ => false
+def sameL : List X → List X → Bool
+  | [], [] => true
+  | a :: as, b :: bs => sameX a b && sameL as bs
+  | _, _ => false
+def sameF : List (String × X) → List (String × X) → Bool
+  | [], [] => true
+  | (f, a) :: as, (g, b) :: bs => f == g && sameX a b && sameF as bs
+  | _, _ => false
+end
+def sameO : Option X → Option X → Bool | none, none => true | some a, some b => sameX a b | _, _ => false
+mutual
 def sameS : S → S → Bool
-  | .decl x _ e, .decl y _ f => x == y && e == f
-  | .set x e, .set y f => x == y && e == f
-  | .setF x f e, .setF y g e' => x == y && f == g && e == e'
-  | .ret e, .ret f | .run e, .run f => e == f
+  | .decl x _ e, .decl y _ f => x == y && sameO e f
+  | .set x e, .set y f => x == y && sameX e f
+  | .setF x f e, .setF y g e' => x == y && f == g && sameX e e'
+  | .ret e, .ret f | .run e, .run f => sameX e f
   | .cont, .cont => true
   | .block a, .block b | .loop a, .loop b => sameSs a b
-  | .ifS p a b, .ifS q a' b' => p == q && sameSs a a' && sameSs b b'
-  | .switch e cs none, .switch f cs' none => e == f && sameCs cs cs'
-  | .switch e cs (some d), .switch f cs' (some d') => e == f && sameCs cs cs' && sameSs d d'
+  | .ifS p a b, .ifS q a' b' => sameX p q && sameSs a a' && sameSs b b'
+  | .switch e cs none, .switch f cs' none => sameX e f && sameCs cs cs'
+  | .switch e cs (some d), .switch f cs' (some d') => sameX e f && sameCs cs cs' && sameSs d d'
   | _, _ => false
 /-- One text, but for types. -/
 def sameSs : List S → List S → Bool
@@ -353,10 +392,12 @@ def sameSs : List S → List S → Bool
   | _, _ => false
 def sameCs : List (List X × Option String × List S) → List (List X × Option String × List S) → Bool
   | [], [] => true
-  | (ls, _, a) :: as, (ks, _, b) :: bs => ls == ks && sameSs a b && sameCs as bs
+  | (ls, _, a) :: as, (ks, _, b) :: bs => sameL ls ks && sameSs a b && sameCs as bs
   | _, _ => false
 end
 
+/-- `ss`, which are to give `y` no new value: it is no variable of the proved tree. -/
+def keeps (y : String) (ss : List S) : Option (List S) := if putsS y ss then none else some ss
 /-- The names that some statements declare, not inside anything. -/
 def declared (ss : List S) : List String := ss.filterMap fun | .decl x _ _ => if x == "_" then none else some x | _ => none
 /-- Some statements, then others: a block only if both declare some name. -/
@@ -378,11 +419,9 @@ def settle (c : Cx) (last : Bool) (b : List JS) : Cx → List (List String) → 
         | some (k, _) =>
           let y := c'.free c'.taken (c.hint e)
           do
-            let ss ← settle c last b { c' with facts := (p, t, k, some y) :: c'.facts, taken := y :: c'.taken } (p :: seen) es
-            if usesS y ss then do
-              let (x, _) ← r c' false t e { taken := c'.taken }
-              some (.decl y "" (some (.cast (c.ctor d k) x)) :: ss)
-            else some ss
+            let (x, _) ← r c' false t e { taken := c'.taken }
+            let ss ← settle c last b { c' with facts := (p, t, k, some y) :: c'.facts, taken := y :: c'.taken } (p :: seen) es >>= keeps y
+            if usesS y ss then some (.decl y "" (some (.cast (c.ctor d k) x)) :: ss) else some ss
       | none => settle c last b c' seen es
     | _, _ => settle c last b c' seen es
 /-- `b` where each of the tests `qs` came out as said. -/
@@ -399,10 +438,10 @@ def test (c : Cx) (q : JE) (a : List JS) (b : List S) : G S := do
   match q with
   | .eqs (.mem e "tag") n =>
     let t ← of (ty c e); let d ← of (c.data t); let p ← of (key e)
-    if (c.known t d e).isSome then plain else do
+    if (c.known t d e).isSome then plain else if (d.ctors.lookup n).isNone then G.none else do
       let y := c.free c.taken (c.hint e)
       let x ← r c false t e
-      let a ← of (go { c with facts := (p, t, n, some y) :: c.facts, taken := y :: c.taken } false a)
+      let a ← of (go { c with facts := (p, t, n, some y) :: c.facts, taken := y :: c.taken } false a >>= keeps y)
       pure (.block [.ifS (.isA x [c.ctor d n] (if usesS y a then some y else none)) a b])
   | _ => plain
 /-- `mayUse`: the statements after a declaration, and a mention of the variable if they have none. -/
@@ -412,73 +451,81 @@ abbrev Arm := List String × List S × Bool
 def merge (as : List Arm) : List Arm := as.foldl (init := []) fun gs (ns, b, used) =>
   if !used && gs.any (fun g => !g.2.2 && sameSs g.2.1 b) then gs.map fun g => if !g.2.2 && sameSs g.2.1 b then (g.1 ++ ns, g.2) else g
   else gs ++ [(ns, b, used)]
-def stSwitch (c : Cx) (last : Bool) (k : JE) (cs : List (String × List JS)) (d : List JS) (rest : List JS) : G (List S) := do
-  let (e, tagged) := match k with | .mem e "tag" => (e, true) | k => (k, false)
-  let kt ← of (ty c e); let data ← of (c.data kt)
-  let x ← r c true kt e
-  let c := { c with taken := (← get).taken }
+/-- What a case does; `y`: the value's name in it, if its constructor has a type. -/
+def swArm (c : Cx) (e : JE) (kt : Ty) (y : String) (tagged : Bool) (p : String × List JS) : Option Arm :=
+  if tagged then do
+    let q ← key e
+    let ss ← go { c with facts := (q, kt, p.1, some y) :: c.facts, taken := y :: c.taken } false p.2 >>= keeps y
+    some ([p.1], ss, usesS y ss)
+  else do let ss ← go c false p.2; some ([p.1], ss, false)
+/-- `switch` on `x`, which is what `e` gives, or tells its constructor. -/
+def swBody (c : Cx) (last : Bool) (k e : JE) (tagged : Bool) (kt : Ty) (data : Data) (x : X) (cs : List (String × List JS)) (d rest : List JS) : G (List S) := do
   let y := c.free c.taken (c.hint e)
-  let c' := if tagged then { c with taken := y :: c.taken } else c
-  let dl ← of (assuming r go c' false (cs.map fun (n, _) => (false, .eqs k n)) d)
-  let arms ← of (cs.mapM fun (n, b) => if tagged then do
-      let p ← key e
-      let ss ← go { c' with facts := (p, kt, n, some y) :: c'.facts } false b
-      some ([n], ss, usesS y ss)
-    else do some ([n], ← go c false b, false))
-  let arms := arms.filter fun (_, ss, used) => used || !sameSs ss dl
-  let more ← of (go c last rest)
+  let dl ← of (assuming r go (if tagged then { c with taken := y :: c.taken } else c) false (cs.map fun (n, _) => (false, .eqs k n)) d)
+  let arms ← of (cs.mapM (swArm go c e kt y tagged))
+  if !decide (cs.map (·.1)).Nodup || cs.any (fun (n, _) => (data.ctors.lookup n).isNone) then G.none else do
+  let more ← of (go (c.past (.switch k cs d)) last rest)
+  let arms := arms.filter fun a => a.2.2 || !sameSs a.2.1 dl
   match arms, cs.filter (fun (n, _) => arms.any (·.1 == [n])) with
   | [], _ => pure (sequence dl more)
   | [_], (n, b) :: _ =>
     if TypeScript.leaves b && rest.isEmpty then do let s ← test r go c (.eqs k n) b []; pure (s :: dl)
     else do let s ← test r go c (.eqs k n) b dl; pure (s :: more)
-  | _, _ =>
-    let named := arms.any (·.2.2)
-    let body (ss : List S) : List S := if named then .decl y "" (some x) :: ss else ss
+  | arms, _ =>
+    let body (ss : List S) : List S := if arms.any (·.2.2) then .decl y "" (some x) :: ss else ss
     pure (.switch x ((merge arms).map fun (ns, ss, _) => (ns.map fun n => .id (c.ctor data n), none, body ss)) (some (body dl)) :: more)
+def swOn (c : Cx) (last : Bool) (k e : JE) (tagged : Bool) (cs : List (String × List JS)) (d rest : List JS) : G (List S) := do
+  let kt ← of (ty c e); let data ← of (c.data kt)
+  let x ← r c true kt e
+  let s ← get
+  swBody r go { c with taken := s.taken } last k e tagged kt data x cs d rest
+def stSwitch (c : Cx) (last : Bool) (k : JE) (cs : List (String × List JS)) (d rest : List JS) : G (List S) := match k with
+  | .mem e "tag" => swOn r go c last k e true cs d rest
+  | k => swOn r go c last k k false cs d rest
 end
 /-- The rest, once a statement's own expressions are written. -/
-def rest (c : Cx) (go : Cx → Option (List S)) : G (List S) := do of (go { c with taken := (← get).taken })
-def sts : Nat → Ty → Go
-  | 0, _, _, _, _ => none
-  | n + 1, t, c, last, b => match b with
+def rest' (c : Cx) (go : Cx → Option (List S)) : G (List S) := do of (go { c with taken := (← get).taken })
+/-- `N`: the names and the types of all the variables of the function; `c` has those that are declared. -/
+def sts : Nat → List (String × String × Ty) → Ty → Go
+  | 0, _, _, _, _, _ => none
+  | n + 1, N, t, c, last, b => match b with
     | [] => some []
-    | .const x u e :: b => written c do
+    | .const x u e :: b => if c.has x then none else written c do
       let s ← ex n c true u e
-      let y ← of (c.vars.lookup x)
-      let ss ← rest c fun c => sts n t { c with vars := (x, y.1, u) :: c.vars, unset := c.unset.filter (· != x) } last b
-      pure (if usesS y.1 ss then .decl y.1 "" (some s) :: ss else .decl "_" "" (some s) :: ss)
-    | .decl x u :: .block a :: b => do
-      let y ← c.vars.lookup x
-      let c := { c with vars := (x, y.1, u) :: c.vars, unset := x :: c.unset }
-      let a ← sts n t c false a
-      let b ← sts n t { c with unset := c.unset.filter (· != x) } last b
-      some (.decl y.1 "" none :: sequence a (mention y.1 b))
+      let y ← of (N.lookup x)
+      let ss ← rest' c fun c => sts n N t { c.forget x with vars := (x, y.1, u) :: c.vars } last b
+      if usesS y.1 ss then pure (.decl y.1 "" (some s) :: ss) else if putsS y.1 ss then G.none else pure (.decl "_" "" (some s) :: ss)
+    | .decl x u :: .block a :: b => if c.has x || !giving x a then none else do
+      let y ← N.lookup x
+      let c := { c.forget x with vars := (x, y.1, u) :: c.vars, unset := x :: c.unset }
+      let a' ← sts n N t c false a
+      let b ← sts n N t (c.past (.block a)) last b
+      some (.decl y.1 "" none :: sequence a' (mention y.1 b))
     | .decl .. :: _ => none
     | .set x e :: b => written c do
       let y ← of (c.vars.lookup x)
       let s ← ex n c true y.2 e
-      let ss ← rest c fun c => sts n t (c.forget x) last b
-      pure (if s == .id y.1 then ss else .set y.1 s :: ss)
+      let ss ← rest' c fun c => sts n N t (c.forget x) last b
+      pure (if sameX s (.id y.1) then ss else .set y.1 s :: ss)
     | .ret e :: _ => written c do let s ← ex n c true t e; pure [.ret s]
     | .cont :: _ => some (if last then [] else [.cont])
-    | .block a :: b => do some (sequence (← sts n t c false a) (← sts n t c last b))
+    | .block a :: b => do some (sequence (← sts n N t c false a) (← sts n N t (c.past (.block a)) last b))
     | .ifS q a [] :: b => written c do
-      let s ← test (ex n) (sts n t) c q a []
-      let more ← rest c fun c => if TypeScript.leaves a then assuming (ex n) (sts n t) c last [(false, q)] b else sts n t c last b
+      let s ← test (ex n) (sts n N t) c q a []
+      let more ← rest' (c.past (.ifS q a [])) fun c =>
+        if TypeScript.leaves a then assuming (ex n) (sts n N t) c last [(false, q)] b else sts n N t c last b
       pure (s :: more)
     | .ifS q a a' :: b => written c do
-      let a' ← of (assuming (ex n) (sts n t) c false [(false, q)] a')
-      let s ← test (ex n) (sts n t) c q a a'
-      let more ← rest c fun c => sts n t c last b
+      let a2 ← of (assuming (ex n) (sts n N t) c false [(false, q)] a')
+      let s ← test (ex n) (sts n N t) c q a a2
+      let more ← rest' (c.past (.ifS q a a')) fun c => sts n N t c last b
       pure (s :: more)
-    | .switch k cs d :: b => written c (stSwitch (ex n) (sts n t) c last k cs d b)
+    | .switch k cs d :: b => written c (stSwitch (ex n) (sts n N t) c last k cs d b)
 
 /-- A function's body; `c` has the names and the types of all its variables. -/
 def fn (fuel : Nat) (c : Cx) (name : String) (f : JFn) (ts : List Ty) (r : Ty) : Option Fun := do
   let ps ← f.params.mapM fun x => (c.vars.lookup x).map (·.1)
-  let c := { c with vars := (f.params.zip (ps.zip ts)) ++ c.vars, unset := (c.vars.map (·.1)).filter (!f.params.contains ·) }
-  let b ← sts fuel r c f.loop f.body
+  let b ← sts fuel c.vars r { c with vars := f.params.zip (ps.zip ts) } f.loop f.body
   some ⟨name, ps.map (·, ""), if f.loop then [.loop b] else b⟩
 
 end Leanto.Backend.Go.Tree

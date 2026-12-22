@@ -41,20 +41,20 @@ theorem set_other {x z v} (hz : z ≠ x) : ∀ {l : Model.Env}, (Model.set l x v
     · rename_i h; subst h; simp only [List.lookup, beq_eq_false_iff_ne.2 hz]
     · simp only [List.lookup, set_other hz]
 /-- `l` with the fields of `new` set, one after another. -/
-def sets (l : Model.Env) : List (String × Val) → Model.Env
-  | [] => l | (f, v) :: new => sets (Model.set l f v) new
-theorem sets_keys : ∀ {new l}, (sets l new).map (·.1) = l.map (·.1)
+def fieldSets (l : Model.Env) : List (String × Val) → Model.Env
+  | [] => l | (f, v) :: new => fieldSets (Model.set l f v) new
+theorem sets_keys : ∀ {new l}, (fieldSets l new).map (·.1) = l.map (·.1)
   | [], _ => rfl
-  | (f, v) :: new, l => by rw [sets, sets_keys, set_keys]
-theorem sets_other {z} : ∀ {new l}, z ∉ new.map (·.1) → (sets l new).lookup z = l.lookup z
+  | (f, v) :: new, l => by rw [fieldSets, sets_keys, set_keys]
+theorem sets_other {z} : ∀ {new l}, z ∉ new.map (·.1) → (fieldSets l new).lookup z = l.lookup z
   | [], _, _ => rfl
   | (f, v) :: new, l, h => by
     simp only [List.map_cons, List.mem_cons, not_or] at h
-    rw [sets, sets_other h.2, set_other h.1]
-theorem sets_mem {z v} : ∀ {new l}, (new.map (·.1)).Nodup → (∀ y ∈ new.map (·.1), y ∈ l.map (·.1)) → (z, v) ∈ new → (sets l new).lookup z = some v
+    rw [fieldSets, sets_other h.2, set_other h.1]
+theorem sets_mem {z v} : ∀ {new l}, (new.map (·.1)).Nodup → (∀ y ∈ new.map (·.1), y ∈ l.map (·.1)) → (z, v) ∈ new → (fieldSets l new).lookup z = some v
   | (f, v') :: new, l, hn, hl, h => by
     simp only [List.map_cons, List.nodup_cons] at hn
-    rw [sets]
+    rw [fieldSets]
     rcases List.mem_cons.1 h with e | h
     · cases e
       rw [sets_other hn.1, set_same (hl _ (.head _))]
@@ -70,8 +70,8 @@ theorem lookup_isSome {x} : ∀ {l : Model.Env}, x ∈ l.map (·.1) → (l.looku
 /-- The statements set the fields. -/
 theorem sets_run {y T} : ∀ {new : List (String × X)} {vs : List Val} {l : Model.Env}, (∀ l, EvalsL M ((y, .data T l) :: σ) (new.map (·.2)) vs) → vs.mapM held = some vs →
     (∀ f ∈ new.map (·.1), f ∈ l.map (·.1)) →
-    Runs M ((y, .data T l) :: σ) (new.map fun (f, x) => .setF y f x) ((y, .data T (sets l ((new.map (·.1)).zip vs))) :: σ)
-  | [], vs, l, h, _, _ => by simpa [sets] using Runs.nil
+    Runs M ((y, .data T l) :: σ) (new.map fun (f, x) => .setF y f x) ((y, .data T (fieldSets l ((new.map (·.1)).zip vs))) :: σ)
+  | [], vs, l, h, _, _ => by simpa [fieldSets] using Runs.nil
   | (f, x) :: new, vs, l, h, hh, hf => by
     have split' : ∃ v vs', vs = v :: vs' ∧ (∀ l, Evals M ((y, .data T l) :: σ) x v) ∧ ∀ l, EvalsL M ((y, .data T l) :: σ) (new.map (·.2)) vs' := by
       cases vs with
@@ -95,7 +95,7 @@ theorem sets_run {y T} : ∀ {new : List (String × X)} {vs : List Val} {l : Mod
       simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hh
       obtain ⟨a, ha, b, hb, e⟩ := hh
       cases e; exact ⟨ha, hb⟩
-    simp only [List.map_cons, List.zip_cons_cons, sets]
+    simp only [List.map_cons, List.zip_cons_cons, fieldSets]
     refine .cons (σ₁ := (y, .data T (Model.set l f v)) :: σ) ?_ (sets_run h2 hv.2 fun g hg => by rw [set_keys]; exact hf g (.tail _ hg))
     obtain ⟨n, h1⟩ := h1 l
     refine ⟨n + 1, fun m hm => ?_⟩
@@ -246,7 +246,7 @@ theorem copy_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.t
   have run := sets_run (M := M) (σ := σ₂) (y := y) (T := d.base) (new := new) (vs := vn) (l := (ts.map (W.field ·.1)).zip v0)
     (fun l => by rw [k2]; exact hy _ (more l)) sy.held (by rw [k1]; exact hNk)
   rw [k1] at run
-  generalize hR : sets ((ts.map (W.field ·.1)).zip v0) ((N.map (W.field ·.1)).zip vn) = R at run
+  generalize hR : fieldSets ((ts.map (W.field ·.1)).zip v0) ((N.map (W.field ·.1)).zip vn) = R at run
   have rk : R.map (·.1) = ts.map (W.field ·.1) := by
     rw [← hR, sets_keys, List.map_fst_zip (by have := b1.length; simp at this ⊢; omega)]
   have rz : R = (ts.map (W.field ·.1)).zip (R.map (·.2)) := by rw [← rk, zip_maps]; simp
