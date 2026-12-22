@@ -157,7 +157,7 @@ def holds (W : Tree.W) : Holds Val := ⟨Same W, SameL W, isData⟩
 
 /-- A call in a file of the core program's functions, with host functions that are as `HostFns` says: `core_to_go`, where nothing
 is left of the proved tree. -/
-theorem text_ok [J0 : JHost] [Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → String → Cx} {files} {W : Tree.W} {fns : List Fun} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D (holds W) h)
+theorem text_ok [J0 : JHost] [O : Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → String → Cx} {files} {W : Tree.W} {fns : List Fun} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D (holds W) h)
     (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u f, varsOk (cx u f).w.reserved (cx u f).vars = true → Base (W.names u.fns) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs)
     (hM : W.fns ∈ files.map (·.fns)) (hN : (builtins.all fun b => (findN fns b).isNone) = true) (H : ∀ p ∈ P, fnWritten C (fnAgrees cx fns) files p = true)
     {f g ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, r)) (hv : Ev P (ps.zip vs) b v) :
@@ -214,7 +214,7 @@ theorem ids_plain : ∀ {ps : List String} {es}, areIds ps es = true → es.any 
   | [], [], _ => rfl
   | _ :: _, .id _ :: es, h => by simp only [areIds, Bool.and_eq_true] at h; simp only [List.any_cons, isDots, ids_plain h.2, Bool.or_self]
 /-- What the twin `t` gives, `f` gives. -/
-theorem wrapped_ok [JHost] {D : Types} {W : Tree.W} {fns : List Fun} {h : Nat → List Val → Option Val} {ts r vs v f t} (hw : isWrapper fns f t = true)
+theorem wrapped_ok [J0 : JHost] {D : Types} {W : Tree.W} {fns : List Fun} {h : Nat → List Val → Option Val} {ts r vs v f t} (hw : isWrapper fns f t = true)
     (H : ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ t us) u) :
     ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ f us) u := by
   intro us hu

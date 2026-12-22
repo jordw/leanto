@@ -43,6 +43,9 @@ theorem unit_base {s : Spelling} {types fns sigs} (h : (world s types fns sigs).
   unset := rfl
   facts := rfl
   nots := rfl
+theorem unit_bases {s : Spelling} {types fns sigs} (h : (world s types fns sigs).ok = true) (u : Unit') (f : String) :
+    varsOk (unit s types sigs u f).w.reserved (unit s types sigs u f).vars = true → Base ((world s types fns sigs).names u.fns) (unit s types sigs u f) := unit_base h
+theorem unit_sigs {s : Spelling} {types fns sigs} (u : Unit') (f : String) : (unit s types sigs u f).sigs = (world s types fns sigs).sigs := rfl
 
 /-- `find?`, by the names' numbers (Leanto/Core/Names.lean). -/
 def findN (M : List Fun) (n : String) : Option Fun := M.find? fun g => Names.same g.name n

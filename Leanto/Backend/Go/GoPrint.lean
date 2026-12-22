@@ -4,8 +4,8 @@ import Leanto.Backend.Go.GoCheck
 /-!
 # The same trees to Go text, and modules
 
-The trees of Leanto/Verification/JS.lean, with Go's operations (Leanto/Backend/Go/GoOps.lean). The text is trusted to be the
-Go that does what the tree means:
+The trees of Leanto/Verification/JS.lean, with Go's operations (Leanto/Backend/Go/GoOps.lean). The text is the Go that
+does what the tree means, which gen proves of every file that it writes (GoText.lean):
 
 * `null` and an object of fields (`Shape.nul`: a list, a map, an option) are `nil` and a pointer;
 * a list of characters is an `rt.Chars`, whose fields are read with `Head()` and `Tail()`;
@@ -1199,7 +1199,8 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let ctorName (d : Data) (k : String) : String := d.base ++ exported k
   -- (an option's name is that of what it holds)
   let table := Check.typeTable goText types' cfg.S
-  let world : Check.World := { types := types'.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d), sigs := cfg.S, fns, field := exported, cls := ctorName, name := ctorName, typed := (table[·]?) }
+  let world : Check.World := { types := types'.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d), sigs := cfg.S, fns, field := exported, cls := ctorName, name := ctorName, typed := (table[·]?)
+                               used := reserved ++ typeNames ++ fns.map (·.2) }
   let idle := st.twins.filterMap fun (o, tw) => if wrappedB.contains o then none else some tw
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name && !idle.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name

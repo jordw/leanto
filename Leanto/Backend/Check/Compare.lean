@@ -63,6 +63,8 @@ structure World where
   /-- Numbers are whole numbers, whatever type holds them: `Nat.add` and `Int.add` are one operation, what turns one type
   into another is nothing, and `w` bits are what is left of a number modulo `2 ^ w`. -/
   ints : Bool := false
+  /-- names that no variable is given -/
+  used : List String := []
 
 structure State where
   nodes : Array (Node × Option Ty) := #[]
