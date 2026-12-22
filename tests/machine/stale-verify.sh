@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Machine checks, `check`, `gen` and `eval` read the current source, never a
 # build left behind by an earlier edit:
-#   bash tests/machine/stale-verify.sh
+#   bash tests/machine/stale-verify.sh [standalone|lake|machines|rest]
+# (one way of running the check, or what is left: gen, eval and a module no
+# library builds; default: all of it. Each run makes its own project, so lane
+# machines runs the four side by side.)
 # A real host project made by `leanto init` holds a machine (and a helper
 # module its step uses) and a @[leanto] function. Each edit is followed by the
 # command alone, with no `lake build` in between; its output and exit code must
@@ -83,7 +86,14 @@ expect() {
   else ok "$label: $how check agrees with the rebuilt one (exit $o)"; fi
 }
 # reset: a freshly built valid state
-for how in standalone lake machines; do
+part="${1:-all}"
+case "$part" in
+  all) hows="standalone lake machines" ;;
+  standalone|lake|machines) hows="$part" ;;
+  rest) hows="" ;;
+  *) echo "FAIL: no part '$part'"; exit 2 ;;
+esac
+for how in $hows; do
   sed -i 's/def delta : Nat := .*/def delta : Nat := 1/' "$proj/Stale/Helper.lean"
   sed -i 's/some (s + [a-z0-9 ]*)/some (s + delta)/' "$proj/Stale/Machine.lean"
   (cd "$proj" && lake build Stale) > "$d/b.log" 2>&1
@@ -111,6 +121,11 @@ for how in standalone lake machines; do
   else ok "$how: a compile error fails with Lean's message"; fi
   sed -i 's/some (s + nonexistentName)/some (s + delta)/' "$proj/Stale/Machine.lean"
 done
+
+case "$part" in all|rest) ;; *)
+  [ $fail = 0 ] || exit 1
+  echo "stale verify ($part): the machine check reads the current source"; exit 0 ;;
+esac
 
 # gen and eval: the function is edited, nothing rebuilt
 gen_run() { "$bin" --root "$proj" gen Stale.Fn --to ts --out "$d/out-$1" > "$d/gen-$1.log" 2>&1; echo $? > "$d/gen-$1.code"; }
