@@ -8,6 +8,7 @@ case does (`Good`), so whichever comes first is right.
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
+open Leanto.Backend.Tree
 open Read (RE St B Pat blockLike)
 open Model
 attribute [local instance] rustLang

@@ -9,6 +9,7 @@ what then holds of the file: a call of a function in it gives what the core prog
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data)
+open Leanto.Backend.Tree
 open Model
 attribute [local instance] rustLang
 

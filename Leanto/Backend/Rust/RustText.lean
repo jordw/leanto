@@ -11,6 +11,7 @@ import Leanto.Backend.Rust.RustQuote
 namespace Leanto.Backend.Rust
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data)
+open Leanto.Backend.Tree
 
 /-! ## What the text of a file is made of -/
 

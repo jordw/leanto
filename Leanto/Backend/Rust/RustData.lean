@@ -8,6 +8,7 @@ type has them. Then what a value of each kind of type is, in the proved tree and
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
+open Leanto.Backend.Tree
 open Read Model
 
 /-- A path of the file's own, and not one that the runtime has. -/
@@ -66,11 +67,6 @@ structure Fine (W : W) (t : Ty) (d : Data) : Prop where
   shape : plain d ↔ d.shape ≠ .nul
   reserved : ∀ x, base d = [x] → x ∈ W.reserved
   plainName : ∀ x, base d = [x] → x ∉ ["true", "false", "None"]
-
-instance : LawfulBEq Kind where
-  eq_of_beq {a b} h := by cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
-  rfl {a} := by cases a <;> decide
-instance : DecidableEq Kind := fun a b => decidable_of_iff ((a == b) = true) beq_iff_eq
 
 theorem W.fine {W : Tree.W} (h : W.ok = true) {t d} (hd : W.data t = some d) : Fine W t d := by
   unfold Tree.W.data at hd; split at hd <;> try cases hd
@@ -218,11 +214,6 @@ theorem not_bool (hW : W.ok = true) (hd : W.data t = some d) (hs : d.shape ≠ .
 
 /-! ## Which constructor a value has -/
 
-/-- `w` is of constructor `k` of `d`. -/
-def Is (d : Data) (k : String) (w : J) : Prop :=
-  if d.kind = .opt then (w = .null ↔ d.ctors.head?.map (·.1) = some k) else ∃ o, w = .obj o ∧ o.lookup "tag" = some (.str k)
-/-- Types whose values tell their constructors apart so. -/
-def tagged (d : Data) : Prop := d.kind = .opt ∨ plain d ∧ d.shape = .union
 theorem is_union (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hk : plain d) (hs : d.shape = .union) :
     ∃ k fs js vs, d.ctors.lookup k = some fs ∧ SameL W (fs.map (·.2)) js vs ∧ w = .obj (("tag", .str k) :: (fs.map (·.1)).zip js) ∧
       v = .data (W.ctor d k) ((fs.map (W.field ·.1)).zip vs) ∧ ∀ k', Is d k' w ↔ k' = k := by

@@ -7,6 +7,7 @@ Fields, tags, the constructors of a type, and values made of others.
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
+open Leanto.Backend.Tree
 open Read Model
 attribute [local instance] rustLang
 

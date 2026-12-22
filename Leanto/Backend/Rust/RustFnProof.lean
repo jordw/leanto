@@ -6,6 +6,7 @@ A function's parameters, its loop, and the calls of a file's functions to each o
 -/
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
+open Leanto.Backend.Tree
 open Read (RE St B Pat blockLike)
 open Model
 attribute [local instance] rustLang

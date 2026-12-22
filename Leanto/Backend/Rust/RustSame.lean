@@ -10,6 +10,7 @@ value of type `t`. And what each form of a Rust tree gives, from what the expres
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
+open Leanto.Backend.Tree
 open Read Model
 
 /-- A module's types, and the names of their fields and constructors. -/
@@ -22,9 +23,6 @@ structure W where
 def Cx.w (c : Cx) : W := ⟨c.types, c.field, c.variant, c.fns, c.sigs⟩
 def W.data (W : W) : Ty → Option Data | .data l => W.types.lookup l | _ => none
 def W.ctor (W : W) (d : Data) (k : String) : List String := base d ++ [W.variant k]
-/-- Held as its fields, with or without a constructor's name. -/
-def plain (d : Data) : Prop := d.kind ≠ .opt ∧ d.kind ≠ .list ∧ d.kind ≠ .map
-
 mutual
 inductive Same (W : W) : Ty → J → Val → Prop where
   | nat {n} : Same W .nat (.rnat (natOf n)) (.nat n)

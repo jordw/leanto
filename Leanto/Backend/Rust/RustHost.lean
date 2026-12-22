@@ -8,6 +8,7 @@ give. `text_ok` is what then holds of a file: a call of a function in it gives w
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
+open Leanto.Backend.Tree
 open Model
 attribute [local instance] rustLang
 

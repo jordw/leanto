@@ -9,6 +9,7 @@ joins all of them: `ex_does`.
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
+open Leanto.Backend.Tree
 open Read Model
 attribute [local instance] rustLang
 

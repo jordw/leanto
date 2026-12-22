@@ -1,6 +1,6 @@
 import Leanto.Backend.Rust.RustAgree
 import Leanto.Backend.TypeScript.TSTree
-import Leanto.Backend.Data
+import Leanto.Backend.Known
 /-!
 # JavaScript trees to trees of Rust
 
@@ -11,131 +11,10 @@ These are total functions, so that what they write can be proved to mean what th
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Read
+open Read Leanto.Backend.Tree
 
-/-! ## Names and types -/
-
-/-- What names are, and what is known where an expression is. -/
-structure Cx where
-  types : List (String × Data)
-  sigs : Sigs
-  /-- the functions' names, and those of fields and constructors -/
-  fns : List (String × String)
-  field : String → String
-  variant : String → String
-  /-- `x`, or `x2`, …: one that isn't in the list -/
-  free : List String → String → String
-  /-- the variables: in the tree, in Rust, and their types -/
-  vars : List (String × String × Ty) := []
-  /-- the names in use -/
-  taken : List String := []
-  /-- variables that have no value yet -/
-  unset : List String := []
-  /-- the type and the constructor of the value at a path, and the names that a pattern gave its fields -/
-  facts : List (List String × Ty × String × Option (List (String × String))) := []
-  /-- constructors that the value at a path hasn't, which is of that type -/
-  nots : List (List String × Ty × String) := []
-
-/-- `x.f.g`, the last first. -/
-def key : JE → Option (List String)
-  | .var x => some [x]
-  | .mem e f => (key e).map (f :: ·)
-  | .idx e i => (key e).map (toString i :: ·)
-  | _ => none
-
-/-- `x` is declared; one that will be, when it has its value, is in `unset` alone. -/
-def Cx.has (c : Cx) (x : String) : Bool := (c.vars.lookup x).isSome || c.unset.contains x
-def Cx.data (c : Cx) : Ty → Option Data | .data l => c.types.lookup l | _ => none
-/-- The constructor that the value at `e`, of type `t`, is known to have. -/
-def Cx.known (c : Cx) (t : Ty) (d : Data) (e : JE) : Option (String × Option (List (String × String))) := do
-  let k ← key e
-  match c.facts.find? fun f => decide (f.1 = k) with
-  | some f => if f.2.1 = t then some f.2.2 else none
-  | none => match d.ctors.filter fun (n, _) => !c.nots.any fun f => decide (f = (k, t, n)) with
-    | [(n, _)] => some (n, none)
-    | _ => none
-def listOf (t : Ty) : Ty := .data ("List<" ++ t.key ++ ">")
-/-- What a list holds. -/
-def elemOf (c : Cx) (t : Ty) : Option Ty := do
-  let d ← c.data t
-  if d.kind == .list then match d.ctors with | [_, (_, (_, t) :: _)] => some t | _ => none else none
-def arrOf : Ty → Option Ty | .arr t => some t | _ => none
-
-/-- What `e` being `b` says of constructors: those that values have, and have not. -/
-def says (b : Bool) : JE → List (JE × String) × List (JE × String)
-  | .not e => says (!b) e
-  | .eqs (.mem e "tag") s => if b then ([(e, s)], []) else ([], [(e, s)])
-  | .and x y => if b then ((says b x).1 ++ (says b y).1, (says b x).2 ++ (says b y).2) else ([], [])
-  | .or x y => if b then ([], []) else ((says b x).1 ++ (says b y).1, (says b x).2 ++ (says b y).2)
-  | _ => ([], [])
-/-- `x` has a new value. -/
-def Cx.forget (c : Cx) (x : String) : Cx :=
-  let other (k : List String) : Bool := k.getLast? != some x
-  { c with unset := c.unset.filter (· != x), facts := c.facts.filter (other ·.1), nots := c.nots.filter (other ·.1) }
-
-/-- The type of `e`, if it is known without knowing what it is for. -/
-def ty (c : Cx) (e : JE) : Option Ty :=
-  match e with
-  | .var x => (c.vars.lookup x).map (·.2)
-  | .big _ nat => some (if nat then .nat else .int)
-  | .num .. => some .char
-  | .mem e f => do
-    let t ← ty c e
-    let d ← c.data t
-    let ts : List (String × List (String × Ty)) := match c.known t d e with | some (k, _) => d.ctors.filter (·.1 == k) | none => d.ctors
-    match ts.filterMap fun (_, fs) => fs.lookup f with
-    | t :: r => if r.all (· == t) then some t else none
-    | [] => none
-  | .idx e i => do match (← c.data (← ty c e)).ctors with | [(_, fs)] => (fs[i]?).map (·.2) | _ => none
-  | .call f _ => (c.sigs.lookup f).map (·.2)
-  | .host f _ _ => do some (← ty c f).uncurry.2
-  | .bool _ | .not _ | .and .. | .or .. | .isNull _ | .eqs .. | .ncmp .. => some boolTy
-  | .cond _ a b => match ty c a with | some t => some t | none => ty c b
-  | .spread e _ _ => ty c e
-  | .str _ | .obj .. | .arr _ | .null => none
-  | .prim o es => match o with
-    | .natAdd | .natSub | .natMul | .natDiv | .natMod | .intToNat | .uToNat _ | .charToNat | .arrSize => some .nat
-    | .intAdd | .intSub | .intMul | .intDiv | .intMod | .intOfNat => some .int
-    | .uOfNat w | .uAdd w | .uSub w | .uMul w | .uXor w | .uShr w => some (.u w)
-    | .strAppend | .strOfChars | .natRepr => some .str
-    | .strChars => some (listOf .char)
-    | .charOfNat => some .char
-    | .arrEmpty t => some (.arr t)
-    | .arrGet => match es with | a :: _ => (ty c a).bind arrOf | [] => none
-    | .arrSet | .arrPush | .arrAppend | .arrSlice | .listRevAppend => match es with | a :: _ => ty c a | [] => none
-    | .arrOfList => match es with | a :: _ => (ty c a).bind (elemOf c) |>.map .arr | [] => none
-    | .arrToList => match es with | a :: _ => (ty c a).bind arrOf |>.map listOf | [] => none
-    | .natLt | .natLe | .natEq | .intLt | .intLe | .intEq | .strEq | .strLt => some boolTy
-
-def Cx.learn' (c : Cx) (b : Bool) (e : JE) : Cx :=
-  let at' (p : JE × String) : Option (List String × Ty × String) := do some (← key p.1, ← ty c p.1, p.2)
-  { c with facts := (says b e).1.filterMap (fun p => (at' p).map fun f => (f.1, f.2.1, f.2.2, none)) ++ c.facts
-           nots := (says b e).2.filterMap at' ++ c.nots }
-/-- `e` with the test for an empty option as the test for its constructor, and without tests of literals. -/
-def norm (c : Cx) (e : JE) : JE := match e with
-  | .isNull e => match key e, (ty c e).bind c.data with
-    | some _, some d => match d.kind, d.ctors with | .opt, (n, _) :: _ => .eqs (.mem e "tag") n | _, _ => .isNull e
-    | _, _ => .isNull e
-  | .ncmp o (.num a _) (.num b _) => .bool (o.run a b)
-  | .not e => match norm c e with | .bool b => .bool (!b) | .not e => e | e => .not e
-  | .and a b => match norm c a, norm c b with
-    | .bool true, _ => b | _, .bool true => a | .bool false, _ => .bool false | _, _ => .and a b
-  | .or a b => match norm c a, norm c b with
-    | .bool false, _ => b | _, .bool false => a | .bool true, _ => .bool true | _, _ => .or a b
-  | e => e
-/-- What is known where `e` is `b`. -/
-def Cx.learn (c : Cx) (b : Bool) (e : JE) : Cx := match e with
-  | .and x y => if b then (c.learn true x).learn true y else c
-  | .or x y => if b then c else (c.learn false x).learn false y
-  | .not e => c.learn (!b) e
-  | e => c.learn' b (norm c e)
-
-/-- The values of which that says something. -/
-def told (c : Cx) (b : Bool) (e : JE) : List JE := match e with
-  | .and x y => if b then told c b x ++ told c b y else []
-  | .or x y => if b then [] else told c b x ++ told c b y
-  | .not e => told c (!b) e
-  | e => ((says b (norm c e)).1 ++ (says b (norm c e)).2).map (·.1)
+/-- What is known: of a value whose constructor is, the names that a pattern gave its fields. -/
+abbrev Cx := Backend.Tree.Cx (List (String × String))
 
 /-! ## Trees -/
 

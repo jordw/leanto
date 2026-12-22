@@ -9,6 +9,7 @@ expression gives a value, the same value. Each form is good if what writes the e
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
+open Leanto.Backend.Tree
 open Read Model
 open Correctness.Runtime.Rust (Z.ofNat_spec natAdd_spec natSub_spec natMul_spec natDiv_spec natRem_spec intAdd_spec intSub_spec intMul_spec
   intDiv_spec intRem_spec)

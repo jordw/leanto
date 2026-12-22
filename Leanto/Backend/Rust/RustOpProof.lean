@@ -7,6 +7,7 @@ Each function of the runtime gives, on values that are the same, what the proved
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
+open Leanto.Backend.Tree
 open Read Model
 open Correctness.Runtime.Rust (Z.ofNat_spec Z.toNat_spec)
 attribute [local instance] rustLang
@@ -59,7 +60,7 @@ theorem Each.get {u js vs} (h : Each W u js vs) {i : Nat} {j} (hi : js[i]? = som
 theorem elem_of (hc : c.w = W) (hW : W.ok = true) {u} (h : elemOf c t = some u) :
     ∃ d n k, W.data t = some d ∧ d.kind = .list ∧ d.ctors = [n, (k, [("head", u), ("tail", t)])] := by
   have hd : c.data t = W.data t := by rw [← hc]; cases t <;> rfl
-  simp only [elemOf, Option.bind_eq_bind, Option.bind_eq_some_iff, hd] at h
+  simp only [Backend.Tree.elemOf, Option.bind_eq_bind, Option.bind_eq_some_iff, hd] at h
   obtain ⟨d, hd, h⟩ := h
   split at h <;> try cases h
   rename_i hk; have hk := eq_of_beq hk

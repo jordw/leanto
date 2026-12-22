@@ -8,6 +8,7 @@ What the test says, the names that the pattern gives, and those of them that are
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
+open Leanto.Backend.Tree
 open Read Model
 attribute [local instance] rustLang
 

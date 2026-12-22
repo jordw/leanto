@@ -7,6 +7,7 @@ Like RustStepProof.lean, of the statements that have others in them.
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
+open Leanto.Backend.Tree
 open Leanto.Backend.TypeScript (leaves leavesS leavesC)
 open Read (RE St B Pat blockLike)
 open Model
