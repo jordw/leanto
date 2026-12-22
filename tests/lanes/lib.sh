@@ -16,6 +16,8 @@ export S="${LEANTO_SCRATCH:?run lanes through bin/test}"   # the steps' commands
 update=false; [ "${LEANTO_UPDATE:-}" = 1 ] && update=true
 full=false; [ "${LEANTO_FULL:-}" = 1 ] && full=true
 jobs="${LEANTO_JOBS:-$(nproc)}"
+# elan writes its settings when it is first used in a container: steps that start at once could each read them half written
+(cd dev && lean --version > /dev/null)
 
 # a step of a lane, as it appears in the lane's log
 step() { echo "== [${SECONDS}s] $*"; }
