@@ -16,7 +16,7 @@ fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
 
-(cd dev && lake build -q tests.fixtures.machine.MachineNsGood tests.fixtures.machine.MachineNsBad tests.fixtures.machine.MachineFakeAxiom tests.fixtures.machine.MachineCounter Examples.RaftMachine)
+dev_build tests.fixtures.machine.MachineNsGood tests.fixtures.machine.MachineNsBad tests.fixtures.machine.MachineFakeAxiom tests.fixtures.machine.MachineCounter Examples.RaftMachine
 
 (cd dev && lake env lean ../tests/machine/HolesAnswers.lean) > "$d/lean.txt" 2> "$d/lean.err" || {
   bad "Lean evaluation of the fixtures failed"; cat "$d/lean.err"; exit 1; }
