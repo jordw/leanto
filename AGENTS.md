@@ -39,7 +39,7 @@ Generated code behaves exactly like the Lean it came from.
   main (`slow.yml`); if it fails, fix it with a new commit.
 - Per-push CI (`test.yml`) stays short, about a minute, and builds
   nothing. A check that takes longer goes in a lane (local `bin/test`) or
-  in `slow.yml` (on pushes to main, nightly, and by hand), never in `test.yml`.
+  in `slow.yml` (on pushes to main, and by hand), never in `test.yml`.
 - Don't create git repositories or large scratch files inside the
   worktree; use `$TMPDIR`. Before reporting, delete any `.lake/test.*`
   left behind: nested repos there stop your work from being collected.

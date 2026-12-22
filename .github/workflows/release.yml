@@ -40,8 +40,8 @@ jobs:
       # The dev image from the cache slow.yml saves on main: a tag's run
       # can read only its own and the default branch's caches, so one saved
       # here would never be read again (every release rebuilt the image, about
-      # 6 minutes). x64: slow.yml's build job (default scope); arm: its
-      # image-arm job.
+      # 6 minutes). slow.yml's image job saves both (x64 in the
+      # default scope).
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: docker

@@ -91,12 +91,14 @@ image, no language lanes. It runs checks that need no build: shellcheck,
 that the workflows parse, and `bin/bump-version --check`.
 
 **Long checks go in [`slow.yml`](.github/workflows/slow.yml)**, which runs on
-every push to main and release-* branches, nightly, and by hand
+every push to main and release-* branches and by hand
 (`gh workflow run slow.yml -f what=suite`), never on the push path. Each run
-is the full suite as CI jobs (a build job, then one job per lane), with every
-proof checked. A red run on main is fixed with a new commit. Weekly: the release rehearsal (job `release`, `what=release`: the
+is the full suite from nothing, with every proof checked, on one 32-core
+machine rented from Namespace; there is no schedule. A red run on main is fixed
+with a new commit. By hand, around a release: the release rehearsal (job `release`, `what=release`: the
 `bin/release` step of [docs/releasing.md](docs/releasing.md) on a fresh
-runner, checking what it packs; it publishes nothing) and the latest
+runner, checking what it packs; it publishes nothing), the random-input tests (job
+`fuzz`, `what=fuzz`) and the latest
 published release installed from its real tag (job `release-tags`,
 `what=release-tags`, or with `version`: `bin/verify-release`). Every job and
 every step that waits on the network has a timeout, and `bin/test` stops a

@@ -46,10 +46,10 @@ the merge; pushing `main` runs the suite on it.
 ## A minor or major release, by hand
 
 1. **Start from a green main.** `git status` clean, and the latest `slow.yml`
-   run on `main`'s last push is green (that run is the proof suite). Optionally
-   rehearse in CI:
-   `gh workflow run slow.yml -f what=all` (the suite as CI jobs, and
-   `bin/release` without a tag).
+   run on `main`'s last push is green (that run is the proof suite). Then run
+   what no push runs: `gh workflow run slow.yml -f what=fuzz` (random inputs,
+   Lean's answers against the generated code's) and `-f what=release`
+   (`bin/release` without a tag).
 2. **Bump.** `bin/bump-version --check "$V"` lists what it would change and
    fails if a place naming the old version is missed; `bin/bump-version "$V"`
    rewrites `lakefile.toml`, `Leanto/Host.lean` (`leanto --version`), the
@@ -97,5 +97,5 @@ bin/dev bin/verify-release "$V" --strict      # or: gh workflow run verify-relea
 It downloads this platform's tarball, checks it against `SHA256SUMS` and runs
 `leanto --version`, then builds a fresh Lake project that requires leanto at
 `v$V`, checks that Lake downloaded the build archive and compiled no `Leanto`
-module, and runs `leanto --version` from it. slow.yml's weekly `release-tags` job runs the
-same on the latest tag.
+module, and runs `leanto --version` from it. `slow.yml`'s `release-tags` job
+(`gh workflow run slow.yml -f what=release-tags`) runs the same on the latest tag.
