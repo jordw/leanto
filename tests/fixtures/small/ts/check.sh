@@ -16,9 +16,13 @@ bash -c "cd $out && tsc -p ."
 node tests/fixtures/small/ts/ops.test.mts $out/ops.json
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/samples.json $out/samples.json; else dev lake env lean --run ../tests/fixtures/small/SampleVectors.lean > $out/samples.json; fi; } || { head -c 2000 $out/samples.json; exit 1; }
 node tests/fixtures/small/ts/samples.test.mts $out/samples.json
-# what leanto reads its TypeScript as is what TypeScript reads: of these files' functions, and of functions made at random
+# At once: what leanto reads is what TypeScript reads (functions made at random, these files' functions, and rt.ts), and
+# the model that the proofs are about gives what TypeScript gives
 typescript="$(npm root -g)/typescript"
-dev lake env lean --run ../tests/fixtures/small/ReadTS.lean random 3000 > $out/random.jsonl || { head -c 2000 $out/random.jsonl; exit 1; }
-node tests/fixtures/small/ts/read.test.mts "$typescript" $out/random.jsonl 3000
-dev lake env lean --run ../tests/fixtures/small/ReadTS.lean files $(ls "$PWD"/$out/*.ts | grep -v /rt.ts) > $out/files.jsonl || { head -c 2000 $out/files.jsonl; exit 1; }
-node tests/fixtures/small/ts/read.test.mts "$typescript" $out/files.jsonl 300
+lean() { local to=$1 file=$2; shift 2; dev lake env lean --run "../tests/fixtures/small/$file.lean" "$@" > "$out/$to" || { head -c 2000 "$out/$to"; return 1; }; }
+reads() { node tests/fixtures/small/ts/read.test.mts "$typescript" "$out/$1" "$2"; }
+{ lean random.jsonl ReadTS random 3000 && reads random.jsonl 3000; } & a=$!
+{ lean files.jsonl ReadTS files $(ls "$PWD"/$out/*.ts | grep -v /rt.ts) && reads files.jsonl 300; } & b=$!
+{ lean rt.jsonl ReadTS files "$PWD/$out/rt.ts" && reads rt.jsonl 15; } & c=$!
+{ mkdir -p $out/model && cp $out/rt.ts $out/package.json $out/model/ && lean model/model.mts ModelTS 3000 && node $out/model/model.mts; } & d=$!
+failed=0; for p in $a $b $c $d; do wait $p || failed=1; done; exit $failed

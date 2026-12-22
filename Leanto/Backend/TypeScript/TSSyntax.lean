@@ -82,10 +82,10 @@ partial def S.erase : S → S
 def paren (want : Nat) (x : String × Nat) : String := if x.2 < want then s!"({x.1})" else x.1
 def quote (s : String) : String := (Lean.Json.str s).compress
 
-/-- How tightly an operator binds: 1 `||`, 2 `&&`, 3 `===`, 4 `<`, 5 `+`, 6 `*`. -/
+/-- How tightly an operator binds: 1 `||`, 2 `&&`, 3 `===`, 4 `<`, 5 `+`, 6 `*`. (`/` and `%` are only in rt.ts.) -/
 def prec : String → Option Nat
   | "||" => some 1 | "&&" => some 2 | "===" | "!==" => some 3
-  | "<" | "<=" | ">" | ">=" => some 4 | "+" | "-" => some 5 | "*" => some 6 | _ => none
+  | "<" | "<=" | ">" | ">=" => some 4 | "+" | "-" => some 5 | "*" | "/" | "%" => some 6 | _ => none
 
 /-- The text, and how tightly it binds: 0 `?:`, then `prec`, 8 `!` and `-`, 9 anything closed. -/
 partial def X.text : X → String × Nat
@@ -141,7 +141,7 @@ inductive Tok where
 def syms : List String :=
   [">>>=", "...", "===", "!==", "**=", "<<=", ">>=", ">>>", "&&=", "||=", "??=",
    "=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "**",
-   "{", "}", "(", ")", "[", "]", ";", ",", "<", ">", "+", "-", "*", "!", "=", ":", ".", "?", "|"]
+   "{", "}", "(", ")", "[", "]", ";", ",", "<", ">", "+", "-", "*", "/", "%", "!", "=", ":", ".", "?", "|"]
 /-- (`>>` and `>>>` are none of its operators either, but end the types inside types: `closing`.) -/
 def unused : List String :=
   [">>>=", "**=", "<<=", ">>=", "&&=", "||=", "??=", "==", "!=", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=",
@@ -402,6 +402,8 @@ partial def stmt : R S := do
   | .word "break" => discard next; eat ";"; return .brk
   | .word "if" =>
     discard next; eat "("; let c ← cond; eat ")"
+    -- (rt.ts leaves the braces out where it returns early)
+    if ← isWord "return" then return .ifS c [← stmt] none
     let a ← body
     if ← isWord "else" then discard next; return .ifS c a (some (← body))
     return .ifS c a none
@@ -446,41 +448,50 @@ def func : R Func := do
 /-- The function that `text` is, or why it can't be read. -/
 def read (text : String) : Except String Func := do (func.run' { toks := ← words #[] text.toList })
 
+/-- Whether what `x` starts with could end types, if `<` came before it. -/
+def endsLikeTypes (x : X) : Bool :=
+  match words #[] (paren 5 x.text).toList with | .ok ts => endsTypes (ts[0]?.getD .eof) | .error _ => false
+mutual
 /-- `a > b` as `!(a <= b)`, where `b` starts with what could end types. -/
-partial def X.noTypes (e : X) : X :=
+def X.noTypes (e : X) : X :=
   match e with
-  | .obj fs => .obj (fs.map fun (f, e) => (f, e.noTypes))
-  | .arr es => .arr (es.map X.noTypes)
+  | .obj fs => .obj (X.noTypesF fs)
+  | .arr es => .arr (X.noTypesL es)
   | .dots e => .dots e.noTypes
   | .mem e f => .mem e.noTypes f
   | .idx e i => .idx e.noTypes i.noTypes
-  | .call f es => .call f.noTypes (es.map X.noTypes)
+  | .call f es => .call f.noTypes (X.noTypesL es)
   | .neg e => .neg e.noTypes
   | .not e => .not e.noTypes
-  | .bin o a b =>
-    let (a, b) := (a.noTypes, b.noTypes)
-    match words #[] (paren 5 b.text).toList with
-    | .ok ts => if o == ">" && endsTypes (ts[0]?.getD .eof) then .not (.bin "<=" a b) else .bin o a b
-    | .error _ => .bin o a b
+  | .bin o a b => if o == ">" && endsLikeTypes b.noTypes then .not (.bin "<=" a.noTypes b.noTypes) else .bin o a.noTypes b.noTypes
   | .cond c a b => .cond c.noTypes a.noTypes b.noTypes
   | .as e ty => .as e.noTypes ty
   | .bang e => .bang e.noTypes
-  | e => e
+  | .id x => .id x | .big n => .big n | .num n c => .num n c | .str s => .str s | .bool b => .bool b | .null => .null
+def X.noTypesL : List X → List X | [] => [] | e :: es => e.noTypes :: X.noTypesL es
+def X.noTypesF : List (Option String × X) → List (Option String × X) | [] => [] | (f, e) :: fs => (f, e.noTypes) :: X.noTypesF fs
+end
 def readX (text : String) : Except String X := do (cond.run' { toks := ← words #[] text.toList })
 /-- `e`, written so that TypeScript finds no types where it compares; most expressions are already. -/
 def X.clear (e : X) : X :=
   match readX e.text.1 with
   | .ok _ => e
   | .error _ => e.noTypes
-partial def S.clear : S → S
+mutual
+def S.clear (s : S) : S :=
+  match s with
   | .const x e => .const x e.clear
   | .set x e => .set x e.clear
   | .ret e => .ret e.clear
-  | .block b => .block (b.map S.clear)
-  | .ifS c a b => .ifS c.clear (a.map S.clear) (b.map (·.map S.clear))
-  | .switch k cs d => .switch k.clear (cs.map fun (ns, b) => (ns, b.map S.clear)) (d.map S.clear)
-  | .loop b => .loop (b.map S.clear)
-  | s => s
+  | .block b => .block (S.clearL b)
+  | .ifS c a none => .ifS c.clear (S.clearL a) none
+  | .ifS c a (some b) => .ifS c.clear (S.clearL a) (some (S.clearL b))
+  | .switch k cs d => .switch k.clear (S.clearC cs) (S.clearL d)
+  | .loop b => .loop (S.clearL b)
+  | .decl x => .decl x | .cont => .cont | .brk => .brk
+def S.clearL : List S → List S | [] => [] | s :: ss => s.clear :: S.clearL ss
+def S.clearC : List (List String × List S) → List (List String × List S) | [] => [] | (ns, b) :: cs => (ns, S.clearL b) :: S.clearC cs
+end
 
 /-- `text` is the function `f`, or an error. -/
 def readBack (f : Func) (text : String) : Except String Unit := do

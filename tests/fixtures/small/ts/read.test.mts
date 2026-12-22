@@ -30,7 +30,8 @@ const expr = (e: any): any => {
   }
   return ["other", K[e.kind]];
 };
-const block = (b: any): any => b.kind === K.Block ? b.statements.map(stmt) : ["not a block"];
+// (rt.ts has `if (c) return e;`, which is `if (c) { return e; }`)
+const block = (b: any): any => b.kind === K.Block ? b.statements.map(stmt) : b.kind === K.ReturnStatement ? [stmt(b)] : ["not a block"];
 const stmt = (s: any): any => {
   switch (s.kind) {
     case K.VariableStatement: {

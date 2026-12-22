@@ -52,6 +52,10 @@ def c : X := .id "c"
 #guard !reads (.bin "*" (.bin "+" a b) c) "a + b * c"
 #guard reads (.bin "-" (.bin "-" a b) c) "a - b - c"
 #guard !reads (.bin "-" a (.bin "-" b c)) "a - b - c"
+-- `/` and `%`, which only rt.ts has
+#guard reads (.bin "%" (.bin "/" a b) c) "a / b % c"
+#guard !reads (.bin "/" a (.bin "*" b c)) "a / b * c"
+#guard !reads (.bin "/" a b) "a % b"
 #guard !reads (.bin "<" a b) "a <= b"
 #guard !reads (.bin "<" a b) "b < a"
 #guard !reads (.not (.bin "&&" a b)) "!a && b"
@@ -61,7 +65,7 @@ def c : X := .id "c"
 -- `return` ends at the line's end
 #guard !reads a "\na"
 -- what this doesn't know is refused, not guessed
-#guard ["a == b", "a ?? b", "a?.b", "a--b", "a = b", "a, b", "a / b", "a ** b", "`a`", "'a'", "0x10", "1.5", "010", "9007199254740993", "() => a",
+#guard ["a == b", "a ?? b", "a?.b", "a--b", "a = b", "a, b", "a ** b", "`a`", "'a'", "0x10", "1.5", "010", "9007199254740993", "() => a",
   "new a()", "typeof a", "{ __proto__: a }", "f(a < b, c > (a))", "a < (b > (c) ? a : b)", "a // b", "\"\\ud800\""].all fun t =>
   (read s!"function f(a: T): T \{\n  return {t};\n}") matches .error _
 -- and the printer writes nothing that is refused for its types
@@ -81,7 +85,7 @@ def names := ["a", "b", "x1", "_y", "$z", "head", "of", "type", "as", "rt", "na�
 def fieldNames := names ++ ["default", "new", "tag", "toString"]
 def strings := ["", "a", "\"", "\\", "\n\t\r", "é", "😀", "\u2028", "\x00\x1f\x7f", "*/", "//", "\\u0041", "${x}", "'"]
 def types := ["T", "const", "rt.Chars", "readonly T[]", "A<B<C>>", "A<B<C<D>>>", "readonly (A | null)[]", "{ readonly tag: \"x\" }", "readonly [A, B]", "A | B<C>"]
-def ops := ["||", "&&", "===", "!==", "<", "<=", ">", ">=", "+", "-", "*"]
+def ops := ["||", "&&", "===", "!==", "<", "<=", ">", ">=", "+", "-", "*", "/", "%"]
 
 mutual
 partial def expr (d : Nat) : G X := do
@@ -160,7 +164,7 @@ def main : List String → IO UInt32
       for l in (← IO.FS.readFile file).splitOn "\n" do
         if l.startsWith "function " || l.startsWith "export function " then cur := [l]
         else if !cur.isEmpty then cur := l :: cur
-        if l == "}" && !cur.isEmpty then
+        if (l == "}" && !cur.isEmpty) || (cur.length == 1 && l.endsWith "}") then
           let text := "\n".intercalate cur.reverse
           cur := []
           match read text with
