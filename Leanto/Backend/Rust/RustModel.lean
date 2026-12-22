@@ -1,4 +1,5 @@
 import Leanto.Backend.Rust.RustRead
+import Leanto.Verification.Digits
 /-!
 # What Rust means: the part of it that leanto writes
 
@@ -12,7 +13,7 @@ its elements, `Nat` and `Int` their numbers (Rust.lean).
 `n`, the fuel, bounds how deep a run goes.
 -/
 namespace Leanto.Backend.Rust.Model
-open Read
+open Read Leanto.Verification
 
 inductive Val where
   | nat (n : Nat) | int (i : Int)
@@ -139,12 +140,6 @@ def field (v : Val) (f : String) : Option Val := match v with
 /-- `T { f: v, ..e }`: the fields of `e`, some with other values. -/
 def update (fs : List (String × Val)) (new : List (String × Val)) : List (String × Val) := fs.map fun (f, v) => (f, (new.lookup f).getD v)
 
-/-- The number that decimal digits write. -/
-def decimal (ds : List Char) : Option Nat := if ds ≠ [] ∧ ds.all Char.isDigit then .some (Nat.ofDigitChars 10 ds 0) else Option.none
-/-- … after a `-`, if there is one. -/
-def signed : List Char → Option Int
-  | '-' :: ds => (decimal ds).map fun n : Nat => -(n : Int)
-  | ds => (decimal ds).map fun n : Nat => (n : Int)
 def natOf : Val → Option Nat | .nat n => .some n | .lit i => if 0 ≤ i then .some i.toNat else Option.none | _ => Option.none
 /-- The characters of a list. -/
 def chars : List Val → Option (List Char)

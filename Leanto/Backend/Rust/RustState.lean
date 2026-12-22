@@ -22,23 +22,6 @@ def look (ρ : JEnv) : List String → Option J
 theorem look_cons {ρ f p} (h : p ≠ []) : look ρ (f :: p) = (look ρ p).bind (part f) := by
   cases p with | nil => exact absurd rfl h | cons => rfl
 theorem to_nat (i : Nat) : (toString i).toNat? = some i := Nat.toNat?_repr i
-theorem decimal_repr (n : Nat) : decimal (Nat.repr n).toList = some n := by
-  have e : (Nat.repr n).toList = Nat.toDigits 10 n := by simp [Nat.repr]
-  have h0 : Nat.toDigits 10 n ≠ [] := by simp
-  rw [e, decimal, if_pos ⟨h0, List.all_eq_true.2 fun c hc => Nat.isDigit_of_mem_toDigits (by decide) (by decide) hc⟩, Nat.ofDigitChars_ten_toDigits]
-theorem signed_repr (i : Int) : signed (toString i).toList = some i := by
-  cases i with
-  | ofNat n =>
-    rw [show toString (Int.ofNat n) = Nat.repr n from rfl]
-    have h := decimal_repr n
-    unfold signed; split
-    · rename_i ds e; rw [e, decimal] at h; split at h
-      · rename_i h'; simp at h'
-      · cases h
-    · rw [h]; rfl
-  | negSucc n =>
-    rw [show toString (Int.negSucc n) = "-" ++ Nat.repr (n + 1) from rfl, String.toList_append, show "-".toList = ['-'] by simp, List.singleton_append]
-    simp only [signed, decimal_repr]; rfl
 theorem key_look [JHost] {K : Calls} {ρ : JEnv} : ∀ {e : JE} {w p}, DEv K ρ e w → key e = some p → p ≠ [] ∧ look ρ p = some w
   | .var x, _, _, h, e => by cases h with | var h => cases e; exact ⟨nofun, h⟩
   | .mem e f, _, _, h, k => by

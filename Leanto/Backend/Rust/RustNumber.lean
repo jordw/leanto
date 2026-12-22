@@ -8,7 +8,7 @@ write, if the type has it (`ofDigitChars`), and `Display` of `u64`, `i64`, `BigU
 `Int.repr`'s digits.
 -/
 namespace Correctness.Runtime.RustNumber
-open HostRust Correctness.Runtime.Rust Leanto.Backend.Rust.Model
+open HostRust Correctness.Runtime.Rust Leanto.Backend.Rust.Model Leanto.Verification
 
 /-- The number that digits write. -/
 abbrev value (ds : List Char) : Nat := Nat.ofDigitChars 10 ds 0

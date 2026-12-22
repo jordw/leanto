@@ -12,7 +12,7 @@ answer of `Arc::get_mut`, and for lists in blocks and numbers that are small or 
 that `<` of strings is the order of their characters.
 -/
 namespace Leanto.Backend.Rust.Model.Runtime
-open Correctness.Runtime Correctness.Runtime.Rust Correctness.Runtime.RustList Correctness.Runtime.RustArray Correctness.Runtime.RustNumber Correctness.Runtime.RustStd
+open Correctness.Runtime Correctness.Runtime.Rust Correctness.Runtime.RustList Correctness.Runtime.RustArray Correctness.Runtime.RustNumber Correctness.Runtime.RustStd Leanto.Verification
 
 /-- How the model has what the runtime has. -/
 def ofList (l : L Val) : Val := .list l.val
