@@ -17,4 +17,10 @@ cp tests/fixtures/small/rust/Cargo.toml tests/fixtures/small/rust/Cargo.lock $ou
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/ops.json $out/ops.json; else dev lake env lean --run ../tests/fixtures/small/Vectors.lean > $out/ops.json; fi; } || { head -c 2000 $out/ops.json; exit 1; }
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/samples.json $out/samples.json; else dev lake env lean --run ../tests/fixtures/small/SampleVectors.lean > $out/samples.json; fi; } || { head -c 2000 $out/samples.json; exit 1; }
 # the generated modules allow the clippy lints they knowingly break (Leanto/Backend/Rust/RustPrint.lean)
-bash -c "cd $out && cargo clippy -q --locked --color never --lib -- -D warnings && cargo run -q --release --locked --bin check ."
+# At once: the generated code, and that the model that the proofs are about gives what rustc's programs give (functions made at
+# random; a crate of its own, for the two are built differently)
+{ bash -c "cd $out && cargo clippy -q --locked --color never --lib -- -D warnings && cargo run -q --release --locked --bin check ."; } & a=$!
+{ mkdir -p $out/model/src && cp Leanto/Backend/Rust/{rt,num}.rs $out/model/src/ && cp tests/fixtures/small/rust/Cargo.{toml,lock} $out/model/ &&
+  { dev lake env lean --run ../tests/fixtures/small/RandomRust.lean 400 > $out/model/src/check.rs || { head -c 2000 $out/model/src/check.rs; false; }; } &&
+  bash -c "cd $out/model && cargo run -q --locked --color never --bin check"; } & b=$!
+failed=0; for p in $a $b; do wait $p || failed=1; done; exit $failed
