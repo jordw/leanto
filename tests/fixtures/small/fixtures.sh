@@ -81,6 +81,7 @@ models: one Decision from B's API into A's; strings kept; a missing or stale B f
 models: types in a sibling file with no functions | bash tests/fixtures/small/Fixtures/Models/sibling-check.sh "$out"
 models: a tagged type in a file with no function | bash tests/fixtures/small/Fixtures/Models/tagged-check.sh "$out"
 models: a chain of three | bash tests/fixtures/small/Fixtures/Models/chain-check.sh "$out"
+models: a function with the name of an import | bash tests/fixtures/small/Fixtures/Models/clash-check.sh "$out"
 nested options, built by a host | bash tests/fixtures/small/Fixtures/host-run.sh nested_option tests.fixtures.small.Fixtures.NestedOptionCheck.Answers "$root/tests/fixtures/small/Fixtures/NestedOptionCheck/host" "$out/gen" NestedOption_
 generic types as arguments and results of exported functions | bash tests/fixtures/small/Fixtures/host-run.sh host_twins tests.fixtures.small.Fixtures.HostTwinsCheck.Answers "$root/tests/fixtures/small/Fixtures/HostTwinsCheck/host" "$out/gen" HostTwins_
 callbacks: called in Lean's order | bash tests/fixtures/small/Fixtures/host-run.sh callbacks_order tests.fixtures.small.Fixtures.CallbacksOrderCheck.Answers "$root/tests/fixtures/small/Fixtures/CallbacksOrderCheck/host" "$out/gen" CallbacksOrder_

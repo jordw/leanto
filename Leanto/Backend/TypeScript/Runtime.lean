@@ -12,37 +12,43 @@ open Lean
 /-- The runtime, as gen writes it. -/
 def rtText : String := include_str "rt.ts"
 
-/-- The text of each function: from `function` at the start of a line to the `}` that ends it. -/
-def functionTexts (text : String) : List String :=
-  let rec go : List String → Option (List String) → List String
-    | [], _ => []
-    | l :: ls, none =>
-      if l.startsWith "export function " || l.startsWith "function " then
-        if l.endsWith "}" then l :: go ls none else go ls (some [l])
-      else go ls none
-    | l :: ls, some b => if l == "}" then "\n".intercalate (b ++ [l]) :: go ls none else go ls (some (b ++ [l]))
-  go (text.splitOn "\n") none
-/-- What a file has besides functions, imports, types and comments, which is code that `functionTexts` passes over. -/
-partial def strays (text : String) : List String :=
-  let rec go : List String → List String
+/-- What the text of a file is made of. -/
+inductive Part where
+  | function (text : String) | import_ (line : String) | type (text : String) | comment (text : String)
+  /-- anything else, which is code outside of a function -/
+  | stray (line : String)
+/-- The parts, in order. gen writes each at the start of a line, and what is after it on its last line is a stray. -/
+partial def parts (text : String) : List Part :=
+  let rec go : List String → List Part
     | [] => []
     | l :: ls =>
-      if l.isEmpty || l.startsWith "//" || l.startsWith "import " then go ls
+      -- the lines to the first that `p` holds of; without one, `l` is a stray
+      let to (p : String → Bool) (ls : List String) (k : String → Part) : List Part := match ls.findIdx? p with
+        | some i => k ("\n".intercalate (ls.take (i + 1))) :: go (ls.drop (i + 1))
+        | none => .stray l :: go (ls.drop 1)
+      if l.isEmpty then go ls
+      -- after these characters JavaScript begins a line, and the comment is over
+      else if l.startsWith "//" then (if l.any (['\r', '\u2028', '\u2029'].contains ·) then .stray l else .comment l) :: go ls
       else if l.startsWith "/*" then
-        let (c, rest) := upTo (fun l => (l.splitOn "*/").length > 1) (l :: ls)
-        if (c.getLastD "").endsWith "*/" && ((c.getLastD "").splitOn "*/").length == 2 then go rest else (c.getLastD l) :: go rest
+        -- (the `/*` itself doesn't begin its end: `/*/`)
+        match ((l.drop 2).toString :: ls).findIdx? fun l => (l.splitOn "*/").length > 1 with
+        | some i =>
+          let c := (l.drop 2).toString :: ls.take i
+          (if ((c.getLastD "").splitOn "*/").drop 1 == [""] then .comment ("\n".intercalate (l :: ls.take i)) else .stray (c.getLastD l)) :: go (ls.drop i)
+        | none => [.stray l]
+      else if l.startsWith "import " then .import_ l :: go ls
       else if l.startsWith "export function " || l.startsWith "function " then
-        go (if l.endsWith "}" then ls else (upTo (· == "}") ls).2)
+        if l.endsWith "}" then .function l :: go ls else to (· == "}") (l :: ls) .function
       else
-        let (t, rest) := upTo (if (l.splitOn "interface ").length > 1 then (· == "}") else (·.endsWith ";")) (l :: ls)
-        if isType (" ".intercalate t) then go rest else l :: go ls
+        let ws := (l.splitOn " ").filter (· != "export")
+        -- (JavaScript ends a statement after `type` at the end of a line)
+        let isT t := (match ws with | k :: x :: _ :: _ => (k == "type" || k == "interface") && !x.isEmpty | _ => false) && (t.splitOn "//").length == 1 && isType (t.replace "\n" " ")
+        match (l :: ls).findIdx? (if ws.head? == some "interface" then (· == "}") else (·.endsWith ";")) with
+        | some i => let t := "\n".intercalate ((l :: ls).take (i + 1)); if isT t then .type t :: go (ls.drop i) else .stray l :: go ls
+        | none => .stray l :: go ls
   go (text.splitOn "\n")
-where
-  /-- The lines to the first that `p` holds of, and the rest. -/
-  upTo (p : String → Bool) (ls : List String) : List String × List String :=
-    match ls.findIdx? p with
-    | some i => (ls.take (i + 1), ls.drop (i + 1))
-    | none => (ls, [])
+def functionTexts (text : String) : List String := (parts text).filterMap fun | .function t => some t | _ => none
+def strays (text : String) : List String := (parts text).filterMap fun | .stray t => some t | _ => none
 def nameIn (text : String) : String :=
   let r := (text.splitOn "function ")[1]?.getD ""
   String.ofList (r.toList.takeWhile inWord)

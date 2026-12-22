@@ -55,5 +55,18 @@ elab "#strays" : command => liftTermElabM <| withoutModifyingEnv do
       ("export function share(total: bigint, people: bigint): bigint {\n  return total;\n}\n", "a function again")] do
     for t in [more ++ Small.Custody.text, Small.Custody.text ++ more] do
       if (wrong t).isEmpty then throwError "accepted: {why}"
+  let text := Small.Custody.text
+  let imp := "import * as rt from \"./rt.ts\";"
+  unless (text.splitOn imp).length == 2 do throwError "the file has no import of the runtime"
+  for (t, why) in [(text.replace imp (imp ++ "globalThis.BigInt=Number;"), "code after an import"), (text.replace imp "import * as rt from \"./evil.ts\";", "another runtime"),
+      (text.replace imp "", "no runtime"), (text.replace imp (imp ++ "\n" ++ imp), "the runtime twice"),
+      ("// x\u2028globalThis.BigInt = Number;\n" ++ text, "code after a comment's line"), ("// x\rglobalThis.BigInt = Number;\n" ++ text, "code after a comment's line, with \\r"),
+      ("/*\n" ++ text ++ "*/\n", "a file in a comment"), ("/*/\n" ++ text, "a comment that isn't closed"), ("type\nBigInt = Number;\n" ++ text, "`type` on its own line"),
+      ("export type T = { // };\n" ++ text, "a comment in a type"), (text.replace "export function" "function", "nothing exported")] do
+    if (wrong t).isEmpty then throwError "accepted: {why}"
 #strays
+
+-- a function with the name of an import: the file wouldn't load
+#guard File.free (.mk [] [] [("B", .mk [] [] [])])
+#guard match read "function B(a: bigint): bigint { return a; }" with | .ok f => !File.free (.mk [f] [] [("B", .mk [] [] [])]) | .error _ => false
 end Small.LooseTS

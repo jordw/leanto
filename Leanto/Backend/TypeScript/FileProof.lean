@@ -96,18 +96,18 @@ abbrev Names' := List (String × String)
 abbrev File.at (F : File) (h : Nat → List Val → Option Val) : Module := ⟨F.own, rt, h, F.files⟩
 /-- The names that no variable has. -/
 def reserved (F : File) : List String := "rt" :: globals ++ F.own.map (·.name) ++ F.files.map (·.1)
+/-- `find`, by the names' numbers (Leanto/Core/Names.lean). -/
+def findN (own : List Func) (n : String) : Option Func := List.find? (fun g => Names.same g.name n) own
+theorem findN_eq (own n) : findN own n = find own n := by
+  unfold findN find; congr 1; funext g; rw [Names.same_eq]; rfl
 /-- No function or file has a name that means something else. -/
-def File.free (F : File) : Bool := ("rt" :: globals).all fun g => (find F.own g).isNone && (F.files.lookup g).isNone
+def File.free (F : File) : Bool := (("rt" :: globals).all fun g => (find F.own g).isNone && (F.files.lookup g).isNone) && F.files.all fun (g, _) => (findN F.own g).isNone
 /-- `n` is written as a name of the file's own, not `rt.f`. -/
 def isOwn (n : String) : Bool := match path n with | .id m => Names.same m n | _ => false
 theorem isOwn_eq {n} (h : isOwn n = true) : path n = .id n := by
   unfold isOwn at h; split at h
   · rename_i e; rw [Names.same_eq] at h; rw [e, eq_of_beq h]
   · cases h
-/-- `find`, by the names' numbers (Leanto/Core/Names.lean). -/
-def findN (own : List Func) (n : String) : Option Func := List.find? (fun g => Names.same g.name n) own
-theorem findN_eq (own n) : findN own n = find own n := by
-  unfold findN find; congr 1; funext g; rw [Names.same_eq]; rfl
 /-- A function of the program translates, and the translation is, under its name of `N`, the file's function; or the name is that
 of a function that another file exports, under the name that the program's function has there (`Ns`); or it is none that this is
 said of. -/
@@ -185,7 +185,7 @@ theorem written_of [JHost] {C : ToJS.Cfg} {P : Prog} {JP : JProg} {N F} {h : Nat
     (hosts : ∀ {k τ ws vs w}, JHost.host k τ ws = some w → SameAll ws vs → ∃ v, h k vs = some v ∧ Same w v) (L : Linked C P F N) :
     Written N JP (F.at h) (reserved F) := by
   cases L with | @mk own ex files _ Ns free H Ls =>
-  have free g (hg : g ∈ "rt" :: globals) := List.all_eq_true.1 free g hg
+  have free g (hg : g ∈ "rt" :: globals) := List.all_eq_true.1 (Bool.and_eq_true_iff.1 free).1 g hg
   simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at free
   exact {
     rt := rfl

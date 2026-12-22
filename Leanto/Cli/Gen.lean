@@ -95,6 +95,8 @@ def relParts (fromParts toParts : List String) : String :=
   if ups.isEmpty then "./" ++ "/".intercalate down else "/".intercalate down
 
 def tsExt (o : Opts) : String := match o.tsImports with | "js" => ".js" | "bare" => "" | _ => ".ts"
+/-- How the TypeScript file of the module `m` names the runtime. -/
+def tsRt (o : Opts) (m : List String) : String := (if m.length > 1 then up m else "./") ++ "rt" ++ tsExt o
 /-- How the TypeScript file of the module `m` names that of `dm`. -/
 def tsImport (o : Opts) (m dm : List String) : String := relParts m.dropLast (dm.dropLast ++ [dm.getLastD "x" ++ tsExt o])
 /-- The TypeScript files that the module `m`'s imports, for the proof about its text: `i` is the language's place in the builds. -/
@@ -106,8 +108,7 @@ partial def tsDeps (o : Opts) (i : Nat) (m : List String) (bs : List DepBuild) :
 def ts : Target where
   code := "ts"; name := "TypeScript"; imports := `Leanto.Backend.TypeScript.TextProof; lang := ``Leanto.Verification.jsLang; ok := ``Leanto.Verification.ToJS.jsOK; suffix := `typescript
   files o m st roots := do
-    let ext := tsExt o
-    let rt := (if m.length > 1 then up m else "./") ++ "rt" ++ ext
+    let rt := tsRt o m
     if let f :: _ := TypeScript.untwinned st (let (ts, ms) := TypeScript.boundary st roots; TypeScript.coreRenames st roots ts ms) then
       throwError "{f}: its lists can't be converted for the host with a proof (Leanto/Frontend/HostTwin.lean says for which types they can)"
     let (text, pub) ← TypeScript.moduleText st roots rt
@@ -618,7 +619,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         let ns := TypeScript.fileNames st pubRoots
         r.set (ns.filterMap fun (f, n) => (st.plain.toList.find? (·.2 == f)).map fun (l, _) => (l, n),
           ns.filterMap fun (f, n) => (st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c))
-      let (thms, not) ← TypeScript.proveText text (t.cfg st) base st roots pubRoots (key := t.cfgKey) (deps := tsDeps o ((ts.findIdx? (·.code == "ts")).getD 0) (mod.components.map (·.toString)) o.cross)
+      let (thms, not) ← TypeScript.proveText text (t.cfg st) base st roots pubRoots (key := t.cfgKey) (deps := tsDeps o ((ts.findIdx? (·.code == "ts")).getD 0) (mod.components.map (·.toString)) o.cross) (rt := tsRt o (mod.components.map (·.toString)))
       smallLog s!"proved {thms.length} of {roots.length} functions to the file's text in {(← IO.monoMsNow) - t4} ms; not covered: {", ".intercalate not}"
       -- a function that isn't as the proofs say is no code to hand out
       unless not.isEmpty && thms.length == roots.length do
@@ -922,7 +923,8 @@ def depTextKey (text : String) : String := Id.run do
       -- a line comment (`//`, `///` in Rust, Go, TypeScript, Java; `#` in Ruby and Python;
       -- not a Rust attribute `#[…]`, `#![…]`): doc comments, and the contract lines a
       -- dependency generated with its own proofs has
-      else if l.startsWith "//" || (l.startsWith "#" && !l.startsWith "#[" && !l.startsWith "#!") then
+      -- (for JavaScript a comment ends at these characters too)
+      else if l.startsWith "//" && !raw.any (['\r', '\u2028', '\u2029'].contains ·) || (l.startsWith "#" && !l.startsWith "#[" && !l.startsWith "#!") then
         pure ()
       else out := out ++ [raw]
   return "\n".intercalate out
