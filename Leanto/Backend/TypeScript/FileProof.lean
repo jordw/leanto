@@ -36,36 +36,6 @@ theorem HostFns.none [JHost] (D : Types) (h) : @HostFns _ ⟨fun _ _ => Option.n
   intro _ _ _ _ _ _ _ _ _ e; cases e
 
 mutual
-/-- How a value is held is a matter of the types of the host's functions, not of what they return. -/
-theorem Rep.types {J J' : JHost} {D τ v w} (e : J.ty = J'.ty) (h : @Rep _ J D τ v w) : @Rep _ J' D τ v w := by
-  cases h with
-  | nat => exact .nat
-  | int => exact .int
-  | str => exact .str
-  | char h => exact .char h
-  | fn h => exact .fn (by rw [← e]; exact h)
-  | u h => exact .u h
-  | arr h => exact .arr (RepL.types e h)
-  | data h h' l => exact .data h h' (RepL.types e l)
-theorem RepL.types {J J' : JHost} {D ts vs ws} (e : J.ty = J'.ty) (h : @RepL _ J D ts vs ws) : @RepL _ J' D ts vs ws := by
-  cases h with
-  | nil => exact .nil
-  | cons h l => exact .cons (Rep.types e h) (RepL.types e l)
-end
-mutual
-theorem Rep.unique [JHost] {D τ v w w'} (h : Rep D τ v w) (h' : Rep D τ v w') : w = w' := by
-  cases h with
-  | nat | int | str | char | fn | u => cases h'; rfl
-  | arr h => cases h' with | arr h' => rw [RepL.unique h h']
-  | data hd hc h => cases h' with | data hd' hc' h' =>
-    rw [hd] at hd'; cases hd'; rw [hc] at hc'; cases hc'; rw [RepL.unique h h']
-theorem RepL.unique [JHost] {D ts vs ws ws'} (h : RepL D ts vs ws) (h' : RepL D ts vs ws') : ws = ws' := by
-  cases h with
-  | nil => cases h'; rfl
-  | cons h hs => cases h' with | cons h' hs' => rw [Rep.unique h h', RepL.unique hs hs']
-end
-
-mutual
 theorem Same.unique {w w' u} (h : Same w u) (h' : Same w' u) (hu : u.isData = true) : w = w' := by
   cases h with
   | big | bool | null | undef => cases h'; rfl
@@ -265,7 +235,7 @@ theorem text_ok [J0 : JHost] [Oracle] {C : ToJS.Cfg} {P : Prog} {N F} {h : Nat �
         rw [hu] at hu'; cases hu'
         rw [sw.unique sw' hd]; exact hw'
       · obtain ⟨u', hu', _, w', hw', sw'⟩ := H us' s'
-        rw [@Rep.unique J0 _ _ _ _ _ hw hw']; exact ⟨u', hu', sw'⟩
+        rw [@Rep.unique _ J0 _ _ _ _ _ hw hw']; exact ⟨u', hu', sw'⟩
     exact ⟨e'.choose, dite_eq_left e', Rep.types (J := J0) (J' := J1) rfl (e'.choose_spec.1 ts r vs v ha hf hr he)⟩
   obtain ⟨w, u, a, b, c⟩ := core_to_ts hT ok hJ (written_of hJ hosts L) hn (isOwn_eq ho) hf hS (RepL.types (J := J0) (J' := J1) rfl hr) hs hv
   exact ⟨u, ⟨w, Rep.types (J := J1) (J' := J0) rfl a, b⟩, c⟩

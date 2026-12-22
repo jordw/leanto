@@ -35,6 +35,37 @@ theorem HostOK.none (D : Types) : @HostOK _ _ ⟨fun _ _ => none⟩ D := by
   intro k ts r vs ws v _ _ _ h
   simp at h
 
+omit [JHost] in
+mutual
+/-- How a value is held is a matter of the types of the host's functions, not of what they return. -/
+theorem _root_.Leanto.Verification.Rep.types {J J' : JHost} {D τ v w} (e : J.ty = J'.ty) (h : @Rep _ J D τ v w) : @Rep _ J' D τ v w := by
+  cases h with
+  | nat => exact .nat
+  | int => exact .int
+  | str => exact .str
+  | char h => exact .char h
+  | fn h => exact .fn (by rw [← e]; exact h)
+  | u h => exact .u h
+  | arr h => exact .arr (RepL.types e h)
+  | data h h' l => exact .data h h' (RepL.types e l)
+theorem _root_.Leanto.Verification.RepL.types {J J' : JHost} {D ts vs ws} (e : J.ty = J'.ty) (h : @RepL _ J D ts vs ws) : @RepL _ J' D ts vs ws := by
+  cases h with
+  | nil => exact .nil
+  | cons h l => exact .cons (Rep.types e h) (RepL.types e l)
+end
+mutual
+theorem _root_.Leanto.Verification.Rep.unique {D τ v w w'} (h : Rep D τ v w) (h' : Rep D τ v w') : w = w' := by
+  cases h with
+  | nat | int | str | char | fn | u => cases h'; rfl
+  | arr h => cases h' with | arr h' => rw [RepL.unique h h']
+  | data hd hc h => cases h' with | data hd' hc' h' =>
+    rw [hd] at hd'; cases hd'; rw [hc] at hc'; cases hc'; rw [RepL.unique h h']
+theorem _root_.Leanto.Verification.RepL.unique {D ts vs ws ws'} (h : RepL D ts vs ws) (h' : RepL D ts vs ws') : ws = ws' := by
+  cases h with
+  | nil => cases h'; rfl
+  | cons h hs => cases h' with | cons h' hs' => rw [Rep.unique h h', RepL.unique hs hs']
+end
+
 theorem _root_.Leanto.Verification.RepL.length {D ts vs js} (h : RepL D ts vs js) : ts.length = vs.length ∧ vs.length = js.length := by
   induction ts generalizing vs js with
   | nil => cases h; simp
