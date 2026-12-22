@@ -172,7 +172,7 @@ def main (args : List String) : IO UInt32 := do
     let text := s!"function {f.name}({", ".intercalate f.params}) \{\n{"\n".intercalate (f.body.flatMap S.lines)}\n}"
     IO.println s!"const {f.name} = made({(Lean.Json.str text).compress});"
     for vs in argss do
-      if let .ok v := call 200 ⟨[f], rt, fun _ _ => none⟩ f.name vs then
+      if let .ok v := call 200 ⟨[f], rt, fun _ _ => none, []⟩ f.name vs then
         if let (some w, some vs) := (js v, vs.mapM js) then
           known := known + 1
           IO.println s!"is({f.name}, [{", ".intercalate vs}], {w});"

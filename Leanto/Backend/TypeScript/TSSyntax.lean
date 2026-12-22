@@ -168,7 +168,11 @@ def unused : List String :=
 def oddSpace (c : Char) : Bool :=
   let n := c.toNat
   n == 0xa0 || n == 0x1680 || (0x2000 ≤ n && n ≤ 0x200f) || n == 0x2028 || n == 0x2029 || n == 0x202f || n == 0x205f || n == 0x3000 || n == 0xfeff
-def startsWord (c : Char) : Bool := c.isAlpha || c == '_' || c == '$' || (c.toNat > 0x7f && !oddSpace c)
+/-- A letter beyond ASCII: Latin, Greek or Chinese. There are others; a file with one is refused, as is `x₁`, which is no name. -/
+def isLetter (c : Char) : Bool :=
+  let n := c.toNat
+  (0xc0 ≤ n && n ≤ 0x24f && n != 0xd7 && n != 0xf7) || (0x388 ≤ n && n ≤ 0x3ff && n != 0x38b && n != 0x38d && n != 0x3a2 && n != 0x3f6) || (0x4e00 ≤ n && n ≤ 0x9fa5)
+def startsWord (c : Char) : Bool := c.isAlpha || c == '_' || c == '$' || isLetter c
 def inWord (c : Char) : Bool := startsWord c || c.isDigit
 
 /-- The UTF-16 units of a string literal, after its opening quote, and what follows it. -/
@@ -203,7 +207,7 @@ partial def chars (acc : List Char) : List Nat → Except String String
 partial def comment : List Char → Except String (List Char)
   | '*' :: '/' :: r => .ok r
   -- (a line end in a comment counts as one after `return`)
-  | '\n' :: _ => .error "a comment of several lines"
+  | '\n' :: _ | '\r' :: _ | '\u2028' :: _ | '\u2029' :: _ => .error "a comment of several lines"
   | _ :: r => comment r
   | [] => .error "a comment without an end"
 
@@ -370,6 +374,8 @@ partial def rest (p : Nat) (a : X) : R X := do
     discard next
     let i := (← get).at_
     type
+    -- `as T & b` is a type, and to take `as T` from `a + b as T * c` changes what `*` is of
+    if let .sym o ← peek then if o == "&" || (prec o).any (6 < ·) then fail "an operator after a type"
     let s ← get
     rest p (.as a (String.join ((s.toks.toList.take s.at_).drop i |>.map fun | .word w | .sym w => w | _ => "?")))
   | _ => return a
@@ -488,6 +494,20 @@ def func : R Func := do
 
 /-- The function that `text` is, or why it can't be read. -/
 def read (text : String) : Except String Func := do (func.run' { toks := ← words #[] text.toList })
+
+/-- `interface N { … }` or `type N = …;`, exported or not: an engine passes over it. -/
+def isType (text : String) : Bool :=
+  let p : R Unit := do
+    if ← isWord "export" then discard next
+    let kind ← next
+    discard varName
+    if ← isSym "<" then discard next; skip [">"]
+    match kind with
+    | .word "interface" => eat "{"; skip ["}"]
+    | .word "type" => eat "="; type; eat ";"
+    | _ => throw "neither"
+    match ← peek with | .eof => return | _ => throw "more"
+  match do p.run' { toks := ← words #[] text.toList } with | .ok _ => true | .error _ => false
 
 /-- Whether what `x` starts with could end types, if `<` came before it. -/
 def endsLikeTypes (x : X) : Bool :=

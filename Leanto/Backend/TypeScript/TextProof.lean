@@ -88,6 +88,9 @@ def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (roots : List Name) (dep
       (renamed.filter fun f => !calls.any (·.2.1 == f)).map (s!"{·}, as the host calls it") ++
       -- a function that is none of the program's
       ((tree.own.map (·.name)).filter (!known.contains ·)) ++
+      -- two of one name, and code that is in no function
+      (tree.own.map (·.name)).zipIdx.filterMap (fun (f, i) => if ((tree.own.map (·.name)).take i).contains f then some s!"{f}, again" else none) ++
+      strays text ++
       -- a file that isn't one of those that gen wrote, or an import that isn't read
       ((text.splitOn "\n").filter fun l => l.startsWith "import " && !(importsOf l).any fun (g, p) => g == "rt" || deps.any (·.path == p)) }
 

@@ -15,7 +15,7 @@ variable {h : Nat → List Val → Option Val}
 
 /-! ## Operators -/
 
-theorem num_op {o a b r} (ho : o ≠ "===" ∧ o ≠ "!==") (h : (if o = "+" then some (a + b) else if o = "-" then some (a - b) else if o = "*" then some (a * b) else none) = some r)
+theorem num_op {o a b r} (ho : o ≠ "===" ∧ o ≠ "!==") (h : (if o = "+" then some (a + b) else if o = "-" then some (a - b) else none) = some r)
     (hs : safe r = true) : binop o (.num a) (.num b) = .ok (.num r) := by
   unfold binop; rw [ite_eq_right ho.1, ite_eq_right ho.2]
   dsimp only
@@ -23,9 +23,7 @@ theorem num_op {o a b r} (ho : o ≠ "===" ∧ o ≠ "!==") (h : (if o = "+" the
   · cases h; simp [*, number]
   · split at h
     · cases h; simp [*, number]
-    · split at h
-      · cases h; simp [*, number]
-      · cases h
+    · cases h
 macro "safely" : tactic => `(tactic| (simp only [safe, decide_eq_true_eq, maxLen] at *; omega))
 
 /-- An operator at values that are known, by what is known of them. -/

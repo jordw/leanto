@@ -616,7 +616,15 @@ the proofs are about, running the code of `rt.ts` itself. The theorem is about
 the function your code calls. What stays trusted is the model of JavaScript
 ([Model.lean](../Leanto/Backend/TypeScript/Model.lean)) and the reader of the
 text; the tests compare the first with Node and the second with TypeScript's own
-parser. If a function isn't as the proofs say, gen writes nothing.
+parser. If a function isn't as the proofs say, gen writes nothing. A file that
+imports another model's is proved together with it.
+
+The theorem is about calls that finish within the engine's limits. Recursion
+that isn't a loop can overflow the stack when it goes deep, and strings and
+BigInts have a largest size; the engine then throws, and returns nothing wrong.
+It also takes for granted that arguments are of the declared types, which an
+exported function doesn't check, that a function you pass in returns what the
+Lean one does, and that nothing has replaced JavaScript's own functions.
 
 For the other languages the text that gen writes is checked, not proved. gen
 reads the body of each function back, runs it on unknown arguments beside the modeled code, and

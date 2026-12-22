@@ -308,7 +308,7 @@ theorem wrapper_calls {F : File} {k f t h us u} (hw : isWrapper F k f t = true) 
     obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := hw
     have hl : g.params.length = us.length := (Nat.eq_of_beq_eq_true h1).trans hk.symm
     have hd : distinct g.params = true := by
-      simp only [Func.ok, Bool.and_eq_true] at h5; exact h5.1.1
+      simp only [Func.ok, Bool.and_eq_true] at h5; exact h5.1.1.1
     refine calls hg hl h5 ?_
     rw [S.sameL_eq _ _ h4]
     refine runs_ret (ev_own ?_ (evs_ids hl (zip_lookup hd)) hc)

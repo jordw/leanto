@@ -64,7 +64,7 @@ def toU32 (i : Int) : Nat := (i % 4294967296).toNat
 def toI32 (i : Int) : Int := if toU32 i < 2147483648 then toU32 i else toU32 i - 4294967296
 
 /-- An operator at its operands' values. BigInt's `/` truncates toward zero and `%` has the sign of the dividend; both
-throw at zero. BigInt's operators on bits are here for numbers that aren't negative. -/
+throw at zero. BigInt's operators on bits, and `*` of numbers (which can give `-0`), are here for operands that aren't negative. -/
 def binop (o : String) (a b : Val) : Res Val :=
   if o = "===" then (strictEq a b).bind fun r => .ok (.bool r)
   else if o = "!==" then (strictEq a b).bind fun r => .ok (.bool !r)
@@ -79,7 +79,7 @@ def binop (o : String) (a b : Val) : Res Val :=
     else if o = "^" then .ok (.big (a.toNat ^^^ b.toNat : Nat)) else if o = "&" then .ok (.big (a.toNat &&& b.toNat : Nat))
     else if o = ">>" then .ok (.big (a.toNat >>> b.toNat : Nat)) else .none
   | .num a, .num b =>
-    if o = "+" then number (a + b) else if o = "-" then number (a - b) else if o = "*" then number (a * b)
+    if o = "+" then number (a + b) else if o = "-" then number (a - b) else if o = "*" then if a < 0 ∨ b < 0 then .none else number (a * b)
     else if o = "<" then .ok (.bool (decide (a < b))) else if o = "<=" then .ok (.bool (decide (a ≤ b)))
     else if o = ">" then .ok (.bool (decide (b < a))) else if o = ">=" then .ok (.bool (decide (b ≤ a)))
     else if o = "^" then .ok (.num (toI32 (toU32 a ^^^ toU32 b : Nat))) else if o = "&" then .ok (.num (toI32 (toU32 a &&& toU32 b : Nat)))
@@ -99,7 +99,9 @@ def static (m f : String) (vs : List Val) : Res Val :=
   match vs with
   | [.num k, .big i] => if m = "BigInt" ∧ f = "asUintN" ∧ 0 ≤ k then .ok (.big (i % 2 ^ k.toNat)) else .none
   | [.num a, .num b] => if m = "Math" ∧ f = "imul" then .ok (.num (toI32 (a * b))) else .none
-  | [v] => if m = "Number" ∧ f = "isInteger" then .ok (.bool (match v with | .num _ | .far => true | _ => false)) else match v with
+  -- (`.far` may be infinity)
+  | [.far] => .none
+  | [v] => if m = "Number" ∧ f = "isInteger" then .ok (.bool (match v with | .num _ => true | _ => false)) else match v with
     | .num n => if m = "String" ∧ f = "fromCodePoint" ∧ 0 ≤ n ∧ n ≤ 0x10ffff then .ok (.str (TSString.encCP n.toNat)) else .none
     | .str u => if m = "Array" ∧ f = "from" then .ok (.arr ((TSString.decodeCP u).map fun n => .str (TSString.encCP n))) else .none
     | _ => .none
@@ -233,42 +235,65 @@ def X.keepsL (ms : List String) (es : List X) : Bool := match es with | [] => tr
 def X.keepsF (ms : List String) (fs : List (Option String × X)) : Bool :=
   match fs with | [] => true | (_, e) :: fs => e.keeps ms && X.keepsF ms fs
 end
-/-- An array that nothing else has: a literal, or `slice`'s. -/
-def X.isNew : X → Bool
+/-- An array that nothing else has: a literal, or what an array's `slice` gives (not the function `slice` of one of `gs`, the files). -/
+def X.isNew (gs : List String) : X → Bool
   | .arr _ => true
+  | .call (.mem (.id g) f) _ => f == "slice" && !gs.contains g
   | .call (.mem _ f) _ => f == "slice"
-  | .as e _ => e.isNew
+  | .as e _ => e.isNew gs
   | _ => false
 mutual
 /-- That what some statements change is theirs until they return it: it starts new, and has no other name. -/
-def ownsAll (ms : List String) (ss : List S) : Bool :=
+def ownsAll (gs ms : List String) (ss : List S) : Bool :=
   match ss with
   | [] => true
-  | s :: ss => owns ms s && ownsAll ms ss
-def owns (ms : List String) (s : S) : Bool :=
+  | s :: ss => owns gs ms s && ownsAll gs ms ss
+def owns (gs ms : List String) (s : S) : Bool :=
   match s with
-  | .const x e | .letE x e => e.keeps ms && (!ms.contains x || e.isNew)
+  | .const x e | .letE x e => e.keeps ms && (!ms.contains x || e.isNew gs)
   | .decl x => !ms.contains x
   | .set x e => !ms.contains x && e.keeps ms
   | .ret (.id _) => true
   | .ret e | .push _ e => e.keeps ms
   | .setAt _ i e => i.keeps ms && e.keeps ms
-  | .block b | .loop b => ownsAll ms b
-  | .whileS c b | .ifS c b none => c.keeps ms && ownsAll ms b
-  | .ifS c a (some b) => c.keeps ms && ownsAll ms a && ownsAll ms b
-  | .switch k cs d => k.keeps ms && ownsC ms cs && ownsAll ms d
+  | .block b | .loop b => ownsAll gs ms b
+  | .whileS c b | .ifS c b none => c.keeps ms && ownsAll gs ms b
+  | .ifS c a (some b) => c.keeps ms && ownsAll gs ms a && ownsAll gs ms b
+  | .switch k cs d => k.keeps ms && ownsC gs ms cs && ownsAll gs ms d
   | .cont | .brk => true
-def ownsC (ms : List String) (cs : List (List String × List S)) : Bool :=
+def ownsC (gs ms : List String) (cs : List (List String × List S)) : Bool :=
   match cs with
   | [] => true
-  | (_, b) :: cs => ownsAll ms b && ownsC ms cs
+  | (_, b) :: cs => ownsAll gs ms b && ownsC gs ms cs
 end
 
-/-- `g` declares each name once, and none that is `rt`, a function's, a file's or the language's; and it changes no array but its own. -/
+mutual
+/-- `break` is in a loop or a `switch`, and `continue` in a loop: elsewhere the file doesn't load. -/
+def placed (loop sw : Bool) (ss : List S) : Bool :=
+  match ss with
+  | [] => true
+  | s :: ss => placedS loop sw s && placed loop sw ss
+def placedS (loop sw : Bool) (s : S) : Bool :=
+  match s with
+  | .brk => loop || sw
+  | .cont => loop
+  | .block b | .ifS _ b none => placed loop sw b
+  | .ifS _ a (some b) => placed loop sw a && placed loop sw b
+  | .loop b | .whileS _ b => placed true sw b
+  | .switch _ cs d => placedC loop cs && placed loop true d
+  | _ => true
+def placedC (loop : Bool) (cs : List (List String × List S)) : Bool :=
+  match cs with
+  | [] => true
+  | (_, b) :: cs => placed loop true b && placedC loop cs
+end
+
+/-- `g` declares each name once, and none that is `rt`, a function's, a file's or the language's; it changes no array but its own; and
+`break` and `continue` are where they can be. -/
 def Func.ok (M : Module) (g : Func) : Bool :=
   let ms := changes g.body
   distinct g.params && inScope (g.params ++ "rt" :: globals ++ M.own.map (·.name) ++ M.files.map (·.1)) g.params g.body &&
-    (ms.isEmpty || !ms.any g.params.contains && ownsAll ms g.body)
+    (ms.isEmpty || !ms.any g.params.contains && ownsAll ("rt" :: M.files.map (·.1)) ms g.body) && placed false false g.body
 
 /-! ## Runs -/
 
