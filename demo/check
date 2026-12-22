@@ -4,7 +4,7 @@
 # that calls what leanto no longer writes fails here, not in a visitor's
 # browser), every inline script of every built page parses, every page runs
 # against a stub DOM (demo/smoke.mjs; the dev image has no browser), and
-# README.md's Cart example is in the generated Cart.ts.
+# README.md's bill example is what leanto writes, in all six languages.
 # Usage: demo/check [<out dir>] (default .lake/site). TSC overrides the
 # compiler (default: tsc, else tsc in the dev image); the generated trees are
 # the ones demo/build reads (.lake/pagesgen, written by tests/lanes/site.sh).
@@ -36,16 +36,20 @@ for p in [root / "demo/index.html", *sorted((root / "demo").glob("*/page.html"))
 print(f"extracted {n} page scripts")
 PY
 $tsc -p demo/tsconfig.pages.json
-echo "== demo: README.md's Cart example is what leanto writes"
+echo "== demo: README.md's bill example is what leanto writes, in all six languages"
 "$py" - "$root" <<'PY'
 import sys, re, pathlib
 root = pathlib.Path(sys.argv[1])
-ts = re.search(r"```ts\n(.*?)```", (root / "README.md").read_text(), re.S).group(1).strip("\n")
-gen = (root / ".lake/pagesgen/ts/Examples/Cart.ts").read_text()
-blocks = ts.split("\n\n")
-missing = [b.splitlines()[0] for b in blocks if b not in gen]
-assert not missing, f"README.md's TypeScript is not in the generated Examples/Cart.ts: {missing}"
-print(f"README.md's {len(blocks)} TypeScript blocks are in the generated Cart.ts")
+readme = (root / "README.md").read_text()
+flat = lambda t: "\n".join(l.strip() for l in t.strip().splitlines())   # Ruby's and Java's are nested in the file
+FILES = {"ts": "ts/**/SplitBill.ts", "python": "py/**/split_bill.py", "ruby": "rb/**/split_bill.rb",
+         "go": "go/**/splitbill.go", "java": "java/**/SplitBill.java", "rust": "rs/**/split_bill.rs"}
+for tag, path in FILES.items():
+    m = re.search(rf"</summary>\n\n```{tag}\n(.*?)```", readme, re.S)
+    assert m, f"README.md has no {tag} sample"
+    gen = next((root / ".lake/pagesgen/split").glob(path)).read_text()
+    assert flat(m.group(1)) in flat(gen), f"README.md's {tag} sample is not in the generated {path}"
+print(f"README.md's {len(FILES)} samples are what leanto writes")
 PY
 echo "== demo: every inline script of every built page parses"
 "$py" - "$out" <<'PY'

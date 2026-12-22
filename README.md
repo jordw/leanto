@@ -79,57 +79,55 @@ certificates and how `leanto machines check` discovers machines.
 
 ## Compile the verified logic
 
-A storefront and a billing service both compute a cart subtotal. With
-leanto they share one [Lean definition](Examples/Cart.lean). `@[leanto]`
-marks what the application can call.
+Split $100 three ways, round each share, and you get $33.33 three times.
+A cent is gone. This [Lean definition](Examples/SplitBill.lean) can't do
+that: the theorem under it proves that the shares always add up to the
+bill, for any amount and one or more people. `@[leanto]` marks what the
+application can call.
 
 ```lean
-@[leanto] structure LineItem where
-  sku       : String
-  unitCents : Nat
-  qty       : Nat
+@[leanto] def split (cents people : Nat) : List Nat :=
+  match people with
+  | 0 => []
+  | others + 1 =>
+    let share := cents / people
+    share :: split (cents - share) others
 
-@[leanto] def subtotal (items : List LineItem) : Nat :=
-  items.foldl (fun acc i => acc + i.unitCents * i.qty) 0
+/-- The shares always add up to the bill. -/
+theorem split_sum (cents others : Nat) :
+    (split cents (others + 1)).sum = cents := by
+  induction others generalizing cents with
+  | zero => simp [split]
+  | succ n ih =>
+    rw [split, List.sum_cons, ih]
+    exact Nat.add_sub_cancel' (Nat.div_le_self ..)
 ```
 
 For each exported function, `leanto gen` builds a proof that the
 [target execution model](#what-is-proved) computes the same result as Lean.
 The generated code below is excerpted from `leanto gen` output. Numbers
-have arbitrary precision, as in Lean. Inside, `foldl` becomes a loop over
-a linked list. The exported `subtotal` takes the language's own array or
-list and calls `subtotalHost`: a Lean twin of `subtotal` over arrays,
-which leanto writes, translates and proves with the rest, so the
-conversion is proved too.
+have arbitrary precision, as in Lean. Inside, the shares are a linked list.
+The exported `split` returns the language's own array or list by calling
+`splitHost`: a Lean twin of `split` over arrays, which leanto writes,
+translates and proves with the rest, so the conversion is proved too.
 
 <details>
 <summary>TypeScript</summary>
 
 ```ts
-export interface LineItem {
-  readonly sku: string;
-  readonly unitCents: bigint;
-  readonly qty: bigint;
-}
-
-function subtotal_foldl(init: bigint, a: rt.List<LineItem>): bigint {
-  while (true) {
-    if (a === null) {
-      return init;
-    }
-    init = init + a.head.unitCents * a.head.qty;
-    a = a.tail;
+/** Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost. */
+export function splitCore(cents: bigint, people: bigint): rt.List<bigint> {
+  if (people === 0n) {
+    return null;
   }
+  const share = rt.natDiv(cents, people);
+  return { head: share, tail: splitCore(rt.natSub(cents, share), rt.natSub(people, 1n)) };
 }
 
-export function subtotalCore(items: rt.List<LineItem>): bigint {
-  return subtotal_foldl(0n, items);
-}
+export function split(cents: bigint, people: bigint): readonly bigint[] { return splitHost(cents, people); }
 
-export function subtotal(items: readonly LineItem[]): bigint { return subtotalHost(items); }
-
-function subtotalHost(x0: readonly LineItem[]): bigint {
-  return subtotalCore(rt.arrToList(x0));
+function splitHost(x0: bigint, x1: bigint): readonly bigint[] {
+  return rt.arrOfList(splitCore(x0, x1));
 }
 ```
 
@@ -139,37 +137,24 @@ function subtotalHost(x0: readonly LineItem[]): bigint {
 <summary>Python</summary>
 
 ```python
-@rt.record
-class LineItem:
-    sku: str
-    unit_cents: int
-    qty: int
+def _split_core(cents: int, people: int) -> rt.List[int]:
+    if people == 0:
+        return None
+    share = rt.nat_div(cents, people)
+    return (share, _split_core(rt.nat_sub(cents, share), rt.nat_sub(people, 1)))
 
-    def __post_init__(self) -> None:
-        if rt.bad_str(self.sku):
-            raise rt.refused("LineItem.sku", "a str without half surrogate pairs", self.sku)
-        if type(self.unit_cents) is not int or self.unit_cents < 0:
-            raise rt.refused("LineItem.unit_cents", "an int, not negative", self.unit_cents)
-        if type(self.qty) is not int or self.qty < 0:
-            raise rt.refused("LineItem.qty", "an int, not negative", self.qty)
 
-def _subtotal_foldl(init: int, a: rt.List[LineItem]) -> int:
-    while True:
-        if a is None:
-            return init
-        init = init + a[0].unit_cents * a[0].qty
-        a = a[1]
+def split(cents: int, people: int) -> tuple[int, ...]:
+    """Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost."""
+    if type(cents) is not int or cents < 0:
+        raise rt.refused("split: cents", "an int, not negative", cents)
+    if type(people) is not int or people < 0:
+        raise rt.refused("split: people", "an int, not negative", people)
+    return _split_host(cents, people)
 
-def _subtotal_core(items: rt.List[LineItem]) -> int:
-    return _subtotal_foldl(0, items)
 
-def subtotal(items: tuple[LineItem, ...]) -> int:
-    if rt.bad_types(items, LineItem):
-        raise rt.refused("subtotal: items", "a tuple of LineItem", items)
-    return _subtotal_host(items)
-
-def _subtotal_host(x0: tuple[LineItem, ...]) -> int:
-    return _subtotal_core(rt.list_of(x0))
+def _split_host(x0: int, x1: int) -> tuple[int, ...]:
+    return rt.array(_split_core(x0, x1))
 ```
 
 </details>
@@ -178,41 +163,24 @@ def _subtotal_host(x0: tuple[LineItem, ...]) -> int:
 <summary>Ruby</summary>
 
 ```ruby
-class LineItem < Rt::Record
-  attr_reader :sku, :unit_cents, :qty
+# Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost.
+def unchecked_split(cents, people)
+  return nil if people == 0
 
-  def initialize(sku, unit_cents, qty)
-    @sku = Rt.string(sku, "LineItem#sku")
-    @unit_cents = Rt.nat(unit_cents, "LineItem#unit_cents")
-    @qty = Rt.nat(qty, "LineItem#qty")
-  end
-
-  # A copy with other values for some fields.
-  def with(sku: @sku, unit_cents: @unit_cents, qty: @qty)
-    LineItem.new(sku, unit_cents, qty)
-  end
+  share = Rt.nat_div(cents, people)
+  Rt::Cons.new(share, unchecked_split(Rt.nat_sub(cents, share), Rt.nat_sub(people, 1)))
 end
 
-class << self
-  def unchecked_subtotal(items) = subtotal_foldl(0, items)
-
-  def subtotal(items)
-    Rt.all(items, LineItem, "items")
-    subtotal_host(items)
-  end
-
-  private
-
-  def subtotal_foldl(init, a)
-    while true
-      return init if a.nil?
-      init = init + a.head.unit_cents * a.head.qty
-      a = a.tail
-    end
-  end
-
-  def subtotal_host(x0) = unchecked_subtotal(Rt.list(x0))
+# Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost.
+def split(cents, people)
+  Rt.nat(cents, "cents")
+  Rt.nat(people, "people")
+  split_host(cents, people)
 end
+
+private
+
+def split_host(x0, x1) = Rt.array(unchecked_split(x0, x1))
 ```
 
 </details>
@@ -221,32 +189,21 @@ end
 <summary>Go</summary>
 
 ```go
-type LineItem struct {
-	Sku       string
-	UnitCents rt.Nat
-	Qty       rt.Nat
-}
-
-func subtotalFoldl(init2 rt.Nat, a *rt.List[LineItem]) rt.Nat {
-	for {
-		if a == nil {
-			return init2
-		}
-		init2 = init2.Add(a.Head.UnitCents.Mul(a.Head.Qty))
-		a = a.Tail
+// Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost.
+func SplitCore(cents rt.Nat, people rt.Nat) *rt.List[rt.Nat] {
+	if people == rt.NatOf(0) {
+		return nil
 	}
+	share := cents.Div(people)
+	return rt.Cons(share, SplitCore(cents.Sub(share), people.Sub(rt.NatOf(1))))
 }
 
-func SubtotalCore(items *rt.List[LineItem]) rt.Nat {
-	return subtotalFoldl(rt.NatOf(0), items)
+func Split(cents rt.Nat, people rt.Nat) []rt.Nat {
+	return splitHost(cents, people)
 }
 
-func Subtotal(items []LineItem) rt.Nat {
-	return subtotalHost(items)
-}
-
-func subtotalHost(x0 []LineItem) rt.Nat {
-	return SubtotalCore(rt.ToList(x0))
+func splitHost(x0 rt.Nat, x1 rt.Nat) []rt.Nat {
+	return rt.OfList(SplitCore(x0, x1))
 }
 ```
 
@@ -256,37 +213,23 @@ func subtotalHost(x0 []LineItem) rt.Nat {
 <summary>Java</summary>
 
 ```java
-public record LineItem(String sku, BigInteger unitCents, BigInteger qty) {
-  public LineItem {
-    if (Rt.badString(sku)) throw Rt.refused("LineItem.sku", "a string without half surrogate pairs", sku);
-    if (Rt.badNat(unitCents)) throw Rt.refused("LineItem.unitCents", "a number, not negative", unitCents);
-    if (Rt.badNat(qty)) throw Rt.refused("LineItem.qty", "a number, not negative", qty);
+/** Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost. */
+public static List<BigInteger> split(BigInteger cents, BigInteger people) {
+  if (Rt.badNat(cents)) throw Rt.refused("split: cents", "a number, not negative", cents);
+  if (Rt.badNat(people)) throw Rt.refused("split: people", "a number, not negative", people);
+  return splitHost(cents, people);
+}
+
+public static Rt.List<BigInteger> splitUnchecked(BigInteger cents, BigInteger people) {
+  if (people.signum() == 0) {
+    return null;
   }
+  BigInteger share = Rt.natDiv(cents, people);
+  return new Rt.List<>(share, splitUnchecked(Rt.natSub(cents, share), Rt.natSub(people, BigInteger.ONE)));
 }
 
-private static BigInteger subtotalFoldl(BigInteger init, Rt.List<LineItem> a) {
-  while (true) {
-    if (a == null) {
-      return init;
-    }
-    init = init.add(a.head().unitCents().multiply(a.head().qty()));
-    a = a.tail();
-  }
-}
-
-public static BigInteger subtotal(List<LineItem> items) {
-  if (items == null) throw Rt.refused("subtotal: items", "a value, not null", items);
-  Rt.Array<LineItem> items_ = Rt.Array.copyOf(items);
-  if (Rt.badArray(items_, each -> each == null)) throw Rt.refused("subtotal: items", "an array of: LineItem", items_);
-  return subtotalHost(items_);
-}
-
-public static BigInteger subtotalUnchecked(Rt.List<LineItem> items) {
-  return subtotalFoldl(BigInteger.ZERO, items);
-}
-
-private static BigInteger subtotalHost(Rt.Array<LineItem> x0) {
-  return subtotalUnchecked(Rt.listOf(x0));
+private static Rt.Array<BigInteger> splitHost(BigInteger x0, BigInteger x1) {
+  return Rt.array(splitUnchecked(x0, x1));
 }
 ```
 
@@ -296,33 +239,21 @@ private static BigInteger subtotalHost(Rt.Array<LineItem> x0) {
 <summary>Rust</summary>
 
 ```rust
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LineItem {
-    pub sku: String,
-    pub unit_cents: Nat,
-    pub qty: Nat,
-}
-
-fn subtotal_foldl(mut init: Nat, mut a: rt::List<LineItem>) -> Nat {
-    loop {
-        if a.is_empty() {
-            return init;
-        }
-        init = &init + &a.head().unit_cents * &a.head().qty;
-        a = a.tail();
+/// Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost.
+pub fn split_core(cents: &Nat, people: &Nat) -> rt::List<Nat> {
+    if *people == 0 {
+        return rt::List::new();
     }
+    let share = cents / people;
+    rt::cons(share.clone(), split_core(&(cents - &share), &(people - 1)))
 }
 
-pub fn subtotal_core(items: rt::List<LineItem>) -> Nat {
-    subtotal_foldl(Nat::ZERO, items)
+pub fn split(cents: &Nat, people: &Nat) -> Vec<Nat> {
+    rt::into_vec(split_host(cents, people))
 }
 
-pub fn subtotal(items: Vec<LineItem>) -> Nat {
-    subtotal_host(&rt::Array::from(items))
-}
-
-fn subtotal_host(x0: &rt::Array<LineItem>) -> Nat {
-    subtotal_core(rt::list_of(x0))
+fn split_host(x0: &Nat, x1: &Nat) -> rt::Array<Nat> {
+    rt::array(&split_core(x0, x1))
 }
 ```
 
@@ -381,7 +312,7 @@ From the repository root, with Docker running. The first command builds
 the development image, the examples and `leanto`.
 
 ```sh
-bin/dev --dev lake build -q Examples.Cart Proofs.FeatureFlags leanto
+bin/dev --dev lake build -q Examples.SplitBill Proofs.FeatureFlags leanto
 bin/dev --dev lake exe leanto --root .. review Specs.FeatureFlags Proofs.FeatureFlags
 ```
 
@@ -393,17 +324,17 @@ bin/dev --dev lake build -q tests.fixtures.machine.MachineHumanTrace
 bin/dev --dev lake exe leanto --root .. check tests.fixtures.machine.MachineHumanTrace
 ```
 
-Generate TypeScript for the cart and the rollout rules with these commands.
+Generate TypeScript for the bill and the rollout rules with these commands.
 
 ```sh
-bin/dev --dev lake exe leanto gen Examples.Cart \
-  --to ts --out ../.lake/readme-cart/ts --no-codecs
+bin/dev --dev lake exe leanto gen Examples.SplitBill \
+  --to ts --out ../.lake/readme-bill/ts --no-codecs
 bin/dev --dev lake exe leanto gen Examples.FeatureFlags \
   --to ts --out ../.lake/readme-rollout \
   --proofs Specs.FeatureFlags Proofs.FeatureFlags
 ```
 
-`.lake/readme-cart/ts/Examples/Cart.ts` has the subtotal.
+`.lake/readme-bill/ts/Examples/SplitBill.ts` has `split`.
 `.lake/readme-rollout/Examples/FeatureFlags.ts` has a contract comment
 above each function: `inRollout` lists three proved specifications, and
 the hash function `fnv1a` says `specs: none`. With `--require-spec=all`,
