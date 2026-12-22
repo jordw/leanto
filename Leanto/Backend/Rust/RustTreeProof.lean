@@ -1,0 +1,307 @@
+import Leanto.Backend.Rust.RustSame
+/-!
+# The Rust tree means what the proved tree means
+
+One theorem for each function of RustTree.lean that writes a form of expression. `Good r`: what `r` writes gives, wherever the
+expression gives a value, the same value. Each form is good if what writes the expressions in it is.
+-/
+namespace Leanto.Backend.Rust.Tree
+open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
+open Leanto.Backend.Go (Data Kind)
+open Read Model
+open Correctness.Runtime.Rust (Z.ofNat_spec natAdd_spec natSub_spec natMul_spec natDiv_spec natRem_spec intAdd_spec intSub_spec intMul_spec
+  intDiv_spec intRem_spec)
+
+attribute [local instance] rustLang
+
+/-- The variables of the proved tree and of Rust hold the same values. -/
+structure State (W : W) (c : Cx) (ρ : JEnv) (σ : Model.Env) : Prop where
+  w : c.w = W
+  vars : ∀ x y t w, c.vars.lookup x = some (y, t) → c.unset.contains x = false → ρ.lookup x = some w → ∃ v, σ.lookup y = some v ∧ Same W t w v
+  names : ∀ y ∈ ["true", "false", "None"], σ.lookup y = none
+
+variable [JHost] {W : W} {K : Calls} {M : Module}
+
+/-- `x` gives what `e` gives, a value of type `t`. -/
+def Does (W : Tree.W) (K : Calls) (M : Module) (ρ : JEnv) (σ : Model.Env) (t : Ty) (e : JE) (x : RE) : Prop :=
+  ∀ w, DEv K ρ e w → ∃ v, Evals M σ x v ∧ Same W t w v
+def Good (W : Tree.W) (K : Calls) (M : Module) (r : Rec) : Prop :=
+  ∀ c t e x ρ σ, State W c ρ σ → r c t e = some x → Does W K M ρ σ t e x
+
+variable {r : Rec} {c : Cx} {ρ : JEnv} {σ : Model.Env}
+
+/-! ## Literals and variables -/
+
+theorem ev_bool (hs : State W c ρ σ) (b : Bool) : Evals M σ (bool b) (.bool b) := by
+  cases b
+  · exact ev_name (hs.names _ (by simp)) (by simp [global])
+  · exact ev_name (hs.names _ (by simp)) (by simp [global])
+theorem var_does (hs : State W c ρ σ) {x y t t'} (hx : c.vars.lookup x = some (y, t)) (hu : c.unset.contains x = false) (ht : t' = t) :
+    Does W K M ρ σ t' (.var x) (.path [y]) := by
+  intro w h; cases h with | var h =>
+  obtain ⟨v, hv, hw⟩ := hs.vars x y t w hx hu h
+  exact ⟨v, ev_var hv, ht ▸ hw⟩
+
+theorem ev_lit (i : Int) : Evals M σ (if i < 0 then .un "-" (num i.natAbs) else num i.natAbs) (.lit i) := by
+  split
+  · exact ev_un ev_int (by simp [unop]; omega)
+  · have := ev_int (M := M) (σ := σ) (n := i.natAbs)
+    rwa [show ((i.natAbs : Nat) : Int) = i by omega] at this
+/-- What a literal of the operators' own small numbers gives. -/
+theorem small_does {e x w} (h : small e = some x) (he : DEv K ρ e w) :
+    (∃ n : Nat, w = .rnat (natOf n) ∧ n < 2 ^ 64 ∧ Evals M σ x (.lit n)) ∨
+    (∃ i : Int, w = .rint (intOf i) ∧ -(2 ^ 63) ≤ i ∧ i < 2 ^ 63 ∧ Evals M σ x (.lit i)) := by
+  unfold small at h
+  split at h
+  · rename_i i nat
+    split at h <;> try cases h
+    rename_i hb
+    cases he
+    cases nat
+    · simp at hb; exact .inr ⟨i, rfl, by omega, by omega, ev_lit i⟩
+    · simp at hb
+      refine .inl ⟨i.toNat, rfl, by omega, ?_⟩
+      rw [show ((i.toNat : Nat) : Int) = i by omega]; exact ev_lit i
+  · rename_i i nat
+    split at h <;> try cases h
+    rename_i hb
+    cases he with | prim hs ho =>
+    cases hs with | cons h1 hs =>
+    cases hs; cases h1
+    cases nat
+    · simp [Lang.op, rsop] at ho
+    · replace ho : some (J.rint (Correctness.Runtime.Rust.Z.ofNat (natOf i.toNat))) = some w := ho
+      rw [Option.some.injEq] at ho
+      have := Z.ofNat_spec (natOf_spec i.toNat).1
+      rw [(natOf_spec i.toNat).2] at this
+      refine .inr ⟨i, ?_, by omega, hb.2, ?_⟩
+      · rw [← ho]; show J.rint _ = _; rw [int_uniq this, show ((i.toNat : Nat) : Int) = i by omega]
+      · have := ev_lit (M := M) (σ := σ) i; rwa [ite_eq_right (by omega)] at this
+  · cases h
+
+theorem big_does {i nat x} (h : exForm r c (if nat then .nat else .int) (.big i nat) = some x) :
+    Does W K M ρ σ (if nat then .nat else .int) (.big i nat) x := by
+  intro w hw
+  have hw' := hw; cases hw'
+  unfold exForm at h; dsimp only at h
+  split at h; · cases h
+  rename_i hn
+  split at h
+  · rename_i h0; cases h; simp at h0; subst h0
+    cases nat
+    · exact ⟨.int 0, ev_global (by simp [global]), .int⟩
+    · exact ⟨.nat 0, ev_global (by simp [global]), .nat⟩
+  · split at h <;> cases h
+    · rename_i n hsm
+      cases nat
+      · obtain ⟨_, e, _⟩ | ⟨j, e, h1, h2, hv⟩ := small_does (M := M) (σ := σ) hsm hw
+        · simp at e
+        · replace e : J.rint (intOf i) = J.rint (intOf j) := e
+          rw [J.rint.injEq] at e
+          have : i = j := by rw [← (intOf_spec i).2, ← (intOf_spec j).2]; exact congrArg _ e
+          subst this
+          exact ⟨.int i, ev_static (evl_one hv) (by simp [static]), .int⟩
+      · obtain ⟨j, e, h1, hv⟩ | ⟨_, e, _⟩ := small_does (M := M) (σ := σ) hsm hw
+        · replace e : J.rnat (natOf i.toNat) = J.rnat (natOf j) := e
+          rw [J.rnat.injEq] at e
+          have : i.toNat = j := by rw [← (natOf_spec i.toNat).2, ← (natOf_spec j).2]; exact congrArg _ e
+          subst this
+          exact ⟨.nat i.toNat, ev_static (evl_one hv) (by simp [static, like]; omega), .nat⟩
+        · simp at e
+    · cases nat
+      · exact ⟨.int i, ev_static (evl_one ev_str) (by
+          simp only [static]; simp only [show ("lit" = "from") = False by simp, ite_false, ite_true, show ("Int" = "Nat") = False by simp, Bool.false_eq_true]
+          rw [show toString i = i.repr from rfl, Int.toInt?_repr]; rfl), .int⟩
+      · simp at hn
+        exact ⟨.nat i.toNat, ev_static (evl_one ev_str) (by
+          simp only [static]; simp only [show ("lit" = "from") = False by simp, ite_false, ite_true]
+          obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le hn
+          rw [show toString (n : Int) = Nat.repr n from rfl, Nat.toNat?_repr]; rfl), .nat⟩
+
+/-! ## Arithmetic -/
+
+/-- `v` is the number `w`: of its type, or (`lit`) a literal, which an operator takes for one. -/
+inductive Num : Bool → J → Val → Prop where
+  | nat {l n} : Num l (.rnat (natOf n)) (.nat n)
+  | int {l i} : Num l (.rint (intOf i)) (.int i)
+  | natL {n : Nat} : n < 2 ^ 64 → Num true (.rnat (natOf n)) (.lit n)
+  | intL {i : Int} : -(2 ^ 63) ≤ i → i < 2 ^ 63 → Num true (.rint (intOf i)) (.lit i)
+
+theorem same_nat {w v} (h : Same W .nat w v) : ∃ n, w = .rnat (natOf n) ∧ v = .nat n := by
+  cases h with | nat => exact ⟨_, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
+theorem same_int {w v} (h : Same W .int w v) : ∃ i, w = .rint (intOf i) ∧ v = .int i := by
+  cases h with | int => exact ⟨_, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
+theorem side_does (hr : Good W K M r) (hs : State W c ρ σ) {t e lit x w} (ht : t = .nat ∨ t = .int) (h : side r c t e lit = some x)
+    (he : DEv K ρ e w) : ∃ v, Evals M σ x v ∧ Num (lit && (small e).isSome) w v := by
+  unfold side at h
+  split at h
+  · rename_i y hy
+    cases lit <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hy; · cases hy
+    cases h; rw [hy]
+    obtain ⟨n, rfl, hn, hv⟩ | ⟨i, rfl, h1, h2, hv⟩ := small_does (M := M) (σ := σ) hy he
+    · exact ⟨_, hv, .natL hn⟩
+    · exact ⟨_, hv, .intL h1 h2⟩
+  · obtain ⟨v, hv, hw⟩ := hr _ _ _ _ _ _ hs h w he
+    refine ⟨v, hv, ?_⟩
+    rcases ht with rfl | rfl
+    · obtain ⟨n, rfl, rfl⟩ := same_nat hw; exact .nat
+    · obtain ⟨n, rfl, rfl⟩ := same_int hw; exact .int
+
+theorem like_nat {n m : Nat} (h : n < 2 ^ 64) : like (.nat m) (.lit n) = some (.nat n) := by
+  simp only [like]; rw [ite_eq_left (by omega)]; rfl
+theorem like_int {i j : Int} (h : -(2 ^ 63) ≤ i) (h' : i < 2 ^ 63) : like (.int j) (.lit i) = some (.int i) := by
+  simp only [like]; rw [ite_eq_left ⟨h, h'⟩]
+/-- An operator on two numbers, one of which at most is a literal, is that on numbers of their type. -/
+theorem num_bin {l l' a b v v' o} (hl : l = false ∨ l' = false) (ha : Num l (.rnat a) v) (hb : Num l' (.rnat b) v') :
+    ∃ m n, a = natOf m ∧ b = natOf n ∧ binop o v v' = binop o (.nat m) (.nat n) := by
+  cases ha with
+  | nat => cases hb with
+    | nat => exact ⟨_, _, rfl, rfl, rfl⟩
+    | natL h => refine ⟨_, _, rfl, rfl, ?_⟩; unfold binop; rw [like_nat h]; rfl
+  | natL h => cases hb with
+    | nat => refine ⟨_, _, rfl, rfl, ?_⟩; unfold binop; rw [like_nat h]; rfl
+    | natL h' => rcases hl with h | h <;> cases h
+theorem int_bin {l l' a b v v' o} (hl : l = false ∨ l' = false) (ha : Num l (.rint a) v) (hb : Num l' (.rint b) v') :
+    ∃ m n, a = intOf m ∧ b = intOf n ∧ binop o v v' = binop o (.int m) (.int n) := by
+  cases ha with
+  | int => cases hb with
+    | int => exact ⟨_, _, rfl, rfl, rfl⟩
+    | intL h h' => refine ⟨_, _, rfl, rfl, ?_⟩; unfold binop; rw [like_int h h']; rfl
+  | intL h h' => cases hb with
+    | int => refine ⟨_, _, rfl, rfl, ?_⟩; unfold binop; rw [like_int h h']; rfl
+    | intL _ _ => rcases hl with h | h <;> cases h
+
+/-- `s` on two numbers does what `o` does, by `Q`. -/
+def OpIs (s : String) (o : Op) (Q : J → Val → Prop) : Prop :=
+  (∀ m n j, rsop o [.rnat (natOf m), .rnat (natOf n)] = some j → ∃ u, binop s (.nat m) (.nat n) = some u ∧ Q j u) ∧
+  (∀ m n j, rsop o [.rint (intOf m), .rint (intOf n)] = some j → ∃ u, binop s (.int m) (.int n) = some u ∧ Q j u) ∧
+  ∀ a b, rsop o [.rnat a, .rint b] = none ∧ rsop o [.rint b, .rnat a] = none
+
+theorem arith_does (hr : Good W K M r) (hs : State W c ρ σ) {s t a b x o j} {Q : J → Val → Prop} (ht : t = .nat ∨ t = .int)
+    (hs' : s ≠ "&&" ∧ s ≠ "||") (ho : OpIs s o Q)
+    (h : (do some (.bin s (← side r c t a (small b).isNone) (← side r c t b true))) = some x) (hd : DEv K ρ (.prim o [a, b]) j) :
+    ∃ u, Evals M σ x u ∧ Q j u := by
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+  obtain ⟨x1, h1, x2, h2, rfl⟩ := h
+  cases hd with | prim hd hop =>
+  cases hd with | cons d1 hd =>
+  cases hd with | cons d2 hd =>
+  cases hd
+  obtain ⟨v1, e1, n1⟩ := side_does hr hs ht h1 d1
+  obtain ⟨v2, e2, n2⟩ := side_does hr hs ht h2 d2
+  have hl : ((small b).isNone && (small a).isSome) = false ∨ (true && (small b).isSome) = false := by cases small b <;> simp
+  have key : ∀ {l l' g g' v v'}, Num l g v → Num l' g' v' → (∃ n n', g = .rnat n ∧ g' = .rnat n') ∨ (∃ n n', g = .rint n ∧ g' = .rint n') ∨
+      (∃ n n', g = .rnat n ∧ g' = .rint n') ∨ ∃ n n', g = .rint n ∧ g' = .rnat n' := by
+    intro _ _ _ _ _ _ h h'; cases h <;> cases h' <;> simp
+  obtain ⟨n, n', rfl, rfl⟩ | ⟨n, n', rfl, rfl⟩ | ⟨n, n', rfl, rfl⟩ | ⟨n, n', rfl, rfl⟩ := key n1 n2
+  · obtain ⟨m, k, rfl, rfl, hb⟩ := num_bin (o := s) hl n1 n2
+    obtain ⟨u, hu, hq⟩ := ho.1 m k j hop
+    exact ⟨u, ev_bin hs' e1 e2 (hb.trans hu), hq⟩
+  · obtain ⟨m, k, rfl, rfl, hb⟩ := int_bin (o := s) hl n1 n2
+    obtain ⟨u, hu, hq⟩ := ho.2.1 m k j hop
+    exact ⟨u, ev_bin hs' e1 e2 (hb.trans hu), hq⟩
+  · have h := (ho.2.2 n n').1; rw [show Lang.op = rsop from rfl, h] at hop; cases hop
+  · have h := (ho.2.2 n' n).2; rw [show Lang.op = rsop from rfl, h] at hop; cases hop
+
+/-- The opposite of a `bool`. -/
+def Opp (j : J) (v : Val) : Prop := ∃ b, j = .bool b ∧ v = .bool !b
+macro "op_is" l:term : tactic => `(tactic|
+  (refine ⟨fun m n j h => ?_, fun m n j h => ?_, fun _ _ => ⟨rfl, rfl⟩⟩ <;> first
+    | (cases h; done)
+    | (simp only [rsop, Option.some.injEq, $l:term] at h; subst h; exact ⟨_, rfl, by constructor⟩)))
+theorem is_natAdd : OpIs "+" .natAdd (Same W .nat) := by op_is (natBin natAdd_spec)
+theorem is_natSub : OpIs "-" .natSub (Same W .nat) := by op_is (natBin natSub_spec)
+theorem is_natMul : OpIs "*" .natMul (Same W .nat) := by op_is (natBin natMul_spec)
+theorem is_natDiv : OpIs "/" .natDiv (Same W .nat) := by op_is (natBin natDiv_spec)
+theorem is_natMod : OpIs "%" .natMod (Same W .nat) := by op_is (natBin natRem_spec)
+theorem is_intAdd : OpIs "+" .intAdd (Same W .int) := by op_is (intBin intAdd_spec)
+theorem is_intSub : OpIs "-" .intSub (Same W .int) := by op_is (intBin intSub_spec)
+theorem is_intMul : OpIs "*" .intMul (Same W .int) := by op_is (intBin intMul_spec)
+theorem is_intDiv : OpIs "/" .intDiv (Same W .int) := by op_is (intBin intDiv_spec)
+theorem is_intMod : OpIs "%" .intMod (Same W .int) := by op_is (intBin intRem_spec)
+theorem same_bool {b b'} (h : b = b') : Same W boolTy (.bool b) (.bool b') := h ▸ .bool
+theorem opp_bool {b b'} (h : b' = !b) : Opp (.bool b) (.bool b') := ⟨b, rfl, by rw [h]⟩
+macro "cmp_is" l:term : tactic => `(tactic|
+  (refine ⟨fun m n j h => ?_, fun m n j h => ?_, fun _ _ => ⟨rfl, rfl⟩⟩ <;> first
+    | (cases h; done)
+    | (simp only [rsop, Option.some.injEq, $l:term] at h; subst h
+       refine ⟨_, rfl, ?_⟩
+       first | apply same_bool | apply opp_bool
+       first | rfl | (rw [Bool.eq_iff_iff]; simp; try omega))))
+theorem is_natLt : OpIs "<" .natLt (Same W boolTy) := by cmp_is natLt_eq
+theorem is_natLe : OpIs "<=" .natLe (Same W boolTy) := by cmp_is natLe_eq
+theorem is_natEq : OpIs "==" .natEq (Same W boolTy) := by cmp_is natEq_eq
+theorem is_intLt : OpIs "<" .intLt (Same W boolTy) := by cmp_is intLt_eq
+theorem is_intLe : OpIs "<=" .intLe (Same W boolTy) := by cmp_is intLe_eq
+theorem is_intEq : OpIs "==" .intEq (Same W boolTy) := by cmp_is intEq_eq
+theorem no_natLt : OpIs ">=" .natLt Opp := by cmp_is natLt_eq
+theorem no_natLe : OpIs ">" .natLe Opp := by cmp_is natLe_eq
+theorem no_natEq : OpIs "!=" .natEq Opp := by cmp_is natEq_eq
+theorem no_intLt : OpIs ">=" .intLt Opp := by cmp_is intLt_eq
+theorem no_intLe : OpIs ">" .intLe Opp := by cmp_is intLe_eq
+theorem no_intEq : OpIs "!=" .intEq Opp := by cmp_is intEq_eq
+
+/-! ## Truth values -/
+
+theorem same_boolTy {w v} (h : Same W boolTy w v) (hb : W.data boolTy = none) : ∃ b, w = .bool b ∧ v = .bool b := by
+  generalize ht : boolTy = t at h hb
+  cases h <;> simp_all <;> cases ht
+theorem not_does {ρ' e x} (hb : W.data boolTy = none) (h : Does W K M ρ' σ boolTy e x) : Does W K M ρ' σ boolTy (.not e) (.un "!" x) := by
+  intro w hw; cases hw with | not hw =>
+  obtain ⟨v, hv, hs⟩ := h _ hw
+  obtain ⟨b, e, rfl⟩ := same_boolTy hs hb; cases e
+  exact ⟨_, ev_un hv (by simp [unop]), .bool⟩
+theorem and_does {a b x y} (hb : W.data boolTy = none) (ha : Does W K M ρ σ boolTy a x)
+    (h : DEv K ρ a (.bool true) → Does W K M ρ σ boolTy b y) : Does W K M ρ σ boolTy (.and a b) (.bin "&&" x y) := by
+  intro w hw; cases hw with
+  | andF hw =>
+    obtain ⟨v, hv, hs⟩ := ha _ hw
+    obtain ⟨b, e, rfl⟩ := same_boolTy hs hb; cases e
+    exact ⟨.bool false, ev_and hv (fun h => by cases h) (fun _ => rfl), .bool⟩
+  | andT hw hw' =>
+    obtain ⟨v, hv, hs⟩ := ha _ hw
+    obtain ⟨b, e, rfl⟩ := same_boolTy hs hb; cases e
+    obtain ⟨u, hu, hs'⟩ := h hw _ hw'
+    exact ⟨u, ev_and hv (fun _ => hu) (fun h => by cases h), hs'⟩
+theorem or_does {a b x y} (hb : W.data boolTy = none) (ha : Does W K M ρ σ boolTy a x)
+    (h : DEv K ρ a (.bool false) → Does W K M ρ σ boolTy b y) : Does W K M ρ σ boolTy (.or a b) (.bin "||" x y) := by
+  intro w hw; cases hw with
+  | orT hw =>
+    obtain ⟨v, hv, hs⟩ := ha _ hw
+    obtain ⟨b, e, rfl⟩ := same_boolTy hs hb; cases e
+    exact ⟨.bool true, ev_or hv (fun h => by cases h) (fun _ => rfl), .bool⟩
+  | orF hw hw' =>
+    obtain ⟨v, hv, hs⟩ := ha _ hw
+    obtain ⟨b, e, rfl⟩ := same_boolTy hs hb; cases e
+    obtain ⟨u, hu, hs'⟩ := h hw _ hw'
+    exact ⟨u, ev_or hv (fun _ => hu) (fun h => by cases h), hs'⟩
+theorem if_does {t q a b x y z} (hb : W.data boolTy = none) (hq : Does W K M ρ σ boolTy q x)
+    (h1 : DEv K ρ q (.bool true) → Does W K M ρ σ t a y) (h2 : DEv K ρ q (.bool false) → Does W K M ρ σ t b z) :
+    Does W K M ρ σ t (.cond q a b) (.ifE x (one y) (some (one z))) := by
+  intro w hw; cases hw with | @cond _ _ _ u _ hw hw' =>
+  obtain ⟨v, hv, hs⟩ := hq _ hw
+  obtain ⟨b, e, rfl⟩ := same_boolTy hs hb; cases e
+  cases u
+  · obtain ⟨u, hu, hs⟩ := h2 hw _ hw'; exact ⟨u, ev_if hv hu, hs⟩
+  · obtain ⟨u, hu, hs⟩ := h1 hw _ hw'; exact ⟨u, ev_if hv hu, hs⟩
+
+/-! ## Strings -/
+
+omit [JHost] in
+theorem same_str {w v} (h : Same W .str w v) : ∃ s, w = .str s ∧ v = .str s := by
+  cases h with | str => exact ⟨_, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
+theorem append_does (hr : Good W K M r) (hs : State W c ρ σ) {a b x y} (h1 : r c .str a = some x) (h2 : r c .str b = some y) :
+    Does W K M ρ σ .str (.prim .strAppend [a, b]) (.bin "+" x y) := by
+  intro w hw
+  cases hw with | prim hd ho =>
+  cases hd with | cons d1 hd =>
+  cases hd with | cons d2 hd =>
+  cases hd
+  obtain ⟨v, e1, s1⟩ := hr _ _ _ _ _ _ hs h1 _ d1
+  obtain ⟨u, e2, s2⟩ := hr _ _ _ _ _ _ hs h2 _ d2
+  obtain ⟨m, rfl, rfl⟩ := same_str s1
+  obtain ⟨n, rfl, rfl⟩ := same_str s2
+  cases ho
+  exact ⟨_, ev_bin (by simp) e1 e2 rfl, .str⟩
+
+end Leanto.Backend.Rust.Tree

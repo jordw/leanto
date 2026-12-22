@@ -143,8 +143,8 @@ def sign (o : Cmp) (no : Bool) : String :=
   match o, no with | .eq, false => "==" | .eq, true => "!=" | .lt, false => "<" | .lt, true => ">=" | .le, false => "<=" | .le, true => ">"
 /-- A literal of the operators' own small numbers. -/
 def small : JE → Option RE
-  | .big i nat => if nat && i < 2 ^ 64 || !nat && -2 ^ 63 ≤ i && i < 2 ^ 63 then some (if i < 0 then .un "-" (num i.natAbs) else num i.natAbs) else none
-  | .prim .intOfNat [.big i _] => if i < 2 ^ 63 then some (num i.natAbs) else none
+  | .big i nat => if nat && 0 ≤ i && i < 2 ^ 64 || !nat && -2 ^ 63 ≤ i && i < 2 ^ 63 then some (if i < 0 then .un "-" (num i.natAbs) else num i.natAbs) else none
+  | .prim .intOfNat [.big i _] => if 0 ≤ i ∧ i < 2 ^ 63 then some (num i.natAbs) else none
   | _ => none
 /-- What `e` is a tail of, and after how many elements. -/
 def tails : JE → JE × Nat
@@ -403,7 +403,7 @@ def exForm (t : Ty) (e : JE) : Option RE := match e with
   | .var x => if c.unset.contains x then none else (c.vars.lookup x).map fun y => .path [y.1]
   | .big i nat =>
     let t := if nat then "Nat" else "Int"
-    some (if i == 0 then .path [t, "ZERO"] else match small (.big i nat) with
+    if nat && i < 0 then none else some (if i == 0 then .path [t, "ZERO"] else match small (.big i nat) with
       | some n => call [t, "from"] [n]
       | none => call [t, "lit"] [.str (toString i)])
   | .num n char => if char && decide n.isValidChar then some (.chr n) else none
