@@ -55,18 +55,21 @@ theorem Spelling.base {s : Spelling} {types fns sigs kw} (h : (s.w types fns sig
 
 /-! ## The check -/
 
+/-- `find?`, by the names' numbers (Leanto/Core/Names.lean). -/
+def findN (M : List Read.Fn) (n : String) : Option Read.Fn := M.find? fun g => Names.same g.name n
+theorem findN_eq (M n) : findN M n = M.find? (·.name == n) := by unfold findN; congr 1; funext g; rw [Names.same_eq]
 /-- What is asked of a function of the proved program that the file has: it agrees with the tree that `fn` writes. -/
 def fnAgrees (c : Cx) (M : List Read.Fn) (f : String) (fn' : JFn) (g : String) : Bool :=
-  match c.sigs.lookup f with
+  match Names.look f c.sigs with
   | none => false
-  | some (ts, t) => match fn 1000 c g fn' ts t, M.find? (·.name == g) with
+  | some (ts, t) => match fn 1000 c g fn' ts t, findN M g with
     | some tr, some gf => decide fn'.params.Nodup && decide (gf.params = tr.params) && gf.loop == tr.loop && agreesB tr.body gf.body
     | _, _ => false
 /-- A function of the core program translates, and the file has it, or it is none that this is said of. -/
 def fnWritten (C : ToJS.Cfg) (c : Cx) (M : List Read.Fn) (p : String × List String × E) : Bool :=
   match ToJS.fnJS C 200 p.1 p.2.1 p.2.2 with
   | none => false
-  | some fn' => match c.fns.lookup p.1 with
+  | some fn' => match Names.look p.1 c.fns with
     | none => true
     | some g => fnAgrees c M p.1 fn' g
 
@@ -89,13 +92,42 @@ theorem file_of {C : ToJS.Cfg} {P : Prog} {JP : JProg} {c : Cx} {W : Tree.W} {M 
   case isFalse => cases hJ
   obtain ⟨ps, e, hm, he⟩ := fnsJS_lookup hJ hf
   have h := H _ hm
-  simp only [fnWritten, he, show c.fns.lookup f = some g from hg, fnAgrees, show c.sigs.lookup f = some (ts, t) from hsig] at h
+  simp only [fnWritten, he, Names.look_eq, findN_eq, show c.fns.lookup f = some g from hg, fnAgrees, show c.sigs.lookup f = some (ts, t) from hsig] at h
   split at h
   · rename_i tr gf h1 h2
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
     obtain ⟨⟨⟨a, b⟩, d⟩, e⟩ := h
     exact ⟨a, 1000, tr, gf, h1, h2, b, d, e⟩
   · cases h
+
+/-- `fnWritten` of the first `k`. -/
+def writtenUpTo (C : ToJS.Cfg) (c : Cx) (M : List Read.Fn) : Nat → Prog → Bool
+  | 0, _ => true
+  | _, [] => true
+  | k + 1, p :: l => fnWritten C c M p && writtenUpTo C c M k l
+theorem written_upTo {C c M} : ∀ {k : Nat} {l : Prog}, writtenUpTo C c M k l = true → (∀ p ∈ l.drop k, fnWritten C c M p = true) → ∀ p ∈ l, fnWritten C c M p = true
+  | 0, _, _, h => h
+  | _ + 1, [], _, _ => nofun
+  | k + 1, p :: l, hk, h => by
+    simp only [writtenUpTo, Bool.and_eq_true] at hk
+    intro q hq
+    rcases List.mem_cons.1 hq with rfl | hq
+    · exact hk.1
+    · exact written_upTo hk.2 h q hq
+theorem written_nil {C c M} : ∀ p ∈ ([] : Prog), fnWritten C c M p = true := nofun
+/-- So the whole program translates. -/
+theorem written_isSome {C : ToJS.Cfg} {c M} {P : Prog} (hD : C.D.all (fun (_, d) => ToJS.okShape C.D d) = true) (H : ∀ p ∈ P, fnWritten C c M p = true) : (ToJS.toJS C P).isSome = true := by
+  refine ToJS.toJS_isSome_of hD ?_
+  clear hD
+  induction P with
+  | nil => trivial
+  | cons p l ih =>
+    refine ⟨?_, ih fun q h => H q (.tail _ h)⟩
+    have h := H p (.head _)
+    unfold fnWritten at h
+    split at h
+    · cases h
+    · rename_i e; simp [ToJS.fnOK, e]
 
 theorem runs_deep [JHost] {JP : JProg} {fn ws w} (hl : fn.params.length = ws.length) (h : ToJS.Runs JP fn ws w) : Deep fun d => DRuns (Depth JP d) fn ws w := by
   unfold ToJS.Runs at h; split at h

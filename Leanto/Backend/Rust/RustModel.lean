@@ -124,7 +124,7 @@ def method (v : Val) (m : String) (vs : List Val) : Option Val :=
   | .list xs, [.lit i] =>
     if m = "nth" then if 0 ≤ i then xs[i.toNat]? else Option.none
     else if m = "ends_at" then if 0 ≤ i then .some (.bool xs[i.toNat]?.isNone) else Option.none else Option.none
-  | .arr xs, [] => if m = "size" then .some (.nat xs.length) else Option.none
+  | .arr xs, [] => if m = "size" then .some (.nat xs.length) else if m = "to_vec" then .some v else Option.none
   | .none, [] => if m = "is_none" then .some (.bool true) else if m = "is_some" then .some (.bool false) else Option.none
   | .some v, [] => if m = "is_none" then .some (.bool false) else if m = "is_some" then .some (.bool true) else if m = "unwrap" then .some v else Option.none
   | .leaf, [] => if m = "is_empty" then .some (.bool true) else Option.none
@@ -156,7 +156,7 @@ def rt (f : String) (vs : List Val) : Option Val := match vs with
   | [.list xs] =>
     if f = "string" then (chars xs).map fun cs => .str (String.ofList cs)
     else if f = "array" then .some (.arr xs) else if f = "reverse" then .some (.list xs.reverse) else Option.none
-  | [.arr xs] => if f = "list_of" then .some (.list xs) else Option.none
+  | [.arr xs] => if f = "list_of" then .some (.list xs) else if f = "into_vec" then .some (.arr xs) else Option.none
   | [.list xs, .list ys] => if f = "reverse_onto" then .some (.list (xs.reverse ++ ys)) else if f = "cons" then .some (.list (.list xs :: ys)) else Option.none
   | [x, .list xs] => if f = "cons" then .some (.list (x :: xs)) else Option.none
   | [.arr xs, .arr ys] => if f = "append" then .some (.arr (xs ++ ys)) else if f = "push" then .some (.arr (ys ++ [.arr xs])) else Option.none
@@ -179,6 +179,8 @@ def static (p : List String) (vs : List Val) : Option Val := match p, vs with
       | _ => Option.none
     else if t = "rt" then rt f vs else Option.none
   | [t, f], vs => if t = "rt" then rt f vs else Option.none
+  -- (the host's vector is an array here: its elements)
+  | [r, t, f], [.arr xs] => if r = "rt" ∧ t = "Array" ∧ f = "from" then .some (.arr xs) else Option.none
   | [r, t, f], [] => if r = "rt" ∧ f = "new" then
       if t = "List" then .some (.list []) else if t = "Map" then .some .leaf else if t = "Array" then .some (.arr []) else Option.none
     else Option.none
