@@ -113,7 +113,7 @@ theorem bindC_ok {D k u jρ x r blk body ss τ va v} (hk : KOK JP k u jρ) (h : 
       · cases h
       · rename_i hf
         generalize fresh u x = y at *
-        have hy : y ∉ u := by simpa using hf
+        have hy : y ∉ u := by simpa [Names.has_eq] using hf
         simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
         obtain ⟨⟨ss', t'⟩, h, e⟩ := h
         cases e
@@ -126,7 +126,7 @@ theorem bindC_ok {D k u jρ x r blk body ss τ va v} (hk : KOK JP k u jρ) (h : 
     · cases h
     · rename_i hf
       generalize fresh u x = y at *
-      have hy : y ∉ u := by simpa using hf
+      have hy : y ∉ u := by simpa [Names.has_eq] using hf
       simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
       obtain ⟨⟨s, t⟩, h1, ⟨ss', t'⟩, h2, e⟩ := h
       cases e
@@ -270,7 +270,7 @@ theorem runs_ok {f ps b fn fuel names vs ws v ts r}
     (hS : C.S.lookup f = some (ts, r)) (hf : JP.lookup f = some fn) (hfn : fnJS C fuel names f ps b = some fn)
     (hb : Good C JP (ps.zip vs) b v) (hr : RepL C.D ts vs ws) : fn.params.length = ws.length ∧ fn.params = ps ∧ ∃ w, Runs JP fn ws w ∧ Rep C.D r v w := by
   unfold fnJS at hfn
-  simp only [hS, Option.bind_eq_bind, Option.bind_some] at hfn
+  simp only [Names.look_eq, hS, Option.bind_eq_bind, Option.bind_some] at hfn
   split at hfn
   · rename_i hl
     simp only [Option.bind_eq_some_iff] at hfn
@@ -537,6 +537,7 @@ theorem call_ok (hP : ProgOK C P JP) {ρ f es vs ps b v} (h1 : Goods C JP ρ es 
     | succ n =>
       simp only [ex, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
       obtain ⟨⟨pts, r⟩, hS, ⟨js, ts⟩, hs, h⟩ := h
+      rw [Names.look_eq] at hS
       split at h
       · subst_vars; cases h
         obtain ⟨ws, hw, hr⟩ := h1 _ _ _ _ _ _ hs he
@@ -560,6 +561,7 @@ theorem call_ok (hP : ProgOK C P JP) {ρ f es vs ps b v} (h1 : Goods C JP ρ es 
       · rename_i hfg; subst hfg
         simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
         obtain ⟨⟨pts, r⟩, hS, ⟨js, ts⟩, hs, h⟩ := h
+        rw [Names.look_eq] at hS
         split at h
         · rename_i hcond
           obtain ⟨rfl, hlen⟩ := hcond

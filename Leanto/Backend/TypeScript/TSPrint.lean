@@ -807,10 +807,12 @@ def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : L
   let D := mkConst (kb ++ `types); let S := mkConst (kb ++ `sigs); let P := mkConst (base ++ `prog)
   let tSig := mkApp2 (mkConst ``Prod [0, 0]) (mkApp (mkConst ``List [0]) (mkConst ``Ty)) (mkConst ``Ty)
   let C := mkConst (kb ++ `cfg)
+  let sigNames := Name.num (kb ++ `sigs) 0
   unless (← getEnv).contains (kb ++ `hasJS) do
     addDecl <| .defnDecl { name := kb ++ `types, levelParams := [], type := mkConst ``Types, value := toExpr cfg.D, hints := .abbrev, safety := .safe }
     addDecl <| .defnDecl { name := kb ++ `sigs, levelParams := [], type := mkConst ``Sigs, value := toExpr cfg.S, hints := .abbrev, safety := .safe }
     addDecl <| .defnDecl { name := kb ++ `cfg, levelParams := [], type := mkConst ``Cfg, value := mkApp3 (mkConst ``Cfg.mk) D S (toExpr cfg.forms), hints := .abbrev, safety := .safe }
+    addNames sigNames tSig S (cfg.S.map (·.1))
     let isSome := mkApp2 (mkConst ``Option.isSome [0]) (mkConst ``JProg) (mkApp2 (mkConst ``toJS) C P)
     let tt := mkConst ``Bool.true
     let refl := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) tt
@@ -848,14 +850,14 @@ def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : L
       Kernel.addThm { name := kb ++ `hasJS, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) isSome tt, value := mkApp2 lem (mkConst (kb ++ `shapes)) pf }
     smallLog s!"{as}: the whole program translates (hasJS, {elems.size} functions) in {(← IO.monoMsNow) - h0} ms"
   let mut out := []
-  for f in st.fns do
+  for f in st.fns, i in [0:st.fns.size] do
     let some (l, _) := st.plain.toList.find? fun (l, n) => n == f.name && roots.contains l | continue
     let f0 ← IO.monoMsNow
     let (ts, r) := f.sig
     let pf ← withCurrHeartbeats <| lambdaTelescope f.lean fun xs app => do
-      let someE (α v : Expr) : Expr := mkApp2 (mkConst ``Eq.refl [1]) (mkApp (mkConst ``Option [0]) α) (mkApp2 (mkConst ``Option.some [0]) α v)
-      let hf := someE tArm (qArm f.params (qE f.code))
-      let hS := someE tSig (mkApp4 (mkConst ``Prod.mk [0, 0]) (mkApp (mkConst ``List [0]) (mkConst ``Ty)) (mkConst ``Ty) (toExpr ts) (toExpr r))
+      let hf := mkConst (foundName base i)
+      let some iS := cfg.S.findIdx? (·.1 == f.name) | throwError "{f.name} has no signature"
+      let hS := lookupAt sigNames tSig S iS f.name (mkApp4 (mkConst ``Prod.mk [0, 0]) (mkApp (mkConst ``List [0]) (mkConst ``Ty)) (mkConst ``Ty) (toExpr ts) (toExpr r))
       let tJExt := mkForall `k .default (mkConst ``Nat) (mkForall `τ .default (mkConst ``Ty) (mkForall `ws .default (mkApp (mkConst ``List [0]) (mkConst ``J)) (mkApp (mkConst ``Option [0]) (mkConst ``J))))
       let noJ := mkLambda `k .default (mkConst ``Nat) (mkLambda `τ .default (mkConst ``Ty) (mkLambda `ws .default (mkApp (mkConst ``List [0]) (mkConst ``J)) (mkApp (mkConst ``Option.none [0]) (mkConst ``J))))
       let noO := mkApp (mkConst ``Oracle.mk) (mkLambda `k .default (mkConst ``Nat) (mkLambda `vs .default (mkApp (mkConst ``List [0]) (mkConst ``V)) (mkApp (mkConst ``Option.none [0]) (mkConst ``V))))
