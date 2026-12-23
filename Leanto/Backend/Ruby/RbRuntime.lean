@@ -32,6 +32,8 @@ theorem arr_slice {is} {xs : List Val} {a b : Int} {v : Val} (h : fn is "Rt.arr_
   · rw [show b.toNat - a.toNat = 0 by omega]; simp
   · congr 1; omega
 
+-- model: `n.bit_length` for `n` ≥ 0 (Ruby reference, `Integer#bit_length`): the least `k` for which `n < 2 ** k`.
+def HostRbBitLength (n : Nat) : Nat := if n = 0 then 0 else n.log2 + 1
 theorem bits_le (n k : Nat) : HostRbBitLength n ≤ k ↔ n < 2 ^ k := by
   unfold HostRbBitLength; split
   · rename_i h; subst h; simp [Nat.pow_pos]

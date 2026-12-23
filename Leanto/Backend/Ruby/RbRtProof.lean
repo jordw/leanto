@@ -221,7 +221,7 @@ theorem char_check (K : Kinds is) {i : Int} (hi : 0 ≤ i ∧ i.toNat.isValidCha
   runs1 [at_char, at_char_of_nat, K.int, hi.1, a]⟩
 theorem unsigned_check (K : Kinds is) {i w : Int} (hi : 0 ≤ i ∧ 0 ≤ w ∧ i.toNat < 2 ^ w.toNat) (p : Val) : Returns (rtMod is h) "unsigned" [.int i, .int w, p] (.int i) := ⟨30, fun n hn => by
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn
-  have c : (Model.HostRbBitLength i.toNat : Int) ≤ w := by have := (Model.Runtime.bits_le _ _).2 hi.2.2; omega
+  have c : (Model.Runtime.HostRbBitLength i.toNat : Int) ≤ w := by have := (Model.Runtime.bits_le _ _).2 hi.2.2; omega
   runs [at_unsigned, K.int, hi.1, c]⟩
 theorem is_calls {v : Val} {c : String} (hv : is v c = true) (p : Val) (n : Nat) (hn : 20 ≤ n) : call n (rtMod is h) "is" [v, clsVal c, p] = some (.ok v) := by
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn

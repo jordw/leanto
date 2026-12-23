@@ -73,8 +73,6 @@ def index : Val → Val → Option Val
 
 def isNat : Val → Bool | .int i => decide (0 ≤ i) | _ => false
 def isChar : Val → Bool | .int i => decide (0 ≤ i ∧ i.toNat.isValidChar) | _ => false
--- model: `n.bit_length` for `n` ≥ 0 (Ruby reference, `Integer#bit_length`): the least `k` for which `n < 2 ** k`.
-def HostRbBitLength (n : Nat) : Nat := if n = 0 then 0 else n.log2 + 1
 /-- A check that gives what it is given. -/
 def pass (b : Bool) (v : Val) : Option Val := if b then some v else none
 /-- The class that a value is. -/

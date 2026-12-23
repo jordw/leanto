@@ -1,5 +1,5 @@
 import Leanto.Backend.Dyn.Rt
-import Leanto.Backend.Ruby.RbModel
+import Leanto.Backend.Ruby.RbRuntime
 import Leanto.Backend.Ruby.RbRead
 /-!
 # rt.rb, read, and what it does
@@ -173,7 +173,7 @@ def binop (o : String) (a b : Val) : Option Val :=
 def field (v : Val) (f : String) : Option Val := match v with
   | .int i =>
     if f = "zero?" then some (.bool (decide (i = 0))) else if f = "negative?" then some (.bool (decide (i < 0))) else if f = "abs" then some (.int (Correctness.Runtime.Ruby.HostRbAbs i))
-    else if f = "bit_length" then (if 0 ≤ i then some (.int (Model.HostRbBitLength i.toNat)) else none) else none
+    else if f = "bit_length" then (if 0 ≤ i then some (.int (Model.Runtime.HostRbBitLength i.toNat)) else none) else none
   | .str s =>
     if f = "codepoints" then some (.tup (s.toList.map fun c => .int c.toNat)) else if f = "encoding" then some (clsVal "::Encoding::UTF_8")
     else if f = "valid_encoding?" then some (.bool true) else none
