@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The gen cache never serves a result that was not proved on the inputs of this gen
-# (Leanto/Cli/Gen.lean, "The gen cache"). Each case writes an entry, changes one input the proof
+# (Leanto/Cli/Gen/Cache.lean, "The gen cache"). Each case writes an entry, changes one input the proof
 # depended on and expects the next gen to prove again ("proved before on these exact inputs"
 # is the cache hit). Host projects of its own in scratch, requiring leanto by path.
 set -euo pipefail
