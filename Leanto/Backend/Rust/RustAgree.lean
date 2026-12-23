@@ -52,7 +52,8 @@ def agrees (x y : RE) : Bool :=
   | .matchE b bs => match x with | .matchE a as => agrees a b && agreesA as bs | _ => false
   | .block b => match x with
     | .block a => agreesB a b
-    -- (`{ e }` is `e`)
+    -- (`{ e }` is `e`, and `{ return e; }` is `return e`)
+    | .ret a => match b with | .mk [] (some e) => agrees (.ret a) e | .mk [.run (.ret e)] none => agrees a e | _ => false
     | x => match b with | .mk [] (some e) => agrees x e | _ => false
   | .ret b => match x with | .ret a => agrees a b | _ => false
   | .cont => match x with | .cont => true | _ => false
@@ -323,19 +324,42 @@ theorem eval_agrees (n : Nat) (x y : RE) (h : agrees x y = true) {ρ r} (hr : ev
     · rw [h1] at hr; cases hr
     · rw [h1] at hr; rw [h2]; exact Gives.map hr (eval_agrees n e f ha)
   | n + 1, .block b =>
+    -- `{ e }`, whatever `x` is
+    have one : ∀ (x e : RE), (∀ {r}, eval (n + 1) M ρ x = some r → Gives (eval · M ρ e) r) → eval (n + 1) M ρ x = some r →
+        Gives (eval · M ρ (.block (.mk [] (some e)))) r := fun x e ih hr => by
+      obtain ⟨k, hk⟩ := ih hr
+      refine ⟨k + 3, fun i hi => ?_⟩
+      obtain ⟨i, rfl⟩ : ∃ j, i = j + 3 := ⟨i - 3, by omega⟩
+      have hk := hk i (by omega); dsimp only at hk ⊢
+      have := (frame i).eval M ρ e
+      rw [hk] at this
+      rw [eval, block, stmts, hk, Option.map_some, leave_same this]
     rw [agrees.eq_def] at h; dsimp only at h
     split at h
     · rw [eval] at hr
       exact (block_agrees n _ b h hr).succ fun _ => by rw [eval]
-    · split at h
+    · rename_i a
+      split at h
+      · rename_i e; exact one _ e (fun hr => eval_agrees (n + 1) _ e h hr) hr
       · rename_i e
-        obtain ⟨k, hk⟩ := eval_agrees (n + 1) x e h hr
+        obtain ⟨k, hk⟩ := eval_agrees (n + 1) (.ret a) (.ret e) (by rw [agrees.eq_def]; exact h) hr
         refine ⟨k + 3, fun i hi => ?_⟩
         obtain ⟨i, rfl⟩ : ∃ j, i = j + 3 := ⟨i - 3, by omega⟩
         have hk := hk i (by omega); dsimp only at hk ⊢
-        have := (frame i).eval M ρ e
+        have := (frame i).eval M ρ (.ret e)
         rw [hk] at this
-        rw [eval, block, stmts, hk, Option.map_some, leave_same this]
+        have never : ∀ v ρ', r ≠ .val v ρ' := fun v ρ' he => by
+          subst he; rw [eval] at hr
+          cases h : eval n M ρ a with
+          | none => rw [h] at hr; cases hr
+          | some c => rw [h] at hr; cases c <;> cases hr
+        rw [eval, block, stmts, hk]
+        cases r with
+        | val v ρ' => exact absurd rfl (never v ρ')
+        | _ => simp only [next, Option.map_some, leave_same this]
+      · cases h
+    · split at h
+      · rename_i e; exact one _ e (fun hr => eval_agrees (n + 1) _ e h hr) hr
       · cases h
   | n + 1, .ret b =>
     cases x <;> simp only [agrees, Bool.false_eq_true] at h

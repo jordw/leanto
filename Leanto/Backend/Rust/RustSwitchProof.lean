@@ -87,6 +87,11 @@ theorem uses_agrees : ∀ (y : RE) (x : RE), agrees x y = true → uses z x = us
     split at h
     · simp only [uses]; exact usesB_agrees (.mk ss e) _ h
     · split at h <;> first | cases h; done | skip
+      · rename_i e'; cases e'
+        have := uses_agrees _ _ h; simp only [uses, usesB, usesS, usesO, Bool.false_or] at this ⊢; exact this
+      · rename_i e'; cases e'
+        simp only [uses, usesB, usesS, uses1, usesO, Bool.or_false]; exact uses_agrees _ _ h
+    · split at h <;> first | cases h; done | skip
       rename_i e'; cases e'
       simp only [uses, usesB, usesS, usesO, Bool.false_or]; exact uses_agrees _ x h
   | .ret b, x, h => by
