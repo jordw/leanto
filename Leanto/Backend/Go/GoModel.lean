@@ -211,11 +211,20 @@ def caseOf (v : Val) : List (List X × Option String × List S) → Option (List
 
 /-! ## Running -/
 
+/-- What rt.go's functions give: a method of `v`, a function, and `rt.CharsOf` of some runes. -/
+class RtGo where
+  method : Val → String → List Val → Option Val
+  rt : String → List Val → Option Val
+  charsOf : List Val → Option Val
+/-- As they are written above. (GoReal.lean has what the functions of the files in rt/ return.) -/
+@[reducible] instance model : RtGo := ⟨method, rt, fun vs => (runes vs).map .chars⟩
+
 /-- The functions of a file, and what those of the host give. -/
 structure Module where
   fns : List Fun
   host : Nat → List Val → Option Val := fun _ _ => none
 
+variable [R : RtGo]
 mutual
 def eval : Nat → Module → Env → X → Option Val
   | 0, _, _, _ => none
@@ -241,19 +250,19 @@ def eval : Nat → Module → Env → X → Option Val
     | .isA e ts none => (eval n M ρ e).bind fun v => (isOf v ts).map .bool
     -- `e.(T)`, which panics if it isn't
     | .cast t e => (eval n M ρ e).bind fun v => (isOf v [t]).bind fun is => if is then some v else none
-    | .call (.mem e m) es => (eval n M ρ e).bind fun v => (evals n M ρ es).bind fun vs => method v m vs
+    | .call (.mem e m) es => (eval n M ρ e).bind fun v => (evals n M ρ es).bind fun vs => R.method v m vs
     | .call (.id f) es => match es with
       -- `rt.CharsOf(xs...)`
       | [.dots e] => (eval n M ρ e).bind fun v => match v with
-        | .arr xs => if f = "rt.CharsOf" then (runes xs).map .chars else none
+        | .arr xs => if f = "rt.CharsOf" then R.charsOf xs else none
         | _ => none
       | es => (evals n M ρ es).bind fun vs => match ρ.lookup f with
         | some (.fn k) => (vs.mapM held).bind (M.host k)
         | some _ => none
         | none =>
           if (M.fns.find? (·.name == f)).isSome then (vs.mapM held).bind (call n M f)
-          else if f = "rt.CharsOf" then (runes vs).map .chars
-          else if f.startsWith "rt." then rt (f.drop 3).toString vs
+          else if f = "rt.CharsOf" then R.charsOf vs
+          else if f.startsWith "rt." then R.rt (f.drop 3).toString vs
           else match vs with | [v] => convert f v | _ => none
     | _ => none
 def evals : Nat → Module → Env → List X → Option (List Val)

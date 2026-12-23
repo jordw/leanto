@@ -1,13 +1,14 @@
 import Leanto.Backend.Go.GoHost
 import Leanto.Backend.Go.GoPrint
-import Leanto.Backend.Go.GoRuntime
+import Leanto.Backend.Go.GoReal
 import Leanto.Backend.Check.Quote
 import Leanto.Backend.Text
 /-!
 # The theorem of each exported function, from Lean to the Go file
 
 `proveText` reads the text of a generated file and has the kernel compare its functions with those that the proofs are about
-(GoFile.lean). The theorem `f.golang.file` is then about the functions that the text reads as, with rt.go's as the model has them.
+(GoFile.lean). The theorem `f.golang.file` is then about the functions that the text reads as, with those that were read from the files in
+rt/ (GoReal.lean).
 -/
 namespace Leanto.Backend.Go
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
@@ -166,7 +167,7 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
   let str := mkConst ``String; let yes := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true)
   let thms ← Text.prove
     { code := `golang, lang := ``goLang, val := ``Model.Val, holds := ``Tree.holds, world := ``Tree.W, worldOk := ``Tree.W.ok, fn := mkConst ``Fun
-      textOk := ``Tree.text_ok, wrapped := (``Tree.areWrappers, ``Tree.areWrappers.head, ``Tree.areWrappers.tail, ``Tree.wrapped_ok) }
+      textOk := ``Tree.text_ok, wrapped := (``Tree.areWrappers, ``Tree.areWrappers.head, ``Tree.areWrappers.tail, ``Tree.wrapped_ok), real := some ``Real.real_ok }
     { fns := .of w.fns, world := mkAppN (mkConst ``Tree.world) #[sp, types, fns, sigs], sigs := .of w.sigs
       known := [(`cx, mkForall `u .default (mkConst ``Unit') (mkForall `f .default str (mkConst ``Tree.Cx)), mkAppN (mkConst ``Tree.unit) #[sp, types, sigs])]
       agrees := fun cx F => mkApp2 (mkConst ``Tree.fnAgrees) cx[0]! F

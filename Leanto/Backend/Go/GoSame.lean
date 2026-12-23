@@ -134,7 +134,7 @@ theorem ev_is {x ts v b} (h : Evals M σ x v) (hb : isOf v ts = some b) : Evals 
 theorem ev_cast {x t v} (h : Evals M σ x v) (hb : isOf v [t] = some true) : Evals M σ (.cast t x) v :=
   (h.bind (k := fun _ v => (isOf v [t]).bind fun is => if is then some v else none) (.const (by rw [hb]; rfl))).succ fun _ => by rw [eval]
 theorem ev_method {m x xs v vs w} (h : Evals M σ x v) (hs : EvalsL M σ xs vs) (hv : method v m vs = some w) : Evals M σ (.call (.mem x m) xs) w :=
-  (h.bind (k := fun n v => (evals n M σ xs).bind fun vs => method v m vs) (Gives.bind hs (k := fun _ => method v m) (.const hv))).succ fun _ => by rw [eval]
+  (h.bind (k := fun n v => (evals n M σ xs).bind fun vs => method v m vs) (Gives.bind hs (k := fun _ => method v m) (.const hv))).succ fun _ => by rw [eval]; rfl
 
 /-- What calls the name `f` with values (`x...` is written of `rt.CharsOf` alone). -/
 def callId (n : Nat) (M : Module) (σ : Model.Env) (f : String) (vs : List Val) : Option Val := match σ.lookup f with
