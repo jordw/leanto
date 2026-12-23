@@ -54,7 +54,7 @@ host "$work/h1"; cd "$work/h1"
 lake update >/dev/null 2>&1
 s=$(t0); lake build Leanto leanto >"$work/h1.log" 2>&1 || { cat "$work/h1.log"; exit 1; }
 echo "   $(since "$s") s"
-sed "s/^/   lake: /" "$work/h1.log" | head -12
+sed -n "1,12s/^/   lake: /p" "$work/h1.log"
 grep -q "GET /releases/download/$tag/$(basename "$archive")" "$work/http.log" || { echo "the archive was not requested"; exit 1; }
 # Lake keeps what it downloaded beside the package's build
 ls .lake/packages/leanto/.lake/leanto-*.tar.gz >/dev/null || { echo "FAIL: Lake did not download the archive"; exit 1; }
@@ -70,6 +70,6 @@ rm -rf "$work/srv/releases"
 host "$work/h2"; cd "$work/h2"
 lake update >/dev/null 2>&1
 timeout 120 lake build Leanto.Host >"$work/h2.log" 2>&1 || true
-grep -E "failed to fetch GitHub release" "$work/h2.log" | head -1
+grep -m1 -E "failed to fetch GitHub release" "$work/h2.log"
 grep -qE "Built Leanto\.|Compiling" "$work/h2.log" || { echo "FAIL: no fallback compile"; cat "$work/h2.log"; exit 1; }
 echo "OK: archive fetched instead of compiled; fallback compiles"
