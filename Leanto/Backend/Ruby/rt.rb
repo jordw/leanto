@@ -78,6 +78,11 @@ module Leanto
       def initialize(tree)
         @tree = tree
       end
+
+      # A copy with other values for some fields.
+      def with(tree: @tree)
+        Set.new(tree)
+      end
     end
 
     class << self
@@ -104,9 +109,10 @@ module Leanto
         refuse(x, "a String of UTF-8", place)
       end
 
-      def tuple(x, length, place)
-        refuse(x, "an Array of #{length}", place) unless x.is_a?(::Array) && x.length == length
-        yield(*x)
+      # An Array of two, which the block is given.
+      def pair(x, place)
+        refuse(x, "an Array of 2", place) unless x.is_a?(::Array) && x.length == 2
+        yield x
         x
       end
 

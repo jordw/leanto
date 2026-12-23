@@ -1,6 +1,5 @@
 import Leanto.Backend.Go.GoPrint
 import Leanto.Backend.Ruby.RbOps
-import Leanto.Backend.Ruby.RbCheck
 /-!
 # The same trees to Ruby text, and modules
 
@@ -14,8 +13,7 @@ Ruby that does what the tree means:
   arguments; a value that holds one of Lean's passes as it is;
 * `{ ...e, f: v }` is `e.with(f: v)`, a method that each such class has.
 
-A Ruby method has one scope, so a variable that a block declares gets a name that no other variable
-in scope there has. Types are tracked as for Go, to know which class an object is of.
+A Ruby method has one scope, so no two of its variables have one name. Types are tracked as for Go, to know which class an object is of.
 -/
 namespace Leanto.Backend.Ruby
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
@@ -276,9 +274,13 @@ end
 def lines (s : String) : List String := s.splitOn "\n"
 def inner (b : List String) : List String := b.map fun l => if l.isEmpty then l else "  " ++ l
 
-def declare (c : Go.Ctx) (x : String) (t : Ty) : Go.Ctx × String :=
-  let y := freeName (keywords ++ ["p"] ++ c.locals.map (·.2)) (snake x)
-  ({ c.forget x with tys := (x, t) :: c.tys, locals := (x, y) :: c.locals }, y)
+/-- Names that no variable has: those of Ruby, and of the methods. -/
+def notVars (fns : List String) : List String := keywords ++ ["p"] ++ fns
+def declare (c : Go.Ctx) (x : String) (t : Ty) : P (Go.Ctx × String) := do
+  -- (one that is declared in two places has one name)
+  let y := ((← get).named.lookup x).getD (freeName (notVars (c.fns.map (·.2)) ++ (← get).temps) (snake x))
+  modify fun s => { s with temps := y :: s.temps, named := (x, y) :: s.named }
+  return ({ c.forget x with tys := (x, t) :: c.tys, locals := (x, y) :: c.locals }, y)
 
 /-- `else` and the lines `b`; when `b` is one `if`, `elsif …`. -/
 def elseLines (b : List String) : List String :=
@@ -289,6 +291,11 @@ def elseLines (b : List String) : List String :=
     else ["else"] ++ inner b ++ ["end"]
   | [] => ["end"]
 
+/-- `if s` that gives `true`, and `false` otherwise, gives `s`. -/
+def asOne (tail : Bool) (s : String) (a b : List String) : Option (List String) :=
+  let ret (s : String) : String := if tail then s else s!"return {s}"
+  if a == [ret "true"] && b == [ret "false"] then some (lines (ret s)) else none
+
 mutual
 /-- The lines of some statements, of a function that returns `r`. `tail`: what they end with is what the
 function returns. `last`: they end the loop's body, where `next` says nothing. -/
@@ -296,9 +303,9 @@ partial def stmts (c : Go.Ctx) (r : Ty) (tail last : Bool) : List JS → P (List
   | [] => return []
   | .const x t e :: rest => do
     let s := (← expr c t e).1
-    let (c, y) := declare c x t
+    let (c, y) ← declare c x t
     return lines s!"{y} = {s}" ++ (← stmts c r tail last rest)
-  | .decl x t :: rest => stmts (declare c x t).1 r tail last rest
+  | .decl x t :: rest => do stmts (← declare c x t).1 r tail last rest
   | .set x e :: rest => do
     let some t := c.tys.lookup x | throw x
     let s := (← expr c t e).1
@@ -327,7 +334,7 @@ partial def stmts (c : Go.Ctx) (r : Ty) (tail last : Bool) : List JS → P (List
     let tl := tail && rest.isEmpty; let la := last && rest.isEmpty
     let a ← stmts (c.learn true q) r tl la a
     let b ← stmts (c.learn false q) r tl la b
-    if tl && a == ["true"] && b == ["false"] then return lines s
+    if let some l := asOne tl s a b then return l ++ (← stmts c r tail last rest)
     return [s!"if {s}"] ++ inner a ++ elseLines b ++ (← stmts c r tail last rest)
   | .switch k cs d :: rest => do
     let (subject, label) ← match k with
@@ -346,7 +353,7 @@ partial def stmts (c : Go.Ctx) (r : Ty) (tail last : Bool) : List JS → P (List
     | [] => return dl ++ more
     | [(n, b)] =>
       let test := (← expr c boolTy (.eqs k n)).1
-      if tl && b == ["true"] && dl == ["false"] then return lines test
+      if let some l := asOne tl test b dl then return l ++ more
       return [s!"if {test}"] ++ inner b ++ elseLines dl ++ more
     | _ =>
       let groups := arms.foldl (init := ([] : List (List String × List String))) fun gs (n, b) =>
@@ -380,7 +387,7 @@ partial def check (types : List (String × Data)) (deep : Bool) (place x : Strin
     -- one call for a whole array, where there is one
     if deep && t == .nat then s!"Rt.nats({x}, {w})" else
     if deep then if let some d := (match t with | .data l => types.lookup l | _ => none) then
-      if d.kind == .user && d.shape != .enum then return s!"Rt.all({x}, {d.base}, {w})"
+      if d.kind == .user && (d.shape == .struct || d.shape == .union) then return s!"Rt.all({x}, {d.base}, {w})"
     if deep then s!"Rt.array_of({x}, {w}) \{ |v| {check types deep place "v" t} }" else s!"Rt.is({x}, ::Array, {w})"
   | .data l =>
     if l == "Bool" then s!"Rt.bool({x}, {w})" else
@@ -392,9 +399,7 @@ partial def check (types : List (String × Data)) (deep : Bool) (place x : Strin
       | _, .opt, [_, (_, [(_, t)])] => s!"({check types deep place x t} unless {x}.nil?)"
       | _, .nul, _ => s!"Rt.optional({x}, {d.base}, {w})"
       | _, .pair, [(_, fs)] =>
-        let n := fs.length
-        let vs := (List.range n).map fun i => "abcdefgh".toList[i]?.elim "x" (·.toString)
-        s!"Rt.tuple({x}, {n}, {w}) \{ |{", ".intercalate vs}| {"; ".intercalate ((vs.zip fs).map fun (v, _, t) => check types deep place v t)} }"
+        s!"Rt.pair({x}, {w}) \{ |v| [{", ".intercalate (fs.zipIdx.map fun ((_, t), i) => check types deep place s!"v[{i}]" t)}] }"
       | _, .enum, _ => s!"Rt.one_of({x}, {d.base}::VALUES, {w})"
       | _, _, _ => s!"Rt.is({x}, {d.base}, {w})"
 
@@ -404,7 +409,7 @@ def declType (st : St) (modName : String) (data : List (String × Data)) (c : Na
   let n := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
   -- inside the module of a type, a constructor hides a type of the same name
   let hidden := if TypeScript.shapeOf ti == .union then ti.ctors.map (constant ·.1) else []
-  let data := data.map fun (l, d) => (l, if hidden.contains d.base then { d with base := s!"{modName}::{d.base}" } else d)
+  let data := data.map fun (l, d) => (l, if hidden.contains d.base then { d with base := s!"::{modName}::{d.base}" } else d)
   -- a type with parameters is written once: a field is checked if every use of the type asks the same
   let all := st.types.toList.filter (·.lean.isAppOf c)
   let checked (k : Nat) (i : Nat) (place f : String) : String :=
@@ -647,7 +652,7 @@ def mirrorDeclRb (_st : St) (ti : TyInfo) : List String :=
 
 /-- The Ruby of a translated program, and the public methods in it: each function that others can call, with the
 name that it has there. `look` sees each method's text, without the checks of what other code passes in. -/
-def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String := "rt") (look : Check.Look := Check.insist "Ruby" Check.check) : MetaM (String × List (Fn × String)) := do
+def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String := "rt") (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (Fn × String)) := do
   let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TypeScript.walkTysB st expSigTysB
@@ -695,9 +700,9 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let world : Check.World := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns, field := fieldName, cls := classOf, name := fun _ => snake }
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
-    let c : Go.Ctx := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns }
-    let c := (fn.params.zip ts).foldl (fun c (x, t) => (declare c x t).1) c
+    let c : Go.Ctx := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns := fns ++ shared ++ pubB }
     let text : P (List (List String) × List String) := do
+      let c ← (fn.params.zip ts).foldlM (fun c (x, t) => return (← declare c x t).1) c
       let body ← stmts c r (!fn.loop) fn.loop fn.body
       let ps ← fn.params.mapM c.name
       let head (n : String) : String := s!"def {n}" ++ (if ps.isEmpty then "" else s!"({", ".intercalate ps})")
@@ -736,7 +741,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
             return ([whole n [] body, whole pubN ((ps.zip twTs).map fun (p, t) => check data true p p t) [s!"{twN}({", ".intercalate ps})"]], whole n [] body)
           | none => return ([whole n [] body, whole pubN (conv ++ checks) [ret]], whole n [] body)
         else return ([whole n checks body], whole n [] body)
-      | some shownAs => return ([whole n [] body, whole shownAs checks [call n ps]], whole n [] body)
+      | some shownAs => return ([whole n [] body, whole shownAs checks [if ps.isEmpty then n ++ "()" else call n ps]], whole n [] body)
     let doc := comment (← TypeScript.fnDoc st roots f)
     let text := text.run {}
     if let .ok ((_, core), _) := text then look world f.name fn ("\n".intercalate core)

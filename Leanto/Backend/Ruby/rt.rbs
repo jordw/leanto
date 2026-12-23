@@ -48,6 +48,7 @@ module Leanto
     class Set[A] < Record
       attr_reader tree: Node[A, bool]?
       def initialize: (Node[A, bool]? tree) -> void
+      def with: (?tree: Node[A, bool]?) -> Set[A]
     end
 
     # Checks: each returns `x`, or raises. `place` is what `x` was given for.
@@ -60,7 +61,7 @@ module Leanto
     def self.unsigned: (untyped x, Integer bits, String place) -> Integer
     def self.char: (untyped x, String place) -> Integer
     def self.string: (untyped x, String place) -> String
-    def self.tuple: (untyped x, Integer length, String place) { (*untyped) -> untyped } -> untyped
+    def self.pair: (untyped x, String place) { (untyped) -> untyped } -> untyped
     def self.array_of: (untyped x, String place) { (untyped) -> untyped } -> untyped
     def self.all: (untyped x, Module type, String place) -> untyped
     def self.nats: (untyped x, String place) -> untyped
