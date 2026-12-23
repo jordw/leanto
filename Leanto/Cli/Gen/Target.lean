@@ -23,8 +23,8 @@ structure DepBuild where
   /-- The model it is (for refusal messages). -/
   model : Name := .anonymous
   results : List (Nat × List (String × String) × List (String × String × List String))
-  /-- By target: the names that its file has the Lean functions under, what each function there calls, and what no variable is called. -/
-  names : List (String × List (Name × String) × List (String × List String) × List String) := []
+  /-- By target: the names that its file has the Lean functions under, what each function there calls, what no variable is called, and the types that it has in two forms. -/
+  names : List (String × List (Name × String) × List (String × List String) × List String × List Name) := []
   /-- Its own dependencies' builds: gen compares the whole closure with disk. -/
   subs : List DepBuild := []
 
@@ -145,7 +145,7 @@ def has (text s : String) : Bool := (text.splitOn s).length > 1
 partial def Target.deps (t : Target) (o : Opts) (i : Nat) (m : List String) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
   let dm := b.module.components.map toString
   let (_, text) ← (← b.results[i]?).2.1.head?
-  let (ns, cs, used) := (b.names.lookup t.code).getD ([], [], [])
+  let (ns, cs, used, _) := (b.names.lookup t.code).getD ([], [], [], [])
   return .mk (t.refer o m dm) text ns cs used (t.deps o i dm b.subs)
 
 /-- The functions' names in the file that a printer's `world` is of, and what else no variable is called. -/

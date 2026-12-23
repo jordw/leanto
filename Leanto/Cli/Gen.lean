@@ -73,7 +73,7 @@ translation, and its proof, depend only on whether the language has `forms`: tar
 share them, and targets with one `cfgKey` share the kernel's check that the program translates. -/
 def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : List (Name × List String) := [])
     (twinOf : List (Name × Name) := []) (twinTypes : List (Name × Name) := [])
-    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String))) := none) (prove := true) (kept : Option (IO.Ref Kept) := none) :
+    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String × List Name))) := none) (prove := true) (kept : Option (IO.Ref Kept) := none) :
     MetaM (List (Nat × List (String × String) × List (String × String × List String))) := do
   let pubRoots := roots
   let roots := roots ++ twinOf.map (·.2)
@@ -90,6 +90,8 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         -- it, exported as its core layer; this file imports that file)
         let env ← getEnv
         let depModels := o.deps.map (·.model)
+        -- (a type of a model further down is in that model's file: one more of it here would be another type)
+        let lower := (below o).map (·.model)
         let bPlains : List String := st.plain.toList.filterMap fun (lean, plain) =>
           match Leanto.declModel env lean with
           | some mm => if depModels.contains mm && Leanto.isPublic env lean then some plain else none
@@ -113,7 +115,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         let omitTypes : List Name := st.types.toList.filterMap fun ti =>
           match ti.lean.getAppFn.constName? with
           | some c => match Leanto.declModel env c with
-            | some mm => if depModels.contains mm then some c else none
+            | some mm => if depModels.contains mm || lower.contains mm then some c else none
             | none => none
           | none => none
         let twins : List (String × String) := twinOf.filterMap fun (f, tw) =>
@@ -134,12 +136,24 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         pure (st, base)
     cores := (t.forms, st, base) :: cores
     checkNameCollisions t st pubRoots twinTypes
+    let st := { st with coreTypes := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2)).getD []).eraseDups.filter st.omitTypes.contains }
     let t2 ← IO.monoMsNow
     if let f :: _ := TypeScript.untwinned st (let (ts, ms) := TypeScript.boundary st pubRoots; TypeScript.coreRenames st pubRoots ts ms) then
       throwError "{f}: its lists can't be converted for the host with a proof (Leanto/Frontend/HostTwin.lean says for which types they can)"
-    let (files, pub) ← t.files o (mod.components.map (·.toString)) st pubRoots
-    let files := if o.deps.isEmpty then files else
-      transformFiles t o st mod ((ts.findIdx? (·.code == t.code)).getD 0) files
+    let i := (ts.findIdx? (·.code == t.code)).getD 0
+    let m := mod.components.map (·.toString)
+    let env ← getEnv
+    let (files, pub) ← t.files o m st pubRoots
+    -- the models further down whose types this file names: it imports their files too (and no others: Go refuses an import that isn't used)
+    let text := ((files.head?).map (·.2)).getD ""
+    let named := (below o).filter fun b =>
+      applyReplaces t.code text (replacesFor t { o with deps := [⟨b.model, b.module, [], typesOf env st b.model⟩], cross := [b] } st i text) != text
+    let o := { o with deps := (o.deps.map fun d => { d with types := (d.types ++ typesOf env st d.model).eraseDups }) ++
+                        named.map fun b => ⟨b.model, b.module, [], typesOf env st b.model⟩
+                      cross := o.cross ++ named }
+    let st := { st with deps := o.deps.map (fun d => (d.model, d.module)) }
+    let (files, pub) ← if named.isEmpty then pure (files, pub) else t.files o m st pubRoots
+    let files := if o.deps.isEmpty then files else transformFiles t o st mod i files
     -- the public names by the Lean function they are the code of (`st.plain`)
     let pub := pub.filterMap fun (n, p, ps) => (st.plain.toList.find? (·.2 == n)).map fun (l, _) => (l.toString, p, ps)
     let t3 ← IO.monoMsNow
@@ -151,13 +165,11 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     -- (before the theorems about the tree: they use that the whole program translates, which this check works out as well)
     let t4 ← IO.monoMsNow
     let some (_, text) := files.head? | throwError "no file"
-    let i := (ts.findIdx? (·.code == t.code)).getD 0
-    let m := mod.components.map (·.toString)
     if let some r := names then
       let (ns, used) ← t.names o m st pubRoots (pub.map (·.2.1))
       let ns := ns.filter fun (f, _) => !st.omitFns.contains f
       r.modify ((t.code, ns.filterMap fun (f, n) => (st.plain.toList.find? (·.2 == f)).map fun (l, _) => (l, n),
-        ns.filterMap (fun (f, n) => (st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)), used) :: ·)
+        ns.filterMap (fun (f, n) => (st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)), used, TypeScript.coreTypes st pubRoots) :: ·)
     let public_ := pub.filterMap fun (l, n, _) => (st.plain.toList.find? (·.1.toString == l)).map fun (_, f) => (f, n)
     let (thms, not) ← t.prove { text, m, o, cfg := t.cfg st, base, key := t.cfgKey, st, roots, pubRoots, pub := public_, deps := t.deps o i m o.cross }
     smallLog s!"proved {thms.length} of {roots.length} functions to the file's text in {(← IO.monoMsNow) - t4} ms; not covered: {", ".intercalate not}"

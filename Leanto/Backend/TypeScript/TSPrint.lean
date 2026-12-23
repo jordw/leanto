@@ -314,6 +314,11 @@ def boundary (st : St) (roots : List Name) : List Ty × List String :=
   let allTysB := walkTysB st expSigTys
   let mirrorsB0 := mirrorLabelsB st allTysB expSigTys
   (allTysB, mirrorsB0 ++ (mirrorBaseConstsB st allTysB mirrorsB0 (untwinnedSigTys st (isExported st roots))).map (·.toString))
+/-- The types that the module's file has in two forms. -/
+def coreTypes (st : St) (roots : List Name) : List Name :=
+  ((boundary st roots).2.filterMap fun l =>
+    ((tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
+    ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)) ++ st.twinTypes ++ st.coreTypes
 /-- The names that the module's file has its functions under, but for the wrappers. -/
 def fileNames (st : St) (roots : List Name) : List (String × String) :=
   let (allTysB, mirrorsB) := boundary st roots
@@ -332,7 +337,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
     ((tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
   -- a type with a host twin prints as `<Name>Core`, its twin under its name
-  let mirrorNamesB := mirrorNamesB ++ st.twinTypes.filter (!mirrorNamesB.contains ·)
+  let mirrorNamesB := mirrorNamesB ++ (st.twinTypes ++ st.coreTypes).eraseDups.filter (!mirrorNamesB.contains ·)
   let coreRenamesB := coreRenames st roots allTysB mirrorsB
   let wrappedB := coreRenamesB.map (·.1)
   let coreNameOf (n : String) : String := (coreRenamesB.lookup n).getD (n ++ "Core")

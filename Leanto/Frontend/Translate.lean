@@ -787,6 +787,8 @@ structure St where
   its core layer, and this model's file imports that file instead. -/
   omitFns : List String := []
   omitTypes : List Name := []
+  /-- of `omitTypes`, those that the file which has them also has in the form for the host: here too the functions' form is `<Name>Core` -/
+  coreTypes : List Name := []
   /-- The dependency models (model, module) this model's file imports. -/
   deps : List (Name × Name) := []
   /-- Host twins (gen's `hostTwins`): an exported function whose signature has lists, by

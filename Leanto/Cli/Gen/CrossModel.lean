@@ -1,4 +1,4 @@
-import Leanto.Cli.Gen.Target
+import Leanto.Cli.Gen.Files
 import Leanto.Schema.Schema
 
 /-! A module that uses other models: which they are, and how its file is pointed at theirs. -/
@@ -186,6 +186,12 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
             | none => pure ()
         | none => pure ()
   return reps
+
+/-- The models that the dependencies' files import in turn, and that aren't dependencies themselves. -/
+def below (o : Opts) : List DepBuild := (closure o.cross).filter fun b => !o.deps.any (·.module == b.module)
+/-- The program's types that `model` has, those that only a function's body mentions too. -/
+def typesOf (env : Environment) (st : St) (model : Name) : List Name :=
+  (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups.filter fun c => Leanto.declModel env c == some model
 
 /-- Point a generated main file at its dependencies: rewrite calls to their
 core functions and mentions of their (host and core) types to the imported

@@ -80,7 +80,12 @@ callbacks: every type, boundary values, in and out; a result outside the type st
 models: one Decision from B's API into A's; strings kept; a missing or stale B file is refused | set -e; bash tests/fixtures/small/Fixtures/Models/host-check.sh "$out/gen" models_; bash tests/fixtures/small/Fixtures/Models/text-check.sh "$out/gen" models_; bash tests/fixtures/small/refusals.sh "$out" models-stale
 models: types in a sibling file with no functions | bash tests/fixtures/small/Fixtures/Models/sibling-check.sh "$out"
 models: a tagged type in a file with no function | bash tests/fixtures/small/Fixtures/Models/tagged-check.sh "$out"
-models: a chain of three | bash tests/fixtures/small/Fixtures/Models/chain-check.sh "$out"
+models: a chain of three, and types that only a function's inside has: ts | bash tests/fixtures/small/Fixtures/Models/chain-check.sh "$out" ts
+models: a chain of three, and types that only a function's inside has: py | bash tests/fixtures/small/Fixtures/Models/chain-check.sh "$out" py
+models: a chain of three, and types that only a function's inside has: rb | bash tests/fixtures/small/Fixtures/Models/chain-check.sh "$out" rb
+models: a chain of three, and types that only a function's inside has: go | bash tests/fixtures/small/Fixtures/Models/chain-check.sh "$out" go
+models: a chain of three, and types that only a function's inside has: java | bash tests/fixtures/small/Fixtures/Models/chain-check.sh "$out" java
+models: a chain of three, and types that only a function's inside has: rs | bash tests/fixtures/small/Fixtures/Models/chain-check.sh "$out" rs
 models: a function with the name of an import | bash tests/fixtures/small/Fixtures/Models/clash-check.sh "$out"
 nested options, built by a host | bash tests/fixtures/small/Fixtures/host-run.sh nested_option tests.fixtures.small.Fixtures.NestedOptionCheck.Answers "$root/tests/fixtures/small/Fixtures/NestedOptionCheck/host" "$out/gen" NestedOption_
 generic types as arguments and results of exported functions | bash tests/fixtures/small/Fixtures/host-run.sh host_twins tests.fixtures.small.Fixtures.HostTwinsCheck.Answers "$root/tests/fixtures/small/Fixtures/HostTwinsCheck/host" "$out/gen" HostTwins_
