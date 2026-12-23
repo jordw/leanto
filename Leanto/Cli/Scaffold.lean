@@ -604,12 +604,13 @@ def lakefile (c : Config) : M Unit := do
 /-- Add `"logic:gen"`, `"logic:check"` and `"logic:eval"` to package.json's
 scripts, textually (the rest of the file keeps its formatting), then check
 the result parses and holds them. A script that still runs what init wrote
-last is updated. -/
+last is updated. A host without a package.json gets one with these
+(and `type: module`, which the generated imports are for): the commands that init and its files name are these scripts. -/
 def packageJson (c : Config) : M Unit := do
   let rel := "package.json"
   let p := c.host / rel
-  let some text ← readIfExists p
-    | note "skipped" s!"{rel} (none; run `{c.genScript}` to regenerate)"; return
+  let there ← readIfExists p
+  let text := there.getD "{\n  \"private\": true,\n  \"type\": \"module\"\n}\n"
   let wanted := [("logic:gen", c.genScript), ("logic:gen-dev", c.genDevScript), ("logic:check", c.checkScript), ("logic:eval", c.evalScript)]
   let .ok json := Json.parse text | keep rel "it is not valid JSON"; return
   let scripts := (json.getObjVal? "scripts").toOption
@@ -651,7 +652,7 @@ def packageJson (c : Config) : M Unit := do
       text := body ++ (if empty then "" else ",") ++ "\n" ++ ind ++ "\"scripts\": {\n" ++
         entries (ind ++ ind) ++ "\n" ++ ind ++ "}\n}" ++ parts.getLast!
   let names := ", ".intercalate (wanted.map (·.1))
-  if text == (← IO.FS.readFile p) then note "unchanged" s!"{rel} (scripts {names})"; return
+  if there == some text then note "unchanged" s!"{rel} (scripts {names})"; return
   -- the edit must leave valid JSON with exactly the scripts we meant
   let ok := match Json.parse text with
     | .ok j => wanted.all fun (k, v) =>
@@ -664,7 +665,7 @@ def packageJson (c : Config) : M Unit := do
   for (k, v) in wanted do
     if (missing.map (·.1)).contains k || replaced.contains k then
       modify fun r => { r with snippets := (r.snippets.filter (·.1 != s!"{rel}#{k}")).push (s!"{rel}#{k}", v) }
-  note "updated" s!"{rel} (scripts {names})"
+  note (if there.isSome then "updated" else "created") s!"{rel} (scripts {names})"
 
 /-- `.gitattributes`: the output marked generated (the line init added for
 an earlier `--out` is replaced). -/
