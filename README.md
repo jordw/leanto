@@ -15,7 +15,7 @@ code from your application. You need Lean to build, not to run.
 
 ## Example
 
-[This function](Examples/SplitBill.lean) splits a bill without losing a cent.
+[This function](Examples/SplitBill.lean) splits a bill between people.
 The theorem says that the shares add up to the bill, for any amount and any
 number of people above zero.
 
@@ -44,7 +44,7 @@ languages you ask for:
 <summary>TypeScript</summary>
 
 ```ts
-/** Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost. */
+/** Split `cents` between `people`. Each pays an equal part of what is left. */
 export function splitCore(cents: bigint, people: bigint): rt.List<bigint> {
   if (people === 0n) {
     return null;
@@ -74,7 +74,7 @@ def _split_core(cents: int, people: int) -> rt.List[int]:
 
 
 def split(cents: int, people: int) -> tuple[int, ...]:
-    """Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost."""
+    """Split `cents` between `people`. Each pays an equal part of what is left."""
     if type(cents) is not int or cents < 0:
         raise rt.refused("split: cents", "an int, not negative", cents)
     if type(people) is not int or people < 0:
@@ -92,7 +92,7 @@ def _split_host(x0: int, x1: int) -> tuple[int, ...]:
 <summary>Ruby</summary>
 
 ```ruby
-# Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost.
+# Split `cents` between `people`. Each pays an equal part of what is left.
 def unchecked_split(cents, people)
   return nil if people == 0
 
@@ -100,7 +100,7 @@ def unchecked_split(cents, people)
   Rt::Cons.new(share, unchecked_split(Rt.nat_sub(cents, share), Rt.nat_sub(people, 1)))
 end
 
-# Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost.
+# Split `cents` between `people`. Each pays an equal part of what is left.
 def split(cents, people)
   Rt.nat(cents, "cents")
   Rt.nat(people, "people")
@@ -118,7 +118,7 @@ def split_host(x0, x1) = Rt.array(unchecked_split(x0, x1))
 <summary>Go</summary>
 
 ```go
-// Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost.
+// Split `cents` between `people`. Each pays an equal part of what is left.
 func SplitCore(cents rt.Nat, people rt.Nat) *rt.List[rt.Nat] {
 	if people == rt.NatOf(0) {
 		return nil
@@ -142,7 +142,7 @@ func splitHost(x0 rt.Nat, x1 rt.Nat) []rt.Nat {
 <summary>Java</summary>
 
 ```java
-/** Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost. */
+/** Split `cents` between `people`. Each pays an equal part of what is left. */
 public static List<BigInteger> split(BigInteger cents, BigInteger people) {
   if (Rt.badNat(cents)) throw Rt.refused("split: cents", "a number, not negative", cents);
   if (Rt.badNat(people)) throw Rt.refused("split: people", "a number, not negative", people);
@@ -168,7 +168,7 @@ private static Rt.Array<BigInteger> splitHost(BigInteger x0, BigInteger x1) {
 <summary>Rust</summary>
 
 ```rust
-/// Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost.
+/// Split `cents` between `people`. Each pays an equal part of what is left.
 pub fn split_core(cents: &Nat, people: &Nat) -> rt::List<Nat> {
     if *people == 0 {
         return rt::List::new();

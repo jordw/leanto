@@ -2,7 +2,7 @@ import Leanto
 /-! # Splitting a bill, to the cent -/
 namespace Examples.SplitBill
 
-/-- Split `cents` between `people`. Each pays an equal part of what is left, so no cent is lost. -/
+/-- Split `cents` between `people`. Each pays an equal part of what is left. -/
 @[leanto] def split (cents people : Nat) : List Nat :=
   match people with
   | 0 => []
