@@ -26,10 +26,11 @@ theorem hostInt_rt (i : Int) : Calls (rtModule h) "hostInt" [.big i] (.big i) :=
   enter; exact runs_ret (ev_condT (is_type rfl rfl (by decide)) (ev_id rfl))
 theorem hostBool_rt (b : Bool) : Calls (rtModule h) "hostBool" [.bool b] (.bool b) := by
   enter; exact runs_ret (ev_condT (is_type rfl rfl (by decide)) (ev_id rfl))
+/-- (`big_lt` is of any two numbers: with 2 ^ 64 in the place of one, a checker that isn't Lean's kernel counted up to it.) -/
 theorem hostU64_rt (n : Nat) (hn : n < 2 ^ 64) : Calls (rtModule h) "hostU64" [.big n] (.big n) := by
   enter
   exact runs_ret (ev_condT (ev_andT (ev_andT (is_type rfl rfl (by decide)) (ev_op (ev_id rfl) ev_big (big_ge n) (by decide) (by decide)))
-    (ev_op (ev_id rfl) ev_big (r := .bool true) (by simp [binop]; omega) (by decide) (by decide))) (ev_id rfl))
+    (ev_op (ev_id rfl) ev_big (by rw [big_lt, decide_eq_true (by omega)]) (by decide) (by decide))) (ev_id rfl))
 
 theorem num_le (a b : Nat) : binop "<=" (.num a) (.num b) = .ok (.bool (decide (a ≤ b))) := by simp [binop]
 
