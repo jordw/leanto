@@ -51,6 +51,10 @@ partial def pairUp (P : Prog) (calls : List (String × List String)) (known : Na
   let all := new.foldl (fun all (f, n) => if (all.lookup f).isSome then all else all ++ [(f, n)]) known
   if all.length == known.length then all else pairUp P calls all
 
+/-- Each function once, where `lookup` finds it: two files may have the same one. -/
+def firsts (N : Names') : Names' :=
+  (N.foldl (fun (seen, out) (f, n) => if seen.contains f then (seen, out) else (seen.insert f, (f, n) :: out)) (({} : Std.HashSet String), [])).2.reverse
+
 /-- `names`: the program's functions that the file has by itself. And the functions of the text that aren't read. -/
 partial def readTree (C : ToJS.Cfg) (P : Prog) (lean : List (Name × String)) (text : String) (names : Names') (deps : List Dep) : Tree × List String :=
   let (own, unread) := readFunctions text
@@ -64,7 +68,7 @@ partial def readTree (C : ToJS.Cfg) (P : Prog) (lean : List (Name × String)) (t
   let exports := (functionTexts text).filter (·.startsWith "export ") |>.map nameIn
   let t : Tree := .mk own exports [] files
   let F := t.file
-  let N := if F.free then covered C P F (files.map fun (g, t) => (g, t.names)) (names ++ theirs) else []
+  let N := if F.free then covered C P F (files.map fun (g, t) => (g, t.names)) (firsts (names ++ theirs)) else []
   (.mk own exports N files, unread)
 
 /-- What a file was found to be, against the program that it is the code of. -/
@@ -179,13 +183,18 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
     return hL
   smallLog s!"typescript: the file is what was proved ({N.length} functions) in {(← IO.monoMsNow) - t0} ms"
   let D := mkConst (kb ++ `types)
+  -- each theorem finds its function's name by where it is, given once that the names differ: `lookup` compares strings, all that stand before it
+  let differ := Name.num (kb ++ `names) 0
+  addNames differ (mkConst ``String) NE (N.map (·.1))
+  let at_ : Std.HashMap String Nat := .ofList (N.map (·.1)).zipIdx
   let thms ← proveRoots "typescript.file" (· ++ `typescript ++ `file) base st roots
     { ty := mkForall `k .default (mkConst ``Nat) (mkForall `vs .default (mkApp (mkConst ``List [0]) (mkConst ``Val)) (mkApp (mkConst ``Option [0]) (mkConst ``Val)))
       fits := fun o t h => mkAppN (mkConst ``HostFns) #[held t, o, D, h]
       none := (noHost, mkAppN (mkConst ``HostFns.none) #[held noTypes, D, noHost]) }
     fun x => do
-      let some n := N.lookup x.f.name | return none
-      let hn := mkApp2 (mkConst ``Eq.refl [1]) (mkApp (mkConst ``Option [0]) (mkConst ``String)) (toExpr (some n))
+      let some i := at_[x.f.name]? | return none
+      let some (_, n) := N[i]? | return none
+      let hn := lookupAt differ (mkConst ``String) NE i x.f.name (mkStrLit n)
       let pf := mkAppN (mkConst ``text_ok) #[held x.types, x.o, C, P, NE, FE, x.host, mkConst ((Name.num (kb ++ `types) 0).str "ok"), x.fits, mkConst (kb ++ `hasJS), hL,
         mkStrLit x.f.name, mkStrLit n, toExpr x.f.params, qE x.f.code, toExpr x.f.sig.1, toExpr x.f.sig.2, x.vs, x.v, hn, refl, x.hf, x.hS, x.hv]
       -- of a twin it is said under the name that the host calls
