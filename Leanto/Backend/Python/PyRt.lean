@@ -159,6 +159,11 @@ def functions (text : String) : List Func × List String :=
   (startsOf "def " (plainText text)).foldr (fun t (fs, no) => match Check.Read.run lang func t with
     | .ok f => (f :: fs, no) | .error e => (fs, s!"{(t.splitOn "\n").headD ""}: {e}" :: no)) ([], [])
 
+/-- The classes of a file, by their names in generated code, and why others can't be read. (`@record` is trusted to make them classes whose objects have those fields.) -/
+def classesIn (text : String) : List Dyn.Cls × List String :=
+  (((plainText text).splitOn "@record\n").drop 1).foldr (fun t (cs, no) => match Check.Read.run Read.lang Read.cls ((startsOf "class " t).headD "") with
+    | .ok c => ({ c with name := "rt." ++ c.name } :: cs, no) | .error e => (cs, s!"{(t.splitOn "\n").headD ""}: {e}" :: no)) ([], [])
+
 /-! ## As a term -/
 
 private def list (t : Expr) (es : List Expr) : Expr := es.foldr (mkApp3 (mkConst ``List.cons [0]) t) (mkApp (mkConst ``List.nil [0]) t)
@@ -177,7 +182,12 @@ partial def St.quote : St → Expr
 where body (b : List St) : Expr := list (mkConst ``St) (b.map St.quote)
 instance : ToExpr St := ⟨St.quote, mkConst ``St⟩
 deriving instance ToExpr for Func
+deriving instance ToExpr for Dyn.Cls
 
+elab "rt_classes" : term => do
+  let (cs, no) := classesIn rtText
+  unless no.isEmpty do throwError "rt.py has classes that can't be read: {no}"
+  return toExpr cs
 elab "rt_functions" : term => return toExpr (functions rtText).1
 /-- `rt_function "f"`: the function `f` of rt.py, written out. -/
 elab "rt_function " n:str : term => do

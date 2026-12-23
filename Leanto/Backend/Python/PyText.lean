@@ -1,12 +1,12 @@
-import Leanto.Backend.Python.PyHost
+import Leanto.Backend.Python.PyReal
 import Leanto.Backend.Python.PyPrint
 import Leanto.Backend.Text
 /-!
 # The theorem of each exported function, from Lean to the Python file
 
 `proveText` reads the text of a generated file and has the kernel compare its functions and classes with those that the proofs are
-about (PyHost.lean). The theorem `f.python.file` is then about the functions and classes that the text reads as, with rt.py's as the
-model has them.
+about (PyHost.lean). The theorem `f.python.file` is then about the functions and classes that the text reads as, with those
+of rt.py as they were read from it (PyReal.lean).
 -/
 namespace Leanto.Backend.Python
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
@@ -221,7 +221,7 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
   let taken (known : Array Expr) := mkApp2 (mkConst ``Tree.taken) F known[1]!
   let thms ← Text.prove
     { code := `python, lang := ``pyLang, val := ``Dyn.Val, holds := ``Tree.holds, world := ``Dyn.W, worldOk := ``Dyn.W.okTypes, fn := mkConst ``Fun
-      textOk := ``Tree.text_ok, wrapped := (``Dyn.Tree.areWrappers, ``Dyn.Tree.areWrappers.head, ``Dyn.Tree.areWrappers.tail, ``Tree.wrapped_ok) }
+      textOk := ``Tree.text_ok, wrapped := (``Dyn.Tree.areWrappers, ``Dyn.Tree.areWrappers.head, ``Dyn.Tree.areWrappers.tail, ``Tree.wrapped_ok), real := some ``Real.real_ok }
     { fns := .of w.fns, world := mkAppN (mkConst ``Dyn.Tree.world) #[sp, words, types, fns, sigs], sigs := .of w.sigs
       known := [(`cx, mkForall `u .default (mkConst ``Unit') (mkForall `f .default str (mkConst ``Dyn.Tree.Cx)), mkAppN (mkConst ``Dyn.Tree.unit) #[sp, words, types, sigs]),
         (`cs, toTypeExpr (List Cls), toExpr found.classes)]

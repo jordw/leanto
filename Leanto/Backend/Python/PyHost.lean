@@ -1,6 +1,6 @@
 import Leanto.Backend.Dyn.Classes
 import Leanto.Backend.Python.PyChecks
-import Leanto.Backend.Python.PyRtProof
+import Leanto.Backend.Python.PyRt
 /-!
 # What a call of a function in a Python file gives
 
@@ -25,33 +25,8 @@ theorem isBad_eq {o : Option X} {q} (h : isBad o q = true) : o = some q := by un
 
 /-! ## The classes -/
 
-/- source: Leanto/Backend/Python/rt.py
-@record
-class Some[A]:
-    """An optional value that is there, when the value itself can be `None`."""
-
-    val: A
-
-
-@record
-class Node[K, V]:
-    """A map that is not empty, a balanced tree."""
-
-    size: int
-    key: K
-    val: V
-    left: Map[K, V]
-    right: Map[K, V]
--/
-/- source: Leanto/Backend/Python/rt.py
-@record
-class Set[A]:
-    """A set: a map's keys, in order."""
-
-    tree: Map[A, bool]
--/
-/-- Those of rt.py. -/
-def rtClasses : List Cls := [plainCls "rt.Some" ["val"], plainCls "rt.Node" ["size", "key", "val", "left", "right"], plainCls "rt.Set" ["tree"]]
+/-- Those of rt.py, read from it. -/
+def rtClasses : List Cls := rt_classes
 /-- The class that a file has for these fields keeps what it is given, and its checks are those of the fields' types. -/
 def classOk (W : W) (cs : List Cls) (f : String) (fs : List (String × Ty)) : Bool := match findC cs f with
   | none => false

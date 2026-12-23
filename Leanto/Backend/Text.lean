@@ -162,6 +162,8 @@ structure Of where
   /-- what holds of a file, and of a function that only calls another: `areWrappers` of the list, and that of its first and of the others -/
   textOk : Name
   wrapped : Name × Name × Name × Name
+  /-- what is made of a function's theorem at the end, where that takes a model's word for the runtime's functions -/
+  real : Option Name := none
 /-- A file as terms. -/
 structure Terms where
   /-- the names of the program's functions in the file: what `W` says of them -/
@@ -296,7 +298,11 @@ def prove (L : Of) (T : Terms) (cfg : ToJS.Cfg) (base kb : Name) (st : St) (root
         (`H, mkConst (rb ++ `file_written)), (`f, mkStrLit x.f.name), (`g, mkStrLit n), (`ps, toExpr x.f.params), (`b, qE x.f.code), (`ts, toExpr x.f.sig.1), (`r, toExpr x.f.sig.2), (`vs, x.vs), (`v, x.v),
         (`hf, x.hf), (`hS, x.hS), (`hg, hg), (`hsig, hsig), (`hv, x.hv)])
       -- of a twin it is said under the name that the host calls
-      let some (_, p, hw) := wrappers.find? (·.1 == n) | return some pf
-      return some (← named ok <| (file ++ shared ++ [(`hW, hW)]).filter (T.callsAsk.contains ·.1) ++ [(`J0, held x.types), (`D, D), (`W, W), (`fns, F), (`h, x.host), (`ts, toExpr x.f.sig.1), (`r, toExpr x.f.sig.2), (`vs, x.vs), (`v, x.v), (`f, mkStrLit p), (`t, mkStrLit n), (`hw, hw), (`H, pf)])
+      let mut (pf, p) := (pf, n)
+      if let some (_, p', hw) := wrappers.find? (·.1 == n) then
+        p := p'
+        pf ← named ok <| (file ++ shared ++ [(`hW, hW)]).filter (T.callsAsk.contains ·.1) ++ [(`J0, held x.types), (`D, D), (`W, W), (`fns, F), (`h, x.host), (`ts, toExpr x.f.sig.1), (`r, toExpr x.f.sig.2), (`vs, x.vs), (`v, x.v), (`f, mkStrLit p), (`t, mkStrLit n), (`hw, hw), (`H, pf)]
+      let some real := L.real | return some pf
+      return some (← named real (file.filter ([`W, `fns, `cs].contains ·.1) ++ [(`J0, held x.types), (`D, D), (`h, x.host), (`ts, toExpr x.f.sig.1), (`r, toExpr x.f.sig.2), (`vs, x.vs), (`v, x.v), (`f, mkStrLit p), (`H, pf)]))
 
 end Leanto.Backend.Text

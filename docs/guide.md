@@ -585,12 +585,12 @@ What stays trusted, for each language:
 - the reader of the text; the tests compare it with the language's own parser
   (Rust's only through what those random programs do);
 - the runtime's own code. TypeScript's `rt.ts` is read and run as the rest.
-  Python's `rt.py` is read too, and its functions are proved to give what the
-  model says, in a theorem of their own beside the file's; a model of the Python
-  it is written in is trusted, and tested as the other is. For Rust, Go, Ruby
-  and Java each runtime function is copied into Lean by hand beside its source,
-  which the tests hold to the shipped file, and proved to be what the model
-  says;
+  So is Python's `rt.py`, by a model of its own of the Python that it is written
+  in, which the tests compare with Python too; that its `record` makes a class
+  with those fields is trusted, and of the errors that it raises nothing is
+  said. For Rust, Go, Ruby and Java each runtime function is copied into Lean by
+  hand beside its source, which the tests hold to the shipped file, and proved
+  to be what the model says;
 - the declarations of types in TypeScript, Rust and Go, and Python's `type`
   lines and annotations. gen checks only that they are declarations, not what
   they say; that is left to the compiler or type checker;

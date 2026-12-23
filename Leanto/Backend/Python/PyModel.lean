@@ -3,8 +3,8 @@ import Leanto.Backend.Python.PyOps
 /-!
 # What generated Python means
 
-What Dyn/Model.lean leaves to Python: its operators, the functions that the code calls (`rt.` those of rt.py, which PyRtProof.lean
-proves of its text) and what kind a value is of. Trusted, but for rt.py: that Python does this.
+What Dyn/Model.lean leaves to Python: its operators, the functions that the code calls (`rt.` those of rt.py: PyRtProof.lean proves
+this of its text, and PyReal.lean puts what was read from it in the place of this) and what kind a value is of. Trusted, but for rt.py: that Python does this.
 
 * A number is an `int`, a character too; an object of a class says its class; a list is `None`, or a tuple of its head and its tail.
 * `==` is asked of two of one kind only, and `<` of two numbers or strings. (`True == 1` has no meaning here.)
