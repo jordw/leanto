@@ -1,4 +1,5 @@
 import Leanto.Backend.Java.JavaFile
+import tests.fixtures.small.Cover
 /-!
 # The model of Java, against Java
 
@@ -8,6 +9,9 @@ anything but what the model says of the method that `File.parse` and `File.read`
 -/
 open Leanto.Backend.Java Leanto.Backend.Java.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
 attribute [local instance] javaDy javaHold
+
+cover_model "../../../Leanto/Backend/Dyn/Model.lean" as CoveredRun
+cover_model "../../../Leanto/Backend/Java/JavaModel.lean" as Covered
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -291,22 +295,64 @@ public class Main {
 
 "##
 
+/-- Methods that take the branches of the models that the random ones don't: what each returns, and its body. -/
+def chosen : List (T × List String) := [
+  (.bool, ["return so instanceof Rt.Some;"]),
+  (.bool, ["return Rt.badNat(o);"]),
+  (.bool, ["return Rt.badChar(null) && Rt.badString(null) && Rt.badArray(null, each -> each == null);"]),
+  (.int, ["return (Integer) (Object) c;"]),
+  (.flag, ["return (Boolean) (Object) q;"]),
+  (.opt, ["return (BigInteger) (Object) o;"]),
+  (.str, ["return (String) (Object) s;"]),
+  (.arr, ["Rt.Array<BigInteger> ys = Rt.Array.copyOf(xs);", "return ys;"])]
+/-- The branches of the shared evaluator that nothing here can take, and why. -/
+def neverRun : List (String × String) := [
+  ("isLabel: decide (a = b)", "a `switch` is on a constant or on records (JavaFile.lean)"),
+  ("isLabel: decide (a = b) (2)", "a `switch` is on a constant or on records (JavaFile.lean)"),
+  ("isLabel: false", "a `switch` is on a constant or on records (JavaFile.lean)"),
+  ("isCase: false", "a `switch` is on a constant or on records (JavaFile.lean)"),
+  ("named: (y, v) :: ρ", "JavaFile.lean writes what a name in a pattern stands for in its place"),
+  ("eval: (eval n M ρ a).bind fun v => (eval n M ρ i).bind fun i => (eval n M ρ j)…", "Java's is Rt.java's `slice`"),
+  ("eval: (evals n M ρ es).map .tup", "Java's arrays are Rt.java's"),
+  ("eval: some (clsVal c)", "a class is no value"),
+  ("eval: M.host k vs (2)", "a function is called with `apply`"),
+  ("eval: make n M f vs", "an object is made with `new`"),
+  ("kwargs: …", "Java has no `with`"),
+  ("eval: (renewed …", "Java has no `with`"),
+  ("eval: (M.cls t).bind fun c => …", "Java has no `with`"),
+  ("eval: (eval n M ρ e).bind fun v => (kwargs …", "Java has no `with`"),
+  ("evals: (evals n M ρ es).map (us ++ ·)", "Java has no `*xs`"),
+  ("evals: (eval n M ρ e).bind fun v => match …", "Java has no `*xs`"),
+  ("stmt: stmts n M ρ b", "JavaFile.lean writes a block's statements in its place"),
+  ("stmt: stmts n M ((y, v) :: ρ) a", "JavaFile.lean writes what a name in a pattern stands for in its place"),
+  ("stmt: stmts n M ρ b (2)", "JavaFile.lean writes what a name in a pattern stands for in its place"),
+  ("stmt: (eval n M ρ e).bind fun v => if ts.any …", "JavaFile.lean writes what a name in a pattern stands for in its place")]
+/-- The same, of the language's own model. -/
+def never : List (String × String) := [
+  ("pair: …", "it is how Java holds a pair, for the proofs: a program makes one with `new`"),
+  ("heads: ([], false)", "a list's tail is a list, by its type")]
+
 def main (args : List String) : IO UInt32 := do
   let n := (args.head?.bind String.toNat?).getD 200
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let dir : System.FilePath := (args[2]?.getD "." : String)
   let mut methods : List (List String) := []
   let mut tries : Array (Nat × List (List Val × List Nat)) := #[]
+  let head (i : Nat) (t : T) := s!"public static {t.text} f{i}({", ".intercalate (params.map fun (x, t) => s!"{t.text} {x}")}, {callbacks}) \{"
   for i in List.range n do
     let make : G (List (List String) × List (List Val × List Nat)) := do
       let t ← pick types; let s ← pick types
       let loops ← [t, s].zipIdx.mapM fun (t, k) => return (s!"l{i}_{k}", ← loopFn s!"l{i}_{k}" t, t)
       let b ← body { vars := params, loops := loops.map fun (n, _, t) => (n, t) } 4 t
-      let head := s!"public static {t.text} f{i}({", ".intercalate (params.map fun (x, t) => s!"{t.text} {x}")}, {callbacks}) \{"
-      return (loops.map (·.2.1) ++ [head :: within_ b ++ ["}"]], ← (List.range 8).mapM fun _ => return (← params.mapM (value ·.2), [← pick [0, 1, 0, 1, 4], ← pick [2, 3, 2, 3, 5]]))
+      return (loops.map (·.2.1) ++ [head i t :: within_ b ++ ["}"]], ← (List.range 8).mapM fun _ => return (← params.mapM (value ·.2), [← pick [0, 1, 0, 1, 4], ← pick [2, 3, 2, 3, 5]]))
     let ((texts, argss), g') := make.run g
     g := g'
     methods := methods ++ texts
+    tries := tries.push (i, argss)
+  for ((t, b), i) in chosen.zipIdx n do
+    let (argss, g') := ((List.range 12).mapM fun _ => return (← params.mapM (value ·.2), [0, 2]) : G (List (List Val × List Nat))).run g
+    g := g'
+    methods := methods ++ [head i t :: within_ b ++ ["}"]]
     tries := tries.push (i, argss)
   let numbers := (nats.flatMap fun (n : Nat) => [(n : Int), -n]).eraseDups.filter (![0, 1, 2, 10].contains ·) |>.map numberDecl
   let text := "\n".intercalate (["package gen;", "", "import java.math.BigInteger;", "import leanto.Rt;", "", "public final class M {"] ++ within_ (numbers ++ ["", "private M() {}", ""] ++ classes ++ [""].intercalate methods) ++ ["}", ""])
@@ -319,19 +365,30 @@ def main (args : List String) : IO UInt32 := do
   unless f.not.isEmpty do IO.eprintln s!"{f.not}"; return 1
   let fns := f.fns.toArray
   let mut known := 0
+  let mut taken : Std.HashSet Nat := {}
   let mut out := main_
   for (i, argss) in tries do
-    let own := [fns[3 * i]!, fns[3 * i + 1]!, fns[3 * i + 2]!]
+    let own := if i < n then [fns[3 * i]!, fns[3 * i + 1]!, fns[3 * i + 2]!] else [fns[2 * n + i]!]
     out := out ++ s!"  static void t{i}() \{\n"
     for (vs, ks) in argss do
       if let some v := call 400 ⟨own, Tree.rtClasses ++ f.classes, host⟩ s!"f{i}" (vs ++ ks.map .fn) then
         let some w := shown v | IO.eprintln s!"f{i} gives {repr v}"; return 1
         let some us := vs.mapM (code true) | IO.eprintln s!"no value"; return 1
+        let (again, hits) ← Small.Cover.taking fun _ => @Leanto.Backend.CoveredRun.call Covered.javaDy 400 ⟨own, Tree.rtClasses ++ f.classes, host⟩ s!"f{i}" (vs ++ ks.map .fn)
+        unless again == some v do IO.eprintln s!"f{i}: the model with its branches noted gives something else"; return 1
+        taken := taken.insertMany hits
         known := known + 1
         out := out ++ s!"    is(\"f{i}\", {quote w}, () -> M.f{i}({", ".intercalate (us ++ ks.map fun k => s!"F{k}")}));\n"
     out := out ++ "  }\n\n"
+  -- (fewer programs, or others, may miss a branch that is rare)
+  let rules := Leanto.Backend.CoveredRun.rules ++ Covered.rules
+  let took := (rules.filter (taken.contains ·.at_)).length
+  if n == 300 && args[1]? == some "1" then
+    let wrong := Small.Cover.wrong "Leanto/Backend/Dyn/Model.lean" Leanto.Backend.CoveredRun.rules taken neverRun ++ Small.Cover.wrong "Leanto/Backend/Java/JavaModel.lean" Covered.rules taken never
+    for w in wrong do IO.eprintln w
+    unless wrong.isEmpty do return 1
   -- a model that says nothing is not one that agrees
   if known < 2 * n then IO.eprintln s!"the model gives only {known} of {8 * n}"; return 1
-  out := out ++ s!"  public static void main(String[] args) \{\n{String.join ((List.range n).map fun i => s!"    t{i}();\n")}    if (wrong > 0) \{\n      System.err.println(wrong + \" wrong\");\n      System.exit(1);\n    }\n"
-  IO.FS.writeFile (dir / "Main.java") (out ++ s!"    System.out.println(\"the model gives what Java's program gives: {known} calls of {n} methods\");\n  }\n}\n")
+  out := out ++ s!"  public static void main(String[] args) \{\n{String.join ((List.range (n + chosen.length)).map fun i => s!"    t{i}();\n")}    if (wrong > 0) \{\n      System.err.println(wrong + \" wrong\");\n      System.exit(1);\n    }\n"
+  IO.FS.writeFile (dir / "Main.java") (out ++ s!"    System.out.println(\"the model gives what Java's program gives: {known} calls of {n + chosen.length} methods, on {took} of the {rules.length} branches\");\n  }\n}\n")
   return 0
