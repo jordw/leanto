@@ -99,9 +99,33 @@ theorem ev_set {l e x p} (h : place ρ' l = .some (x, p)) (hl : ∀ a i, l ≠ .
   split
   · rename_i a i; exact absurd rfl (hl a i)
   · rw [h]; rfl
+theorem ev_setF {a f e} : ev (n + 1) M ρ (.set (.field a f) e) = next (ev n M ρ e) fun w ρ => (place ρ (.field a f)).bind fun (x, p) => (store ρ x p w).map (.v .unit) := by rw [ev]
+theorem ev_setP {y e} : ev (n + 1) M ρ (.set (.path y) e) = next (ev n M ρ e) fun w ρ => (place ρ (.path y)).bind fun (x, p) => (store ρ x p w).map (.v .unit) := by rw [ev]
+/-- `a[i] = w`, of an array that `&mut` goes to. -/
+def putAt (i w : V) (a : V) (ρ : Env) : Option Ctl := match a with
+  | .mut x p => (load ρ a).bind fun
+    | .vec xs => (nat? i).bind fun i => if i < xs.length then (store ρ x p (.vec (xs.set i w))).map (.v .unit) else Option.none
+    | _ => Option.none
+  | _ => Option.none
+theorem ev_setI {f es i e} : ev (n + 1) M ρ (.set (.index (.call f es) i) e) = next (ev n M ρ e) fun w ρ => next (ev n M ρ (.call f es)) fun a ρ => next (ev n M ρ i) fun i ρ => putAt i w a ρ := by
+  rw [ev]; rfl
 /-- What is indexed: an array is what it derefs to. -/
 def whole (n : Nat) (M : Mod) (v : V) : Option V := if typeOf v = "Array" then call n M "Deref for Array::deref" [v] else .some v
-def cut (i j : V) : V → Option V | .vec xs => (nat? i).bind fun i => (nat? j).bind fun j => if i ≤ j ∧ j ≤ xs.length then .some (.vec ((xs.drop i).take (j - i))) else Option.none | _ => Option.none
+def cut (i j : V) (xs : List V) : Option V := (nat? i).bind fun i => (nat? j).bind fun j => if i ≤ j ∧ j ≤ xs.length then .some (.vec ((xs.drop i).take (j - i))) else Option.none
+/-- What `[i]` gives of it. -/
+def parts (n : Nat) (M : Mod) (ρ : Env) (i : E) (v : V) : Option Ctl := match v with
+  | .vec xs => match i with
+    | .range a b =>
+      next (match a with | .some a => ev n M ρ a | Option.none => .some (.v (.lit 0) ρ)) fun i ρ =>
+      next (match b with | .some b => ev n M ρ b | Option.none => .some (.v (usize xs.length) ρ)) fun j ρ => out (cut i j xs) ρ
+    | i => next (ev n M ρ i) fun i ρ => out ((nat? i).bind (xs[·]?)) ρ
+  | _ => Option.none
+theorem ev_idx {e i} : ev (n + 1) M ρ (.index e i) = next (ev n M ρ e) fun v ρ => (load ρ v).bind fun v => (whole n M v).bind (parts n M ρ i) := by rw [ev]; rfl
+theorem parts_at {i xs} (h : ∀ a b, i ≠ .range a b) : parts n M ρ i (.vec xs) = next (ev n M ρ i) fun i ρ => out ((nat? i).bind (xs[·]?)) ρ := by
+  cases i <;> first | rfl | exact (h _ _ rfl).elim
+theorem parts_to {b xs} : parts n M ρ (.range Option.none (.some b)) (.vec xs) = next (ev n M ρ b) fun j ρ => out (cut (.lit 0) j xs) ρ := rfl
+theorem parts_of {a b xs} : parts n M ρ (.range (.some a) (.some b)) (.vec xs) = next (ev n M ρ a) fun i ρ => next (ev n M ρ b) fun j ρ => out (cut i j xs) ρ := rfl
+theorem whole_vec {xs} : whole n M (.vec xs) = .some (.vec xs) := rfl
 theorem ev_index {e i} (h : ∀ a b, i ≠ .range a b) (he : ev n M ρ e = .some (.v v ρ)) (hv : (load ρ v).bind (whole n M) = .some (.vec xs)) :
     ev (n + 1) M ρ (.index e i) = next (ev n M ρ i) fun i ρ => out ((nat? i).bind (xs[·]?)) ρ := by
   rw [ev]; simp only [he, next_v]
@@ -109,12 +133,6 @@ theorem ev_index {e i} (h : ∀ a b, i ≠ .range a b) (he : ev n M ρ e = .some
   unfold whole at h2
   rw [h1]; simp only [Option.bind_some, h2]
   cases i <;> first | rfl | exact (h _ _ rfl).elim
-theorem ev_range {e a b} (he : ev n M ρ e = .some (.v v ρ)) (hv : (load ρ v).bind (whole n M) = .some (.vec xs)) :
-    ev (n + 1) M ρ (.index e (.range (.some a) (.some b))) = next (ev n M ρ a) fun i ρ => next (ev n M ρ b) fun j ρ => out (cut i j (.vec xs)) ρ := by
-  rw [ev]; simp only [he, next_v]
-  obtain ⟨u, h1, h2⟩ := Option.bind_eq_some_iff.1 hv
-  unfold whole at h2
-  rw [h1]; simp only [Option.bind_some, h2]; rfl
 theorem ev_tup {es} : ev (n + 1) M ρ (.tup es) = (evs n M ρ es).map fun (vs, ρ) => .v (.tup vs) ρ := by rw [ev]
 theorem ev_vec {es} : ev (n + 1) M ρ (.vec es) = (evs n M ρ es).map fun (vs, ρ) => .v (.vec vs) ρ := by rw [ev]
 theorem ev_obj {t fs} : ev (n + 1) M ρ (.obj t fs) = (evs n M ρ (fs.map (·.2))).map fun (vs, ρ) => .v (.o t ((fs.map (·.1)).zip vs)) ρ := by rw [ev]
@@ -200,14 +218,21 @@ theorem load_mut {ρ : Env} {x p} : load ρ (.mut x p) = (ρ.lookup x).bind (get
 theorem load_o {ρ : Env} {t fs} : load ρ (.o t fs) = .some (.o t fs) := rfl
 theorem load_vec {ρ : Env} {xs} : load ρ (.vec xs) = .some (.vec xs) := rfl
 theorem load_tup {ρ : Env} {xs} : load ρ (.tup xs) = .some (.tup xs) := rfl
+theorem spot_mut {x y p} : spot x (.some (.mut y p)) = .some (y, p) := rfl
+theorem spot_o {x t fs} : spot x (.some (.o t fs)) = .some (x, []) := rfl
+theorem spot_vec {x xs} : spot x (.some (.vec xs)) = .some (x, []) := rfl
+theorem spot_it {x xs} : spot x (.some (.it xs)) = .some (x, []) := rfl
+theorem spot_lit {x k} : spot x (.some (.lit k)) = .some (x, []) := rfl
+theorem spot_i {x t k} : spot x (.some (.i t k)) = .some (x, []) := rfl
+theorem spot_no {x} : spot x Option.none = Option.none := rfl
 /-! Numbers that their types hold. -/
 theorem fits_u {n : Int} : fits "u64" n = decide (0 ≤ n ∧ n < 18446744073709551616) := rfl
 theorem fits_i {n : Int} : fits "i64" n = decide (-9223372036854775808 ≤ n ∧ n < 9223372036854775808) := rfl
 theorem fits_z {n : Int} : fits "usize" n = decide (0 ≤ n ∧ n < 18446744073709551616) := rfl
 
 macro "steps" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| simp (config := { implicitDefEqProofs := false }) [ev_path, name, ev_lit, ev_int, ev_chr, ev_str, ev_mut, ev_ref, ev_star, ev_neg,
-  ev_and, ev_bin, ev_cast, ev_call, ev_field, ev_place, ev_meth, ask_is, ev_isP, ev_if, ev_when, ev_cases, ev_ret, ev_ask, ev_let, ev_tup, ev_vec, ev_obj, ev_fn, ev_block, evs0, evs1, also_v, seq_end, seq_unit, seq1,
+  ev_and, ev_bin, ev_cast, ev_call, ev_field, ev_place, ev_meth, ask_is, ev_isP, ev_if, ev_when, ev_cases, ev_ret, ev_ask, ev_let, ev_tup, ev_vec, ev_obj, ev_fn, ev_block, ev_setF, ev_setP, ev_setI, evs0, evs1, also_v, seq_end, seq_unit, seq1,
   choose1, chooseIf, next_v, next_ret, next_out, out_some, branch_true, branch_false, branch_of, fin_v, fin_ret, value_v, left_v, left_ret, next_ite, fin_ite, left_ite, out_ite, bind_ite, map_ite,
-  plain, m_some, m_none, m_ok, m_err, m_held, m_i, m_big, m_s, m_c, m_vec, m_it, m_any, higher, method, op_own, comparing, typeOf, app_clo, List.lookup, constant, load_mut, load_o, load_vec, load_tup, get, place, changes, pop, P.run, runs, fromOf, $ts,*])
+  plain, m_some, m_none, m_ok, m_err, m_held, m_i, m_big, m_s, m_c, m_vec, m_it, m_any, higher, method, op_own, comparing, typeOf, app_clo, List.lookup, constant, load_mut, load_o, load_vec, load_tup, get, place, spot_mut, spot_o, spot_vec, spot_it, spot_lit, spot_i, spot_no, changes, pop, P.run, runs, fromOf, $ts,*])
 attribute [congr] c_next c_branch c_fin c_left c_also c_value
 end Leanto.Backend.Rust.Rt

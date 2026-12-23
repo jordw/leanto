@@ -481,9 +481,11 @@ def store (ρ : Env) (x : String) (p : List String) (w : V) : Option Env := (ρ.
 def load (ρ : Env) : V → Option V
   | .mut x p => (ρ.lookup x).bind (get · p)
   | v => .some v
+/-- Where the variable `x` is, or what it goes to. -/
+def spot (x : String) : Option V → Option (String × List String) | .some (.mut y p) => .some (y, p) | .some _ => .some (x, []) | Option.none => Option.none
 /-- The variable that `e` is a part of, and the way there. -/
 def place (ρ : Env) : E → Option (String × List String)
-  | .path x => match ρ.lookup x with | .some (.mut y p) => .some (y, p) | .some _ => .some (x, []) | Option.none => Option.none
+  | .path x => spot x (ρ.lookup x)
   | .field e f => (place ρ e).map fun (x, p) => (x, p ++ [f])
   | .un _ e => place ρ e
   | _ => Option.none

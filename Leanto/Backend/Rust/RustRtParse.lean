@@ -151,7 +151,7 @@ theorem halfB_is {d : List Char} {ps : List Nat} {k : Nat} :
   have a : binop "+" (.lit k) (.lit 1) = .some (.lit ((k + 1 : Nat) : Int)) := lit_plus
   have s : ∀ {n}, ev (n + 10) (rtMod al) [("k", .lit k), ("pows", powsV ps), ("d", .s d)] (.set (.path "k") (.bin "+" (.path "k") (.int 1 ""))) = .some (.v .unit [("k", .lit ((k + 1 : Nat) : Int)), ("pows", powsV ps), ("d", .s d)]) := by
     intro n
-    rw [ev_set (x := "k") (p := []) (w := .lit ((k + 1 : Nat) : Int)) (ρ' := [("k", .lit k), ("pows", powsV ps), ("d", .s d)]) (by simp [place, List.lookup]) (by simp) (by digits [a])]
+    rw [ev_set (x := "k") (p := []) (w := .lit ((k + 1 : Nat) : Int)) (ρ' := [("k", .lit k), ("pows", powsV ps), ("d", .s d)]) (by simp [place, spot, List.lookup]) (by simp) (by digits [a])]
     simp [store, List.lookup, put, assign]
   digits [s]
 theorem half_is {d : List Char} (hd : Digits d) (hl : d.length < 2 ^ 63) (ps : List Nat) (k : Nat) (h : 1000 * 2 ^ (k + 1) < 2 ^ 64) :
