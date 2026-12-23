@@ -15,7 +15,7 @@
   </div></div>
 
   <section id="compiler">
-    <h2>Split a bill</h2>
+    <h2>Example: split a bill</h2>
     <p style="max-width:68ch">$100 split three ways isn’t $33.33 each: that adds up to $99.99. This function gives two people $33.33 and one $33.34. The theorem under it proves that the shares always add up to the bill, for any amount and any number of people from one up. leanto turns the function into code for your language.</p>
     <div class="panes">
       <div>
@@ -32,23 +32,26 @@
   </section>
 
   <section id="specifications">
-    <h2>Make sure the rule itself is right</h2>
-    <p style="max-width:68ch">leanto translates a wrong rule as faithfully as a right one, so check the rule first. Say you’re rolling a feature out to a percentage of your users, and raising the percentage must never take it away from someone who already has it.</p>
-    <div class="pair step">
+    <div class="pair">
       <div>
-        <h3>Prove it for every user</h3>
-        <p>You write the rule in Lean, then prove it. A test tries a few users. The proof covers every flag, every user ID and every percentage. <a href="verification.html#rollout">Try the rollout</a>.</p>
-        <p>A rule can be proved and still <a href="verification.html#discount">allow too much</a>, so read it as closely as you would the code.</p>
+        <h2>Adding up isn’t enough</h2>
+        <p>Charge one person the whole $100 and everyone else nothing, and the shares still add up. A proof covers only what the theorem says.</p>
+        <p>So the bill needs a second theorem: no two shares differ by more than a cent. <a href="https://github.com/jordw/leanto/blob/main/demo/Bill.lean">Read the full proof</a>.</p>
       </div>
-      <pre>/*SRC:Specs/FeatureFlags.lean::^def monotone::inRollout flag userId q = true*/</pre>
+      <pre>/*SRC:demo/Bill.lean::^/-- One person pays::simp \[onePays\]*/
+
+/*SRC:demo/Bill.lean::^/-- No two shares::a ≤ b \+ 1*/</pre>
     </div>
     <div class="pair step">
       <div>
-        <h3>Look for a sequence that breaks it</h3>
-        <p>Some bugs take several steps to show up. Take a different rule: a customer may use five credits, and each request costs two. <code>leanto check</code> tries every sequence of requests, up to a limit you set, and gives you the shortest one that goes wrong.</p>
+        <h2>Then someone leaves</h2>
+        <p>Three friends are splitting the $100. Ana pays, Ben leaves without paying, and the app splits the whole bill again between the two people still there. Cy pays half, and the restaurant is <!--SHORT--> short.</p>
+        <p><code>leanto check</code> found this by trying every order in which three people can pay or leave. It’s the shortest one that goes wrong. The fix is to split what’s left to pay, not the whole bill.</p>
       </div>
-      <div class="said"><pre class="plain"><!--TRACE--></pre><p><span class="fail">✗ Over the limit</span> · <a href="verification.html#quota">Replay it and see the fix</a></p></div>
+      <div class="said"><pre class="plain"><!--BILLBAD--></pre><p><span class="fail">✗ Everyone has paid, and the bill is <!--SHORT--> short</span></p>
+        <pre class="plain" style="margin-top:22px"><!--BILLGOOD--></pre><p><span class="pass">✓ Fixed: the bill is covered</span> · <a href="https://github.com/jordw/leanto/blob/main/demo/Bill.lean">Read the model</a></p></div>
     </div>
+    <p style="margin-top:30px">More to try: <a href="verification.html#rollout">a feature rollout</a>, <a href="verification.html#discount">a discount</a> and <a href="verification.html#quota">a credit limit</a>.</p>
   </section>
 
   <section id="trust">
@@ -67,31 +70,35 @@
   <section class="pair" id="limits">
     <div>
       <h2>What isn’t proved</h2>
-      <p>A proof is only as good as what it assumes. These are the parts you still have to trust. We test them by running generated programs in all six languages and comparing their answers with Lean’s.</p>
-      <p>The guide <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">goes into detail</a>.</p>
+      <p>Three things could still give you a wrong answer. <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">The guide</a> has the details.</p>
     </div>
     <ul class="unproved">
-      <li><strong>The language you run it on.</strong> The proofs rely on a description of each language, such as <a href="https://github.com/jordw/leanto/blob/main/Leanto/Backend/TypeScript/HostTS.lean">how JavaScript divides a <code>BigInt</code></a>. Lean can’t check that your runtime matches it.</li>
-      <li><strong>Reading the text back.</strong> The <a href="https://github.com/jordw/leanto/tree/main/Leanto/Backend/Check/Read.lean">reader</a> is ordinary code and could have a bug. We compare it with each language’s own parser, except Rust’s.</li>
-      <li><strong>Refusing bad arguments.</strong> The proofs are about arguments of the right types. That a function turns away every other one is tested, not proved.</li>
-      <li><strong>Reading and writing JSON text.</strong> Splitting JSON into pieces and quoting strings use each language’s own string functions.</li>
-      <li><strong>The code that ships with yours.</strong> Outside TypeScript, leanto’s small runtime library is proved on a copy in Lean, which was written by hand beside the original.</li>
-      <li><strong>Functions you pass in.</strong> If your code hands leanto a callback, the proof assumes it behaves like the Lean function it stands for.</li>
+      <li><strong>Bad input.</strong> The proofs assume you pass the right types, and the generated TypeScript doesn’t check. Validate anything from a user or the network first.</li>
+      <li><strong>A language that doesn’t work the way we think.</strong> Lean can’t run JavaScript, so the proofs use <a href="https://github.com/jordw/leanto/blob/main/Leanto/Backend/TypeScript/HostTS.lean">our description of it</a>. To test each description, we run random programs in the real language and compare the answers.</li>
+      <li><strong>A bug in leanto’s own code.</strong> The parser that reads the file back, the JSON handling and, outside TypeScript, the small library that ships with your code rely partly on tests.</li>
     </ul>
   </section>
 
   <section id="subset">
-    <h2>What you can write</h2>
-    <p style="max-width:68ch">leanto translates part of Lean: enough for pricing rules, permissions, parsers and state machines. If a function uses something else, you get the line and a suggestion, as shown here. Your proofs can use all of Lean.</p>
-    <div class="pair" style="margin-top:28px">
-      <dl>
-        <dt>Data</dt><dd><code>Nat</code>, <code>Int</code>, <code>UInt8</code> to <code>UInt64</code>, booleans, characters, strings, pairs, options, lists, arrays, structures, <code>Leanto.Map</code> and <code>Leanto.Set</code>. Your own types can have several cases, but can’t be recursive yet.</dd>
-        <dt>Control</dt><dd>Pattern matching, folds and recursion. No <code>for</code> loops yet.</dd>
-        <dt>Functions</dt><dd>A function you export can’t be generic. A helper can take another function as an argument, if every call names which one.</dd>
-        <dt>Callbacks</dt><dd>Your application can pass in a function that takes one or two numbers, strings or booleans.</dd>
-        <dt>I/O</dt><dd>Network calls and storage stay in your application. <code>Leanto.Workflow</code> lets you describe the requests and replies, and check the logic between them.</dd>
-      </dl>
-      <pre class="plain">/*SRC:docs/guide.md::^Logic\.lean:12::^leanto: Logic: 4 of 5*/</pre>
+    <h2>It works for pure functions</h2>
+    <p style="max-width:68ch">A pure function takes values, returns a value and does nothing else: a pricing rule, a permission check, a parser, one step of a state machine. It can use numbers, strings, lists, options and your own types. These are the main limits:</p>
+    <div class="pair" style="margin-top:4px">
+      <table>
+        <thead><tr><th>Instead of</th><th>Use</th></tr></thead>
+        <tbody>
+          <tr><td>A <code>for</code> loop</td><td>A fold or recursion</td></tr>
+          <tr><td><code>Float</code></td><td>Whole numbers, such as cents</td></tr>
+          <tr><td><code>HashMap</code>, <code>HashSet</code></td><td><code>Leanto.Map</code>, <code>Leanto.Set</code></td></tr>
+          <tr><td>A database or clock</td><td>Your application, which passes the value in</td></tr>
+          <tr><td>A generic export</td><td>One function for each type</td></tr>
+          <tr><td>A recursive type</td><td>Not supported yet</td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:26px">
+        <p style="margin-top:0">If you use something leanto can’t translate, it writes no code and tells you where the problem is:</p>
+        <pre class="plain" style="margin-top:14px">/*SRC:docs/guide.md::^Logic\.lean:12::^leanto: Logic: 4 of 5*/</pre>
+        <p>These limits apply only to code you want translated. Your proofs can use all of Lean.</p>
+      </div>
     </div>
   </section>
 

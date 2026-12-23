@@ -48,6 +48,15 @@ gen = root / ".lake/pagesgen"
 trace, guarded, verdict = map(json.loads, (gen / "quota.jsonl").read_text().splitlines())
 steps = trace["steps"]
 assert len(steps) == len(guarded) and guarded[-1] == guarded[-2]
+# The front page's bill: what the checker found, and the same events after the fix
+def bill_trace(line):
+    rows = json.loads(line)
+    assert [r["event"] for r in rows] == ["pay", "leave", "pay"], "demo/index.html tells this story: reword it if the trace changes"
+    usd = lambda c: f"${c / 100:.2f}"
+    return "\n".join(f"{who + ' pays':<12}{usd(r['share']):<9}{usd(r['paid'])} collected" if r["event"] == "pay" else f"{who} leaves"
+                     for who, r in zip(["Ana", "Ben", "Cy"], rows)), usd(10000 - rows[-1]["paid"])
+(bill_bad, short), (bill_good, left) = map(bill_trace, (gen / "bill.jsonl").read_text().splitlines())
+assert left == "$0.00"
 # The front page's example in each language: from its first function to the end of what leanto wrote
 def sample(path, start, end):
     text = next((gen / "split").glob(path)).read_text()
@@ -177,8 +186,7 @@ for name, _ in PAGES:
         page = page.replace("/*HOME*/", (demo / "home.css").read_text())
         for slot, text in [("LOGO", mark), ("CAMP", camp), ("BEAM", beam()), ("DEMOS", demos)]:
             page = page.replace(f"<!--{slot}-->", text)
-        page = page.replace("<!--TRACE-->", "\n".join(
-            f"{'request ' + str(i) if i else 'start':<12}{s['state']} credits used" for i, s in enumerate(steps)))
+        page = page.replace("<!--BILLBAD-->", bill_bad).replace("<!--SHORT-->", short).replace("<!--BILLGOOD-->", bill_good)
         page = page.replace("<!--GUARD-->", html.escape(verdict.strip()))
         outcomes = json.loads((gen / "discount.json").read_text())
         page = page.replace("<!--OUTCOMES-->", html.escape(json.dumps(outcomes)))

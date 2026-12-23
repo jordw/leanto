@@ -7,6 +7,7 @@ lake build -q tests.fixtures.machine.MachineHumanTrace Proofs.FeatureFlags
 lake build -q Examples.SplitBill
 lake exe leanto --root .. gen Examples.SplitBill $(for l in ts py rb go java rs; do printf -- '--to %s --out %s ' $l "$out/split/$l"; done) > /dev/null
 lake env lean ../demo/Quota.lean > "$out/quota.jsonl"
+lake env lean ../demo/Bill.lean > "$out/bill.jsonl"
 lake env lean ../demo/Discount.lean > "$out/discount.json"
 # the pages call the rollout rule proved: this fails if it is not
 lake exe leanto --root .. check Specs.FeatureFlags Proofs.FeatureFlags > /dev/null
