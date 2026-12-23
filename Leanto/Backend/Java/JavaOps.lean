@@ -64,7 +64,7 @@ def javaop : Op → List J → Option J
   | .arrEmpty _, [] => some (.arr [])
   | .arrSize, [.arr xs] => some (.big xs.length)
   | .arrGet, [.arr xs, .big i] => xs[i.toNat]?
-  | .arrSet, [.arr xs, .big i, x] => some (.arr (xs.set i.toNat x))
+  | .arrSet, [.arr xs, .big i, x] => if i.toNat < xs.length then some (.arr (xs.set i.toNat x)) else none
   | .arrPush, [.arr xs, x] => some (.arr (xs ++ [x]))
   | .arrOfList, [l] => l.list?.map .arr
   | .arrToList, [.arr xs] => some (jlist xs)
@@ -271,12 +271,14 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
   · -- arrSet
     split at h
     · cases h; subst_vars
-      obtain ⟨_, _, _, _, _, _, rfl, rfl, h1, h2, h3⟩ := repL3 hr
+      obtain ⟨_, _, _, _, _, j, rfl, rfl, h1, h2, h3⟩ := repL3 hr
       obtain ⟨xs, ys, rfl, rfl, h4⟩ := rep_arr h1
       obtain ⟨i, rfl, rfl⟩ := rep_nat h2
       simp only [Op.run] at hv
       split at hv
-      · cases hv; exact ⟨_, rfl, .arr (by exact replicate_set h4 h3 i)⟩
+      · rename_i hi; cases hv
+        have hi' : i < ys.length := by rw [← h4.length.2]; exact hi
+        exact ⟨.arr (ys.set i j), show (if (i : Int).toNat < ys.length then _ else _) = _ by simp only [Int.toNat_natCast, hi', ite_true], .arr (by exact replicate_set h4 h3 i)⟩
       · cases hv
     · cases h
   · -- arrPush
