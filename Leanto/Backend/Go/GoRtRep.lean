@@ -331,4 +331,72 @@ theorem consChar_ret {c : Nat} {cs : List Nat} (hz : 4 * cs.length < 11529215046
     | @chars ds _ l =>
       obtain ⟨H', u, g, l', k, c⟩ := ConsChar_is (h := by assumption) (more := by assumption) (alone := by assumption) w l (by have := size_le_len ds; rw [List.length_map] at hz; omega)
       rw [← List.map_cons (f := Char.toNat)]; exact ⟨H', u, g.keeps, .chars l', k, c⟩
+
+/-! ## Every value is held somewhere
+
+`Yields` says something of a call whose arguments some memory holds. One does, whatever they are, if they are of the types and of a size
+that Go has room for. -/
+
+/-- `v` is a value of the type `t`. -/
+def Of : T → Val → Prop
+  | .nat, .nat _ | .int, .int _ | .str, .str _ | .bool, .bool _ | .any, _ | .ptr, .ptr _ => True
+  | .u64, .u w n => w = 64 ∧ n < 2 ^ 64
+  | .num64, .lit i => 0 ≤ i ∧ i < 2 ^ 64
+  | .int64, .lit i => -(2 ^ 63) ≤ i ∧ i < 2 ^ 63
+  | .index, .index n => n < 2 ^ 63
+  | .rune, .chr n => ∃ c : Char, n = c.toNat
+  | .chars, .chars cs => ∃ ds : List Char, cs = ds.map (·.toNat)
+  | .list, v => ∃ xs, v = Model.ofItems xs
+  | .slice, .arr xs => xs.length < 1152921504606846976
+  | .runes, .arr xs => ∃ cs : List Char, xs = cs.map fun c => .chr c.toNat
+  | .pair, v => ∃ a b, v = .data "rt.Pair" [("A", a), ("B", b)]
+  | _, _ => False
+theorem list_held : ∀ (xs : List Val) (H : Heap), ∃ H' w, Ext H H' ∧ Lst H' xs w
+  | [], H => ⟨H, _, .refl, .nil⟩
+  | x :: xs, H => by
+    obtain ⟨H', w, e, l⟩ := list_held xs H
+    have e' : Ext H' (H' ++ [.o "List" [("Head", .any x), ("Tail", w)]]) := ⟨_, rfl, rfl⟩
+    exact ⟨_, _, e.trans e', .cons get0 (l.ext e')⟩
+theorem is_held {t v} (o : Of t v) (H : Heap) : ∃ H' w, Ext H H' ∧ Rep H' t v w := by
+  cases t <;> cases v <;> simp only [Of] at o
+  case nat.nat n => exact ⟨H, _, .refl, of_rep (natOf_spec n)⟩
+  case int.int i => exact ⟨H, intV (intOwned i), .refl, by have r := Rep.int (H := H) (intOwned_spec i).1; rw [(intOwned_spec i).2] at r; exact r⟩
+  case u64.u w n => obtain ⟨rfl, o⟩ := o; exact ⟨H, _, .refl, .u64 o⟩
+  case num64.lit i => obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le o.1; exact ⟨H, _, .refl, .num64 (by omega)⟩
+  case int64.lit i => exact ⟨H, _, .refl, .int64 o.1 o.2⟩
+  case str.str s => exact ⟨H, _, .refl, str_rep⟩
+  case bool.bool b => exact ⟨H, _, .refl, .bool⟩
+  case index.index n => exact ⟨H, _, .refl, .index o⟩
+  case rune.chr n => obtain ⟨c, rfl⟩ := o; exact ⟨H, _, .refl, .rune⟩
+  case chars.chars cs => obtain ⟨ds, rfl⟩ := o; exact ⟨H, _, .refl, .chars .plain⟩
+  case ptr.ptr v => exact ⟨H ++ [.any v], _, ⟨_, rfl, rfl⟩, .ptr get0⟩
+  case slice.arr xs => exact ⟨_, _, ext_tab fun _ => rfl, .slice (slc_full o (Nat.le_refl _))⟩
+  case runes.arr xs =>
+    obtain ⟨cs, rfl⟩ := o
+    exact ⟨H ++ cs.map rune, _, ⟨_, rfl, by simp [rune, calm]⟩, .runes ⟨H.length, cs.length, rfl, Nat.le_refl _, by simp, by rw [List.drop_left]; exact List.take_of_length_le (by simp)⟩⟩
+  all_goals first
+    | exact ⟨H, _, .refl, .any⟩
+    | (obtain ⟨xs, o⟩ := o; rw [o]; obtain ⟨H', w, e, l⟩ := list_held xs H; exact ⟨H', w, e, .list l⟩)
+    | (obtain ⟨a, b, o⟩ := o; rw [o]; exact ⟨H, _, .refl, .pair⟩)
+/-- The memory that a program starts with. -/
+theorem wf_start : WF [xcell .ext (-1) 0 .nil .nil true] := by
+  have only : ∀ (a : Nat) (v : V), ([xcell .ext (-1) 0 .nil .nil true] : Heap)[a]? = some v → calm v = true := by
+    intro a v h; match a, h with | 0, h => cases h; rfl | _ + 1, h => cases h
+  refine ⟨rfl, fun a v h c => ?_, fun a a' k k' u u' n n' r m m' nx nx' b b' h h' x y => ?_⟩
+  · rw [only a v h] at c; cases c
+  · exact absurd (calm_x.1 (only a _ x)) h
+inductive Ofs : List T → List Val → Prop
+  | nil : Ofs [] []
+  | cons {t v ts vs} : Of t v → Ofs ts vs → Ofs (t :: ts) (v :: vs)
+theorem Reps.keep {H H' ts vs us} (r : Reps H ts vs us) (k : Keeps H H') : Reps H' ts vs us := by
+  induction r with
+  | nil => exact .nil
+  | cons a _ ih => exact .cons (k.2 _ _ _ a) ih
+theorem all_held {ts vs} (o : Ofs ts vs) : ∃ H us, WF H ∧ Reps H ts vs us := by
+  induction o with
+  | nil => exact ⟨_, _, wf_start, .nil⟩
+  | cons o _ ih =>
+    obtain ⟨H, us, w, r⟩ := ih
+    obtain ⟨H', u, e, a⟩ := is_held o H
+    exact ⟨H', u :: us, e.grow.wf w, .cons a (r.keep e.grow.keeps)⟩
 end Leanto.Backend.Go.Rt
