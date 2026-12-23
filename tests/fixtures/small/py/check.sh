@@ -13,8 +13,8 @@ fi
 bash -c "cd $out && mypy --strict --cache-dir ../mypy-small gen && pyright"
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/ops.json $out/ops.json; else dev lake env lean --run ../tests/fixtures/small/Vectors.lean > $out/ops.json; fi; } || { head -c 2000 $out/ops.json; exit 1; }
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/samples.json $out/samples.json; else dev lake env lean --run ../tests/fixtures/small/SampleVectors.lean > $out/samples.json; fi; } || { head -c 2000 $out/samples.json; exit 1; }
-# At once: the generated code, that the model that the proofs are about gives what Python gives (functions made at random), and that
-# leanto reads Python as Python's own parser does
+# At once: the generated code, that the model that the proofs are about gives what Python gives (functions made at random), that the
+# one of rt.py does, and that leanto reads Python as Python's own parser does
 python tests/fixtures/small/py/check.py & a=$!
 { m=.lake/py-model; mkdir -p $m && cp Leanto/Backend/Python/rt.py $m/ &&
   { dev lake env lean --run ../tests/fixtures/small/RandomPy.lean > $m/main.py || { head -c 2000 $m/main.py; false; }; } &&
@@ -22,4 +22,6 @@ python tests/fixtures/small/py/check.py & a=$!
 { r=.lake/py-read; mkdir -p $r && read() { dev lake env lean --run ../tests/fixtures/small/ReadPy.lean "$@"; } &&
   { read random 12000 > $r/random.jsonl & read files 150 "$PWD"/$out/gen/*.py > $r/files.jsonl && wait $!; } &&
   python tests/fixtures/small/py/read.py $r/random.jsonl 1000 && python tests/fixtures/small/py/read.py $r/files.jsonl 300; } & c=$!
-failed=0; for p in $a $b $c; do wait $p || failed=1; done; exit $failed
+{ m=.lake/py-rt; mkdir -p $m && cp Leanto/Backend/Python/rt.py $m/ &&
+  { dev lake env lean --run ../tests/fixtures/small/RandomRt.lean > $m/main.py || { head -c 2000 $m/main.py; false; }; } && python $m/main.py; } & d=$!
+failed=0; for p in $a $b $c $d; do wait $p || failed=1; done; exit $failed
