@@ -19,8 +19,9 @@ def addThm (t : TheoremVal) : CoreM Unit := do
     addDecl (.thmDecl t)
 
 /-- Adds proved theorems of which none rests on another: the kernel checks each, as `addThm` has it do, up to `width` of them side by
-side. One is added only when the kernel has accepted it, in this same environment; if it doesn't accept one, `addThm` says why. -/
-def addThms (ts : List TheoremVal) (width : Nat := 8) : CoreM Unit := do
+side (each at work takes memory of its own, for a large model over half a GB). One is added only when the kernel has accepted it, in this
+same environment; if it doesn't accept one, `addThm` says why. -/
+def addThms (ts : List TheoremVal) (width : Nat := 4) : CoreM Unit := do
   if ts.length < 2 || (← IO.getEnv "LEANTO_KERNEL") == some "skip" then ts.forM addThm; return
   let env := (← getEnv).toKernelEnv
   let opts := debug.skipKernelTC.set (← getOptions) false

@@ -67,11 +67,12 @@ generated tree: the bundled runtimes changed.
 
 ### Changed
 
-- **A gen that proves takes longer**, because it proves the text of the file
-  too. For the Raft example's 253 functions, with nothing cached, on 8 cores:
-  about 24 s before and 34 to 38 s now, but TypeScript 89 s before and 71 s
-  now. The kernel checks the parts side by side. A model that didn't change
-  still comes from the cache.
+- **A gen that proves takes longer and more memory**, because it proves the
+  text of the file too. For the Raft example's 253 functions, with nothing
+  cached, on 8 cores: about 24 s before and 39 to 44 s now, but TypeScript
+  89 s before and 71 s now. The most memory it takes at once is 3.3 to 4.9 GB
+  (Rust 2.1 GB before, TypeScript 3.1 GB). A model that didn't change still
+  comes from the cache.
 
 ### Fixed
 

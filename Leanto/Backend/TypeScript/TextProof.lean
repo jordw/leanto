@@ -131,7 +131,7 @@ partial def declareFile (C P : Expr) (kb : Name) (tails : Array Expr) (t : Tree)
   let FE := mkConst (kb ++ `file); let NE := mkConst (kb ++ `names)
   let refl := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true)
   let n := tails.size - 1
-  let chunk := 40
+  let chunk := 20
   let args := #[C, NE, Ns, FE, mkApp (mkConst ``reserved) FE]
   let mut pf := mkAppN (mkConst ``written_nil) args
   let mut parts := []
