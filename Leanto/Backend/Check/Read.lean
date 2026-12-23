@@ -116,6 +116,11 @@ partial def units (L : Lang) (q : Char) (acc : List Nat) : List Char → Except 
   | '\\' :: 'U' :: r => do
     unless L.escapes.contains 'U' && 8 ≤ r.length do throw "the escape \\U"
     units L q ((← hex (r.take 8)) :: acc) (r.drop 8)
+  -- (a byte, which is a character only below 128)
+  | '\\' :: 'x' :: a :: b :: r => do
+    let n ← hex [a, b]
+    unless L.escapes.contains 'x' && n < 128 do throw "the escape \\x"
+    units L q (n :: acc) r
   | '\\' :: c :: r => do
     let n ← match c with
       | 'n' => pure 10 | 't' => pure 9 | '\\' => pure 92
