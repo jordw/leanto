@@ -1,4 +1,5 @@
 import Leanto.Backend.TypeScript.Runtime
+import tests.fixtures.small.Cover
 /-!
 # The model of TypeScript, against TypeScript
 
@@ -6,6 +7,8 @@ Functions made at random, that call rt.ts, with what the model says that a call 
 writes them as a module that fails, when it is run beside rt.ts, if one gives anything else.
 -/
 open Leanto.Backend.TypeScript
+
+cover_model "../../../Leanto/Backend/TypeScript/Model.lean" as CoveredTS dots X.keeps 1, X.isNew 1, Func.ok 1, Val.type 0
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -155,12 +158,38 @@ const is = (f, args, w) => {
   let v; try { v = f(...args); } catch (e) { v = e; }
   if (!same(v, w)) { if (wrong++ < 5) console.error(`${f}\nof ${given}: ${show(v)}, and the model gives ${show(w)}`); }
   else if (show(args) !== given) { wrong++; console.error(`${f}\nchanged ${given}`); }
-};"#
+};
+const host = (n: bigint) => n * n + 1n;
+function twice(a: bigint): bigint { return a + a; }
+const other = { twice };"#
+
+/-- The function of the host: `host` in `start`. -/
+def host : Nat → List Val → Option Val | 0, [.big n] => some (.big (n * n + 1)) | _, _ => none
+/-- A function that the chosen ones call: as one of this file, and as one of another (`other` in `start`). -/
+def twice : String := "function twice(a: bigint): bigint { return a + a; }"
+/-- The bodies of functions that take the branches of the model that the random ones don't. They have types, which node leaves out. -/
+def chosen : List String := [
+  "return h(a);",
+  "return typeof h;",
+  "let x: bigint; const t: string = typeof x; x = a; return t;",
+  "return Number.isInteger(c) !== Number.isInteger(s);",
+  "const ys = [c] as number[]; ys.push(1); return ys;",
+  "const ys = [c]; ys.push(2); let x: number; x = ys.length; ys[0] = x; return ys;",
+  "return twice(b) - a;",
+  "return other.twice(b) - a;",
+  "return xs[0]!;"]
+/-- The branches of the model that nothing here can take, and why. -/
+def never : List (String × String) :=
+  let long := "an array or a string of over 2 ^ 32 - 1 elements"
+  let refused := "a function that has this is refused, so that the model says nothing of it"
+  [("length: .long", long), ("method: .long", long), ("element: .long", long), ("element: .long (2)", long),
+    ("X.isNew: false", refused), ("callee: .bad", refused), ("callee: .bad (2)", refused), ("callee: .bad (3)", refused)]
 
 def main (args : List String) : IO UInt32 := do
   let n := (args.head?.bind String.toNat?).getD 1000
-  let mut g := mkStdGen 1
+  let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut known := 0
+  let mut taken : Std.HashSet Nat := {}
   IO.println start
   for i in List.range n do
     let make : G (Func × List (List Val)) := do
@@ -173,10 +202,36 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"const {f.name} = made({(Lean.Json.str text).compress});"
     for vs in argss do
       if let .ok v := call 200 ⟨[f], rt, fun _ _ => none, []⟩ f.name vs then
-        if let (some w, some vs) := (js v, vs.mapM js) then
+        if let (some w, some us) := (js v, vs.mapM js) then
+          let (again, hits) ← Small.Cover.taking fun _ => Leanto.Backend.CoveredTS.call 200 ⟨[f], rt, fun _ _ => none, []⟩ f.name vs
+          unless (match again with | .ok v => js v | _ => none) == some w do IO.eprintln s!"{f.name}: the model with its branches noted gives something else"; return 1
+          taken := taken.insertMany hits
           known := known + 1
-          IO.println s!"is({f.name}, [{", ".intercalate vs}], {w});"
+          IO.println s!"is({f.name}, [{", ".intercalate us}], {w});"
+  let read (text : String) : IO Func := match Leanto.Backend.TypeScript.read text with | .ok f => pure f | .error e => throw (.userError s!"not read: {e}\n{text}")
+  let also ← read twice
+  for (body, i) in chosen.zipIdx do
+    let text := s!"function c{i}(a: bigint, b: bigint, c: number, d: boolean, s: string, xs: number[], o: any, h: (n: bigint) => bigint): any \{ {body} }"
+    let f ← read text
+    IO.println text
+    let (argss, g') := ((List.range 12).mapM fun _ => params.mapM (value ·.2) : G (List (List Val))).run g
+    g := g'
+    let M : Module := ⟨[f, also], rt, host, [("other", .mk [also] ["twice"] [])]⟩
+    for vs in argss do
+      if let .ok v := call 200 M f.name (vs ++ [.fn 0]) then
+        if let (some w, some us) := (js v, vs.mapM js) then
+          let (again, hits) ← Small.Cover.taking fun _ => Leanto.Backend.CoveredTS.call 200 M f.name (vs ++ [.fn 0])
+          unless (match again with | .ok v => js v | _ => none) == some w do IO.eprintln s!"{f.name}: the model with its branches noted gives something else"; return 1
+          taken := taken.insertMany hits
+          known := known + 1
+          IO.println s!"is({f.name}, [{", ".intercalate us}, host], {w});"
+  -- (fewer programs, or others, may miss a branch that is rare)
+  let rules := Leanto.Backend.CoveredTS.rules
+  if n == 3000 && args.length == 1 then
+    let wrong := Small.Cover.wrong "Leanto/Backend/TypeScript/Model.lean" rules taken never
+    for w in wrong do IO.eprintln w
+    unless wrong.isEmpty do return 1
   -- a model that says nothing is not one that agrees
   if known < n then IO.eprintln s!"the model gives only {known} of {4 * n}"; return 1
-  IO.println s!"if (wrong) process.exit(1);\nconsole.log(\"the model gives what TypeScript gives: {known} calls of {n} functions\");"
+  IO.println s!"if (wrong) process.exit(1);\nconsole.log(\"the model gives what TypeScript gives: {known} calls of {n + chosen.length} functions, on all but {never.length} of its {rules.length} branches\");"
   return 0
