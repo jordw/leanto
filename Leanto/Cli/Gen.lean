@@ -1,4 +1,5 @@
 import Leanto.Cli.Main
+import Leanto.Cli.SameCode
 import Leanto.Backend.TypeScript.TextProof
 import Leanto.Backend.TypeScript.Runtime
 import Leanto.Backend.Go.GoText
@@ -579,7 +580,7 @@ translation, and its proof, depend only on whether the language has `forms`: tar
 share them, and targets with one `cfgKey` share the kernel's check that the program translates. -/
 def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : List (Name × List String) := [])
     (twinOf : List (Name × Name) := []) (twinTypes : List (Name × Name) := [])
-    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String))) := none) :
+    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String))) := none) (prove := true) :
     MetaM (List (Nat × List (String × String) × List (String × String × List String))) := do
   let pubRoots := roots
   let roots := roots ++ twinOf.map (·.2)
@@ -634,7 +635,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         smallLog s!"translated in {t1 - t0} ms"
         progress s!"translated in {secs (t1 - t0)}; proving to the core..."
         let base := `leanto ++ (if t.forms then `core else `coreStatements) ++ mod
-        proveAll base st false
+        if prove then proveAll base st false
         smallLog s!"proved to the core in {(← IO.monoMsNow) - t1} ms"
         progress s!"proved to the core in {secs ((← IO.monoMsNow) - t1)}" 
         pure (st, base)
@@ -652,6 +653,9 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     let t3 ← IO.monoMsNow
     smallLog s!"printed {t.name} in {t3 - t2} ms"
     progress s!"proving to {t.name}..."
+    if !prove then
+      out := out ++ [(st.fns.size, files, pub)]
+      continue
     -- (before the theorems about the tree: they use that the whole program translates, which this check works out as well)
     if proved.contains t.code then
       let t4 ← IO.monoMsNow
@@ -813,11 +817,11 @@ toolchain, the compiled modules it imports (each `.olean`, as Lake's
 `.olean.hash` names it), those its `--proofs` modules import (the contracts in
 the comments come from them) and its options. No other module of the project is
 in the key, so changing one model does not prove another again. `leanto gen` keeps what a successful
-proof produced under a hash of those, in `.lake/leanto-gen-cache/`, and a gen
-with the same hash writes that again instead of translating and proving: the
-proof already ran on exactly these inputs. Nothing about the output
-directory is in the key: the result is what the proof produced, before it is
-placed among the directory's files, which happens on every gen. Not cached:
+proof was about under a hash of those, in `.lake/leanto-gen-cache/`, and a gen with the same hash
+doesn't prove again. It does translate and print again, which takes little, and an entry counts only if
+it holds what that gives, to the byte: what is written never comes from the cache, and an entry that was
+changed, or is of other code, is proved again. (That a gen which proved it wrote the entry is taken from
+the directory: who can write there can say so, of the code that gen makes.) Not cached:
 `--check` and `--explored` (they read files the key does not cover).
 `LEANTO_GEN_CACHE=0` turns it off. A gen with `LEANTO_KERNEL=skip` (bin/test's default) has keys of
 its own, so it never serves a gen the kernel checks.
@@ -947,53 +951,6 @@ def checkPublicSigs (env : Environment) (roots : List Name) : IO (Except String 
       | some c => throwError "{r}: its public signature mentions {c}, a private type (@[leanto private] or Lean-private): a public operation cannot expose a private type; make the type public or keep it out of the signature"
       | none => pure ()
 
-/-- A comparison key for a dependency's generated file: its block doc comments
-replaced by one placeholder, its line comments and `#`-style contract blocks removed. The
-dependency-file check compares code, not the dep's own contract comments:
-a dependency generated with its own `--proofs` carries them (expanding its
-doc comments), this run's build of it (for the dependent's roots) does
-not, and comments do not change what the code computes. Any other
-difference -- a tampered body, an added line that is not a doc comment --
-still refuses. -/
-def depTextKey (text : String) : String := Id.run do
-  let trimmed (l : String) : String := l.trimAscii.toString
-  let stripped (l : String) : String :=
-    ((trimmed l).dropWhile fun c => c == '/' || c == '*' || c == '#' || c == ' ' || c == '\t' || c == '"').toString
-  let mut mode := 0  -- 0 code, 1 /* */ comment, 2 """ docstring, 3 # contract block
-  let mut out : List String := []
-  for raw in text.splitOn "\n" do
-    let l := trimmed raw
-    match mode with
-    | 1 =>
-      if (l.splitOn "*/").length > 1 then mode := 0
-    | 2 =>
-      if (l.splitOn "\"\"\"").length > 1 then mode := 0
-    | 3 =>
-      if (stripped raw).trimAscii.toString.startsWith Leanto.Contract.contractEnd then mode := 0
-    | _ =>
-      if l.startsWith "/*" then
-        -- what follows the comment on its line (`/* @__PURE__ */ f()`) is code
-        match (l.drop 2).toString.splitOn "*/" with
-        | [_] => out := out ++ ["/*doc*/"]; mode := 1
-        | _ :: rest =>
-          let code := ("*/".intercalate rest).trimAscii.toString
-          out := out ++ [if code.isEmpty then "/*doc*/" else "/*doc*/ " ++ code]
-        | [] => out := out ++ ["/*doc*/"]
-      else if l.startsWith "\"\"\"" then
-        out := out ++ ["\"\"\"doc\"\"\""]
-        let closed3 := ((l.drop 3).toString.splitOn "\"\"\"").length > 1
-        unless closed3 do mode := 2
-      else if stripped raw == Leanto.Contract.contractHeader then
-        mode := 3
-      -- a line comment (`//`, `///` in Rust, Go, TypeScript, Java; `#` in Ruby and Python;
-      -- not a Rust attribute `#[…]`, `#![…]`): doc comments, and the contract lines a
-      -- dependency generated with its own proofs has
-      -- (for JavaScript a comment ends at these characters too)
-      else if l.startsWith "//" && !raw.any (['\r', '\u2028', '\u2029'].contains ·) || (l.startsWith "#" && !l.startsWith "#[" && !l.startsWith "#!") then
-        pure ()
-      else out := out ++ [raw]
-  return "\n".intercalate out
-
 /-- Generate `mod` for each target into its directory; what they share is done once. -/
 unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) (args : List String := []) : IO UInt32 := do
   let some (t, _) := targets.head? | return 2
@@ -1039,14 +996,14 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         allBuilds := allBuilds ++ [b]
         todo := todo ++ b.subs
   for b in allBuilds do
-    for ((_t, out), r) in targets.zip b.results do
+    for ((t, out), r) in targets.zip b.results do
       match r.2.1.head? with
       | none => pure ()
       | some (path, text) =>
         let f := out / path
         match ← try IO.FS.readFile f catch _ => pure "" with
         | disk =>
-          if depTextKey disk != depTextKey text then
+          if SameCode.key t.code disk != SameCode.key t.code text then
             let why := Leanto.modelWhy b.module b.model
             if disk.isEmpty && !(← f.pathExists) then
               IO.eprintln s!"error: {mod}: depends on {b.module} ({why}), but {f} is missing: generate {b.module} into {out} first (same --out, same options)"
@@ -1071,15 +1028,25 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       | .ok c => pure (some c)
       | .error _ => pure none
     | none => pure none
+  let (notes, guarantees) ← match ← contracts env mod roots o.contract with
+    | .ok r => pure r
+    | .error c => return c
+  let (twEnv, twinOf, twinTypes) ← match ← Leanto.Frontend.HostTwin.make env mod roots run1 runCommands with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
+  let hit ← match hit with
+    | none => pure none
+    | some c =>
+      match ← run1 twEnv (build (targets.map (·.1)) { o with deps, cross := depBuilds } mod roots notes twinOf twinTypes (prove := false)) with
+      | .ok results =>
+        let now : Cached := ⟨results, roots.length, guarantees⟩
+        if (Lean.ToJson.toJson now).compress == (Lean.ToJson.toJson c).compress then pure (some now) else
+          IO.eprintln "leanto: the gen cache holds something else than what was proved; proving again"
+          pure none
+      | .error _ => pure none
   let fresh : Except UInt32 (Cached × Option String) ← match hit with
     | some c => pure (.ok (c, none))
     | none => do
-      let (notes, guarantees) ← match ← contracts env mod roots o.contract with
-        | .ok r => pure r
-        | .error c => return c
-      let (twEnv, twinOf, twinTypes) ← match ← Leanto.Frontend.HostTwin.make env mod roots run1 runCommands with
-        | .ok r => pure r
-        | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
       match ← run1 twEnv (build (targets.map (·.1)) { o with deps, cross := depBuilds } mod roots notes twinOf twinTypes) with
       | .ok results =>
         let c : Cached := ⟨results, roots.length, guarantees⟩
@@ -1099,7 +1066,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   | .error c => return c
   | .ok (c, store) =>
     if hit.isSome then
-      IO.eprintln "leanto: proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache); writing that"
+      IO.eprintln "leanto: proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache)"
     if let (some "store", some f) := (store, file) then
       try
         IO.FS.createDirAll dir
@@ -1110,6 +1077,16 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         IO.FS.rename tmp f
       catch _ => pure ()
     let results := c.results
+    let unchecked := if (← IO.getEnv "LEANTO_KERNEL") == some "skip" then "; NOT checked by Lean's kernel (LEANTO_KERNEL=skip)" else ""
+    -- a dependency's other files (a signature, a package's `__init__.py`): this gen writes them too, or they are as it would
+    for b in allBuilds do
+      for (((t, out), r), (_, mine, _)) in (targets.zip b.results).zip results do
+        for (path, text) in r.2.1.drop 1 do
+          unless mine.any (·.1 == path) do
+            let disk ← try IO.FS.readFile (out / path) catch _ => pure "(missing)"
+            if SameCode.key t.code disk != SameCode.key t.code text then
+              IO.eprintln s!"error: {mod}: depends on {b.module} ({Leanto.modelWhy b.module b.model}), but {out / path} is missing or differs from what this leanto generates for {b.module}: regenerate {b.module} into {out} (same --out, same options)"
+              return 1
     -- the schema, worked out before anything is written (on a cache hit too, from the
     -- public names the printers recorded in `results` and the module's own signatures)
     let schema : Option String ← match o.emitSchema with
@@ -1137,7 +1114,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       let files ← match ← shared t mod out files with
         | .ok fs => pure fs
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
-      proved := proved ++ [s!"leanto: {mod}: {c.roots} of {c.roots} functions proved from Lean to {t.name} ({n} with what they call)"]
+      proved := proved ++ [s!"leanto: {mod}: {c.roots} of {c.roots} functions proved from Lean to {t.name} ({n} with what they call){unchecked}"]
       match byOut.findIdx? (·.1 == out) with
       | some i =>
         let (o, acc) := byOut[i]!

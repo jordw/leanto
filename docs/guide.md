@@ -628,6 +628,12 @@ What stays trusted, for each language:
   the other languages each runtime function is copied into Lean by hand beside
   its source, which the tests hold to the shipped file, and proved to be what
   the model says;
+- the files around the code, which hold no logic: Rust's `lib.rs` and
+  `Cargo.toml`, `go.mod`, Python's `__init__.py`, Ruby's signatures. gen writes
+  them, or refuses if a used model's differ from what it writes;
+- that an entry of the gen cache was written by a gen that proved it. gen writes
+  the text that it makes, never the cache's, and proves again if they differ.
+  `LEANTO_GEN_CACHE=0` proves everything again;
 - the compiler or engine that runs the code, and Lean's kernel.
 
 The theorem is about calls that finish within the engine's limits. Recursion
