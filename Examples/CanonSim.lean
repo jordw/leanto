@@ -1,16 +1,16 @@
 import Leanto
 
 /-!
-# A canonical machine simulates an explorer model
+# A canonical machine simulates a model
 
-The generic part of "the canonical machine behaves like the explorer's own":
-given an explorer model (initial state, `events`, `step`) and a machine `M`
-with an abstraction `f` from explorer states to machine states, if at every
-explorer-reachable state the machine enables exactly the explorer's events
-and steps to `f` of the explorer's step, then the machine's reachable states
-are exactly `f` of the explorer's reachable states, and an invariant of the
-machine holds of every reachable state iff its explorer-side reading holds
-of every explorer-reachable state.
+The generic part of "the canonical machine behaves like the model's own":
+given a model (initial state, `events`, `step`) and a machine `M`
+with an abstraction `f` from model states to machine states, if at every
+model-reachable state the machine enables exactly the model's events
+and steps to `f` of the model's step, then the machine's reachable states
+are exactly `f` of the model's reachable states, and an invariant of the
+machine holds of every reachable state iff its model-side reading holds
+of every model-reachable state.
 
 The three hypotheses are what `Examples.RaftMachineFaithful` and
 `Examples.PaxosMachineFaithful` reduce to simpler statements, and what
@@ -20,23 +20,23 @@ The three hypotheses are what `Examples.RaftMachineFaithful` and
 namespace Examples.CanonSim
 open Leanto
 
-/-- The explorer's reachable states: from `init`, by an event the explorer
+/-- The model's reachable states: from `init`, by an event the model
 lists as enabled. -/
-inductive ExplReach {E Ev : Type} (init : E) (events : E → List Ev) (step : E → Ev → E) : E → Prop where
-  | init : ExplReach init events step init
-  | step {s : E} {e : Ev} : ExplReach init events step s → e ∈ events s → ExplReach init events step (step s e)
+inductive ModelReach {E Ev : Type} (init : E) (events : E → List Ev) (step : E → Ev → E) : E → Prop where
+  | init : ModelReach init events step init
+  | step {s : E} {e : Ev} : ModelReach init events step s → e ∈ events s → ModelReach init events step (step s e)
 
 variable {E S Ev : Type} (init : E) (events : E → List Ev) (step : E → Ev → E)
   (M : Machine S Ev) (f : E → S)
 
 /-- The machine's reachable states are exactly the abstraction of the
-explorer's, given the three one-step hypotheses at explorer-reachable
+model's, given the three one-step hypotheses at model-reachable
 states. -/
 theorem reachable_iff (hinit : M.init = f init)
-    (hin : ∀ s, ExplReach init events step s → ∀ e ∈ events s, e ∈ M.inputs)
-    (hfwd : ∀ s, ExplReach init events step s → ∀ e ∈ events s, M.step (f s) e = some (f (step s e)))
-    (hback : ∀ s, ExplReach init events step s → ∀ e ∈ M.inputs, (M.step (f s) e).isSome = true → e ∈ events s)
-    (m : S) : M.Reachable m ↔ ∃ s, ExplReach init events step s ∧ f s = m := by
+    (hin : ∀ s, ModelReach init events step s → ∀ e ∈ events s, e ∈ M.inputs)
+    (hfwd : ∀ s, ModelReach init events step s → ∀ e ∈ events s, M.step (f s) e = some (f (step s e)))
+    (hback : ∀ s, ModelReach init events step s → ∀ e ∈ M.inputs, (M.step (f s) e).isSome = true → e ∈ events s)
+    (m : S) : M.Reachable m ↔ ∃ s, ModelReach init events step s ∧ f s = m := by
   constructor
   · intro h
     induction h with
@@ -53,11 +53,11 @@ theorem reachable_iff (hinit : M.init = f init)
     | @step s e hs he ih => exact .step ih (hin s hs e he) (hfwd s hs e he)
 
 /-- An invariant of the machine holds on every reachable state iff its
-reading on explorer states (`P`, with `inv (f s) = P s`) holds on every
-explorer-reachable state. -/
-theorem invariant_iff (hreach : ∀ m, M.Reachable m ↔ ∃ s, ExplReach init events step s ∧ f s = m)
-    (inv : S → Bool) (P : E → Bool) (hP : ∀ s, ExplReach init events step s → inv (f s) = P s) :
-    (∀ m, M.Reachable m → inv m = true) ↔ ∀ s, ExplReach init events step s → P s = true := by
+reading on model states (`P`, with `inv (f s) = P s`) holds on every
+model-reachable state. -/
+theorem invariant_iff (hreach : ∀ m, M.Reachable m ↔ ∃ s, ModelReach init events step s ∧ f s = m)
+    (inv : S → Bool) (P : E → Bool) (hP : ∀ s, ModelReach init events step s → inv (f s) = P s) :
+    (∀ m, M.Reachable m → inv m = true) ↔ ∀ s, ModelReach init events step s → P s = true := by
   constructor
   · intro h s hs
     rw [← hP s hs]; exact h _ ((hreach _).2 ⟨s, hs, rfl⟩)

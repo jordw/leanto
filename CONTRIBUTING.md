@@ -30,13 +30,13 @@ tests/fixtures/small/check.sh go               # from the host: one language's c
 | `Leanto/Schema/` | `Schema.lean`: `--emit-schema`'s public interface as JSON |
 | `Leanto/Backend/<Language>/` | one folder per language (`TypeScript`, `Python`, `Ruby`, `Go`, `Java`, `Rust`): its `<Lang>Ops.lean` and `<Lang>Print.lean` (operations and printer), `<Lang>Model.lean` (what the language does), `<Lang>Tree.lean` (the plain tree, and its proof beside it), `<Lang>Read.lean`, `<Lang>File.lean` and `<Lang>Text.lean` (reading a printed file back and proving that it is that tree; Python, Ruby and Java share `Backend/Dyn/`), its shipped runtime sources, and the Lean models of that runtime quoting them verbatim |
 | `Leanto/Cli/` | the `leanto` commands: `Main.lean` (dispatch), `Gen.lean` (`leanto gen`), `ModelsCmd.lean`, `MachinesCmd.lean`, `SchemaCmd.lean`, `Scaffold.lean` (the `leanto init` scaffolding) |
-| `dev/` | the Lake package for everything that is not leanto itself (examples, specs, proofs, `tests/fixtures/small/`, the explorer); the root package is only `Leanto` and `leanto` |
+| `dev/` | the Lake package for everything that is not leanto itself (examples, specs, proofs, `tests/fixtures/small/`); the root package is only `Leanto` and `leanto` |
 | `tests/fixtures/small/` | the compiler's tests: `Samples/`, `Fixtures/`, `Ops.lean`, `Vectors.lean` and `SampleVectors.lean` (Lean's own answers), `Axioms.lean`, `Reject.lean`, and `<lang>/check.sh` for each language |
-| `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money, Validators and others, plus explorer models (`Examples/Explore/`) |
+| `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money, Validators and others, plus the bounded models their machines use (`Examples/Model/`) |
 | `Specs/`, `Proofs/` | specifications and their proofs |
 | `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be, in all six languages |
 | `apps/refund/`, `apps/consent/` | workflows with effects (`Leanto.Step`), and hosts for them |
-| `tests/` | the lanes (`tests/lanes/`), `keys/` (the lane keys), and the smaller suites the lanes run: `lean/`, `host/`, `init/`, `explore/`, `genout/`, `machine/` (the machine checks, their fixtures' projects and the trust and hardening suites), `links/`, `runtime-quotes/`, `workflows/` |
+| `tests/` | the lanes (`tests/lanes/`), `keys/` (the lane keys), and the smaller suites the lanes run: `lean/`, `host/`, `init/`, `genout/`, `machine/` (the machine checks, their fixtures' projects and the trust and hardening suites), `links/`, `runtime-quotes/`, `workflows/` |
 | `bin/` | `dev` (run anything in the dev container), `test`, `keys` (the lane keys that reuse earlier passes), `bump-version`, and the release scripts |
 | `docs/` | design, findings, limitations and the guides |
 
@@ -70,8 +70,7 @@ Then the other lanes run in parallel, each logging to `.lake/lanes/<lane>.log`:
 - `apps`: `apps/billing` in all six languages (`apps/billing/run.sh`,
   which generates the six side by side);
 - `workflows`: `apps/refund` and `apps/consent`, each with its own `run.sh`;
-- `host`: bounded exploration (`tests/explore`), a host Lean project that
-  requires leanto by path (`tests/host`) and `tests/machine/hardening`;
+- `host`: a host Lean project that requires leanto by path (`tests/host`) and `tests/machine/hardening`;
 - `init`: `leanto init` and `init.sh` in fresh host projects (`tests/init`);
 - `upgrade`: a host of the previous release upgraded by this tree's init
   (`tests/init/upgrade.sh`), under `--verify` only;
@@ -137,8 +136,8 @@ the end of its log and the log's path.
   deploys at once.
 - `bin/test --lang rb,py` runs build and those lanes; `--lang build` runs
   build alone.
-- `bin/test --update` rewrites the committed expectations (`tests/explore/*.txt`
-  and the apps' `vectors/SHA256SUMS`) instead of comparing; review that diff
+- `bin/test --update` rewrites the committed expectations (the apps'
+  `vectors/SHA256SUMS`) instead of comparing; review that diff
   before committing it.
 - From the host, `tests/fixtures/small/check.sh [ts go rb py java rust fixtures]` runs one
   language's checks in the dev container, one after another.

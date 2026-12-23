@@ -2,41 +2,41 @@ import Examples.RaftMachine
 import Examples.CanonSim
 
 /-!
-# The canonical Raft machine against the explorer's
+# The canonical Raft machine against the model's
 
 What is proved here about `Examples.RaftMachine` and what is not.
 
 Proved (no `sorry`, no `native_decide`; core Lean only):
 
-* (a) `explReach_wf`, `toExplore_ofExplore_beq_of_reach`: every state the
-  explorer reaches is well-formed (`WF`: `sent`/`elections` without
+* (a) `modelReach_wf`, `toModel_ofModel_beq_of_reach`: every state the
+  model reaches is well-formed (`WF`: `sent`/`elections` without
   duplicates, `sentHash`/`nodesHash` the sums they are maintained as, node
   shape and per-peer maps keyed by exactly the peers, packet bounds; by
-  induction over the explorer's step, `init_wf`, `apply_wf`), and for a
-  well-formed `s`, `toExplore (ofExplore s) == s` under the explorer's
+  induction over the model's step, `init_wf`, `apply_wf`), and for a
+  well-formed `s`, `toModel (ofModel s) == s` under the model's
   own `BEq` (the nodes via `peerMap_mapOfPeers`, on top of the
   lookup-after-insert lemmas for `Leanto.Map` in `Leanto/Core/Lib.lean`);
-* (a) `ofExplore_congr`: `s == t → ofExplore s l = ofExplore t l` for
+* (a) `ofModel_congr`: `s == t → ofModel s l = ofModel t l` for
   states with duplicate-free `sent` and `elections` (uses that
   `packetKey` is injective, `packetKey_inj`, so sorting by it and
   deduplicating gives one list per set of packets);
-* (b) `stepSt_isSome_iff`, `stepSt_of_enabled`, `stepSt_ofExplore`: an
-  input is enabled at a canonical state exactly when the explorer lists
-  it at `toExplore` of it, and then the machine's step is `ofExplore` of
-  the explorer's own `step` on the original `s` (plus the ghost
+* (b) `stepSt_isSome_iff`, `stepSt_of_enabled`, `stepSt_ofModel`: an
+  input is enabled at a canonical state exactly when the model lists
+  it at `toModel` of it, and then the machine's step is `ofModel` of
+  the model's own `step` on the original `s` (plus the ghost
   `lapses`), by `step_congr`: the protocol reads the per-peer maps only
   through `getD` and writes them only through `insert`, so `NodeRel`
   (equal at every key) is preserved by `Raft.step`;
-* (c) `reachable_iff`, `faithful_of_residual`, `electionSafe_ofExplore`:
+* (c) `reachable_iff`, `faithful_of_residual`, `electionSafe_ofModel`:
   given `Residual`, the machine's reachable states are exactly
-  `ofExplore` of the explorer's reachable states, and the one invariant
-  with an explorer counterpart, election safety, agrees.
+  `ofModel` of the model's reachable states, and the one invariant
+  with a model counterpart, election safety, agrees.
 
 Not proved, only checked (`tests/machine/canon.sh`, on every reachable
 state): the three fields of `Residual`:
 
-* `hin`: the machine's input list covers every event the explorer lists;
-* `henabled`: the machine enables exactly the explorer's events at the
+* `hin`: the machine's input list covers every event the model lists;
+* `henabled`: the machine enables exactly the model's events at the
   reconstructed state;
 * `hlapse`: no step of `Examples.Raft.step` breaks a transition spec, so
   the ghost `lapses` stay empty (the `transitionSpecsHold` invariant the
@@ -44,7 +44,7 @@ state): the three fields of `Residual`:
 -/
 
 namespace Examples.RaftMachine
-open Leanto Examples.Raft Examples.Explore.Raft
+open Leanto Examples.Raft Examples.Model.Raft
 
 deriving instance ReflBEq for Examples.Raft.Role
 deriving instance LawfulBEq for Examples.Raft.Role
@@ -56,31 +56,31 @@ deriving instance ReflBEq for Examples.Raft.Packet
 deriving instance LawfulBEq for Examples.Raft.Packet
 deriving instance ReflBEq for Ev
 
-/-- The explorer's model of the machine's bounds. -/
-abbrev ExplReach := Examples.CanonSim.ExplReach (State.init cfg) (events cfg)
-  (Examples.Explore.Raft.step Examples.Raft.step)
+/-- The model's model of the machine's bounds. -/
+abbrev ModelReach := Examples.CanonSim.ModelReach (State.init cfg) (events cfg)
+  (Examples.Model.Raft.step Examples.Raft.step)
 
 theorem stepSt_isSome_iff (c : St) (e : Ev) :
-    (stepSt c e).isSome = true ↔ e ∈ events cfg (toExplore c) := by
+    (stepSt c e).isSome = true ↔ e ∈ events cfg (toModel c) := by
   unfold stepSt
-  by_cases h : (events cfg (toExplore c)).contains e = true
+  by_cases h : (events cfg (toModel c)).contains e = true
   · simpa [h] using List.contains_iff_mem.1 h
-  · have : e ∉ events cfg (toExplore c) := fun hm => h (List.contains_iff_mem.2 hm)
+  · have : e ∉ events cfg (toModel c) := fun hm => h (List.contains_iff_mem.2 hm)
     simp [h, this]
 
-/-- An enabled input steps to `ofExplore` of the explorer's step on the
+/-- An enabled input steps to `ofModel` of the model's step on the
 reconstructed state, with the ghost list of broken transition specs. -/
-theorem stepSt_of_enabled (c : St) (e : Ev) (h : e ∈ events cfg (toExplore c)) :
-    ∃ l, stepSt c e = some (ofExplore (Examples.Explore.Raft.step Examples.Raft.step (toExplore c) e) l) := by
+theorem stepSt_of_enabled (c : St) (e : Ev) (h : e ∈ events cfg (toModel c)) :
+    ∃ l, stepSt c e = some (ofModel (Examples.Model.Raft.step Examples.Raft.step (toModel c) e) l) := by
   unfold stepSt
-  have h' : (events cfg (toExplore c)).contains e = true := List.contains_iff_mem.2 h
+  have h' : (events cfg (toModel c)).contains e = true := List.contains_iff_mem.2 h
   simp only [h', Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   exact ⟨_, rfl⟩
 
-theorem toExplore_ofExplore_timeouts (s : State) (l) : (toExplore (ofExplore s l)).timeouts = s.timeouts := rfl
-theorem toExplore_ofExplore_heartbeats (s : State) (l) : (toExplore (ofExplore s l)).heartbeats = s.heartbeats := rfl
-theorem toExplore_ofExplore_requests (s : State) (l) : (toExplore (ofExplore s l)).requests = s.requests := rfl
-theorem toExplore_ofExplore_restarts (s : State) (l) : (toExplore (ofExplore s l)).restarts = s.restarts := rfl
+theorem toModel_ofModel_timeouts (s : State) (l) : (toModel (ofModel s l)).timeouts = s.timeouts := rfl
+theorem toModel_ofModel_heartbeats (s : State) (l) : (toModel (ofModel s l)).heartbeats = s.heartbeats := rfl
+theorem toModel_ofModel_requests (s : State) (l) : (toModel (ofModel s l)).requests = s.requests := rfl
+theorem toModel_ofModel_restarts (s : State) (l) : (toModel (ofModel s l)).restarts = s.restarts := rfl
 
 /-! ## (a) The `sent` and `elections` halves of the round trip -/
 
@@ -131,42 +131,42 @@ theorem canonElections_eq_of_mem_iff {es fs : List (Nat × Nat)} (h : ∀ x, x �
 /-- The sum of `hash` over a packet list, as `sentHash` is kept. -/
 def hashSum (l : List Packet) : UInt64 := l.foldl (fun h p => h + hash p) 0
 
-/-- The explorer's `BEq` on states, spelled out. -/
+/-- The model's `BEq` on states, spelled out. -/
 theorem state_beq_eq (s t : State) : (s == t) =
     (s.nodesHash == t.nodesHash && s.sentHash == t.sentHash && s.timeouts == t.timeouts &&
       s.heartbeats == t.heartbeats && s.requests == t.requests && s.restarts == t.restarts &&
       s.nodes == t.nodes && s.sent.length == t.sent.length && s.sent.all t.sent.contains &&
       s.elections.length == t.elections.length && s.elections.all t.elections.contains) := rfl
 
-/-- Everything of `toExplore (ofExplore s) == s` except the nodes: given
+/-- Everything of `toModel (ofModel s) == s` except the nodes: given
 that the reconstructed nodes (and their hash) are `==` to `s`'s, and that `s`
 has duplicate-free `sent` and `elections` with the hash sum it is maintained
-as, the explorer's `BEq` holds. The nodes are the part this file cannot
+as, the model's `BEq` holds. The nodes are the part this file cannot
 prove: see the module doc. -/
-theorem toExplore_ofExplore_beq_of_nodes (s : State) (hsent : s.sent.Nodup) (hel : s.elections.Nodup)
+theorem toModel_ofModel_beq_of_nodes (s : State) (hsent : s.sent.Nodup) (hel : s.elections.Nodup)
     (hh : s.sentHash = hashSum s.sent)
-    (hnodes : ((toExplore (ofExplore s)).nodes == s.nodes) = true)
-    (hnh : (toExplore (ofExplore s)).nodesHash = s.nodesHash) : toExplore (ofExplore s) == s := by
+    (hnodes : ((toModel (ofModel s)).nodes == s.nodes) = true)
+    (hnh : (toModel (ofModel s)).nodesHash = s.nodesHash) : toModel (ofModel s) == s := by
   have hp : (canonPackets s.sent).Perm s.sent :=
     (List.perm_ext_iff_of_nodup (canonPackets_nodup _) hsent).2 fun x => canonPackets_mem
   have he : (canonElections s.elections).Perm s.elections :=
     (List.perm_ext_iff_of_nodup (canonElections_nodup _) hel).2 fun x => canonElections_mem
-  have e2 : (toExplore (ofExplore s)).sentHash = s.sentHash := by
+  have e2 : (toModel (ofModel s)).sentHash = s.sentHash := by
     show hashSum (canonPackets s.sent) = s.sentHash
     rw [hh]; exact Examples.CanonSim.foldl_add_perm hash hp
-  have e5 : (toExplore (ofExplore s)).sent.all s.sent.contains = true := by
+  have e5 : (toModel (ofModel s)).sent.all s.sent.contains = true := by
     simp only [List.all_eq_true, List.contains_iff_mem]
     intro x hx; exact canonPackets_mem.1 hx
-  have e7 : (toExplore (ofExplore s)).elections.all s.elections.contains = true := by
+  have e7 : (toModel (ofModel s)).elections.all s.elections.contains = true := by
     simp only [List.all_eq_true, List.contains_iff_mem]
     intro x hx; exact canonElections_mem.1 hx
   rw [state_beq_eq]
-  have t1 : (toExplore (ofExplore s)).timeouts = s.timeouts := rfl
-  have t2 : (toExplore (ofExplore s)).heartbeats = s.heartbeats := rfl
-  have t3 : (toExplore (ofExplore s)).requests = s.requests := rfl
-  have t4 : (toExplore (ofExplore s)).restarts = s.restarts := rfl
-  have l1 : (toExplore (ofExplore s)).sent.length = s.sent.length := hp.length_eq
-  have l2 : (toExplore (ofExplore s)).elections.length = s.elections.length := he.length_eq
+  have t1 : (toModel (ofModel s)).timeouts = s.timeouts := rfl
+  have t2 : (toModel (ofModel s)).heartbeats = s.heartbeats := rfl
+  have t3 : (toModel (ofModel s)).requests = s.requests := rfl
+  have t4 : (toModel (ofModel s)).restarts = s.restarts := rfl
+  have l1 : (toModel (ofModel s)).sent.length = s.sent.length := hp.length_eq
+  have l2 : (toModel (ofModel s)).elections.length = s.elections.length := he.length_eq
   simp [hnh, e2, hnodes, e5, e7, l1, l2, t1, t2, t3, t4]
 
 /-! ## Injectivity of `packetKey` -/
@@ -1041,9 +1041,9 @@ theorem step_preserves {n : Node} (h : NodeWF n) (hid : n.id < 3)
             h1 (by rw [hid_obs]; exact h2) (by rw [hpeers_obs]; exact h3) t i s
           exact ⟨hWF, hid2.trans hid_obs, hpeers2.trans hpeers_obs, hpack⟩
 
-/-! ## Well-formedness of explorer-reachable states -/
+/-! ## Well-formedness of model-reachable states -/
 
-/-- Well-formed explorer states: what `State.init` and `State.send`/`apply`
+/-- Well-formed model states: what `State.init` and `State.send`/`apply`
 maintain (as for Paxos, plus Raft's `elections` ghost, the node shape in a
 3-node cluster, and the bounds on sent packets). -/
 structure WF (s : State) : Prop where
@@ -1235,7 +1235,7 @@ theorem mem_forIn_subset {α : Type} (p : Packet)
           rw [hr]
           exact h
 
-/-- The explorer only lists deliveries of packets already sent. -/
+/-- The model only lists deliveries of packets already sent. -/
 theorem mem_events_deliver {s : State} {p : Packet}
     (h : Ev.deliver p ∈ events cfg s) : p ∈ s.sent := by
   simp [events] at h
@@ -1289,7 +1289,7 @@ theorem apply_wf (s : State) (h : WF s) (i : Nat) (e : Event)
         exact foldl_send_wf out (s.setNode i n n') (fun q hq => hpack q (by rw [hstep]; exact hq)) hset
 
 theorem step_wf (s : State) (e : Ev) (h : WF s) (he : e ∈ events cfg s) :
-    WF (Examples.Explore.Raft.step Examples.Raft.step s e) := by
+    WF (Examples.Model.Raft.step Examples.Raft.step s e) := by
   cases e with
   | timeout i =>
       have h2 := apply_wf s h i .electionTimeout (by simp)
@@ -1306,7 +1306,7 @@ theorem step_wf (s : State) (e : Ev) (h : WF s) (he : e ∈ events cfg s) :
   | restart i =>
       cases hn : s.nodes[i]? with
       | none =>
-          simp only [Examples.Explore.Raft.step, hn]
+          simp only [Examples.Model.Raft.step, hn]
           exact ⟨h.nodupSent, h.nodupElections, h.sentHashEq, h.nodesHashEq, h.nodesWF,
             h.nodesLen, h.packetsWF⟩
       | some n =>
@@ -1316,7 +1316,7 @@ theorem step_wf (s : State) (e : Ev) (h : WF s) (he : e ∈ events cfg s) :
              fun k hk => (List.not_mem_nil hk).elim,
              fun k hk => (List.not_mem_nil hk).elim⟩
           have h2 := setNode_wf (n' := n.restart) s h hn ⟨hid_eq, hpeers_eq, hr⟩
-          simp only [Examples.Explore.Raft.step, hn]
+          simp only [Examples.Model.Raft.step, hn]
           exact ⟨h2.nodupSent, h2.nodupElections, h2.sentHashEq, h2.nodesHashEq, h2.nodesWF,
             h2.nodesLen, h2.packetsWF⟩
   | deliver p =>
@@ -1345,7 +1345,7 @@ theorem init_wf : WF (State.init cfg) := by
     refine ⟨rfl, rfl, sorted_empty, sorted_empty, fun k hk => (List.not_mem_nil hk).elim,
       fun k hk => (List.not_mem_nil hk).elim⟩
 
-theorem explReach_wf {s : State} (h : ExplReach s) : WF s := by
+theorem modelReach_wf {s : State} (h : ModelReach s) : WF s := by
   induction h with
   | init => exact init_wf
   | step _ he ih => exact step_wf _ _ ih he
@@ -1395,8 +1395,8 @@ theorem list_beq_map_rebuilt : ∀ (l : List Node), (∀ n ∈ l, n.peers.Nodup)
       rfl
 
 theorem nodes_beq_rebuilt (s : State) (h : WF s) :
-    ((toExplore (ofExplore s)).nodes == s.nodes) = true := by
-  have h1 : (toExplore (ofExplore s)).nodes.toList == s.nodes.toList := by
+    ((toModel (ofModel s)).nodes == s.nodes) = true := by
+  have h1 : (toModel (ofModel s)).nodes.toList == s.nodes.toList := by
     show ((s.nodes.toList.map cnodeOf).map nodeOfC) == s.nodes.toList
     rw [List.map_map]
     exact list_beq_map_rebuilt s.nodes.toList (fun n hn => peers_nodup_of_wf h hn)
@@ -1420,7 +1420,7 @@ theorem foldl_nodeHash_map_rebuilt : ∀ (l : List Node) (k : Nat),
         foldl_nodeHash_map_rebuilt t (k + 1) (fun n hn => h n (List.mem_cons_of_mem _ hn))]
 
 theorem nodesHash_rebuilt (s : State) (h : WF s) :
-    (toExplore (ofExplore s)).nodesHash = s.nodesHash := by
+    (toModel (ofModel s)).nodesHash = s.nodesHash := by
   rw [h.nodesHashEq]
   show (((s.nodes.toList.map cnodeOf).map nodeOfC).zipIdx).foldl
       (fun h p => h + nodeHash p.2 p.1) 0 =
@@ -1429,15 +1429,15 @@ theorem nodesHash_rebuilt (s : State) (h : WF s) :
   exact foldl_nodeHash_map_rebuilt s.nodes.toList 0 (fun n hn => peers_nodup_of_wf h hn)
 
 /-- The strongest form of (a) for this machine: on every well-formed
-state, `toExplore (ofExplore s) == s` under the explorer's own `BEq`. -/
-theorem toExplore_ofExplore_beq (s : State) (h : WF s) : toExplore (ofExplore s) == s :=
-  toExplore_ofExplore_beq_of_nodes s h.nodupSent h.nodupElections h.sentHashEq
+state, `toModel (ofModel s) == s` under the model's own `BEq`. -/
+theorem toModel_ofModel_beq (s : State) (h : WF s) : toModel (ofModel s) == s :=
+  toModel_ofModel_beq_of_nodes s h.nodupSent h.nodupElections h.sentHashEq
     (nodes_beq_rebuilt s h) (nodesHash_rebuilt s h)
 
-theorem toExplore_ofExplore_beq_of_reach {s : State} (h : ExplReach s) :
-    toExplore (ofExplore s) == s := toExplore_ofExplore_beq s (explReach_wf h)
+theorem toModel_ofModel_beq_of_reach {s : State} (h : ModelReach s) :
+    toModel (ofModel s) == s := toModel_ofModel_beq s (modelReach_wf h)
 
-/-! ## (a) `ofExplore` respects the explorer's `BEq` -/
+/-! ## (a) `ofModel` respects the model's `BEq` -/
 
 theorem mem_iff_of_length_all {α : Type} [BEq α] [LawfulBEq α] {l₁ l₂ : List α}
     (hnd : l₁.Nodup) (hlen : l₁.length = l₂.length)
@@ -1485,9 +1485,9 @@ theorem map_cnodeOf_eq_of_beq : ∀ {l₁ l₂ : List Node}, (l₁ == l₂) = tr
       obtain ⟨h2a, h2t⟩ := h2
       simp only [List.map_cons, cnodeOf_eq_of_node_beq h2a, map_cnodeOf_eq_of_beq h2t]
 
-theorem ofExplore_congr (s t : State) (hs : s.sent.Nodup) (ht : t.sent.Nodup)
+theorem ofModel_congr (s t : State) (hs : s.sent.Nodup) (ht : t.sent.Nodup)
     (hes : s.elections.Nodup) (het : t.elections.Nodup) (h : s == t) (l : List String) :
-    ofExplore s l = ofExplore t l := by
+    ofModel s l = ofModel t l := by
   rw [state_beq_eq] at h
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.contains_iff_mem] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨-, -⟩, htimeouts⟩, hheartbeats⟩, hrequests⟩, hrestarts⟩, hnodes⟩,
@@ -1503,7 +1503,7 @@ theorem ofExplore_congr (s t : State) (hs : s.sent.Nodup) (ht : t.sent.Nodup)
     have h2 : (s.nodes.toList == t.nodes.toList) = true := by
       rw [← Leanto.Core.AsOp.arrEq]; exact hnodes
     exact map_cnodeOf_eq_of_beq h2
-  simp only [ofExplore, hc1, hc2, hnodesMap, htimeouts, hheartbeats, hrequests, hrestarts]
+  simp only [ofModel, hc1, hc2, hnodesMap, htimeouts, hheartbeats, hrequests, hrestarts]
 
 /-! ## The rebuilt node is related to the original -/
 
@@ -1559,16 +1559,16 @@ theorem cnodeOf_eq_of_rel {a b : Node} (h : NodeRel a b) : cnodeOf a = cnodeOf b
     rw [h.peers]
     exact List.map_congr_left fun k _ => h.matchEq k
 
-/-- Two explorer states with the same node canonical forms, the same sets
+/-- Two model states with the same node canonical forms, the same sets
 of sent packets and elections, and the same counters have the same
 canonical state. -/
-theorem ofExplore_eq_of {s t : State} (hlen : s.nodes.size = t.nodes.size)
+theorem ofModel_eq_of {s t : State} (hlen : s.nodes.size = t.nodes.size)
     (hcnode : ∀ (j : Nat) (a b : Node), s.nodes[j]? = some a → t.nodes[j]? = some b → cnodeOf a = cnodeOf b)
     (hmem : ∀ x, x ∈ s.sent ↔ x ∈ t.sent)
     (hemem : ∀ x, x ∈ s.elections ↔ x ∈ t.elections)
     (htime : s.timeouts = t.timeouts) (hbeat : s.heartbeats = t.heartbeats)
     (hreq : s.requests = t.requests) (hrest : s.restarts = t.restarts)
-    (l : List String) : ofExplore s l = ofExplore t l := by
+    (l : List String) : ofModel s l = ofModel t l := by
   have hnodesMap : s.nodes.toList.map cnodeOf = t.nodes.toList.map cnodeOf := by
     apply List.ext_getElem
     · simp [hlen]
@@ -1586,9 +1586,9 @@ theorem ofExplore_eq_of {s t : State} (hlen : s.nodes.size = t.nodes.size)
     exact Examples.CanonSim.canonBy_eq_of_mem_iff packetKey (fun a b => packetKey_inj) hmem
   have hc2 : canonElections s.elections = canonElections t.elections :=
     canonElections_eq_of_mem_iff hemem
-  simp only [ofExplore, hc1, hc2, hnodesMap, htime, hbeat, hreq, hrest]
+  simp only [ofModel, hc1, hc2, hnodesMap, htime, hbeat, hreq, hrest]
 
-/-! ## The explorer's step does not depend on map shapes -/
+/-! ## The model's step does not depend on map shapes -/
 
 theorem mem_send {s : State} {p x : Packet} : x ∈ (s.send p).sent ↔ x ∈ s.sent ∨ x = p := by
   unfold State.send
@@ -1783,25 +1783,25 @@ theorem step_congr {s t : State} (hlen : s.nodes.size = t.nodes.size)
     (htime : s.timeouts = t.timeouts) (hbeat : s.heartbeats = t.heartbeats)
     (hreq : s.requests = t.requests) (hrest : s.restarts = t.restarts)
     (e : Ev) (l : List String) :
-    ofExplore (Examples.Explore.Raft.step Examples.Raft.step s e) l =
-      ofExplore (Examples.Explore.Raft.step Examples.Raft.step t e) l := by
+    ofModel (Examples.Model.Raft.step Examples.Raft.step s e) l =
+      ofModel (Examples.Model.Raft.step Examples.Raft.step t e) l := by
   cases e with
   | timeout i =>
       have h := apply_rel hlen hnode hmem hemem htime hbeat hreq hrest i .electionTimeout
-      exact ofExplore_eq_of (s := Examples.Explore.Raft.step Examples.Raft.step s (.timeout i))
-        (t := Examples.Explore.Raft.step Examples.Raft.step t (.timeout i))
+      exact ofModel_eq_of (s := Examples.Model.Raft.step Examples.Raft.step s (.timeout i))
+        (t := Examples.Model.Raft.step Examples.Raft.step t (.timeout i))
         h.2.2.2.2.2.2.2 h.1 h.2.1 h.2.2.1 (by show s.timeouts + 1 = t.timeouts + 1; rw [htime]) h.2.2.2.2.1
         h.2.2.2.2.2.1 h.2.2.2.2.2.2.1 l
   | heartbeat i =>
       have h := apply_rel hlen hnode hmem hemem htime hbeat hreq hrest i .heartbeat
-      exact ofExplore_eq_of (s := Examples.Explore.Raft.step Examples.Raft.step s (.heartbeat i))
-        (t := Examples.Explore.Raft.step Examples.Raft.step t (.heartbeat i))
+      exact ofModel_eq_of (s := Examples.Model.Raft.step Examples.Raft.step s (.heartbeat i))
+        (t := Examples.Model.Raft.step Examples.Raft.step t (.heartbeat i))
         h.2.2.2.2.2.2.2 h.1 h.2.1 h.2.2.1 h.2.2.2.1 (by show s.heartbeats + 1 = t.heartbeats + 1; rw [hbeat])
         h.2.2.2.2.2.1 h.2.2.2.2.2.2.1 l
   | request i cmd =>
       have h := apply_rel hlen hnode hmem hemem htime hbeat hreq hrest i (.clientRequest cmd)
-      exact ofExplore_eq_of (s := Examples.Explore.Raft.step Examples.Raft.step s (.request i cmd))
-        (t := Examples.Explore.Raft.step Examples.Raft.step t (.request i cmd))
+      exact ofModel_eq_of (s := Examples.Model.Raft.step Examples.Raft.step s (.request i cmd))
+        (t := Examples.Model.Raft.step Examples.Raft.step t (.request i cmd))
         h.2.2.2.2.2.2.2 h.1 h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1
         (by show s.requests + 1 = t.requests + 1; rw [hreq]) h.2.2.2.2.2.2.1 l
   | restart i =>
@@ -1809,8 +1809,8 @@ theorem step_congr {s t : State} (hlen : s.nodes.size = t.nodes.size)
       | none =>
         cases ht : t.nodes[i]? with
         | none =>
-          simp only [Examples.Explore.Raft.step, hs, ht]
-          exact ofExplore_eq_of hlen (fun j x y hx hy => (hnode j x y hx hy).2.2.2) hmem hemem
+          simp only [Examples.Model.Raft.step, hs, ht]
+          exact ofModel_eq_of hlen (fun j x y hx hy => (hnode j x y hx hy).2.2.2) hmem hemem
             htime hbeat hreq hrest l
         | some b =>
           have hi_t : i < t.nodes.size := (Array.getElem?_eq_some_iff.1 ht).1
@@ -1835,35 +1835,35 @@ theorem step_congr {s t : State} (hlen : s.nodes.size = t.nodes.size)
             unfold State.setNode; dsimp only; split <;> simp
           have hsize_t : (t.setNode i b b.restart).nodes.size = t.nodes.size := by
             unfold State.setNode; dsimp only; split <;> simp
-          simp only [Examples.Explore.Raft.step, hs, ht]
-          exact ofExplore_eq_of (s := { s.setNode i a a.restart with restarts := s.restarts + 1 })
+          simp only [Examples.Model.Raft.step, hs, ht]
+          exact ofModel_eq_of (s := { s.setNode i a a.restart with restarts := s.restarts + 1 })
             (t := { t.setNode i b b.restart with restarts := t.restarts + 1 }) (by
             show (s.setNode i a a.restart).nodes.size = (t.setNode i b b.restart).nodes.size
             rw [hsize_s, hsize_t]; exact hlen) hset.1 hmem hset.2
             htime hbeat hreq (by show s.restarts + 1 = t.restarts + 1; rw [hrest]) l
   | deliver p =>
       have h := apply_rel hlen hnode hmem hemem htime hbeat hreq hrest p.dst (.recv p)
-      exact ofExplore_eq_of h.2.2.2.2.2.2.2 h.1 h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1
+      exact ofModel_eq_of h.2.2.2.2.2.2.2 h.1 h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1
         h.2.2.2.2.2.1 h.2.2.2.2.2.2.1 l
 
-/-! ## The machine's step is the explorer's step on the original state -/
+/-! ## The machine's step is the model's step on the original state -/
 
-theorem stepSt_ofExplore (s : State) (hs : WF s) (e : Ev)
-    (hen : e ∈ events cfg (toExplore (ofExplore s))) :
-    ∃ l, stepSt (ofExplore s) e =
-      some (ofExplore (Examples.Explore.Raft.step Examples.Raft.step s e) l) := by
-  obtain ⟨l, hl⟩ := stepSt_of_enabled (ofExplore s) e hen
+theorem stepSt_ofModel (s : State) (hs : WF s) (e : Ev)
+    (hen : e ∈ events cfg (toModel (ofModel s))) :
+    ∃ l, stepSt (ofModel s) e =
+      some (ofModel (Examples.Model.Raft.step Examples.Raft.step s e) l) := by
+  obtain ⟨l, hl⟩ := stepSt_of_enabled (ofModel s) e hen
   refine ⟨l, hl.trans ?_⟩
   congr 1
   apply step_congr
-  · simp [toExplore, ofExplore, mkSt]
+  · simp [toModel, ofModel, mkSt]
   · intro i a b ha hb
     have hab : a = nodeOfC (cnodeOf b) := by
-      have h1 : (toExplore (ofExplore s)).nodes.toList[i]? = some a := by
+      have h1 : (toModel (ofModel s)).nodes.toList[i]? = some a := by
         rw [Array.getElem?_toList]; exact ha
       have h2 : s.nodes.toList[i]? = some b := by
         rw [Array.getElem?_toList]; exact hb
-      simp only [toExplore, ofExplore, mkSt, Array.toArray_toList, List.map_map, List.getElem?_map,
+      simp only [toModel, ofModel, mkSt, Array.toArray_toList, List.map_map, List.getElem?_map,
         h2, Option.map_some] at h1
       exact (Option.some.inj h1).symm
     obtain ⟨-, -, hbWF⟩ := hs.nodesWF i b hb
@@ -1881,25 +1881,25 @@ theorem stepSt_ofExplore (s : State) (hs : WF s) (e : Ev)
   · rfl
 
 /-- What `Faithful` still needs once the step congruence above is used: the
-three facts that are about the protocol or the explorer's `events` loop, and
+three facts that are about the protocol or the model's `events` loop, and
 so are only checked (`tests/machine/canon.sh`), not proved here:
 
-* `hin`: the machine's input list covers every event the explorer lists
+* `hin`: the machine's input list covers every event the model lists
   (the alphabet is complete for the bounds);
-* `henabled`: the machine's step is enabled at `toExplore (ofExplore s)`
-  exactly on the explorer's events at `s`;
+* `henabled`: the machine's step is enabled at `toModel (ofModel s)`
+  exactly on the model's events at `s`;
 * `hlapse`: no step of `Examples.Raft.step` breaks a transition spec, so
   the ghost `lapses` stay empty. -/
 structure Residual : Prop where
-  hin : ∀ s, ExplReach s → ∀ e ∈ events cfg s, e ∈ raftElection.inputs
-  henabled : ∀ s, ExplReach s → ∀ e,
-    e ∈ events cfg (toExplore (ofExplore s)) ↔ e ∈ events cfg s
-  hlapse : ∀ s, ExplReach s → ∀ e ∈ events cfg s, ∀ l,
-    stepSt (ofExplore s) e = some (ofExplore (Examples.Explore.Raft.step Examples.Raft.step s e) l) →
+  hin : ∀ s, ModelReach s → ∀ e ∈ events cfg s, e ∈ raftElection.inputs
+  henabled : ∀ s, ModelReach s → ∀ e,
+    e ∈ events cfg (toModel (ofModel s)) ↔ e ∈ events cfg s
+  hlapse : ∀ s, ModelReach s → ∀ e ∈ events cfg s, ∀ l,
+    stepSt (ofModel s) e = some (ofModel (Examples.Model.Raft.step Examples.Raft.step s e) l) →
       l = []
 
-/-- The one invariant with an explorer counterpart agrees on every state. -/
-theorem electionSafe_ofExplore (s : State) : electionSafe (ofExplore s) = electionSafety s := by
+/-- The one invariant with a model counterpart agrees on every state. -/
+theorem electionSafe_ofModel (s : State) : electionSafe (ofModel s) = electionSafety s := by
   have hm : ∀ x, x ∈ canonElections s.elections ↔ x ∈ s.elections := fun x => canonElections_mem
   have hall : ∀ (a : Nat × Nat), (canonElections s.elections).all (fun b => a.1 != b.1 || a.2 == b.2) =
       s.elections.all (fun b => a.1 != b.1 || a.2 == b.2) := by
@@ -1938,23 +1938,23 @@ theorem electionSafe_ofExplore (s : State) : electionSafe (ofExplore s) = electi
       exact hs2 a ((hm a).1 ha)
     simp [h1, h2]
 
-/-- The machine simulates the explorer's model: the three one-step
-facts of `Examples.CanonSim.reachable_iff`, at explorer-reachable states. -/
+/-- The machine simulates the model's model: the three one-step
+facts of `Examples.CanonSim.reachable_iff`, at model-reachable states. -/
 structure Faithful : Prop where
-  hin : ∀ s, ExplReach s → ∀ e ∈ events cfg s, e ∈ raftElection.inputs
-  hfwd : ∀ s, ExplReach s → ∀ e ∈ events cfg s,
-    raftElection.step (ofExplore s) e = some (ofExplore (Examples.Explore.Raft.step Examples.Raft.step s e))
-  hback : ∀ s, ExplReach s → ∀ e ∈ raftElection.inputs,
-    (raftElection.step (ofExplore s) e).isSome = true → e ∈ events cfg s
+  hin : ∀ s, ModelReach s → ∀ e ∈ events cfg s, e ∈ raftElection.inputs
+  hfwd : ∀ s, ModelReach s → ∀ e ∈ events cfg s,
+    raftElection.step (ofModel s) e = some (ofModel (Examples.Model.Raft.step Examples.Raft.step s e))
+  hback : ∀ s, ModelReach s → ∀ e ∈ raftElection.inputs,
+    (raftElection.step (ofModel s) e).isSome = true → e ∈ events cfg s
 
 theorem reachable_iff (h : Faithful) (m : St) :
-    raftElection.Reachable m ↔ ∃ s, ExplReach s ∧ ofExplore s = m :=
-  Examples.CanonSim.reachable_iff _ _ _ raftElection ofExplore rfl h.hin h.hfwd h.hback m
+    raftElection.Reachable m ↔ ∃ s, ModelReach s ∧ ofModel s = m :=
+  Examples.CanonSim.reachable_iff _ _ _ raftElection ofModel rfl h.hin h.hfwd h.hback m
 
 theorem faithful_of_residual (r : Residual) : Faithful where
   hin := r.hin
   hfwd s hs e he := by
-    obtain ⟨l, hl⟩ := stepSt_ofExplore s (explReach_wf hs) e ((r.henabled s hs e).2 he)
+    obtain ⟨l, hl⟩ := stepSt_ofModel s (modelReach_wf hs) e ((r.henabled s hs e).2 he)
     rw [show l = [] from r.hlapse s hs e he l hl] at hl
     exact hl
   hback s hs e _ hsome := (r.henabled s hs e).1 ((stepSt_isSome_iff _ e).1 hsome)

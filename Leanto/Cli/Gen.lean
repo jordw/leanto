@@ -56,7 +56,7 @@ structure Opts where
   tsImports : String := "ts"
   /-- `--emit-schema <file>`: also write the public interface as JSON there. -/
   emitSchema : Option String := none
-  /-- `--proofs`, `--explored`, `--require-spec` and `--check`. -/
+  /-- `--proofs`, `--require-spec` and `--check`. -/
   contract : Leanto.Cli.ContractOptions := {}
   /-- Cross-model generation, set by `gen` itself (not an option): the
   dependency models this module uses and what their generation produced. -/
@@ -829,7 +829,7 @@ doesn't prove again. It does translate and print again, which takes little, and 
 it holds what that gives, to the byte: what is written never comes from the cache, and an entry that was
 changed, or is of other code, is proved again. (That a gen which proved it wrote the entry is taken from
 the directory: who can write there can say so, of the code that gen makes.) Not cached:
-`--check` and `--explored` (they read files the key does not cover).
+`--check` (it reads files the key does not cover).
 `LEANTO_GEN_CACHE=0` turns it off. A gen with `LEANTO_KERNEL=skip` (bin/test's default) has keys of
 its own, so it never serves a gen the kernel checks.
 -/
@@ -887,7 +887,7 @@ def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args 
   -- a gen whose kernel checks were skipped (LEANTO_KERNEL=skip) is kept under keys of its own: it
   -- is served only to another such gen, never to one the kernel checks
   let kernel := (← IO.getEnv "LEANTO_KERNEL").getD "check"
-  if o.contract.checkBlocks || !o.contract.explored.isEmpty then return none
+  if o.contract.checkBlocks then return none
   let exe ← IO.FS.readBinFile (← IO.appPath)
   -- the contracts in the comments come from the specs and proofs (`--proofs`), which the code does
   -- not import: brought up to date with their sources first, as `contractsFor` does before it
@@ -964,8 +964,6 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   let (sysroot, sp) ← Leanto.Host.setup (← Leanto.Cli.rootRef.get)
   initSearchPath sysroot sp
   Leanto.Cli.refreshBuild sysroot #[mod]
-  if o.contract.checkBlocks then
-    if !o.contract.explored.isEmpty && (← Leanto.Cli.staleRecords o.contract) then return 1
   let env ← importModules (#[{ module := mod }] ++
     (targets.map fun (t, _) => ({ module := t.imports } : Import)).toArray) {} (trustLevel := 0) (loadExts := true)
   -- only this model's own tagged declarations: gen of A does not export
@@ -1211,7 +1209,6 @@ partial def opts (codes : List String) : List String → Opts → Option Opts
   | "--package" :: p :: r, o => if codes.contains "java" then opts codes r { o with javaPackage := p.splitOn "." } else none
   | "--emit-schema" :: v :: r, o => if o.emitSchema.isNone then opts codes r { o with emitSchema := some v } else none
   | "--proofs" :: r, o => names r fun ms => if o.contract.proofs.isEmpty then some { o with contract.proofs := ms } else none
-  | "--explored" :: r, o | "--records" :: r, o => names r fun ms => if o.contract.explored.isEmpty then some { o with contract.explored := ms } else none
   | "--require-spec" :: r, o | "--require-spec=one" :: r, o => opts codes r { o with contract.requireSpec := some .one }
   | "--require-spec=any" :: r, o => opts codes r { o with contract.requireSpec := some .any }
   | "--require-spec=all" :: r, o => opts codes r { o with contract.requireSpec := some .all }
@@ -1222,7 +1219,7 @@ where
     let (ms, r) := r.span (!·.startsWith "--")
     if ms.isEmpty then none else (set ms).bind (opts codes r)
 
-def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [--to <lang> --out <dir>]... [--emit-schema <file>] [--ts-imports ts|js|bare] (TypeScript) [--module <path>] [--no-go-mod] (Go) [--rb-namespace <A::B>] (Ruby) [--package <a.b>] (Java) [--proofs <Modules...>] [--explored <records...>] [--require-spec[=one|any|all]] [--check]"
+def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [--to <lang> --out <dir>]... [--emit-schema <file>] [--ts-imports ts|js|bare] (TypeScript) [--module <path>] [--no-go-mod] (Go) [--rb-namespace <A::B>] (Ruby) [--package <a.b>] (Java) [--proofs <Modules...>] [--require-spec[=one|any|all]] [--check]"
 
 def verifyUsage : String := "usage: leanto verify <Module> <the options that it was generated with>: proves the module again, without the cache, and compares the files in --out with what was proved; writes nothing"
 
@@ -1248,8 +1245,8 @@ unsafe def main : List String → IO UInt32
     let some o := opts codes rest { verify } | IO.eprintln usage; return 2
     if verify && o.contract.checkBlocks then IO.eprintln "error: --check is for gen: verify compares the whole files"; return 2
     let c := o.contract
-    if c.proofs.isEmpty && (c.requireSpec.isSome || c.checkBlocks || !c.explored.isEmpty) then
-      IO.eprintln "error: --require-spec, --check and --explored need --proofs <Modules...>"; return 2
+    if c.proofs.isEmpty && (c.requireSpec.isSome || c.checkBlocks) then
+      IO.eprintln "error: --require-spec and --check need --proofs <Modules...>"; return 2
     gen ts mod.toName o (codes ++ rest)
   | _ => do IO.eprintln usage; return 2
 

@@ -4,8 +4,7 @@ import Lean.Data.Json
 # Contracted exports: the data
 
 What a public function's contract is, as plain data: computed by
-`Leanto.Contract` (Leanto/Contract.lean) from the specs, proofs and
-exploration records, carried to the backends on `FnDecl.contract`, printed
+`Leanto.Contract` (Leanto/Contract.lean) from the specs and proofs, carried to the backends on `FnDecl.contract`, printed
 by one renderer (`Leanto.Contract.contractLinesOf`, Leanto/ContractText.lean) and written as JSON
 by `leanto contract`. This file has no dependencies beyond JSON, so the IR
 can hold it.
@@ -18,14 +17,12 @@ namespace Leanto.Contract
 
 open Lean (Json ToJson FromJson)
 
-/-- A spec's (or an exploration's) status for a function, strongest first. -/
+/-- A spec's status for a function, strongest first. -/
 inductive Status where
   /-- A proof without `sorry` or non-standard axioms, and no assumption kit in its statement. -/
   | proved
   /-- Proved, and the statement takes an assumption kit's `Faults` as a hypothesis (M3). -/
   | provedUnderAssumptions
-  /-- Checked by a bounded exploration that a record (matching the source) names (M2). -/
-  | exploredWithinBounds
   /-- `@[leanto_unproved]`: checked by tests only. -/
   | testedOnly
   deriving Inhabited, BEq, Repr
@@ -34,21 +31,19 @@ inductive Status where
 def Status.label : Status → String
   | .proved => "proved"
   | .provedUnderAssumptions => "proved under assumptions"
-  | .exploredWithinBounds => "explored within bounds"
   | .testedOnly => "tested only"
 
-/-- The word for a function with no spec (and no exploration) at all. -/
+/-- The word for a function with no spec at all. -/
 def noneLabel : String := "none"
 
 /-- Strongest first: what `--require-spec` and a function's summary compare. -/
 def Status.rank : Status → Nat
   | .proved => 0
   | .provedUnderAssumptions => 1
-  | .exploredWithinBounds => 2
-  | .testedOnly => 3
+  | .testedOnly => 2
 
 /-- What `--require-spec` demands of a public function (docs/guide.md): `one` (the default, also `--require-spec`): a proved spec, or
-one proved under assumptions; `any`: a tested-only spec or an exploration
+one proved under assumptions; `any`: a tested-only spec
 also counts; `all`: every spec that mentions the function is proved (strictly:
 not under assumptions) and none is vacuous. -/
 inductive Gate where
@@ -111,18 +106,6 @@ and not vacuous. -/
 def SpecRef.isProof (s : SpecRef) : Bool :=
   s.status == .proved && s.vacuous.isNone
 
-/-- An exploration record (M2) naming the function: the model's step is, or
-mentions, it. Printed only from a record whose source hash matches. -/
-structure ExploredRef where
-  model : String
-  property : String
-  /-- The bounds the run used, `name value`. -/
-  bounds : Array (String × Nat) := #[]
-  states : Nat := 0
-  /-- Every reachable state within the bounds was visited (no state or depth limit cut the search). -/
-  complete : Bool := false
-  deriving Inhabited, BEq, Repr
-
 /-- A check the generated entry point runs on an argument, and the
 languages that run it (a statically typed language's types are not
 "checked at the call"). -/
@@ -149,7 +132,6 @@ structure FnContract where
   /-- Argument types that carry a refinement (a proof field, a `Fin`/`Vector` field): `p : Pos (n > 0)`. -/
   refinedTypes : Array String := #[]
   specs : Array SpecRef := #[]
-  explored : Array ExploredRef := #[]
   /-- The export takes no arguments (a constant): `--require-spec` exempts
   it, its value being in the schema. -/
   constant : Bool := false
@@ -159,11 +141,9 @@ structure FnContract where
 def translation : String := "tested against Lean (conformance vectors)"
 
 /-- The function's own status: the strongest among the specs that constrain
-it (`position = result`) and its explorations; `none` when there are no
-such. A spec that only assumes the function does not count. -/
+it (`position = result`); `none` when there are none. A spec that only assumes the function does not count. -/
 def FnContract.status (c : FnContract) : Option Status :=
   let ss := (c.specs.filter (·.position == .result)).map (·.status)
-  let ss := if c.explored.isEmpty then ss else ss.push .exploredWithinBounds
   ss.foldl (fun (acc : Option Status) s => match acc with
     | none => some s
     | some a => if s.rank < a.rank then some s else some a) none
@@ -186,11 +166,6 @@ def SpecRef.toJson (s : SpecRef) : Json :=
     (if s.kits.isEmpty then [] else [("assumptions", Lean.toJson s.kits)]) ++
     (if s.unresolved.isEmpty then [] else [("unresolved", Lean.toJson s.unresolved)])
 
-def ExploredRef.toJson (e : ExploredRef) : Json :=
-  Json.mkObj [("model", Json.str e.model), ("property", Json.str e.property),
-    ("bounds", Json.mkObj (e.bounds.toList.map fun (k, v) => (k, Json.num v))),
-    ("states", Json.num e.states), ("complete", Json.bool e.complete)]
-
 def ArgCheck.toJson (a : ArgCheck) : Json :=
   Json.mkObj [("param", Json.str a.param), ("check", Json.str a.what), ("languages", Lean.toJson a.langs)]
 
@@ -201,7 +176,6 @@ def FnContract.toJson (c : FnContract) : Json :=
     ("notCheckedAtCall", Lean.toJson c.notChecked),
     ("refinedArgumentTypes", Lean.toJson c.refinedTypes),
     ("specs", Json.arr (c.specs.map SpecRef.toJson)),
-    ("explored", Json.arr (c.explored.map ExploredRef.toJson)),
     ("translation", Json.str translation)]
 
 end Leanto.Contract

@@ -4,7 +4,7 @@ import Std.Data.HashSet
 
 /-!
 Does the canonical Paxos machine (`Examples.PaxosMachine`) behave like the
-explorer's own machine (`Examples.Explore.Paxos`)? Checked exhaustively at
+model's own machine (`Examples.Model.Paxos`)? Checked exhaustively at
 the machine's bounds (`tests/machine/canon.sh` runs this file; it throws on
 any mismatch, and every number it prints is computed here). See
 `CanonRaft.lean` for what is compared.
@@ -22,11 +22,11 @@ def verify {E St Ev : Type} [Inhabited E] [BEq E] [Hashable E] [BEq St] [Hashabl
   idx := idx.insert init 0
   vis := vis.push init
   let mut i := 0
-  let mut explorerTransitions := 0
+  let mut modelTransitions := 0
   while i < vis.size do
     let s := vis[i]!
     for e in events s do
-      explorerTransitions := explorerTransitions + 1
+      modelTransitions := modelTransitions + 1
       let s' := stepE s e
       if !idx.contains s' then
         idx := idx.insert s' vis.size
@@ -35,38 +35,38 @@ def verify {E St Ev : Type} [Inhabited E] [BEq E] [Hashable E] [BEq St] [Hashabl
   let mut image : Std.HashSet St := {}
   for s in vis do image := image.insert (f s)
   if image.size != vis.size then
-    fail s!"ofExplore is not injective on the explorer's visited set: {vis.size} states, {image.size} images"
+    fail s!"ofModel is not injective on the model's visited set: {vis.size} states, {image.size} images"
   if mVisited.length != vis.size then
-    fail s!"machine visited {mVisited.length} states, explorer {vis.size}"
+    fail s!"machine visited {mVisited.length} states, model {vis.size}"
   for m in mVisited do
-    unless image.contains m do fail "a machine state is not the image of an explorer state"
+    unless image.contains m do fail "a machine state is not the image of a model state"
   let mut checked := 0
   for s in vis do
     let c := f s
-    unless g c == s do fail "toExplore (ofExplore s) != s under the explorer's BEq"
-    unless f (g c) == c do fail "ofExplore (toExplore (ofExplore s)) != ofExplore s"
-    unless invAgree s c do fail "the invariant on St disagrees with the explorer's"
+    unless g c == s do fail "toModel (ofModel s) != s under the model's BEq"
+    unless f (g c) == c do fail "ofModel (toModel (ofModel s)) != ofModel s"
+    unless invAgree s c do fail "the invariant on St disagrees with the model's"
     let evs := events s
     for e in evs do
-      unless inputs.contains e do fail "an explorer event is outside the machine's inputs"
+      unless inputs.contains e do fail "a model event is outside the machine's inputs"
     let enabled := inputs.filter fun e => (mStep c e).isSome
     unless enabled.all evs.contains && evs.all enabled.contains do
-      fail "the machine's enabled inputs differ from the explorer's events"
+      fail "the machine's enabled inputs differ from the model's events"
     for e in evs do
       match mStep c e with
       | some c' =>
-        unless c' == f (stepE s e) do fail "the machine's step is not ofExplore of the explorer's step"
+        unless c' == f (stepE s e) do fail "the machine's step is not ofModel of the model's step"
         unless image.contains c' do fail "a machine step leaves the visited set"
       | none => fail "unreachable"
     checked := checked + evs.length
-  return s!"{vis.size} states, {explorerTransitions} explorer transitions ({checked} compared with the machine's step); ofExplore is a bijection from the explorer's visited set onto the machine's"
+  return s!"{vis.size} states, {modelTransitions} model transitions ({checked} compared with the machine's step); ofModel is a bijection from the model's visited set onto the machine's"
 
 #eval show IO Unit from do
-  let r ← verify (E := Examples.Explore.Paxos.State)
-    (Examples.Explore.Paxos.State.init cfg)
-    (Examples.Explore.Paxos.events cfg)
-    (Examples.Explore.Paxos.step Examples.Paxos.step)
-    (fun s => ofExplore s) toExplore (stepSt cfg) (inputs cfg)
+  let r ← verify (E := Examples.Model.Paxos.State)
+    (Examples.Model.Paxos.State.init cfg)
+    (Examples.Model.Paxos.events cfg)
+    (Examples.Model.Paxos.step Examples.Paxos.step)
+    (fun s => ofModel s) toModel (stepSt cfg) (inputs cfg)
     paxosAgreement.bfs.visitedList
-    (fun s c => Examples.Explore.Paxos.agreement s == agreementInv c)
+    (fun s c => Examples.Model.Paxos.agreement s == agreementInv c)
   IO.println s!"paxos canonical machine: {r}"

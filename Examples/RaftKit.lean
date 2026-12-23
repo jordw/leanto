@@ -16,9 +16,6 @@ says it as data, so that it can be checked from both sides:
   environment `Examples.RaftEnv.EnvStep Faults.spec` has exactly the runs of
   `Spec.Step`, and that election safety holds under every fault set at most
   as weak as `Faults.spec`.
-* The explorer (`leanto-kit raft report`, `Examples.Explore.RaftKit`) checks
-  the safety properties under `Faults.spec`, under stronger sets and under
-  each single weakening, and prints the shortest run that breaks one.
 * `Audit` is a monitor for the host: fed the events a host produced while
   running the generated `step` (packets sent and delivered, persistent state
   stored, restarts), it counts the faults the host actually committed and

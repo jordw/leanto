@@ -16,8 +16,7 @@ against the relational environment `Examples.RaftEnv.EnvStep` (Specs/Raft.lean):
   `Faults.spec`: the declaration allows no less than the spec.
 
 Which of the faults outside `Faults.spec` the proof actually needs is not a
-theorem here: the explorer shows, for each one, a shortest run that breaks
-a property once it is allowed (`leanto-kit raft report`).
+theorem here.
 -/
 
 namespace Examples.RaftKit.Proof

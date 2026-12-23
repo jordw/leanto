@@ -7,7 +7,7 @@ import Examples.RaftMachine
 `Examples.Raft.step` (unchanged) in a bounded model over 3 nodes with
 election timeouts and client requests: logs are no longer
 empty, so the log-replication facts are exercised. The canonical state,
-the conversion to and from the explorer's state (`Examples.Explore.Raft`),
+the conversion to and from the model's state (`Examples.Model.Raft`),
 and the node-level transition-spec lapses are `Examples.RaftMachine`'s,
 reused; this file generalises the bounds, the packet alphabet and the
 host inputs to the larger model, adds the log invariants, and declares
@@ -24,15 +24,14 @@ lower `nextIndex`. What the bounds spend instead of a heartbeat tick
 is the second election timeout: with it, a stale candidate can stand
 after `c0` has committed, which is what makes `leaderCompleteness`
 and `grantRequiresUpToDate` bite. At the same bounds plus one
-heartbeat tick, the plain machine has 74,698 states (exactly the
-explorer's complete run for that model) and the symmetry-reduced
+heartbeat tick, the plain machine has 74,698 states and the symmetry-reduced
 search 12,456; those bounds are tagged as `raftLogHeartbeat` below
 (audited at run time — the symmetry proof is for the bounds above)
 and its parallel check takes roughly half a minute on a many-core
 box, where the sequential check did not finish in 15 minutes;
 enlarging any bound multiplies the state space and the
 packet alphabet (see `alphabetLog`). The plain machine at the tagged
-bounds is cross-checked against the explorer's complete search in
+bounds is cross-checked against the model's complete search in
 `tests/machine/RaftLogAnswers.lean`, which prints every number.
 
 **Symmetry.** Raft's nodes are fully symmetric: no node id is special
@@ -56,7 +55,7 @@ with `canon` refuses it).
   `candidatesVoteForThemselves`, `packetsInAlphabet`: as before
   (`packetsInAlphabet` now against `alphabetLog`);
 * `logMatching`: two logs agreeing on an entry's index and term agree
-  up to it (the explorer's property, on canonical nodes);
+  up to it (the model's property, on canonical nodes);
 * `stateMachineSafety`: committed logs are prefixes of each other;
 * `commitWithinLog`: no node commits past the end of its log;
 * `leaderCompleteness`: no step elected a leader whose log did not
@@ -97,10 +96,10 @@ machine, printing `symmetry proved: …`.)
 namespace Examples.RaftLogMachine
 open Leanto
 open Examples.Raft
-open Examples.Explore.Raft
+open Examples.Model.Raft
 open Examples.RaftMachine
 
-abbrev Cfg := Examples.Explore.Raft.Config
+abbrev Cfg := Examples.Model.Raft.Config
 
 /-! ## Entry sequences and the packet alphabet, generalised to the bounds -/
 
@@ -274,8 +273,8 @@ def grantLapseLog (n : Node) (out : List Packet) : Ev → List String
     | _ => []
   | _ => []
 
-/-- Whether the explorer enables `e` at the canonical state `s`, read off
-the canonical fields (the same conditions as `Examples.Explore.Raft.events`,
+/-- Whether the model enables `e` at the canonical state `s`, read off
+the canonical fields (the same conditions as `Examples.Model.Raft.events`,
 checked before stepping, so the thousands of not-yet-sent deliveries in
 the alphabet are refused cheaply). A `request` is enabled only for the
 next command, `c{requests used}`, only at a leader, and only while its
@@ -291,11 +290,11 @@ def enabledLog (cfg : Cfg) (s : St) : Ev → Bool
   | .deliver p => s.sent.contains p
 
 /-- One step in the bounds `cfg`, on the canonical state directly: only
-the target node is converted to the explorer's node and back (the other
+the target node is converted to the model's node and back (the other
 nodes, and the already-canonical `sent`/`elections`, are updated in
-place), which is `Explore.Raft.step`'s step on the reconstructed state
+place), which is `Model.Raft.step`'s step on the reconstructed state
 (`tests/machine/RaftLogAnswers.lean` checks the two agree on every
-explorer transition). The budgets count the host events; the ghost
+model transition). The budgets count the host events; the ghost
 `lapses` record every transition spec the step broke (`lapsesOf`,
 `completenessLapseLog`, `grantLapseLog`). -/
 def stepLog (cfg : Cfg) (stepFn : Node → Event → Node × List Packet)
@@ -356,7 +355,7 @@ def packetOKLog (cfg : Cfg) (p : Packet) : Bool :=
 def packetsInAlphabetLog (cfg : Cfg) (s : St) : Bool :=
   s.sent.all (packetOKLog cfg)
 
-/-- Log matching, on canonical nodes (the explorer's property). -/
+/-- Log matching, on canonical nodes (the model's property). -/
 def logMatchingC (s : St) : Bool :=
   s.nodes.all fun a => s.nodes.all fun b =>
     let common := (List.range (min a.log.size b.log.size + 1)).filter
@@ -640,7 +639,7 @@ spent, as in `Examples.RaftMachine`. -/
 def machineLog (cfg : Cfg) (stepFn : Node → Event → Node × List Packet)
     (reduce : Bool) : Machine St Ev :=
   let gs := groupLog cfg
-  { init := ofExplore (State.init cfg)
+  { init := ofModel (State.init cfg)
     step := stepLog cfg stepFn
     inputs := inputsLog cfg
     invariants := invariantsLog cfg
@@ -649,10 +648,9 @@ def machineLog (cfg : Cfg) (stepFn : Node → Event → Node × List Packet)
     symAudit := if reduce then gs.map fun π => ⟨mapStLog π, mapEvLog π⟩ else [] }
 
 /-- The lane bounds: 3 nodes, 2 timeouts, 1 request, no dedicated
-heartbeat tick (the explorer model whose complete run is cross-checked
+heartbeat tick (the model whose complete run is cross-checked
 in `tests/machine/RaftLogAnswers.lean`). At the same bounds plus one
-heartbeat the plain state count is 74,698 (the explorer's own number
-for that model, `tests/explore/explore.txt`) and the symmetry-reduced
+heartbeat the plain state count is 74,698 and the symmetry-reduced
 count 12,456, but the quotient search alone takes minutes there;
 measured numbers are in the module doc. -/
 def cfgLog : Cfg := { nodes := 3, timeouts := 2, heartbeats := 0, requests := 1 }
@@ -665,12 +663,12 @@ module doc for the bounds. -/
     provedSymmetry := some "Examples.RaftLogSymmetry.raftLog_isSymmetryOnFast" }
 
 /-- `raftLog` without the reduction, at the same bounds (for the
-cross-check against the explorer and the reduced state count). -/
+cross-check against the model and the reduced state count). -/
 def raftLogPlain : Machine St Ev := machineLog cfgLog Examples.Raft.step false
 
 /-- The tagged bounds plus one heartbeat tick: 3 nodes, 2 timeouts,
 1 heartbeat, 1 request. The plain machine has 74,698 reachable
-states (the explorer's complete run for this model) and the
+states and the
 symmetry-reduced search 12,456 (both recomputed by Lean in
 `tests/machine/RaftLogHeartbeatAnswers.lean`, which the raftlog
 lane compares the CLI's counts against). No proved symmetry is

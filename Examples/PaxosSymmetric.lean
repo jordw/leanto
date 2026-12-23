@@ -1,7 +1,7 @@
 import Leanto
 import Examples.PaxosMachine
 import Examples.PaxosMachineFaithful
-import Examples.Explore.PaxosMutant
+import Examples.Model.PaxosMutant
 
 /-!
 # Paxos under `leanto check`: symmetry reduction and two proposers
@@ -19,21 +19,21 @@ under those permutations, the one with the least `key`; `symAudit` lists all
 of them, and `leanto check` verifies on every visited state that each
 commutes with the step. With 3 nodes and 2 proposers there is one such node,
 so the group is trivial: symmetry reduces nothing there, and 3 nodes with 2
-proposers exceeds 5 million states (explorer, `--max-states`) either way.
+proposers exceeds 5 million states either way.
 
 Machines (all bounded models, every result about those bounds only):
 
 * `paxosSym31`: 3 nodes, 1 proposer, reduced by swapping the two acceptors.
 * `paxosSym41`: 4 nodes, 1 proposer, reduced by the 6 permutations of the
   three acceptors. Tagged: the compiled `leanto check` explores its
-  59051 reduced states (the explorer's complete run has 354010 states)
+  59051 reduced states (354010 without the reduction)
   in a few minutes, so it fits the `paxos` lane.
 * `paxosTwoProposers`: 2 nodes, 2 proposers, no timeouts; every invariant of
   `PaxosMachine`, `agreement` among them, with both proposers live. 49696
   states; not tagged, as `leanto check` takes minutes on it: tag it to run it.
 * `paxosTwoProposersOwnValue` (`@[leanto_mutant]` of `paxosTwoProposers`): the
   same bounds with the "own value" mutant
-  (`Examples.Explore.PaxosMutant.stepOwnValue`: the proposer ignores the
+  (`Examples.Model.PaxosMutant.stepOwnValue`: the proposer ignores the
   highest accepted value in the promises) and only `agreement` as invariant:
   it must fail `agreement`, which is what makes the passing run above mean
   something.
@@ -42,10 +42,10 @@ Machines (all bounded models, every result about those bounds only):
 namespace Examples.PaxosSymmetric
 open Leanto
 open Examples.Paxos
-open Examples.Explore.Paxos
+open Examples.Model.Paxos
 open Examples.PaxosMachine
 
-abbrev Cfg := Examples.Explore.Paxos.Config
+abbrev Cfg := Examples.Model.Paxos.Config
 
 /-! ## Permutations of node ids -/
 
@@ -197,7 +197,7 @@ theorem prefOpt {α : Type} {e : α → List Nat} (he : Pref e) : Pref (eOpt e) 
       obtain ⟨h1, h2⟩ := he x y r s h
       exact ⟨by rw [h1], h2⟩
 
-/-- Ballots: round, then node (the explorer's `ballotKey`). -/
+/-- Ballots: round, then node (the model's `ballotKey`). -/
 def eBallot (b : Ballot) : List Nat := [b.round, b.node]
 
 theorem prefBallot : Pref eBallot := by
@@ -285,7 +285,7 @@ theorem prefMsg : Pref eMsg := by
       exact ⟨by rw [h1], h2⟩
     | _ => simp [eMsg] at h
 
-/-- A packet's encoding is the explorer's `packetKey`. -/
+/-- A packet's encoding is the model's `packetKey`. -/
 def ePacket (p : Packet) : List Nat := [p.src, p.dst] ++ eMsg p.msg
 
 theorem prefPacket : Pref ePacket := by
@@ -677,7 +677,7 @@ acceptor-only nodes' permutations when `reduce`. -/
 def machineOf (c : Cfg) (stepFn : Node → Event → Node × List Packet)
     (invs : List (MachineInvariant St)) (reduce : Bool) : Machine St Ev :=
   let gs := group c
-  { init := ofExplore (State.init c)
+  { init := ofModel (State.init c)
     step := stepSt c stepFn
     inputs := inputs c
     invariants := invs
@@ -715,7 +715,7 @@ own name, for its own test). -/
 /-- The same bounds with the proposer ignoring the highest accepted value
 (`stepOwnValue`): `agreement` must fail. -/
 @[leanto_mutant (of := paxosTwoProposers) (fails := "agreement")] def paxosTwoProposersOwnValue : Machine St Ev :=
-  machineOf cfg22 Examples.Explore.PaxosMutant.stepOwnValue [⟨"agreement", agreementInv⟩] false
+  machineOf cfg22 Examples.Model.PaxosMutant.stepOwnValue [⟨"agreement", agreementInv⟩] false
 
 /-- 3 nodes, 2 proposers, no timeouts (not tagged: its state space is far
 beyond a lane; see the module doc): only the one acceptor-only node, so no
@@ -1612,12 +1612,12 @@ theorem mapSt_range_id {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St}
   · rfl
   · rfl
 
-theorem wf_init (cfg : Cfg) : WF cfg (ofExplore (State.init cfg)) := by
-  have hnodes : (ofExplore (State.init cfg)).nodes =
+theorem wf_init (cfg : Cfg) : WF cfg (ofModel (State.init cfg)) := by
+  have hnodes : (ofModel (State.init cfg)).nodes =
       (List.range cfg.nodes).map (fun i => Node.init i (List.range cfg.nodes)) := by
-    simp [ofExplore, State.init, mkSt]
-  have hsent : (ofExplore (State.init cfg)).sent = [] := by
-    simp [ofExplore, State.init, mkSt, canonPackets, dedupList]
+    simp [ofModel, State.init, mkSt]
+  have hsent : (ofModel (State.init cfg)).sent = [] := by
+    simp [ofModel, State.init, mkSt, canonPackets, dedupList]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · simp [hnodes]
   · intro j n hget
@@ -1640,7 +1640,7 @@ theorem wf_init (cfg : Cfg) : WF cfg (ofExplore (State.init cfg)) := by
   · intro p hp
     rw [hsent] at hp
     simp at hp
-  · unfold ofExplore
+  · unfold ofModel
     exact canonSt_mkSt _ _ _ _
   · rw [hsent]
     simp [canonPackets, dedupList]
@@ -3180,12 +3180,12 @@ and inputs in the alphabet. -/
 theorem enabled_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
     (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs : WF cfg s) {e : Ev}
     (he : e ∈ inputs cfg) :
-    enabled cfg (toExplore (mapSt π s)) (mapEv π e) = enabled cfg (toExplore s) e := by
+    enabled cfg (toModel (mapSt π s)) (mapEv π e) = enabled cfg (toModel s) e := by
   have hlen : s.nodes.length = cfg.nodes := hs.1
   cases e with
   | propose i =>
     have hi : i < cfg.proposers := mem_inputs_propose he
-    simp [enabled, mapEv, toExplore, mapSt_nodes_getElem?_proposer hπ hPN hs hi,
+    simp [enabled, mapEv, toModel, mapSt_nodes_getElem?_proposer hπ hPN hs hi,
       List.getElem?_eq_getElem (show i < s.nodes.length by rw [hlen]; exact Nat.lt_of_lt_of_le hi hPN), mapNode, hi]
   | timeout i =>
     have hi : i < cfg.nodes := mem_inputs_timeout he
@@ -3200,12 +3200,12 @@ theorem enabled_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
       rw [List.getElem?_eq_getElem hlenM, getElem_eq_getD hlenM (Node.init 0 []), h1,
         hπ.idxOf_img hi, ← getElem_eq_getD (show i < s.nodes.length by rw [hlen]; exact hi)]
     have htime : (mapSt π s).timeouts = s.timeouts := rfl
-    simp [enabled, mapEv, toExplore, htime, hnodeM,
+    simp [enabled, mapEv, toModel, htime, hnodeM,
       List.getElem?_eq_getElem (show i < s.nodes.length by rw [hlen]; exact hi), mapNode]
     try rfl
   | deliver p =>
     have hp' : p ∈ alphabet cfg := mem_inputs_deliver he
-    simp [enabled, mapEv, toExplore, mapSt_sent_eq]
+    simp [enabled, mapEv, toModel, mapSt_sent_eq]
     simp only [canonPackets_mem, List.mem_map]
     constructor
     · rintro ⟨q, hq, hqq⟩
@@ -3227,7 +3227,7 @@ theorem getD_set_self {α : Type} {l : List α} {i : Nat} {v d : α} (h : i < l.
   simp [List.getD_eq_getElem?_getD, List.getElem?_set, h]
 
 /-- What `State.apply` does, when the node exists: nodes, sent, timeouts. -/
-theorem Explore_apply_nodes {stepFn : Node → Event → Node × List Packet}
+theorem Model_apply_nodes {stepFn : Node → Event → Node × List Packet}
     {s : State} {i : NodeId} {e : Event} {n : Node} (hn : s.nodes[i]? = some n) :
     (s.apply stepFn i e).nodes = s.nodes.set! i (stepFn n e).1 ∧
     (∀ x, x ∈ (s.apply stepFn i e).sent ↔ x ∈ s.sent ∨ x ∈ (stepFn n e).2) ∧
@@ -3242,15 +3242,15 @@ theorem Explore_apply_nodes {stepFn : Node → Event → Node × List Packet}
   rw [happly]
   exact ⟨h1.1, h2, h1.2.2⟩
 
-theorem Explore_step_nodes {stepFn : Node → Event → Node × List Packet}
+theorem Model_step_nodes {stepFn : Node → Event → Node × List Packet}
     {s : State} {e : Ev} {i : NodeId} {pe : Event} {n : Node}
-    (he : Examples.Explore.Paxos.step stepFn s e = s.apply stepFn i pe)
+    (he : Examples.Model.Paxos.step stepFn s e = s.apply stepFn i pe)
     (hn : s.nodes[i]? = some n) :
-    (Examples.Explore.Paxos.step stepFn s e).nodes = s.nodes.set! i (stepFn n pe).1 ∧
-    (∀ x, x ∈ (Examples.Explore.Paxos.step stepFn s e).sent ↔
+    (Examples.Model.Paxos.step stepFn s e).nodes = s.nodes.set! i (stepFn n pe).1 ∧
+    (∀ x, x ∈ (Examples.Model.Paxos.step stepFn s e).sent ↔
       x ∈ s.sent ∨ x ∈ (stepFn n pe).2) := by
   rw [he]
-  exact ⟨(Explore_apply_nodes hn).1, (Explore_apply_nodes hn).2.1⟩
+  exact ⟨(Model_apply_nodes hn).1, (Model_apply_nodes hn).2.1⟩
 
 theorem Array_getElem?_set!_self {α : Type} {a : Array α} {i : Nat} {v : α}
     (h : i < a.size) : (a.set! i v)[i]? = some v := by
@@ -3269,7 +3269,7 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
     (stepSt cfg Examples.Paxos.step s e).map (mapSt π) := by
   have hlen : s.nodes.length = cfg.nodes := hs.1
   have henabled := enabled_mapSt hπ hPN hs he
-  by_cases hdis : enabled cfg (toExplore s) e = true
+  by_cases hdis : enabled cfg (toModel s) e = true
   · simp only [stepSt, henabled, hdis, Bool.not_true, Bool.false_eq_true, if_false,
       ↓reduceIte, Option.map_some, Option.some.injEq]
     cases e with
@@ -3278,7 +3278,7 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
     obtain ⟨n, hn⟩ : ∃ n, s.nodes[i]? = some n :=
       ⟨s.nodes[i]'(by rw [hlen]; exact Nat.lt_of_lt_of_le hiP hPN),
         List.getElem?_eq_getElem _⟩
-    have hnOrigT : (toExplore s).nodes[i]? = some n := by simpa [toExplore] using hn
+    have hnOrigT : (toModel s).nodes[i]? = some n := by simpa [toModel] using hn
     have hidxN : i < cfg.nodes := Nat.lt_of_lt_of_le hiP hPN
     have hidxMN : i < cfg.nodes := hidxN
     have hidxM : i = img π i := (hπ.2 i hiP).symm
@@ -3297,39 +3297,39 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
         Option.some.inj (hn.symm.trans (List.getElem?_eq_getElem _))
       rw [List.getElem?_eq_getElem hlenM, getElem_eq_getD hlenM (Node.init 0 []), h1,
         ← getElem_eq_getD (show i < s.nodes.length by rw [hlen]; exact hidxN), ← hnEq]
-    have hnMapT : (toExplore (mapSt π s)).nodes[i]? = some (mapNode π n) := by
-      simpa [toExplore] using hnMapList
+    have hnMapT : (toModel (mapSt π s)).nodes[i]? = some (mapNode π n) := by
+      simpa [toModel] using hnMapList
     have hev : ∀ p, Event.propose (ownValue i) = .recv p → packetWF cfg p := by
       intro p hh
       simp at hh
     have hpropEv : ∀ v, Event.propose (ownValue i) = .propose v → i < cfg.proposers :=
       fun v _ => hiP
-    have hcoreNodes : (Examples.Explore.Paxos.step step (toExplore s) (.propose i)).nodes =
-        (toExplore s).nodes.set! i (step n (.propose (ownValue i))).1 :=
-      (Explore_apply_nodes hnOrigT).1
-    have hcoreSent : ∀ x, x ∈ (Examples.Explore.Paxos.step step (toExplore s) (.propose i)).sent ↔
+    have hcoreNodes : (Examples.Model.Paxos.step step (toModel s) (.propose i)).nodes =
+        (toModel s).nodes.set! i (step n (.propose (ownValue i))).1 :=
+      (Model_apply_nodes hnOrigT).1
+    have hcoreSent : ∀ x, x ∈ (Examples.Model.Paxos.step step (toModel s) (.propose i)).sent ↔
         x ∈ s.sent ∨ x ∈ (step n (.propose (ownValue i))).2 :=
-      (Explore_apply_nodes hnOrigT).2.1
-    have hcoreNodesM : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.propose i)).nodes =
-        (toExplore (mapSt π s)).nodes.set! i (step (mapNode π n) (.propose (ownValue i))).1 :=
-      (Explore_apply_nodes hnMapT).1
-    have hcoreSentM : ∀ x, x ∈ (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.propose i)).sent ↔
+      (Model_apply_nodes hnOrigT).2.1
+    have hcoreNodesM : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.propose i)).nodes =
+        (toModel (mapSt π s)).nodes.set! i (step (mapNode π n) (.propose (ownValue i))).1 :=
+      (Model_apply_nodes hnMapT).1
+    have hcoreSentM : ∀ x, x ∈ (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.propose i)).sent ↔
         x ∈ (mapSt π s).sent ∨ x ∈ (step (mapNode π n) (.propose (ownValue i))).2 :=
-      (Explore_apply_nodes hnMapT).2.1
-    have htimeEq : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.propose i)).timeouts =
-        (Examples.Explore.Paxos.step step (toExplore s) (.propose i)).timeouts := by
-      rw [show (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.propose i)).timeouts =
-          s.timeouts from (Explore_apply_nodes hnMapT).2.2,
-        show (Examples.Explore.Paxos.step step (toExplore s) (.propose i)).timeouts =
-          s.timeouts from (Explore_apply_nodes hnOrigT).2.2]
-    have hlookupOrig : (Examples.Explore.Paxos.step step (toExplore s) (.propose i)).nodes[i]? =
+      (Model_apply_nodes hnMapT).2.1
+    have htimeEq : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.propose i)).timeouts =
+        (Examples.Model.Paxos.step step (toModel s) (.propose i)).timeouts := by
+      rw [show (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.propose i)).timeouts =
+          s.timeouts from (Model_apply_nodes hnMapT).2.2,
+        show (Examples.Model.Paxos.step step (toModel s) (.propose i)).timeouts =
+          s.timeouts from (Model_apply_nodes hnOrigT).2.2]
+    have hlookupOrig : (Examples.Model.Paxos.step step (toModel s) (.propose i)).nodes[i]? =
         some (step n (.propose (ownValue i))).1 := by
       rw [hcoreNodes]
-      exact Array_getElem?_set!_self (by simp [toExplore, hlen]; exact Nat.lt_of_lt_of_le hiP hPN)
-    have hlookupMap : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.propose i)).nodes[i]? =
+      exact Array_getElem?_set!_self (by simp [toModel, hlen]; exact Nat.lt_of_lt_of_le hiP hPN)
+    have hlookupMap : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.propose i)).nodes[i]? =
         some (step (mapNode π n) (.propose (ownValue i))).1 := by
       rw [hcoreNodesM]
-      exact Array_getElem?_set!_self (by simp [toExplore, mapSt_nodes_eq, hlen]; exact Nat.lt_of_lt_of_le hiP hPN)
+      exact Array_getElem?_set!_self (by simp [toModel, mapSt_nodes_eq, hlen]; exact Nat.lt_of_lt_of_le hiP hPN)
 
     have hwfnode : nodeWF cfg i n := hs.2.1 i n hn
     have hstepNode : (Examples.Paxos.step (mapNode π n) (Event.propose (ownValue i))).1 =
@@ -3343,23 +3343,23 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
         (Examples.Paxos.step (mapNode π n) (Event.propose (ownValue i))).2 =
         lapsesOf n (Examples.Paxos.step n (Event.propose (ownValue i))).1 (Event.propose (ownValue i)) (Examples.Paxos.step n (Event.propose (ownValue i))).2 :=
       lapsesOf_mapNode hπ hidxN hwfnode hwfnode' hev hstepWF.2 hstepNode.2
-    have hsize : (Examples.Explore.Paxos.step step (toExplore s) (.propose i)).nodes.size = cfg.nodes := by
+    have hsize : (Examples.Model.Paxos.step step (toModel s) (.propose i)).nodes.size = cfg.nodes := by
       rw [hcoreNodes]
-      simp [toExplore, hlen]
-    have hsizeM : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.propose i)).nodes.size = cfg.nodes := by
+      simp [toModel, hlen]
+    have hsizeM : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.propose i)).nodes.size = cfg.nodes := by
       rw [hcoreNodesM]
-      simp [toExplore, mapSt_nodes_eq, hlen]
-    have hcoreNodesList : (Examples.Explore.Paxos.step step (toExplore s) (.propose i)).nodes.toList =
+      simp [toModel, mapSt_nodes_eq, hlen]
+    have hcoreNodesList : (Examples.Model.Paxos.step step (toModel s) (.propose i)).nodes.toList =
         s.nodes.set i (Examples.Paxos.step n (Event.propose (ownValue i))).1 := by
-      rw [hcoreNodes, Array_toList_set!, show (toExplore s).nodes.toList = s.nodes from by simp [toExplore]]
-    have hcoreNodesMList : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.propose i)).nodes.toList =
+      rw [hcoreNodes, Array_toList_set!, show (toModel s).nodes.toList = s.nodes from by simp [toModel]]
+    have hcoreNodesMList : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.propose i)).nodes.toList =
         (mapSt π s).nodes.set i (Examples.Paxos.step (mapNode π n) (Event.propose (ownValue i))).1 := by
-      rw [hcoreNodesM, Array_toList_set!, show (toExplore (mapSt π s)).nodes.toList = (mapSt π s).nodes from by simp [toExplore]]
-    have hnodesEq : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.propose i)).nodes.toList =
-        (mapSt π (ofExplore (Examples.Explore.Paxos.step step (toExplore s) (.propose i)) [])).nodes := by
+      rw [hcoreNodesM, Array_toList_set!, show (toModel (mapSt π s)).nodes.toList = (mapSt π s).nodes from by simp [toModel]]
+    have hnodesEq : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.propose i)).nodes.toList =
+        (mapSt π (ofModel (Examples.Model.Paxos.step step (toModel s) (.propose i)) [])).nodes := by
       rw [mapSt_nodes_eq]
-      have hlen' : (ofExplore (Examples.Explore.Paxos.step step (toExplore s) (.propose i)) []).nodes.length = cfg.nodes := by
-        simp [ofExplore, mkSt, hsize]
+      have hlen' : (ofModel (Examples.Model.Paxos.step step (toModel s) (.propose i)) []).nodes.length = cfg.nodes := by
+        simp [ofModel, mkSt, hsize]
       apply List.ext_getElem (by simp [hsizeM, hlen'])
       intro j hj1 hj2
       have hj : j < cfg.nodes := by
@@ -3373,13 +3373,13 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
           getD_set_self (show i < (mapSt π s).nodes.length by
             rw [mapSt_nodes_eq]; simp [hlen, hidxMN]),
           getD_map_range, if_pos (by rw [hlen']; exact hidxMN),
-          show (ofExplore (Examples.Explore.Paxos.step step (toExplore s) (.propose i)) []).nodes = (Examples.Explore.Paxos.step step (toExplore s) (.propose i)).nodes.toList from rfl,
+          show (ofModel (Examples.Model.Paxos.step step (toModel s) (.propose i)) []).nodes = (Examples.Model.Paxos.step step (toModel s) (.propose i)).nodes.toList from rfl,
           hidxOf, hcoreNodesList,
           getD_set_self (show i < s.nodes.length by rw [hlen]; exact hidxN),
           hstepNode.1]
       · rw [hcoreNodesMList, getD_set_of_ne hji, mapSt_nodes_getD hs hj,
           getD_map_range, if_pos (by rw [hlen']; exact hj),
-          show (ofExplore (Examples.Explore.Paxos.step step (toExplore s) (.propose i)) []).nodes = (Examples.Explore.Paxos.step step (toExplore s) (.propose i)).nodes.toList from rfl]
+          show (ofModel (Examples.Model.Paxos.step step (toModel s) (.propose i)) []).nodes = (Examples.Model.Paxos.step step (toModel s) (.propose i)).nodes.toList from rfl]
         have hne : π.idxOf j ≠ i := by
           intro hh
           apply hji
@@ -3388,8 +3388,8 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
           rw [h1]
           exact hidxM.symm
         rw [hcoreNodesList, getD_set_of_ne hne]
-    have hsentEq : canonPackets (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.propose i)).sent =
-        canonPackets ((canonPackets (Examples.Explore.Paxos.step step (toExplore s) (.propose i)).sent).map (mapPacket π)) := by
+    have hsentEq : canonPackets (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.propose i)).sent =
+        canonPackets ((canonPackets (Examples.Model.Paxos.step step (toModel s) (.propose i)).sent).map (mapPacket π)) := by
       apply canonPackets_eq_of_mem
       intro x
       simp only [canonPackets_mem, hcoreSentM, List.mem_map, mapSt_sent_eq, hcoreSent]
@@ -3412,12 +3412,12 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
     · exact hsentEq
     · exact htimeEq
     · simp [atEvent, mapEv, mapPacket, hnMapT, hlookupMap, hnOrigT, hlookupOrig,
-        hlapsesOf, hstepNode.1, ofExplore, mkSt, show ∀ t : St, (mapSt π t).lapses = t.lapses from fun t => rfl]
+        hlapsesOf, hstepNode.1, ofModel, mkSt, show ∀ t : St, (mapSt π t).lapses = t.lapses from fun t => rfl]
   | timeout i =>
     have hiN : i < cfg.nodes := mem_inputs_timeout he
     obtain ⟨n, hn⟩ : ∃ n, s.nodes[i]? = some n :=
       ⟨s.nodes[i]'(by rw [hlen]; exact hiN), List.getElem?_eq_getElem _⟩
-    have hnOrigT : (toExplore s).nodes[i]? = some n := by simpa [toExplore] using hn
+    have hnOrigT : (toModel s).nodes[i]? = some n := by simpa [toModel] using hn
     have hidxN : i < cfg.nodes := hiN
     have hidxMN : img π i < cfg.nodes := hπ.img_lt hiN
     have hidxM : img π i = img π i := rfl
@@ -3434,45 +3434,45 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
         Option.some.inj (hn.symm.trans (List.getElem?_eq_getElem _))
       rw [List.getElem?_eq_getElem hlenM, getElem_eq_getD hlenM (Node.init 0 []), h1,
         ← getElem_eq_getD (show i < s.nodes.length by rw [hlen]; exact hidxN), ← hnEq]
-    have hnMapT : (toExplore (mapSt π s)).nodes[img π i]? = some (mapNode π n) := by
-      simpa [toExplore] using hnMapList
+    have hnMapT : (toModel (mapSt π s)).nodes[img π i]? = some (mapNode π n) := by
+      simpa [toModel] using hnMapList
     have hev : ∀ p, Event.timeout = .recv p → packetWF cfg p := by
       intro p hh
       simp at hh
     have hpropEv : ∀ v, Event.timeout = .propose v → i < cfg.proposers := by
       intro v hh
       simp at hh
-    have hcoreNodes : (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)).nodes =
-        (toExplore s).nodes.set! i (step n .timeout).1 := by
-      simp [Examples.Explore.Paxos.step, (Explore_apply_nodes hnOrigT).1]
-    have hcoreSent : ∀ x, x ∈ (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)).sent ↔
+    have hcoreNodes : (Examples.Model.Paxos.step step (toModel s) (.timeout i)).nodes =
+        (toModel s).nodes.set! i (step n .timeout).1 := by
+      simp [Examples.Model.Paxos.step, (Model_apply_nodes hnOrigT).1]
+    have hcoreSent : ∀ x, x ∈ (Examples.Model.Paxos.step step (toModel s) (.timeout i)).sent ↔
         x ∈ s.sent ∨ x ∈ (step n .timeout).2 := by
       intro x
-      simp [Examples.Explore.Paxos.step, show (toExplore s).sent = s.sent from rfl, (Explore_apply_nodes hnOrigT).2.1]
-    have hcoreNodesM : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.timeout (img π i))).nodes =
-        (toExplore (mapSt π s)).nodes.set! (img π i) (step (mapNode π n) .timeout).1 := by
-      simp [Examples.Explore.Paxos.step, (Explore_apply_nodes hnMapT).1]
-    have hcoreSentM : ∀ x, x ∈ (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.timeout (img π i))).sent ↔
+      simp [Examples.Model.Paxos.step, show (toModel s).sent = s.sent from rfl, (Model_apply_nodes hnOrigT).2.1]
+    have hcoreNodesM : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.timeout (img π i))).nodes =
+        (toModel (mapSt π s)).nodes.set! (img π i) (step (mapNode π n) .timeout).1 := by
+      simp [Examples.Model.Paxos.step, (Model_apply_nodes hnMapT).1]
+    have hcoreSentM : ∀ x, x ∈ (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.timeout (img π i))).sent ↔
         x ∈ (mapSt π s).sent ∨ x ∈ (step (mapNode π n) .timeout).2 := by
       intro x
-      simp [Examples.Explore.Paxos.step, show (toExplore (mapSt π s)).sent = (mapSt π s).sent from rfl, (Explore_apply_nodes hnMapT).2.1]
-    have htimeEq : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.timeout (img π i))).timeouts =
-        (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)).timeouts := by
-      have h1 : (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)).timeouts =
+      simp [Examples.Model.Paxos.step, show (toModel (mapSt π s)).sent = (mapSt π s).sent from rfl, (Model_apply_nodes hnMapT).2.1]
+    have htimeEq : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.timeout (img π i))).timeouts =
+        (Examples.Model.Paxos.step step (toModel s) (.timeout i)).timeouts := by
+      have h1 : (Examples.Model.Paxos.step step (toModel s) (.timeout i)).timeouts =
           s.timeouts + 1 := by
-        simp [Examples.Explore.Paxos.step, show (toExplore s).timeouts = s.timeouts from rfl, (Explore_apply_nodes hnOrigT).2.2]
-      have h2 : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.timeout (img π i))).timeouts =
+        simp [Examples.Model.Paxos.step, show (toModel s).timeouts = s.timeouts from rfl, (Model_apply_nodes hnOrigT).2.2]
+      have h2 : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.timeout (img π i))).timeouts =
           s.timeouts + 1 := by
-        simp [Examples.Explore.Paxos.step, show (toExplore (mapSt π s)).timeouts = s.timeouts from rfl, (Explore_apply_nodes hnMapT).2.2]
+        simp [Examples.Model.Paxos.step, show (toModel (mapSt π s)).timeouts = s.timeouts from rfl, (Model_apply_nodes hnMapT).2.2]
       rw [h1, h2]
-    have hlookupOrig : (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)).nodes[i]? =
+    have hlookupOrig : (Examples.Model.Paxos.step step (toModel s) (.timeout i)).nodes[i]? =
         some (step n .timeout).1 := by
       rw [hcoreNodes]
-      exact Array_getElem?_set!_self (by simp [toExplore, hlen, hiN])
-    have hlookupMap : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.timeout (img π i))).nodes[img π i]? =
+      exact Array_getElem?_set!_self (by simp [toModel, hlen, hiN])
+    have hlookupMap : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.timeout (img π i))).nodes[img π i]? =
         some (step (mapNode π n) .timeout).1 := by
       rw [hcoreNodesM]
-      exact Array_getElem?_set!_self (by simp [toExplore, mapSt_nodes_eq, hlen, hπ.img_lt hiN])
+      exact Array_getElem?_set!_self (by simp [toModel, mapSt_nodes_eq, hlen, hπ.img_lt hiN])
 
     have hwfnode : nodeWF cfg i n := hs.2.1 i n hn
     have hstepNode : (Examples.Paxos.step (mapNode π n) Event.timeout).1 =
@@ -3486,23 +3486,23 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
         (Examples.Paxos.step (mapNode π n) Event.timeout).2 =
         lapsesOf n (Examples.Paxos.step n Event.timeout).1 Event.timeout (Examples.Paxos.step n Event.timeout).2 :=
       lapsesOf_mapNode hπ hidxN hwfnode hwfnode' hev hstepWF.2 hstepNode.2
-    have hsize : (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)).nodes.size = cfg.nodes := by
+    have hsize : (Examples.Model.Paxos.step step (toModel s) (.timeout i)).nodes.size = cfg.nodes := by
       rw [hcoreNodes]
-      simp [toExplore, hlen]
-    have hsizeM : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.timeout (img π i))).nodes.size = cfg.nodes := by
+      simp [toModel, hlen]
+    have hsizeM : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.timeout (img π i))).nodes.size = cfg.nodes := by
       rw [hcoreNodesM]
-      simp [toExplore, mapSt_nodes_eq, hlen]
-    have hcoreNodesList : (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)).nodes.toList =
+      simp [toModel, mapSt_nodes_eq, hlen]
+    have hcoreNodesList : (Examples.Model.Paxos.step step (toModel s) (.timeout i)).nodes.toList =
         s.nodes.set i (Examples.Paxos.step n Event.timeout).1 := by
-      rw [hcoreNodes, Array_toList_set!, show (toExplore s).nodes.toList = s.nodes from by simp [toExplore]]
-    have hcoreNodesMList : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.timeout (img π i))).nodes.toList =
+      rw [hcoreNodes, Array_toList_set!, show (toModel s).nodes.toList = s.nodes from by simp [toModel]]
+    have hcoreNodesMList : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.timeout (img π i))).nodes.toList =
         (mapSt π s).nodes.set (img π i) (Examples.Paxos.step (mapNode π n) Event.timeout).1 := by
-      rw [hcoreNodesM, Array_toList_set!, show (toExplore (mapSt π s)).nodes.toList = (mapSt π s).nodes from by simp [toExplore]]
-    have hnodesEq : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.timeout (img π i))).nodes.toList =
-        (mapSt π (ofExplore (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)) [])).nodes := by
+      rw [hcoreNodesM, Array_toList_set!, show (toModel (mapSt π s)).nodes.toList = (mapSt π s).nodes from by simp [toModel]]
+    have hnodesEq : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.timeout (img π i))).nodes.toList =
+        (mapSt π (ofModel (Examples.Model.Paxos.step step (toModel s) (.timeout i)) [])).nodes := by
       rw [mapSt_nodes_eq]
-      have hlen' : (ofExplore (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)) []).nodes.length = cfg.nodes := by
-        simp [ofExplore, mkSt, hsize]
+      have hlen' : (ofModel (Examples.Model.Paxos.step step (toModel s) (.timeout i)) []).nodes.length = cfg.nodes := by
+        simp [ofModel, mkSt, hsize]
       apply List.ext_getElem (by simp [hsizeM, hlen'])
       intro j hj1 hj2
       have hj : j < cfg.nodes := by
@@ -3516,13 +3516,13 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
           getD_set_self (show img π i < (mapSt π s).nodes.length by
             rw [mapSt_nodes_eq]; simp [hlen, hidxMN]),
           getD_map_range, if_pos (by rw [hlen']; exact hidxMN),
-          show (ofExplore (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)) []).nodes = (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)).nodes.toList from rfl,
+          show (ofModel (Examples.Model.Paxos.step step (toModel s) (.timeout i)) []).nodes = (Examples.Model.Paxos.step step (toModel s) (.timeout i)).nodes.toList from rfl,
           hidxOf, hcoreNodesList,
           getD_set_self (show i < s.nodes.length by rw [hlen]; exact hidxN),
           hstepNode.1]
       · rw [hcoreNodesMList, getD_set_of_ne hji, mapSt_nodes_getD hs hj,
           getD_map_range, if_pos (by rw [hlen']; exact hj),
-          show (ofExplore (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)) []).nodes = (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)).nodes.toList from rfl]
+          show (ofModel (Examples.Model.Paxos.step step (toModel s) (.timeout i)) []).nodes = (Examples.Model.Paxos.step step (toModel s) (.timeout i)).nodes.toList from rfl]
         have hne : π.idxOf j ≠ i := by
           intro hh
           apply hji
@@ -3530,8 +3530,8 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
             rw [← hπ.img_idxOf hj, hh]
           rw [h1]
         rw [hcoreNodesList, getD_set_of_ne hne]
-    have hsentEq : canonPackets (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.timeout (img π i))).sent =
-        canonPackets ((canonPackets (Examples.Explore.Paxos.step step (toExplore s) (.timeout i)).sent).map (mapPacket π)) := by
+    have hsentEq : canonPackets (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.timeout (img π i))).sent =
+        canonPackets ((canonPackets (Examples.Model.Paxos.step step (toModel s) (.timeout i)).sent).map (mapPacket π)) := by
       apply canonPackets_eq_of_mem
       intro x
       simp only [canonPackets_mem, hcoreSentM, List.mem_map, mapSt_sent_eq, hcoreSent]
@@ -3554,14 +3554,14 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
     · exact hsentEq
     · exact htimeEq
     · simp [atEvent, mapEv, mapPacket, hnMapT, hlookupMap, hnOrigT, hlookupOrig,
-        hlapsesOf, hstepNode.1, ofExplore, mkSt, show ∀ t : St, (mapSt π t).lapses = t.lapses from fun t => rfl]
+        hlapsesOf, hstepNode.1, ofModel, mkSt, show ∀ t : St, (mapSt π t).lapses = t.lapses from fun t => rfl]
   | deliver p =>
     have hpAlpha : p ∈ alphabet cfg := mem_inputs_deliver he
     have hpWF : packetWF cfg p := alphabet_packetWF hpAlpha
     have hdstN : p.dst < cfg.nodes := hpWF.2.1
     obtain ⟨n, hn⟩ : ∃ n, s.nodes[p.dst]? = some n :=
       ⟨s.nodes[p.dst]'(by rw [hlen]; exact hdstN), List.getElem?_eq_getElem _⟩
-    have hnOrigT : (toExplore s).nodes[p.dst]? = some n := by simpa [toExplore] using hn
+    have hnOrigT : (toModel s).nodes[p.dst]? = some n := by simpa [toModel] using hn
     have hidxN : p.dst < cfg.nodes := hdstN
     have hidxMN : img π p.dst < cfg.nodes := hπ.img_lt hdstN
     have hidxM : img π p.dst = img π p.dst := rfl
@@ -3578,8 +3578,8 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
         Option.some.inj (hn.symm.trans (List.getElem?_eq_getElem _))
       rw [List.getElem?_eq_getElem hlenM, getElem_eq_getD hlenM (Node.init 0 []), h1,
         ← getElem_eq_getD (show p.dst < s.nodes.length by rw [hlen]; exact hidxN), ← hnEq]
-    have hnMapT : (toExplore (mapSt π s)).nodes[img π p.dst]? = some (mapNode π n) := by
-      simpa [toExplore] using hnMapList
+    have hnMapT : (toModel (mapSt π s)).nodes[img π p.dst]? = some (mapNode π n) := by
+      simpa [toModel] using hnMapList
     have hev : ∀ q, Event.recv p = .recv q → packetWF cfg q := by
       intro q hh
       injection hh with hh2
@@ -3588,32 +3588,32 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
     have hpropEv : ∀ v, Event.recv p = .propose v → p.dst < cfg.proposers := by
       intro v hh
       simp at hh
-    have hcoreNodes : (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)).nodes =
-        (toExplore s).nodes.set! p.dst (step n (.recv p)).1 :=
-      (Explore_apply_nodes hnOrigT).1
-    have hcoreSent : ∀ x, x ∈ (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)).sent ↔
+    have hcoreNodes : (Examples.Model.Paxos.step step (toModel s) (.deliver p)).nodes =
+        (toModel s).nodes.set! p.dst (step n (.recv p)).1 :=
+      (Model_apply_nodes hnOrigT).1
+    have hcoreSent : ∀ x, x ∈ (Examples.Model.Paxos.step step (toModel s) (.deliver p)).sent ↔
         x ∈ s.sent ∨ x ∈ (step n (.recv p)).2 :=
-      (Explore_apply_nodes hnOrigT).2.1
-    have hcoreNodesM : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).nodes =
-        (toExplore (mapSt π s)).nodes.set! (img π p.dst) (step (mapNode π n) (.recv ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).1 :=
-      (Explore_apply_nodes hnMapT).1
-    have hcoreSentM : ∀ x, x ∈ (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).sent ↔
+      (Model_apply_nodes hnOrigT).2.1
+    have hcoreNodesM : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).nodes =
+        (toModel (mapSt π s)).nodes.set! (img π p.dst) (step (mapNode π n) (.recv ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).1 :=
+      (Model_apply_nodes hnMapT).1
+    have hcoreSentM : ∀ x, x ∈ (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).sent ↔
         x ∈ (mapSt π s).sent ∨ x ∈ (step (mapNode π n) (.recv ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).2 :=
-      (Explore_apply_nodes hnMapT).2.1
-    have htimeEq : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).timeouts =
-        (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)).timeouts := by
-      rw [show (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).timeouts =
-          s.timeouts from (Explore_apply_nodes hnMapT).2.2,
-        show (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)).timeouts =
-          s.timeouts from (Explore_apply_nodes hnOrigT).2.2]
-    have hlookupOrig : (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)).nodes[p.dst]? =
+      (Model_apply_nodes hnMapT).2.1
+    have htimeEq : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).timeouts =
+        (Examples.Model.Paxos.step step (toModel s) (.deliver p)).timeouts := by
+      rw [show (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).timeouts =
+          s.timeouts from (Model_apply_nodes hnMapT).2.2,
+        show (Examples.Model.Paxos.step step (toModel s) (.deliver p)).timeouts =
+          s.timeouts from (Model_apply_nodes hnOrigT).2.2]
+    have hlookupOrig : (Examples.Model.Paxos.step step (toModel s) (.deliver p)).nodes[p.dst]? =
         some (step n (.recv p)).1 := by
       rw [hcoreNodes]
-      exact Array_getElem?_set!_self (by simp [toExplore, hlen, hdstN])
-    have hlookupMap : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).nodes[img π p.dst]? =
+      exact Array_getElem?_set!_self (by simp [toModel, hlen, hdstN])
+    have hlookupMap : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).nodes[img π p.dst]? =
         some (step (mapNode π n) (.recv ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).1 := by
       rw [hcoreNodesM]
-      exact Array_getElem?_set!_self (by simp [toExplore, mapSt_nodes_eq, hlen, hπ.img_lt hdstN])
+      exact Array_getElem?_set!_self (by simp [toModel, mapSt_nodes_eq, hlen, hπ.img_lt hdstN])
 
     have hwfnode : nodeWF cfg p.dst n := hs.2.1 p.dst n hn
     have hstepNode : (Examples.Paxos.step (mapNode π n) (Event.recv ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).1 =
@@ -3627,23 +3627,23 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
         (Examples.Paxos.step (mapNode π n) (Event.recv ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).2 =
         lapsesOf n (Examples.Paxos.step n (Event.recv p)).1 (Event.recv p) (Examples.Paxos.step n (Event.recv p)).2 :=
       lapsesOf_mapNode hπ hidxN hwfnode hwfnode' hev hstepWF.2 hstepNode.2
-    have hsize : (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)).nodes.size = cfg.nodes := by
+    have hsize : (Examples.Model.Paxos.step step (toModel s) (.deliver p)).nodes.size = cfg.nodes := by
       rw [hcoreNodes]
-      simp [toExplore, hlen]
-    have hsizeM : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).nodes.size = cfg.nodes := by
+      simp [toModel, hlen]
+    have hsizeM : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).nodes.size = cfg.nodes := by
       rw [hcoreNodesM]
-      simp [toExplore, mapSt_nodes_eq, hlen]
-    have hcoreNodesList : (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)).nodes.toList =
+      simp [toModel, mapSt_nodes_eq, hlen]
+    have hcoreNodesList : (Examples.Model.Paxos.step step (toModel s) (.deliver p)).nodes.toList =
         s.nodes.set p.dst (Examples.Paxos.step n (Event.recv p)).1 := by
-      rw [hcoreNodes, Array_toList_set!, show (toExplore s).nodes.toList = s.nodes from by simp [toExplore]]
-    have hcoreNodesMList : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).nodes.toList =
+      rw [hcoreNodes, Array_toList_set!, show (toModel s).nodes.toList = s.nodes from by simp [toModel]]
+    have hcoreNodesMList : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).nodes.toList =
         (mapSt π s).nodes.set (img π p.dst) (Examples.Paxos.step (mapNode π n) (Event.recv ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).1 := by
-      rw [hcoreNodesM, Array_toList_set!, show (toExplore (mapSt π s)).nodes.toList = (mapSt π s).nodes from by simp [toExplore]]
-    have hnodesEq : (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).nodes.toList =
-        (mapSt π (ofExplore (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)) [])).nodes := by
+      rw [hcoreNodesM, Array_toList_set!, show (toModel (mapSt π s)).nodes.toList = (mapSt π s).nodes from by simp [toModel]]
+    have hnodesEq : (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).nodes.toList =
+        (mapSt π (ofModel (Examples.Model.Paxos.step step (toModel s) (.deliver p)) [])).nodes := by
       rw [mapSt_nodes_eq]
-      have hlen' : (ofExplore (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)) []).nodes.length = cfg.nodes := by
-        simp [ofExplore, mkSt, hsize]
+      have hlen' : (ofModel (Examples.Model.Paxos.step step (toModel s) (.deliver p)) []).nodes.length = cfg.nodes := by
+        simp [ofModel, mkSt, hsize]
       apply List.ext_getElem (by simp [hsizeM, hlen'])
       intro j hj1 hj2
       have hj : j < cfg.nodes := by
@@ -3657,13 +3657,13 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
           getD_set_self (show img π p.dst < (mapSt π s).nodes.length by
             rw [mapSt_nodes_eq]; simp [hlen, hidxMN]),
           getD_map_range, if_pos (by rw [hlen']; exact hidxMN),
-          show (ofExplore (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)) []).nodes = (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)).nodes.toList from rfl,
+          show (ofModel (Examples.Model.Paxos.step step (toModel s) (.deliver p)) []).nodes = (Examples.Model.Paxos.step step (toModel s) (.deliver p)).nodes.toList from rfl,
           hidxOf, hcoreNodesList,
           getD_set_self (show p.dst < s.nodes.length by rw [hlen]; exact hidxN),
           hstepNode.1]
       · rw [hcoreNodesMList, getD_set_of_ne hji, mapSt_nodes_getD hs hj,
           getD_map_range, if_pos (by rw [hlen']; exact hj),
-          show (ofExplore (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)) []).nodes = (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)).nodes.toList from rfl]
+          show (ofModel (Examples.Model.Paxos.step step (toModel s) (.deliver p)) []).nodes = (Examples.Model.Paxos.step step (toModel s) (.deliver p)).nodes.toList from rfl]
         have hne : π.idxOf j ≠ p.dst := by
           intro hh
           apply hji
@@ -3671,8 +3671,8 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
             rw [← hπ.img_idxOf hj, hh]
           rw [h1]
         rw [hcoreNodesList, getD_set_of_ne hne]
-    have hsentEq : canonPackets (Examples.Explore.Paxos.step step (toExplore (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).sent =
-        canonPackets ((canonPackets (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)).sent).map (mapPacket π)) := by
+    have hsentEq : canonPackets (Examples.Model.Paxos.step step (toModel (mapSt π s)) (.deliver ⟨img π p.src, img π p.dst, mapMsg π p.msg⟩)).sent =
+        canonPackets ((canonPackets (Examples.Model.Paxos.step step (toModel s) (.deliver p)).sent).map (mapPacket π)) := by
       apply canonPackets_eq_of_mem
       intro x
       simp only [canonPackets_mem, hcoreSentM, List.mem_map, mapSt_sent_eq, hcoreSent]
@@ -3695,9 +3695,9 @@ theorem stepSt_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
     · exact hsentEq
     · exact htimeEq
     · simp [atEvent, mapEv, mapPacket, hnMapT, hlookupMap, hnOrigT, hlookupOrig,
-        hlapsesOf, hstepNode.1, ofExplore, mkSt, show ∀ t : St, (mapSt π t).lapses = t.lapses from fun t => rfl]
-  · have hdisF : enabled cfg (toExplore s) e = false := by
-      cases hh : enabled cfg (toExplore s) e with
+        hlapsesOf, hstepNode.1, ofModel, mkSt, show ∀ t : St, (mapSt π t).lapses = t.lapses from fun t => rfl]
+  · have hdisF : enabled cfg (toModel s) e = false := by
+      cases hh : enabled cfg (toModel s) e with
       | false => rfl
       | true => exact absurd hh hdis
     simp [stepSt, henabled, hdisF]
@@ -3707,24 +3707,24 @@ theorem WF_stepSt {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs :
     (he : e ∈ inputs cfg) {s' : St}
     (hstep : stepSt cfg Examples.Paxos.step s e = some s') : WF cfg s' := by
   have hlen : s.nodes.length = cfg.nodes := hs.1
-  have henabled : enabled cfg (toExplore s) e = true := by
-    by_cases hh : enabled cfg (toExplore s) e = true
+  have henabled : enabled cfg (toModel s) e = true := by
+    by_cases hh : enabled cfg (toModel s) e = true
     · exact hh
     · exfalso
-      have hhF : enabled cfg (toExplore s) e = false := by
-        cases h2 : enabled cfg (toExplore s) e with
+      have hhF : enabled cfg (toModel s) e = false := by
+        cases h2 : enabled cfg (toModel s) e with
         | false => rfl
         | true => exact absurd h2 hh
       simp [stepSt, hhF] at hstep
-  have hs'eq : s' = ofExplore (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) e)
-      (s.lapses ++ (match (toExplore s).nodes[(atEvent e).1]?,
-          (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) e).nodes[(atEvent e).1]? with
+  have hs'eq : s' = ofModel (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) e)
+      (s.lapses ++ (match (toModel s).nodes[(atEvent e).1]?,
+          (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) e).nodes[(atEvent e).1]? with
         | some n, some n' => lapsesOf n n' (atEvent e).2 (Examples.Paxos.step n (atEvent e).2).2
         | _, _ => []).filter (!s.lapses.contains ·)) := by
     have h1 : stepSt cfg Examples.Paxos.step s e =
-        some (ofExplore (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) e)
-          (s.lapses ++ (match (toExplore s).nodes[(atEvent e).1]?,
-              (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) e).nodes[(atEvent e).1]? with
+        some (ofModel (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) e)
+          (s.lapses ++ (match (toModel s).nodes[(atEvent e).1]?,
+              (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) e).nodes[(atEvent e).1]? with
             | some n, some n' => lapsesOf n n' (atEvent e).2 (Examples.Paxos.step n (atEvent e).2).2
             | _, _ => []).filter (!s.lapses.contains ·))) := by
       simp only [stepSt, henabled, Bool.not_true, Bool.false_eq_true, if_false, ↓reduceIte, Option.some.injEq]
@@ -3736,7 +3736,7 @@ theorem WF_stepSt {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs :
     have hiP : i < cfg.proposers := mem_inputs_propose he
     obtain ⟨n, hn⟩ : ∃ n, s.nodes[i]? = some n :=
       ⟨s.nodes[i]'(by rw [hlen]; exact Nat.lt_of_lt_of_le hiP hPN), List.getElem?_eq_getElem _⟩
-    have hnOrigT : (toExplore s).nodes[i]? = some n := by simpa [toExplore] using hn
+    have hnOrigT : (toModel s).nodes[i]? = some n := by simpa [toModel] using hn
     have hwfnode : nodeWF cfg i n := hs.2.1 i n hn
     have hev : ∀ p, Event.propose (ownValue i) = .recv p → packetWF cfg p := by
       intro p hh
@@ -3744,24 +3744,24 @@ theorem WF_stepSt {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs :
     have hpropEv : ∀ v, Event.propose (ownValue i) = .propose v → i < cfg.proposers :=
       fun v _ => hiP
     have hstepWF := step_nodeWF (Nat.lt_of_lt_of_le hiP hPN) hwfnode hev hpropEv
-    have hcoreNodes : (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) (.propose i)).nodes =
-        (toExplore s).nodes.set! i (Examples.Paxos.step n (.propose (ownValue i))).1 :=
-      (Explore_apply_nodes hnOrigT).1
-    have hcoreSent : ∀ x, x ∈ (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) (.propose i)).sent ↔
+    have hcoreNodes : (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) (.propose i)).nodes =
+        (toModel s).nodes.set! i (Examples.Paxos.step n (.propose (ownValue i))).1 :=
+      (Model_apply_nodes hnOrigT).1
+    have hcoreSent : ∀ x, x ∈ (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) (.propose i)).sent ↔
         x ∈ s.sent ∨ x ∈ (Examples.Paxos.step n (.propose (ownValue i))).2 :=
-      (Explore_apply_nodes hnOrigT).2.1
-    have hsize : (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) (.propose i)).nodes.size =
+      (Model_apply_nodes hnOrigT).2.1
+    have hsize : (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) (.propose i)).nodes.size =
         cfg.nodes := by
       rw [hcoreNodes]
-      simp [toExplore, hlen]
-    have hcoreNodesList : (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) (.propose i)).nodes.toList =
+      simp [toModel, hlen]
+    have hcoreNodesList : (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) (.propose i)).nodes.toList =
         s.nodes.set i (Examples.Paxos.step n (.propose (ownValue i))).1 := by
-      rw [hcoreNodes, Array_toList_set!, show (toExplore s).nodes.toList = s.nodes from by simp [toExplore]]
+      rw [hcoreNodes, Array_toList_set!, show (toModel s).nodes.toList = s.nodes from by simp [toModel]]
     rw [hs'eq]
     refine ⟨?_, ?_, ?_, canonSt_mkSt _ _ _ _, ?_⟩
-    · simp [ofExplore, mkSt, hsize]
+    · simp [ofModel, mkSt, hsize]
     · intro j n_ hget
-      simp only [ofExplore, mkSt] at hget
+      simp only [ofModel, mkSt] at hget
       rw [hcoreNodesList] at hget
       by_cases hji : j = i
       · rw [hji] at hget ⊢
@@ -3772,7 +3772,7 @@ theorem WF_stepSt {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs :
           simpa [List.getElem?_set, hji, Ne.symm hji] using hget
         exact hs.2.1 j n_ hget2
     · intro p hp
-      simp only [ofExplore, mkSt] at hp
+      simp only [ofModel, mkSt] at hp
       rw [canonPackets_mem] at hp
       cases (hcoreSent p).mp hp with
       | inl hh => exact hs.2.2.1 p hh
@@ -3782,7 +3782,7 @@ theorem WF_stepSt {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs :
     have hiN : i < cfg.nodes := mem_inputs_timeout he
     obtain ⟨n, hn⟩ : ∃ n, s.nodes[i]? = some n :=
       ⟨s.nodes[i]'(by rw [hlen]; exact hiN), List.getElem?_eq_getElem _⟩
-    have hnOrigT : (toExplore s).nodes[i]? = some n := by simpa [toExplore] using hn
+    have hnOrigT : (toModel s).nodes[i]? = some n := by simpa [toModel] using hn
     have hwfnode : nodeWF cfg i n := hs.2.1 i n hn
     have hev : ∀ p, Event.timeout = .recv p → packetWF cfg p := by
       intro p hh
@@ -3791,26 +3791,26 @@ theorem WF_stepSt {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs :
       intro v hh
       simp at hh
     have hstepWF := step_nodeWF hiN hwfnode hev hpropEv
-    have hcoreNodes : (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) (.timeout i)).nodes =
-        (toExplore s).nodes.set! i (Examples.Paxos.step n .timeout).1 := by
-      simp [Examples.Explore.Paxos.step, (Explore_apply_nodes hnOrigT).1]
-    have hcoreSent : ∀ x, x ∈ (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) (.timeout i)).sent ↔
+    have hcoreNodes : (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) (.timeout i)).nodes =
+        (toModel s).nodes.set! i (Examples.Paxos.step n .timeout).1 := by
+      simp [Examples.Model.Paxos.step, (Model_apply_nodes hnOrigT).1]
+    have hcoreSent : ∀ x, x ∈ (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) (.timeout i)).sent ↔
         x ∈ s.sent ∨ x ∈ (Examples.Paxos.step n .timeout).2 := by
       intro x
-      simp [Examples.Explore.Paxos.step, show (toExplore s).sent = s.sent from rfl,
-        (Explore_apply_nodes hnOrigT).2.1]
-    have hsize : (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) (.timeout i)).nodes.size =
+      simp [Examples.Model.Paxos.step, show (toModel s).sent = s.sent from rfl,
+        (Model_apply_nodes hnOrigT).2.1]
+    have hsize : (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) (.timeout i)).nodes.size =
         cfg.nodes := by
       rw [hcoreNodes]
-      simp [toExplore, hlen]
-    have hcoreNodesList : (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) (.timeout i)).nodes.toList =
+      simp [toModel, hlen]
+    have hcoreNodesList : (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) (.timeout i)).nodes.toList =
         s.nodes.set i (Examples.Paxos.step n .timeout).1 := by
-      rw [hcoreNodes, Array_toList_set!, show (toExplore s).nodes.toList = s.nodes from by simp [toExplore]]
+      rw [hcoreNodes, Array_toList_set!, show (toModel s).nodes.toList = s.nodes from by simp [toModel]]
     rw [hs'eq]
     refine ⟨?_, ?_, ?_, canonSt_mkSt _ _ _ _, ?_⟩
-    · simp [ofExplore, mkSt, hsize]
+    · simp [ofModel, mkSt, hsize]
     · intro j n_ hget
-      simp only [ofExplore, mkSt] at hget
+      simp only [ofModel, mkSt] at hget
       rw [hcoreNodesList] at hget
       by_cases hji : j = i
       · rw [hji] at hget ⊢
@@ -3821,7 +3821,7 @@ theorem WF_stepSt {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs :
           simpa [List.getElem?_set, hji, Ne.symm hji] using hget
         exact hs.2.1 j n_ hget2
     · intro p hp
-      simp only [ofExplore, mkSt] at hp
+      simp only [ofModel, mkSt] at hp
       rw [canonPackets_mem] at hp
       cases (hcoreSent p).mp hp with
       | inl hh => exact hs.2.2.1 p hh
@@ -3833,7 +3833,7 @@ theorem WF_stepSt {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs :
     have hdstN : p.dst < cfg.nodes := hpWF.2.1
     obtain ⟨n, hn⟩ : ∃ n, s.nodes[p.dst]? = some n :=
       ⟨s.nodes[p.dst]'(by rw [hlen]; exact hdstN), List.getElem?_eq_getElem _⟩
-    have hnOrigT : (toExplore s).nodes[p.dst]? = some n := by simpa [toExplore] using hn
+    have hnOrigT : (toModel s).nodes[p.dst]? = some n := by simpa [toModel] using hn
     have hwfnode : nodeWF cfg p.dst n := hs.2.1 p.dst n hn
     have hev : ∀ q, Event.recv p = .recv q → packetWF cfg q := by
       intro q hh
@@ -3844,24 +3844,24 @@ theorem WF_stepSt {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs :
       intro v hh
       simp at hh
     have hstepWF := step_nodeWF hdstN hwfnode hev hpropEv
-    have hcoreNodes : (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) (.deliver p)).nodes =
-        (toExplore s).nodes.set! p.dst (Examples.Paxos.step n (.recv p)).1 :=
-      (Explore_apply_nodes hnOrigT).1
-    have hcoreSent : ∀ x, x ∈ (Examples.Explore.Paxos.step step (toExplore s) (.deliver p)).sent ↔
+    have hcoreNodes : (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) (.deliver p)).nodes =
+        (toModel s).nodes.set! p.dst (Examples.Paxos.step n (.recv p)).1 :=
+      (Model_apply_nodes hnOrigT).1
+    have hcoreSent : ∀ x, x ∈ (Examples.Model.Paxos.step step (toModel s) (.deliver p)).sent ↔
         x ∈ s.sent ∨ x ∈ (Examples.Paxos.step n (.recv p)).2 :=
-      (Explore_apply_nodes hnOrigT).2.1
-    have hsize : (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) (.deliver p)).nodes.size =
+      (Model_apply_nodes hnOrigT).2.1
+    have hsize : (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) (.deliver p)).nodes.size =
         cfg.nodes := by
       rw [hcoreNodes]
-      simp [toExplore, hlen]
-    have hcoreNodesList : (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore s) (.deliver p)).nodes.toList =
+      simp [toModel, hlen]
+    have hcoreNodesList : (Examples.Model.Paxos.step Examples.Paxos.step (toModel s) (.deliver p)).nodes.toList =
         s.nodes.set p.dst (Examples.Paxos.step n (.recv p)).1 := by
-      rw [hcoreNodes, Array_toList_set!, show (toExplore s).nodes.toList = s.nodes from by simp [toExplore]]
+      rw [hcoreNodes, Array_toList_set!, show (toModel s).nodes.toList = s.nodes from by simp [toModel]]
     rw [hs'eq]
     refine ⟨?_, ?_, ?_, canonSt_mkSt _ _ _ _, ?_⟩
-    · simp [ofExplore, mkSt, hsize]
+    · simp [ofModel, mkSt, hsize]
     · intro j n_ hget
-      simp only [ofExplore, mkSt] at hget
+      simp only [ofModel, mkSt] at hget
       rw [hcoreNodesList] at hget
       by_cases hji : j = p.dst
       · rw [hji] at hget ⊢
@@ -3872,7 +3872,7 @@ theorem WF_stepSt {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs :
           simpa [List.getElem?_set, hji, Ne.symm hji] using hget
         exact hs.2.1 j n_ hget2
     · intro p' hp
-      simp only [ofExplore, mkSt] at hp
+      simp only [ofModel, mkSt] at hp
       rw [canonPackets_mem] at hp
       cases (hcoreSent p').mp hp with
       | inl hh => exact hs.2.2.1 p' hh
@@ -3887,11 +3887,11 @@ theorem mapPacket_invList_mapPacket {cfg : Cfg} {π : List Nat} (hπ : IsPerm cf
 
 theorem agreement_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {s : St}
     (hs : WF cfg s) :
-    agreement (toExplore (mapSt π s)) = agreement (toExplore s) := by
+    agreement (toModel (mapSt π s)) = agreement (toModel s) := by
   have hmem : ∀ {x : Node}, x ∈ (mapSt π s).nodes ↔ ∃ n ∈ s.nodes, x = mapNode π n :=
     fun {x} => mem_mapSt_nodes hπ hs
   apply Bool.eq_iff_iff.mpr
-  simp only [agreement, toExplore, ← Array.all_toList, Array.toArray_toList, List.all_eq_true]
+  simp only [agreement, toModel, ← Array.all_toList, Array.toArray_toList, List.all_eq_true]
   constructor
   · intro h a ha b hb
     have h1 := h (mapNode π a) ((hmem).2 ⟨a, ha, rfl⟩) (mapNode π b) ((hmem).2 ⟨b, hb, rfl⟩)

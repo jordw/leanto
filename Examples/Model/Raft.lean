@@ -1,22 +1,18 @@
-import Leanto.Explore
+import Leanto
 import Examples.Raft
 
 /-!
-# Exploring Raft
+# A bounded model of Raft
 
-The same kind of model as `Examples.Explore.Paxos`, on `Examples.Raft.step`: `n`
+The same kind of model as `Examples.Model.Paxos`, on `Examples.Raft.step`: `n`
 nodes, the set of every packet sent (any may be delivered again, or never),
 and budgets for the host's events: election timeouts, heartbeats, client
 requests and crash-restarts, each fired at any node where it does something.
 The state also keeps a ghost history of every `(term, leader)` election,
 for election safety (a leader that steps down leaves no trace in the nodes).
-
-`mutant` explores a copy of `step` whose voters forget `votedFor`, so a node
-can vote twice in one term: the explorer must find two leaders of one term.
 -/
 
-namespace Examples.Explore.Raft
-open Leanto.Explore
+namespace Examples.Model.Raft
 open Examples.Raft
 
 deriving instance Hashable for Entry
@@ -151,83 +147,8 @@ def showRole : Role → String
   | .candidate => "candidate"
   | .leader => "leader"
 
-def showNode (n : Node) : String :=
-  let voted := match n.votedFor with | some v => s!"n{v}" | none => "-"
-  s!"n{n.id}: {showRole n.role} t{n.currentTerm}, voted {voted}, votes [{", ".intercalate (n.votes.reverse.map (s!"n{·}"))}], " ++
-  s!"log {showLog n.log}, commit {n.commitIndex}{if n.heard then ", heard" else ""}"
-
-def showState (s : State) : List String :=
-  s.nodes.toList.map showNode ++
-    if s.elections.isEmpty then [] else
-      ["elections: " ++ ", ".intercalate (s.elections.reverse.map fun (t, l) => s!"t{t} n{l}")]
-
-def note (s : State) (_ : Ev) (s' : State) : String :=
-  let new := (s'.sent.take (s'.sent.length - s.sent.length)).reverse
-  if new.isEmpty then "" else "sends " ++ ", ".intercalate (new.map fun p => s!"n{p.dst}: {showMsg p.msg}")
-
-/-! ## Properties (as in `Examples.Raft`'s checkers, on explored states) -/
-
+/-- At most one leader per term, ever (the ghost history). -/
 def electionSafety (s : State) : Bool :=
   s.elections.all fun (t, l) => s.elections.all fun (t', l') => t != t' || l == l'
 
-def logMatching (s : State) : Bool :=
-  s.nodes.all fun a => s.nodes.all fun b =>
-    let common := (List.range (min a.log.size b.log.size + 1)).filter
-      fun i => i > 0 && termAt a.log i == termAt b.log i
-    match common.getLast? with
-    | some i => a.log.extract 0 i == b.log.extract 0 i
-    | none => true
-
-def stateMachineSafety (s : State) : Bool :=
-  s.nodes.all fun a => s.nodes.all fun b => isPrefix a.committed b.committed || isPrefix b.committed a.committed
-
-def someLeader (s : State) : Bool := s.nodes.any (·.role == .leader)
-def someCommitted (s : State) : Bool := s.nodes.any (·.commitIndex > 0)
-
-def properties : List (Check State Ev) := [
-  .invariant "electionSafety" electionSafety "at most one leader per term, ever (ghost history)",
-  .invariant "logMatching" logMatching "logs agreeing on an entry's index and term agree up to it",
-  .invariant "stateMachineSafety" stateMachineSafety "committed logs are prefixes of each other",
-  .reachable "someLeader" someLeader "some node is leader",
-  .reachable "someCommitted" someCommitted "some node has committed an entry"]
-
-/-- The model, with the protocol's step as a parameter (for the mutant). -/
-def spec (cfg : Config) (name := "raft") (stepFn : Node → Event → Node × List Packet := Examples.Raft.step) :
-    Spec State Ev where
-  name := name
-  init := [State.init cfg]
-  actions := events cfg
-  step := step stepFn
-  properties := properties
-  showAction := showEv
-  showState := showState
-  note := note
-
-/-- Raft (Examples.Raft.step) -/
-@[leanto_explore] def raft (cfg : Config) : Spec State Ev := spec cfg
-
-/-! ## Mutant: a voter that forgets whom it voted for -/
-
-def onRequestVoteForgetful (n : Node) (src : NodeId) (term : Term) (lastIndex : Index) (lastTerm : Term) :
-    Node × List Packet :=
-  let upToDate := lastTerm > n.lastTerm || (lastTerm == n.lastTerm && lastIndex ≥ n.lastIndex)
-  -- BUG: should also require `votedFor` to be `none` or `src`
-  if term == n.currentTerm && upToDate then
-    ({ n with votedFor := some src, heard := true }, [send n src (.vote n.currentTerm true)])
-  else (n, [send n src (.vote n.currentTerm false)])
-
-/-- `Examples.Raft.step` with `onRequestVoteForgetful`. -/
-def stepForgetful (n : Node) : Event → Node × List Packet
-  | .recv { src, msg, .. } =>
-    let n := observeTerm n msg.term
-    match msg with
-    | .requestVote t li lt => onRequestVoteForgetful n src t li lt
-    | .vote t g => onVote n src t g
-    | .appendEntries t pi pt es c => onAppendEntries n src t pi pt es c
-    | .appendReply t s i => onAppendReply n src t s i
-  | e => Examples.Raft.step n e
-
-/-- mutant: a voter can vote twice in one term -/
-@[leanto_explore] def raftForgetfulVote (cfg : Config) : Spec State Ev := spec cfg "raft-forgetful-vote" stepForgetful
-
-end Examples.Explore.Raft
+end Examples.Model.Raft

@@ -4,7 +4,6 @@ import Leanto.Eval
 import Leanto.Machine.Compiled
 import Leanto.Cli.Scaffold
 import Leanto.Contract
-import Leanto.ExploreRecord
 import Leanto.Cli.SchemaCmd
 import Leanto.Machine.Gate
 
@@ -33,19 +32,6 @@ def usage : String :=
                                                   (a failing machine prints the shortest trace), exit 3 if a
                                                   machine is INCONCLUSIVE (bound), exit 2 on usage errors
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
-       leanto review <Module|Dir>... [--format text|markdown|json] [--lean]
-                                                  each spec in English (generated from its elaborated
-                                                  Lean statement), with its proof status from the check
-                                                  above, locations and rendering status; --lean adds the
-                                                  Lean to the text format (markdown and json always have it)
-       leanto explore <Module> [<model>] [--<bound> N]... [--depth D] [--max-states M] [--timeout S]
-                      [--exact] [--no-symmetry] [--json] [query]
-                                                  explore a model tagged @[leanto_explore] (Leanto.Explore):
-                                                  check (default) | violates P | witness P | differ P Q
-                                                  | scenario ACTION... | explore | list
-       leanto explore <Module> <model> [--<bound> N]... --record <file>
-                                                  run every property and write a record
-       leanto explore --check <record|dir>...     fail on a record whose source or leanto version changed
        leanto schema diff <old.json> <new.json>  incompatible changes exit 1, additions exit 0
        leanto api <schema.json>                   each operation's inputs, output, guarantees, targets
        leanto eval <Module> <expr> [<file.json>|-]... [--timeout SECONDS]
@@ -67,8 +53,6 @@ def usage : String :=
 structure ContractOptions where
   /-- `--proofs <Module|Dir>...`: the spec and proof modules. -/
   proofs : List String := []
-  /-- `--explored <File|Dir>...`: exploration records (`leanto explore --record`). -/
-  explored : List String := []
   /-- `--require-spec[=one|any|all]`: a public function that does not meet it is an error. -/
   requireSpec : Option Leanto.Contract.Gate := none
   /-- `--check`: write nothing; fail when a contract block already in `--out` differs. -/
@@ -310,13 +294,9 @@ unsafe def contractsFor (mod : Name) (fnsSrc : Array (Name × String)) (o : Cont
   let (sysroot, sp) ← Leanto.Host.setup root?
   initSearchPath sysroot sp
   let proofMods ← o.proofs.toArray.flatMapM (expandModule (root?.getD "."))
-  -- exploration records (M2): only a record whose source hash matches the
-  -- current source counts; a stale one is reported and ignored
-  let recs ← Leanto.ExploreRecord.load (root?.getD ".") o.explored
-  Leanto.ExploreRecord.report recs
   -- (importing clears it again, so a second import in one process needs it set)
   enableInitializersExecution
-  let want := #[mod] ++ proofMods ++ Leanto.ExploreRecord.modules recs.fresh
+  let want := #[mod] ++ proofMods
   refreshBuild sysroot want
   let env ← match ← proofsEnvCache.get with
     | some (ms, env) => if ms == want then pure env else
@@ -337,10 +317,6 @@ unsafe def contractsFor (mod : Name) (fnsSrc : Array (Name × String)) (o : Cont
   unless a.problems.isEmpty do
     for p in a.problems do IO.eprintln p
     return .error 1
-  -- extension point (M2, M3): explorations that name a function, and the
-  -- assumption kits a spec's statement uses, join `refs` and `explored` here
-  let (exps, notes) := Leanto.ExploreRecord.explored env fns recs.fresh
-  for n in notes do IO.eprintln n
   -- each spec's doc comment, as `leanto summary` reports it (for `--emit-schema`'s guarantees)
   let specNames := (a.refs.map (·.2.name)).toList.eraseDups
   let docs ← runCore env do
@@ -351,7 +327,7 @@ unsafe def contractsFor (mod : Name) (fnsSrc : Array (Name × String)) (o : Cont
       let doc := ((← findDocString? (← getEnv) n.toName).map flat).getD ""
       out := out.insert n doc
     pure out
-  return .ok (Leanto.Contract.build fnsSrc a.refs refined (explored := Leanto.ExploreRecord.byFunction exps) constants, docs)
+  return .ok (Leanto.Contract.build fnsSrc a.refs refined (constants := constants), docs)
 
 /-- `--require-spec`: the public functions that do not meet the gate, as an
 error text, or `none`. `=all` also names each spec of such a function that is
@@ -438,16 +414,6 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) (ow
     return 1
   if stale == 0 then IO.println s!"contract blocks up to date ({blocks})"
   return if stale == 0 then 0 else 1
-
-/-- `--check` with `--records`: a stale record (its source or leanto changed
-since it ran) is an error, reported before anything else; true if there is one. -/
-def staleRecords (o : ContractOptions) : IO Bool := do
-  -- the search path: a record is current only if the build is of its sources
-  let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
-  initSearchPath sysroot sp
-  let l ← Leanto.ExploreRecord.load ((← rootRef.get).getD ".") o.explored
-  Leanto.ExploreRecord.report l
-  return !l.stale.isEmpty
 
 unsafe def specReport (args : List String) : IO (Option (Environment × Leanto.Specs.Report)) := do
   if args.isEmpty then IO.eprintln usage; return none
@@ -848,106 +814,6 @@ unsafe def summary (args : List String) : IO UInt32 := do
   IO.print (← runCore env (Leanto.Summary.render r).run')
   return 0
 
-/-- `leanto review <Module|Dir>... [--format text|markdown|json] [--lean]`:
-every spec of the modules in English, next to the proof status of
-`leanto check`. Rendering never changes the exit status: 0 on success, 2 on
-a usage error. -/
-unsafe def review (args : List String) : IO UInt32 := do
-  let mut mods : Array String := #[]
-  let mut format := "text"
-  let mut withLean := false
-  let mut rest := args
-  while !rest.isEmpty do
-    match rest with
-    | "--format" :: f :: tl => format := f; rest := tl
-    | "--lean" :: tl => withLean := true; rest := tl
-    | a :: tl =>
-      if a.startsWith "--" then
-        IO.eprintln s!"leanto review: unknown option {a}"; IO.eprintln usage; return 2
-      mods := mods.push a; rest := tl
-    | [] => pure ()
-  unless ["text", "markdown", "json"].contains format do
-    IO.eprintln s!"leanto review: unknown format {format} (text, markdown or json)"; return 2
-  let some (env, r) ← specReport mods.toList | return 2
-  let es ← runCore env (Leanto.Review.entries (Leanto.Review.vocabOf env) r).run'
-  IO.print <| match format with
-    | "markdown" => Leanto.Review.renderMarkdown es
-    | "json" => Leanto.Review.renderJson es
-    | _ => Leanto.Review.renderText es withLean
-  return 0
-
-/-- The longest prefix of `n` (`n` itself included) that is a built module. -/
-def findModule (n : Name) : IO (Option Name) := do
-  let mut cur := n
-  while !cur.isAnonymous do
-    try
-      if ← (← findOLean cur).pathExists then return some cur
-    catch _ => pure ()
-    cur := cur.getPrefix
-  return none
-
-/-- `leanto explore <Module> [<model>] ...` or `leanto explore <Module>.<decl> ...`:
-import the module, evaluate the `@[leanto_explore]` entries it sees (Lean's
-interpreter runs the model; the search itself is compiled into leanto), and
-run the explorer's command line (`Leanto.Explore.Cli`) on them. -/
-unsafe def explore : List String → IO UInt32
-  | [] => do IO.eprintln usage; return 2
-  | ["--help"] => do IO.println usage; return 0
-  | "--check" :: paths => do
-    -- `leanto explore --check <record|dir>...`: fails on a stale record (M2)
-    if paths.isEmpty then IO.eprintln usage; return 2
-    -- the search path: a record is current only if the build is of its sources
-    let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
-    initSearchPath sysroot sp
-    let l ← Leanto.ExploreRecord.load ((← rootRef.get).getD ".") paths
-    Leanto.ExploreRecord.report l
-    IO.println s!"{l.fresh.size} record(s) current, {l.stale.size} not"
-    return if l.stale.isEmpty then 0 else 1
-  | target :: rest0 => do
-    -- `--record <file>` (M2): run every property, write what was found
-    let (rest, recordFile) := Id.run do
-      let mut rest := #[]
-      let mut f : Option String := none
-      let mut i := 0
-      let a := rest0.toArray
-      while i < a.size do
-        if a[i]! == "--record" && i + 1 < a.size && !a[i+1]!.startsWith "--" then f := some a[i+1]!; i := i + 2
-        else rest := rest.push a[i]!; i := i + 1
-      return (rest.toList, f)
-    let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
-    initSearchPath sysroot sp
-    let some mod ← findModule target.toName
-      | IO.eprintln s!"leanto explore: no built module {target} or prefix of it (run `lake build` first?)"; return 2
-    refreshBuild sysroot #[mod]
-    enableInitializersExecution
-    let env ← importModules #[{ module := mod }] {} (trustLevel := 1024) (loadExts := true)
-    let decls := Leanto.Explore.exploreDecls env
-    let mut found := #[]
-    for d in decls do
-      match env.evalConst Leanto.Explore.ModelEntry {} (Leanto.Explore.entryName d) (checkMeta := false) with
-      | .ok e => found := found.push e
-      | .error err => IO.eprintln s!"leanto explore: {d}: {err}"; return 2
-    let entries := found.toList
-    let prog := s!"leanto explore {mod}"
-    let go (args : List String) : IO UInt32 :=
-      match recordFile with
-      | none => Leanto.Explore.Cli.run prog entries args
-      | some f => do Leanto.ExploreRecord.run prog env ((← rootRef.get).getD ".") entries args f
-    if entries.isEmpty then
-      IO.eprintln s!"leanto explore: no model tagged @[leanto_explore] in {mod} or its imports"; return 2
-    if mod.toString != target then
-      return ← go (target :: rest)
-    match rest, entries with
-    | m :: _, _ =>
-      if entries.any (Leanto.Explore.Cli.ModelEntry.answers · m) then go rest
-      else if let [e] := entries then go (e.name :: rest)
-      else if m == "list" then go ["list"]
-      else do
-        IO.eprintln s!"leanto explore: no model {m} in {mod}; known: {", ".intercalate (entries.map (·.name))}"
-        return 2
-    | [], [e] => go [e.name]
-    | [], _ => go ["list"]
-
 /-! ## Running a Lean program (`leanto eval`): timeouts and honest deaths -/
 
 /-- What a child Lean program did: the UInt32 Lean's `wait`/`tryWait`
@@ -1116,9 +982,7 @@ unsafe def run : List String → IO UInt32
   | "init" :: rest => Leanto.Cli.Scaffold.main rest
   | "check" :: rest => checkCmd rest
   | "summary" :: rest => summary rest
-  | "review" :: rest => review rest
   | "eval" :: rest => eval rest
-  | "explore" :: rest => explore rest
   | "schema" :: "diff" :: rest => Leanto.Cli.SchemaCmd.diffCmd rest
   | "api" :: rest => Leanto.Cli.SchemaCmd.apiCmd rest
   | _ => do

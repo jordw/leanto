@@ -1,8 +1,8 @@
-import Leanto.Explore
+import Leanto
 import Specs.Paxos
 
 /-!
-# Exploring single-decree Paxos
+# A bounded model of single-decree Paxos
 
 A finite version of `Specs/Paxos.lean`'s `System`, built on
 `Examples.Paxos.step` itself: `n` nodes `Node.init i [0, …, n-1]`, and the set
@@ -16,14 +16,12 @@ The network is a list without duplicates read as a set (`State`'s `BEq`
 and `Hashable` ignore its order), so two runs that sent the same packets in
 different orders reach the same state.
 
-The step function is a parameter (`spec stepFn`), so a mutant of the
-protocol (`Examples.Explore.PaxosMutant`) is explored with the same model.
-`paxos` is tagged `@[leanto_explore]`: `Config`'s fields are its bounds
-(`--nodes`, `--proposers`, `--timeouts`).
+The step function is a parameter, so a mutant of the protocol
+(`Examples.Model.PaxosMutant`) runs in the same model. The machines of
+`Examples.PaxosMachine` and `Examples.PaxosSymmetric` are built on it.
 -/
 
-namespace Examples.Explore.Paxos
-open Leanto.Explore
+namespace Examples.Model.Paxos
 open Examples.Paxos
 
 deriving instance Hashable for Ballot
@@ -144,21 +142,7 @@ def showOpt (f : α → String) : Option α → String
   | none => "-"
   | some a => f a
 
-def showNode (n : Node) : String :=
-  let promises := n.promises.reverse.map (s!"n{·.1}")
-  let acks := n.acks.reverse.map (s!"n{·}")
-  s!"n{n.id}: {showPhase n.phase}, ballot {showBallot n.ballot}, promised {showOpt showBallot n.promised}, " ++
-  s!"accepted {showAcc n.accepted}, promises [{", ".intercalate promises}], acks [{", ".intercalate acks}], " ++
-  s!"chosen {showOpt id n.chosen}"
-
-def showState (s : State) : List String := s.nodes.toList.map showNode
-
-/-- The packets an event sent (new to the network). -/
-def note (s : State) (_ : Ev) (s' : State) : String :=
-  let new := (s'.sent.take (s'.sent.length - s.sent.length)).reverse
-  if new.isEmpty then "" else "sends " ++ ", ".intercalate (new.map fun p => s!"n{p.dst}: {showMsg p.msg}")
-
-/-! ## Properties -/
+/-! ## Agreement -/
 
 /-- Agreement: no two nodes chose different values (`Spec.agreement`'s
 body, on one state; see `agreement_iff`). -/
@@ -168,38 +152,9 @@ def agreement (s : State) : Bool :=
     | some v, some w => v == w
     | _, _ => true
 
-/-- A node's chosen value never changes once set. -/
-def stableAgreement (s : State) (_ : Ev) (s' : State) : Bool :=
-  (s.nodes.zip s'.nodes).all fun (a, b) =>
-    match a.chosen with
-    | some v => b.chosen == some v
-    | none => true
-
-def someDecided (s : State) : Bool := s.nodes.any (·.chosen.isSome)
-
-def properties : List (Check State Ev) := [
-  .invariant "agreement" agreement "no two nodes chose different values (Spec.agreement)",
-  .transition "stableAgreement" stableAgreement "a node's chosen value never changes once set",
-  .reachable "someDecided" someDecided "some node has chosen a value"]
-
-/-- The model, with the protocol's step as a parameter (for the mutants). -/
-def spec (cfg : Config) (name := "paxos") (stepFn : Node → Event → Node × List Packet := Examples.Paxos.step) :
-    Spec State Ev where
-  name := name
-  init := [State.init cfg]
-  actions := events cfg
-  step := step stepFn
-  properties := properties
-  showAction := showEv
-  showState := showState
-  note := note
-
-/-- single-decree Paxos (Examples.Paxos.step) -/
-@[leanto_explore] def paxos (cfg : Config) : Spec State Ev := spec cfg
-
 /-! ## The executable `agreement` is `Spec.agreement`'s body
 
-`toSystem` reads an explored state as a `Spec.System`: node `i` is the
+`toSystem` reads a state of the model as a `Spec.System`: node `i` is the
 array's `i`-th node, and nodes past the array are untouched (`Node.init`).
 -/
 
@@ -232,4 +187,4 @@ theorem agreement_iff (peers : List NodeId) (s : State) :
     have := h i j v w (by simp [Array.getElem?_eq_getElem hi, hv]) (by simp [Array.getElem?_eq_getElem hj, hw])
     simp [this]
 
-end Examples.Explore.Paxos
+end Examples.Model.Paxos

@@ -9,7 +9,7 @@ import Leanto.ContractKits
 
 `leanto contract` and `leanto gen --proofs` pair each public (`@[leanto]`)
 function with the specs of the proof modules that mention it, the checks its
-entry point runs, and (M2, M3) explorations and assumption kits. Everything
+entry point runs, and (M3) assumption kits. Everything
 here is computed; nothing is written by hand and nothing claims anything the
 checks of `Leanto.Specs.check` do not.
 
@@ -225,18 +225,16 @@ def constantFns (fns : Array Name) : MetaM (Std.HashSet Name) := do
 their source (`file:line`, or empty), in order. `refs` come from `analyze`. -/
 def build (fns : Array (Name × String)) (refs : Array (Name × SpecRef))
     (refined : Std.HashMap Name (Array String) := {})
-    (explored : Name → Array ExploredRef := fun _ => #[])
     (constants : Std.HashSet Name := {}) : Array FnContract :=
   fns.map fun (f, source) =>
     { fn := f.toString, source
       notChecked := refined.getD f #[]
       specs := (refs.filter (·.1 == f)).map (·.2)
-      explored := explored f
       constant := constants.contains f }
 
 /-- Whether a function has no constraining spec of the strength `gate` asks
 for its own status (`one`: proved or under assumptions; `any`: also
-tested-only and explorations). `all` asks for this too, and more (`lacking`). -/
+tested-only). `all` asks for this too, and more (`lacking`). -/
 def FnContract.noSpec (c : FnContract) (gate : Gate) : Bool :=
   match c.status with
   | none => true
@@ -244,8 +242,7 @@ def FnContract.noSpec (c : FnContract) (gate : Gate) : Bool :=
 
 /-- Functions that `--require-spec` (`gate`) fails. `all` adds: a spec that
 mentions the function and is not a proof (`SpecRef.isProof`): tested only,
-proved under assumptions, or vacuous. Explorations are not specs and do not
-count for `all`. -/
+proved under assumptions, or vacuous. -/
 def lacking (cs : Array FnContract) (gate : Gate) : Array FnContract :=
   cs.filter fun c => !c.constant &&
     (c.noSpec gate || (gate == .all && c.specs.any fun s => !s.isProof))

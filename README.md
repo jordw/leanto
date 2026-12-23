@@ -14,42 +14,37 @@ An agent can write the Lean code, specifications and proofs. You review
 the rules and their assumptions. When the implementation changes, Lean
 checks the proofs again.
 
-- [Review the rules in English](#review-the-rules-in-english) to see exactly which cases a specification covers.
+- [Review the rules](#review-the-rules) to see exactly which cases a specification covers.
 - [Check sequences of events](#check-sequences-of-events) to find a concrete way a rule can fail.
 - [Compile the verified logic](#compile-the-verified-logic) into a module your application imports.
 
 [Live demos](https://jordw.github.io/leanto/) · [Quick start](#quick-start) · [Use it in your project](#using-it-in-your-own-project) · [Guide](docs/guide.md)
 
-## Review the rules in English
+## Review the rules
 
 Suppose an agent changes how you roll out a feature. You want to know
 whether raising the rollout percentage can take the feature away from
 someone who already has it.
 
-`leanto review` reads the [Lean specifications](Specs/FeatureFlags.lean)
-and shows each rule alongside its proof status. Here are two excerpts
-from the rollout example.
+The [Lean specifications](Specs/FeatureFlags.lean) state each rule in a line
+or two. Here are two of them.
 
-```text
-Examples.FeatureFlags.Spec.nobodyAtZero
-  proof: proved; rendering: complete
-  For every flag and userId (strings), inRollout(flag, userId, 0) is false.
+```lean
+/-- A 0% rollout admits nobody. -/
+def nobodyAtZero : Prop := ∀ flag userId, inRollout flag userId 0 = false
 
-Examples.FeatureFlags.Spec.monotone
-  proof: proved; rendering: complete
-  For every flag and userId (strings), and p and q (non-negative integers),
-  if p is at most q and inRollout(flag, userId, p) is true,
-  then inRollout(flag, userId, q) is true.
+/-- Raising a rollout's percentage only adds users. -/
+def monotone : Prop :=
+  ∀ flag userId p q, p ≤ q → inRollout flag userId p = true → inRollout flag userId q = true
 ```
 
 The second rule gives you the guarantee you asked for. It still allows
 the agent to change the hash function and move users between buckets.
 If assignments must survive an upgrade, ask for that guarantee too.
 
-Lean checks the proof against the Lean statement. The English is generated
-mechanically and can be incomplete. Pieces the renderer cannot translate
-stay visible as `⟦Lean: …⟧`. Use `--lean` to compare the original, or
-`--format markdown` to include both in a pull request.
+Lean checks the proof against the statement, not against the comment above
+it. `leanto summary` lists every rule with its statement and its proof status,
+as Markdown for a pull request.
 
 ## Check sequences of events
 
@@ -313,7 +308,7 @@ the development image, the examples and `leanto`.
 
 ```sh
 bin/dev --dev lake build -q Examples.SplitBill Proofs.FeatureFlags leanto
-bin/dev --dev lake exe leanto --root .. review Specs.FeatureFlags Proofs.FeatureFlags
+bin/dev --dev lake exe leanto --root .. summary Specs.FeatureFlags Proofs.FeatureFlags
 ```
 
 To reproduce the quota trace, run this separate example. It deliberately
