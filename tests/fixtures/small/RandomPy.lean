@@ -1,5 +1,7 @@
+import Leanto.Backend.Text
 import Leanto.Backend.Python.PyHost
 import Leanto.Backend.Python.PyRead
+import tests.fixtures.small.Cover
 /-!
 # The model of Python, against Python
 
@@ -9,6 +11,9 @@ function that `readFn` reads its text as.
 -/
 open Leanto.Backend.Python Leanto.Backend.Python.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
 attribute [local instance] pyDy pyHold
+
+cover_model "../../../Leanto/Backend/Dyn/Model.lean" as CoveredRun
+cover_model "../../../Leanto/Backend/Python/PyModel.lean" as Covered
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -236,10 +241,45 @@ def is_(name: str, want: str, f: Callable[[], Any]) -> None:
 hosts: list[Any] = [lambda n: n * n + 1, lambda n: n // 2, lambda n, m: n < m, lambda n, m: (n + m) % 2 == 0, lambda n: 3 - n, lambda n, _: n]
 "#
 
+/-- The bodies of functions that take the branches of the models that the random ones don't. -/
+def chosen : List (List String) := [
+  ["x: int", "if q:", "    x = a", "else:", "    x = b", "return x"],
+  ["return callable(f) and not callable(a)"],
+  ["return (rt.bad_types((r, r), Rec), rt.bad_types((a, r), Rec), rt.bad_types(a, Rec))"],
+  ["return (rt.bad_array(xs, lambda v: type(v) is not int), rt.bad_array(a, lambda v: type(v) is not int))"]]
+/-- The branches of the shared evaluator that nothing here can take, and why. -/
+def neverRun : List (String × String) := [
+  ("isLabel: …", "no `match` is read"),
+  ("isCase: …", "no `match` is read"),
+  ("caseOf: …", "no `match` is read"),
+  ("named: …", "no `match` is read"),
+  ("stmt: (eval n M ρ e).bind fun v => (caseOf …", "no `match` is read"),
+  ("kwargs: …", "no `with` is read"),
+  ("eval: (renewed …", "no `with` is read"),
+  ("eval: (M.cls t).bind fun c => …", "no `with` is read"),
+  ("eval: (eval n M ρ e).bind fun v => (kwargs …", "no `with` is read"),
+  ("evals: (evals n M ρ es).map (us ++ ·)", "no `*xs` is read"),
+  ("evals: (eval n M ρ e).bind fun v => match …", "no `*xs` is read"),
+  ("stmt: stmts n M ρ b", "Python has no blocks"),
+  ("stmt: stmts n M ((y, v) :: ρ) a", "`isinstance` gives no name"),
+  ("stmt: stmts n M ρ b (2)", "`isinstance` gives no name"),
+  ("stmt: (eval n M ρ e).bind fun v => if ts.any …", "`isinstance` gives no name"),
+  ("eval: some (.sym s)", "Python's constants are strings"),
+  ("eval: (eval n M ρ e).bind (Dy.cast t)", "Python has no casts"),
+  ("eval: (evals n M ρ es).bind (make n M t)", "an object is made by calling its class's name"),
+  ("eval: some (clsVal c)", "an object is made by calling its class's name"),
+  ("eval: M.host k vs", "no method is called"),
+  ("eval: Dy.method v m vs", "no method is called"),
+  ("eval: (eval n M ρ e).bind fun v => (evals n M ρ es).bind fun vs => match …", "no method is called"),
+  ("stmt: (eval n M ρ e).map fun _ => .next ρ", "only `raise` is a statement of its own, and nothing is said of what raises")]
+/-- The same, of the language's own model. -/
+def never : List (String × String) := []
+
 def main (args : List String) : IO UInt32 := do
   let n := (args.head?.bind String.toNat?).getD 300
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut known := 0
+  let mut taken : Std.HashSet Nat := {}
   let mut calls : Array String := #[]
   let mut cls := Tree.rtClasses
   IO.println start
@@ -248,29 +288,42 @@ def main (args : List String) : IO UInt32 := do
     | .ok c => cls := cls ++ [c]
     | .error e => IO.eprintln s!"not read: {e}\n{t}"; return 1
     IO.println s!"@rt.record\n{t}\n"
-  for i in List.range n do
+  let head (i : Nat) := s!"def f{i}({", ".intercalate (params.map fun (x, _) => s!"{x}: Any")}, f: Any, g: Any) -> Any:"
+  for i in List.range (n + chosen.length) do
     let make : G (List String × List (List Val × List Nat)) := do
+      if let some b := chosen[i - n]? then if n ≤ i then
+        return (["\n".intercalate (head i :: inner b)], ← (List.range 12).mapM fun _ => return (← params.mapM (value ·.2), [0, 2]))
       let t ← pick types; let s ← pick types
       let loops ← [t, s].zipIdx.mapM fun (t, k) => return (s!"l{i}_{k}", ← loopFn s!"l{i}_{k}" t, t)
       let b ← body { vars := params, loops := loops.map fun (n, _, t) => (n, t) } 4 t
-      let head := s!"def f{i}({", ".intercalate (params.map fun (x, _) => s!"{x}: Any")}, f: Any, g: Any) -> Any:"
-      return (loops.map (·.2.1) ++ ["\n".intercalate (head :: inner b)], ← (List.range 8).mapM fun _ => return (← params.mapM (value ·.2), [← pick [0, 1, 0, 1, 4], ← pick [2, 3, 2, 3, 5]]))
+      return (loops.map (·.2.1) ++ ["\n".intercalate (head i :: inner b)], ← (List.range 8).mapM fun _ => return (← params.mapM (value ·.2), [← pick [0, 1, 0, 1, 4], ← pick [2, 3, 2, 3, 5]]))
     let ((texts, argss), g') := make.run g
     g := g'
     let mut fns := []
     for t in texts do
       match Read.readFn t with
-      | .ok f => fns := fns ++ [f]
+      -- (a class that is asked for by its name is that name: PyText.lean)
+      | .ok f => fns := fns ++ [{ f with body := f.body.map (Leanto.Backend.Text.mapS (Leanto.Backend.Text.mapX fun | .call (.id "rt.bad_types") [x, .id c] => .call (.id "rt.bad_types") [x, .str c] | e => e)) }]
       | .error e => IO.eprintln s!"not read: {e}\n{t}"; return 1
       IO.println (t ++ "\n")
     for (vs, ks) in argss do
       if let some v := call 400 ⟨fns, cls, host⟩ s!"f{i}" (vs ++ ks.map .fn) then
         let some w := shown v | IO.eprintln s!"f{i} gives {repr v}"; return 1
         let some us := vs.mapM shown | IO.eprintln s!"no value"; return 1
+        let (again, hits) ← Small.Cover.taking fun _ => @Leanto.Backend.CoveredRun.call Covered.pyDy 400 ⟨fns, cls, host⟩ s!"f{i}" (vs ++ ks.map .fn)
+        if again != some v then IO.eprintln s!"f{i}: the model with its branches noted gives something else"; return 1
+        taken := taken.insertMany hits
         known := known + 1
         calls := calls.push s!"is_(\"f{i}\", {quote w}, lambda: f{i}({", ".intercalate (us ++ ks.map fun k => s!"hosts[{k}]")}))"
+  -- (fewer programs, or others, may miss a branch that is rare)
+  let rules := Leanto.Backend.CoveredRun.rules ++ Covered.rules
+  let took := (rules.filter (taken.contains ·.at_)).length
+  if n == 800 && args.length == 1 then
+    let wrong := Small.Cover.wrong "Leanto/Backend/Dyn/Model.lean" Leanto.Backend.CoveredRun.rules taken neverRun ++ Small.Cover.wrong "Leanto/Backend/Python/PyModel.lean" Covered.rules taken never
+    for w in wrong do IO.eprintln w
+    unless wrong.isEmpty do return 1
   -- a model that says nothing is not one that agrees
   if known < 2 * n then IO.eprintln s!"the model gives only {known} of {8 * n}"; return 1
   for c in calls do IO.println c
-  IO.println s!"if wrong:\n    sys.exit(f\"\{wrong} wrong\")\nprint(\"the model gives what Python's program gives: {known} calls of {n} functions\")"
+  IO.println s!"if wrong:\n    sys.exit(f\"\{wrong} wrong\")\nprint(\"the model gives what Python's program gives: {known} calls of {n + chosen.length} functions, on {took} of the {rules.length} branches\")"
   return 0

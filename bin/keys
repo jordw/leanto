@@ -71,7 +71,7 @@ outkey() {
     printf '%s\n' "$lane" "$salt"
     { grep -ho "\"\.\./\.lake/$new/[^\"]*\"" "tests/fixtures/small/$show.lean" || true; } | tr -d '"' | sed 's#^\.\./##' | sort -u
     { find $(own "$lane") "$rt" tests/fixtures/small/config tests/fixtures/small/$show.lean \
-      Leanto/Backend/Check Leanto/Backend/Dyn tests/fixtures/small/{Read,Random}$of.lean tests/lanes/lib.sh tests/lanes/run.sh \
+      Leanto/Backend/Check Leanto/Backend/Dyn tests/fixtures/small/{Read,Random,Model}$of.lean tests/fixtures/small/Cover.lean Leanto/Backend/Text.lean tests/lanes/lib.sh tests/lanes/run.sh \
       lean-toolchain .lake/vectors -type f 2>/dev/null || true; } | LC_ALL=C sort
   } | while IFS= read -r f; do
     if [ -f "$f" ]; then printf '%s %s\n' "$f" "$(git hash-object "$f")"; else printf '%s missing\n' "$f"; fi

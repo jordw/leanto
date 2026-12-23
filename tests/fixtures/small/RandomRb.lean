@@ -1,4 +1,5 @@
 import Leanto.Backend.Ruby.RbFile
+import tests.fixtures.small.Cover
 /-!
 # The model of Ruby, against Ruby
 
@@ -8,6 +9,9 @@ method that `File.parse` reads its text as.
 -/
 open Leanto.Backend.Ruby Leanto.Backend.Ruby.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
 attribute [local instance] rbDy rbHold
+
+cover_model "../../../Leanto/Backend/Dyn/Model.lean" as CoveredRun
+cover_model "../../../Leanto/Backend/Ruby/RbModel.lean" as Covered
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -239,23 +243,68 @@ Rec = M::Rec
 Shape = M::Shape
 "##
 
+/-- The bodies of methods that take the branches of the models that the random ones don't. -/
+def chosen : List (List String) := [
+  ["[a.is_a?(::Integer), s.is_a?(::String), xs.is_a?(::Array), f.is_a?(::Proc), q.is_a?(::Integer)]"],
+  ["case s", "when :a", "  a", "when \"a\"", "  b", "else", "  0", "end"],
+  ["Rt.all([r, r], Rec, \"x\")"],
+  ["Rt.array_of(xs, \"x\") { |v| Rt.nat(v, \"x\") }"]]
+/-- The branches of the shared evaluator that nothing here can take, and why. -/
+def neverRun : List (String × String) := [
+  ("isLabel: decide (a = b)", "a `when` is of classes, symbols and strings (RbRead.lean)"),
+  ("isCase: false", "a `when` is of classes, symbols and strings (RbRead.lean)"),
+  ("named: (y, v) :: ρ", "`when` gives no name"),
+  ("eval: (eval n M ρ a).bind fun v => (eval n M ρ i).bind fun i => (eval n M ρ j)…", "Ruby's is rt.rb's `arr_slice`"),
+  ("eval: (eval n M ρ e).bind (Dy.cast t)", "Ruby has no casts"),
+  ("eval: Dy.method v m vs", "nothing is said of a method that has arguments"),
+  ("eval: M.host k vs (2)", "`f(a)` calls a method, and RbFile.lean refuses it where there is none"),
+  ("eval: make n M f vs", "an object is made with `new`"),
+  ("stmt: some (.next ((x, .unset) :: ρ))", "a variable is there when it has a value"),
+  ("stmt: stmts n M ρ b", "Ruby has no blocks of statements"),
+  ("stmt: stmts n M ((y, v) :: ρ) a", "`is_a?` gives no name"),
+  ("stmt: stmts n M ρ b (2)", "`is_a?` gives no name"),
+  ("stmt: (eval n M ρ e).bind fun v => if ts.any …", "`is_a?` gives no name")]
+/-- The same, of the language's own model. -/
+def never : List (String × String) := [
+  ("isNat: false", "the check raises, and nothing is said of what raises"),
+  ("isChar: false", "the check raises, and nothing is said of what raises"),
+  ("fn: false", "the check raises, and nothing is said of what raises"),
+  ("fn: false (2)", "the check raises, and nothing is said of what raises"),
+  ("fn: false (3)", "the check raises, and nothing is said of what raises"),
+  ("fn: false (4)", "the check raises, and nothing is said of what raises")]
+
+/-- Bodies that Ruby takes for something else than the model would, so that no meaning may be given to them: Ruby looks for a method
+`f`, and asks whether `a` is equal to 1. -/
+def refused : List (List String) := [["f(a)"], ["case a", "when 1", "  10", "else", "  20", "end"]]
+/-- The file that has these in its module. -/
+def fileOf (ls : List String) : String := "\n".intercalate (["require_relative \"rt\"", "", "module M", "  Rt = Leanto::Rt", ""] ++ within_ ls ++ ["end", ""])
+
 def main (args : List String) : IO UInt32 := do
   let n := (args.head?.bind String.toNat?).getD 300
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut methods : List (List String) := []
   let mut tries : Array (Nat × List (List Val × List Nat)) := #[]
+  let head (i : Nat) := s!"def f{i}({", ".intercalate (params.map (·.1))}, f, g)"
   for i in List.range n do
     let make : G (List (List String) × List (List Val × List Nat)) := do
       let t ← pick types; let s ← pick types
       let loops ← [t, s].zipIdx.mapM fun (t, k) => return (s!"l{i}_{k}", ← loopFn s!"l{i}_{k}" t, t)
       let b ← body { vars := params, loops := loops.map fun (n, _, t) => (n, t) } 4 t true
-      let head := s!"def f{i}({", ".intercalate (params.map (·.1))}, f, g)"
-      return (loops.map (·.2.1) ++ [head :: within_ b ++ ["end"]], ← (List.range 8).mapM fun _ => return (← params.mapM (value ·.2), [← pick [0, 1, 0, 1, 4], ← pick [2, 3, 2, 3, 5]]))
+      return (loops.map (·.2.1) ++ [head i :: within_ b ++ ["end"]], ← (List.range 8).mapM fun _ => return (← params.mapM (value ·.2), [← pick [0, 1, 0, 1, 4], ← pick [2, 3, 2, 3, 5]]))
     let ((texts, argss), g') := make.run g
     g := g'
     methods := methods ++ texts
     tries := tries.push (i, argss)
-  let text := "\n".intercalate (["require_relative \"rt\"", "", "module M", "  Rt = Leanto::Rt", ""] ++ within_ (classes ++ "class << self" :: within_ ([""].intercalate methods) ++ ["end"]) ++ ["end", ""])
+  for (b, i) in chosen.zipIdx n do
+    let (argss, g') := ((List.range 12).mapM fun _ => return (← params.mapM (value ·.2), [0, 2]) : G (List (List Val × List Nat))).run g
+    g := g'
+    methods := methods ++ [head i :: within_ b ++ ["end"]]
+    tries := tries.push (i, argss)
+  for b in refused do
+    if let .ok p := File.parse (fileOf ("class << self" :: within_ ("def m(a, f)" :: within_ b ++ ["end"]) ++ ["end"])) then
+      let f := File.read ⟨"", p⟩ "rt" []
+      if let some v := call 400 ⟨f.fns, Tree.rtClasses ++ f.classes, host⟩ "m" [.int 1, .fn 0] then IO.eprintln s!"the model gives {repr v} for {b}"; return 1
+  let text := fileOf (classes ++ "class << self" :: within_ ([""].intercalate methods) ++ ["end"])
   let p ← match File.parse text with
     | .ok p => pure p
     | .error e => IO.eprintln s!"not read: {e}"; return 1
@@ -264,15 +313,26 @@ def main (args : List String) : IO UInt32 := do
   IO.println (text ++ check_)
   let fns := f.fns.toArray
   let mut known := 0
+  let mut taken : Std.HashSet Nat := {}
   for (i, argss) in tries do
-    let own := [fns[3 * i]!, fns[3 * i + 1]!, fns[3 * i + 2]!]
+    let own := if i < n then [fns[3 * i]!, fns[3 * i + 1]!, fns[3 * i + 2]!] else [fns[2 * n + i]!]
     for (vs, ks) in argss do
       if let some v := call 400 ⟨own, Tree.rtClasses ++ f.classes, host⟩ s!"f{i}" (vs ++ ks.map .fn) then
         let some w := shown v | IO.eprintln s!"f{i} gives {repr v}"; return 1
         let some us := vs.mapM shown | IO.eprintln s!"no value"; return 1
+        let (again, hits) ← Small.Cover.taking fun _ => @Leanto.Backend.CoveredRun.call Covered.rbDy 400 ⟨own, Tree.rtClasses ++ f.classes, host⟩ s!"f{i}" (vs ++ ks.map .fn)
+        unless again == some v do IO.eprintln s!"f{i}: the model with its branches noted gives something else"; return 1
+        taken := taken.insertMany hits
         known := known + 1
         IO.println s!"is(\"f{i}\", {quote w}) \{ M.f{i}({", ".intercalate (us ++ ks.map fun k => s!"HOSTS[{k}]")}) }"
+  -- (fewer programs, or others, may miss a branch that is rare)
+  let rules := Leanto.Backend.CoveredRun.rules ++ Covered.rules
+  let took := (rules.filter (taken.contains ·.at_)).length
+  if n == 800 && args.length == 1 then
+    let wrong := Small.Cover.wrong "Leanto/Backend/Dyn/Model.lean" Leanto.Backend.CoveredRun.rules taken neverRun ++ Small.Cover.wrong "Leanto/Backend/Ruby/RbModel.lean" Covered.rules taken never
+    for w in wrong do IO.eprintln w
+    unless wrong.isEmpty do return 1
   -- a model that says nothing is not one that agrees
   if known < 2 * n then IO.eprintln s!"the model gives only {known} of {8 * n}"; return 1
-  IO.println s!"abort \"#\{$wrong} wrong\" if $wrong.positive?\nputs \"the model gives what Ruby's program gives: {known} calls of {n} methods\""
+  IO.println s!"abort \"#\{$wrong} wrong\" if $wrong.positive?\nputs \"the model gives what Ruby's program gives: {known} calls of {n + chosen.length} methods, on {took} of the {rules.length} branches\""
   return 0

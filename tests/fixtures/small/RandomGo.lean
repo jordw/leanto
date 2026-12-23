@@ -1,12 +1,16 @@
 import Leanto.Backend.Go.GoModel
+import tests.fixtures.small.Cover
 /-!
 # The model of Go, against Go's compiler
 
-Functions made at random, of what gen writes, that call rt.go, each other and functions that the host passes in.
+Functions made at random, of what gen writes, that call rt.go, each other and functions that the host passes in; and some that are
+chosen, so that every branch of the model is taken (Cover.lean).
 `lean --run RandomGo.lean <n>` writes them as a program that fails if a call of one gives anything but what the model says of
 the function that `readFn` reads its text as.
 -/
 open Leanto.Backend.Go Leanto.Backend.Go.Model Leanto.Backend.Check.Read
+
+cover_model "../../../Leanto/Backend/Go/GoModel.lean" as Covered
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -357,19 +361,38 @@ func even(n, m rt.Nat) bool       { return n.Add(m).Mod(rt.NatOf(2)) == rt.NatOf
 "#
 def hostText : List String := ["square", "half", "less", "even"]
 
+/-- Functions that take the branches of the model that the random ones don't: what each gives, and its body. -/
+def chosen : List (T × List String) := [
+  (.nat, ["x := uint16(3)", "y := uint16(v)", "return rt.NatOf(uint64((x*y ^ uint16(a.Low64())) + uint16(u)))"]),
+  (.str, ["return rt.Same(rt.HostStr(s)) + rt.Same(s)"]),
+  (.chr, ["if q {", "\treturn rt.HostChar(c)", "}", "return rt.Same(c)"]),
+  (.chars, ["return rt.Same(cs)"]),
+  (.arr, ["return rt.Same(xs)"]),
+  (.list, ["return rt.Same(l0)"]),
+  (.record, ["return rt.Same(r)"]),
+  (.arr, ["xss := rt.Push(rt.Push([][]rt.Nat{}, xs), rt.OfList(l0))", "if q {", "\treturn xss[0]", "}", "return xss[1]"]),
+  (.nat, ["t := rt.PairOf(a, s)", "if t.B == \"a\" {", "\treturn b", "}", "return t.A"]),
+  (.str, ["x := &Rec{A: a, S: s}", "return x.S + x.A.String()"]),
+  (.nat, ["var x rt.Nat", "if q {", "\tx = a", "} else {", "\tx = b", "}", "return x"])]
+/-- The branches of the model that nothing can take, and why. -/
+def never : List (String × String) := [("set: []", "`stmt` gives a value only to a variable, or a field, that there is")]
+
 def main (args : List String) : IO UInt32 := do
   let n := (args.head?.bind String.toNat?).getD 300
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut known := 0
+  let mut taken : Std.HashSet Nat := {}
   let mut calls : Array String := #[]
   IO.println start
-  for i in List.range n do
+  let head (i : Nat) (t : T) := s!"func f{i}({", ".intercalate (params.map fun (x, t) => s!"{x} {t.go}")}, {callbacks}) {t.go} \{"
+  for i in List.range (n + chosen.length) do
     let make : G (List String × List (List (Val × String) × List Nat)) := do
+      if let some (t, b) := chosen[i - n]? then if n ≤ i then
+        return (["\n".intercalate (head i t :: inner b ++ ["}"])], ← (List.range 12).mapM fun _ => return (← params.mapM (value ·.2), [0, 2]))
       let t ← pick types; let s ← pick types
       let loops ← [t, s].zipIdx.mapM fun (t, k) => return (s!"l{i}_{k}", ← loopFn s!"l{i}_{k}" t, t)
       let b ← body { vars := params, loops := loops.map fun (n, _, t) => (n, t) } 4 t
-      let head := s!"func f{i}({", ".intercalate (params.map fun (x, t) => s!"{x} {t.go}")}, {callbacks}) {t.go} \{"
-      return (loops.map (·.2.1) ++ ["\n".intercalate (head :: inner b ++ ["}"])], ← (List.range 5).mapM fun _ => return (← params.mapM (value ·.2), [← upto 2, 2 + (← upto 2)]))
+      return (loops.map (·.2.1) ++ ["\n".intercalate (head i t :: inner b ++ ["}"])], ← (List.range 5).mapM fun _ => return (← params.mapM (value ·.2), [← upto 2, 2 + (← upto 2)]))
     let ((texts, argss), g') := make.run g
     g := g'
     let mut fns := []
@@ -381,8 +404,16 @@ def main (args : List String) : IO UInt32 := do
     for (vs, ks) in argss do
       if let some v := call 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn) then
         let some w := shown v | IO.eprintln s!"f{i} gives {repr v}"; return 1
+        let (again, hits) ← Small.Cover.taking fun _ => Covered.call 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn)
+        unless again == some v do IO.eprintln s!"f{i}: the model with its branches noted gives something else"; return 1
+        taken := taken.insertMany hits
         known := known + 1
         calls := calls.push s!"\tis(\"f{i}\", {quote w}, func() any \{ return f{i}({", ".intercalate (vs.map (·.2) ++ ks.map (hostText[·]!))}) })"
+  -- (fewer programs, or others, may miss a branch that is rare)
+  if n == 400 && args.length == 1 then
+    let wrong := Small.Cover.wrong "Leanto/Backend/Go/GoModel.lean" Covered.rules taken never
+    for w in wrong do IO.eprintln w
+    unless wrong.isEmpty do return 1
   -- a model that says nothing is not one that agrees
   if known < 2 * n then IO.eprintln s!"the model gives only {known} of {5 * n}"; return 1
   -- (in parts: the compiler is slow with one long function)
@@ -390,5 +421,5 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"func part{k}() \{\n{"\n".intercalate ((calls.toList.drop (50 * k)).take 50)}\n}"
   IO.println "func main() {"
   for k in List.range (calls.size / 50 + 1) do IO.println s!"\tpart{k}()"
-  IO.println s!"\tif wrong > 0 \{\n\t\tfmt.Fprintln(os.Stderr, wrong, \"wrong\")\n\t\tos.Exit(1)\n\t}\n\tfmt.Println(\"the model gives what Go's program gives: {known} calls of {n} functions\")\n}"
+  IO.println s!"\tif wrong > 0 \{\n\t\tfmt.Fprintln(os.Stderr, wrong, \"wrong\")\n\t\tos.Exit(1)\n\t}\n\tfmt.Println(\"the model gives what Go's program gives: {known} calls of {n + chosen.length} functions, on all but {never.length} of its {Covered.rules.length} branches\")\n}"
   return 0
