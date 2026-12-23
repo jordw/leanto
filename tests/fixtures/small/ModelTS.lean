@@ -3,7 +3,7 @@ import tests.fixtures.small.Cover
 /-!
 # The model of TypeScript, against TypeScript
 
-Functions made at random, that call rt.ts, with what the model says that a call of each gives. `lean --run ModelTS.lean <n>`
+Functions made at random, that call rt.ts, with what the model says that a call of each gives. `lean --run ModelTS.lean [<n> [<seed>]]`
 writes them as a module that fails, when it is run beside rt.ts, if one gives anything else.
 -/
 open Leanto.Backend.TypeScript
@@ -177,7 +177,9 @@ def chosen : List String := [
   "const ys = [c]; ys.push(2); let x: number; x = ys.length; ys[0] = x; return ys;",
   "return twice(b) - a;",
   "return other.twice(b) - a;",
-  "return xs[0]!;"]
+  "return xs[0]!;",
+  "return xs.slice(1, Number(1180591620717411303424n));",
+  "const ys = [c, 1].slice(0, 2); ys.push(2); return ys;"]
 /-- The branches of the model that nothing here can take, and why. -/
 def never : List (String × String) :=
   let long := "an array or a string of over 2 ^ 32 - 1 elements"
@@ -186,7 +188,7 @@ def never : List (String × String) :=
     ("X.isNew: false", refused), ("callee: .bad", refused), ("callee: .bad (2)", refused), ("callee: .bad (3)", refused)]
 
 def main (args : List String) : IO UInt32 := do
-  let n := (args.head?.bind String.toNat?).getD 1000
+  let n := (args.head?.bind String.toNat?).getD Small.Cover.programs
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut known := 0
   let mut taken : Std.HashSet Nat := {}
@@ -227,7 +229,7 @@ def main (args : List String) : IO UInt32 := do
           IO.println s!"is({f.name}, [{", ".intercalate us}, host], {w});"
   -- (fewer programs, or others, may miss a branch that is rare)
   let rules := Leanto.Backend.CoveredTS.rules
-  if n == 3000 && args.length == 1 then
+  if args.isEmpty then
     let wrong := Small.Cover.wrong "Leanto/Backend/TypeScript/Model.lean" rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1

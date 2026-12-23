@@ -4,7 +4,7 @@ import tests.fixtures.small.Cover
 # The model of Ruby, against Ruby
 
 Methods made at random, of what gen writes, that call rt.rb, each other and functions that the host passes in.
-`lean --run RandomRb.lean <n>` writes them as a program that fails if a call of one gives anything but what the model says of the
+`lean --run RandomRb.lean [<n> [<seed>]]` writes them as a program that fails if a call of one gives anything but what the model says of the
 method that `File.parse` reads its text as.
 -/
 open Leanto.Backend.Ruby Leanto.Backend.Ruby.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
@@ -280,7 +280,7 @@ def refused : List (List String) := [["f(a)"], ["case a", "when 1", "  10", "els
 def fileOf (ls : List String) : String := "\n".intercalate (["require_relative \"rt\"", "", "module M", "  Rt = Leanto::Rt", ""] ++ within_ ls ++ ["end", ""])
 
 def main (args : List String) : IO UInt32 := do
-  let n := (args.head?.bind String.toNat?).getD 300
+  let n := (args.head?.bind String.toNat?).getD Small.Cover.programs
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut methods : List (List String) := []
   let mut tries : Array (Nat × List (List Val × List Nat)) := #[]
@@ -328,7 +328,7 @@ def main (args : List String) : IO UInt32 := do
   -- (fewer programs, or others, may miss a branch that is rare)
   let rules := Leanto.Backend.CoveredRun.rules ++ Covered.rules
   let took := (rules.filter (taken.contains ·.at_)).length
-  if n == 800 && args.length == 1 then
+  if args.isEmpty then
     let wrong := Small.Cover.wrong "Leanto/Backend/Dyn/Model.lean" Leanto.Backend.CoveredRun.rules taken neverRun ++ Small.Cover.wrong "Leanto/Backend/Ruby/RbModel.lean" Covered.rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1

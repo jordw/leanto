@@ -4,7 +4,7 @@ import tests.fixtures.small.Cover
 # The model of Java, against Java
 
 Methods made at random, of what gen writes, that call Rt.java, each other and functions that the host passes in.
-`lean --run RandomJava.lean <n> <seed> <dir>` writes them as a program, `gen/M.java` and `Main.java`, that fails if a call of one gives
+`lean --run RandomJava.lean <dir> [<n> [<seed>]]` writes them as a program, `gen/M.java` and `Main.java`, that fails if a call of one gives
 anything but what the model says of the method that `File.parse` and `File.read` make of its text.
 -/
 open Leanto.Backend.Java Leanto.Backend.Java.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
@@ -333,9 +333,9 @@ def never : List (String × String) := [
   ("heads: ([], false)", "a list's tail is a list, by its type")]
 
 def main (args : List String) : IO UInt32 := do
-  let n := (args.head?.bind String.toNat?).getD 200
-  let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
-  let dir : System.FilePath := (args[2]?.getD "." : String)
+  let n := (args[1]?.bind String.toNat?).getD Small.Cover.programs
+  let mut g := mkStdGen ((args[2]?.bind String.toNat?).getD 1)
+  let dir : System.FilePath := (args.headD "." : String)
   let mut methods : List (List String) := []
   let mut tries : Array (Nat × List (List Val × List Nat)) := #[]
   let head (i : Nat) (t : T) := s!"public static {t.text} f{i}({", ".intercalate (params.map fun (x, t) => s!"{t.text} {x}")}, {callbacks}) \{"
@@ -383,7 +383,7 @@ def main (args : List String) : IO UInt32 := do
   -- (fewer programs, or others, may miss a branch that is rare)
   let rules := Leanto.Backend.CoveredRun.rules ++ Covered.rules
   let took := (rules.filter (taken.contains ·.at_)).length
-  if n == 300 && args[1]? == some "1" then
+  if args.length ≤ 1 then
     let wrong := Small.Cover.wrong "Leanto/Backend/Dyn/Model.lean" Leanto.Backend.CoveredRun.rules taken neverRun ++ Small.Cover.wrong "Leanto/Backend/Java/JavaModel.lean" Covered.rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1

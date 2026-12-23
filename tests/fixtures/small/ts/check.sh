@@ -26,6 +26,6 @@ reads() { node tests/fixtures/small/ts/read.test.mts "$typescript" "$out/$1" "$2
 { lean random.jsonl ReadTS random 3000 && reads random.jsonl 3000; } & a=$!
 { lean files.jsonl ReadTS files of $(ls "$PWD"/$out/*.ts | grep -v /rt.ts) && reads files.jsonl 300; } & b=$!
 { lean rt.jsonl ReadTS files of "$PWD/$out/rt.ts" && reads rt.jsonl 50; } & c=$!
-{ mkdir -p $out/model && cp $out/rt.ts $out/package.json $out/model/ && lean model/model.mts ModelTS 3000 && node $out/model/model.mts; } & d=$!
+{ mkdir -p $out/model && cp $out/rt.ts $out/package.json $out/model/ && lean model/model.mts ModelTS && node $out/model/model.mts; } & d=$!
 { lean random-rt.jsonl ReadTS random-rt 1000 && reads random-rt.jsonl 950; } & e=$!
 failed=0; for p in $a $b $c $d $e; do wait $p || failed=1; done; exit $failed

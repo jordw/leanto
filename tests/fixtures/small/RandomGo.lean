@@ -5,7 +5,7 @@ import tests.fixtures.small.Cover
 
 Functions made at random, of what gen writes, that call rt.go, each other and functions that the host passes in; and some that are
 chosen, so that every branch of the model is taken (Cover.lean).
-`lean --run RandomGo.lean <n>` writes them as a program that fails if a call of one gives anything but what the model says of
+`lean --run RandomGo.lean [<n> [<seed>]]` writes them as a program that fails if a call of one gives anything but what the model says of
 the function that `readFn` reads its text as.
 -/
 open Leanto.Backend.Go Leanto.Backend.Go.Model Leanto.Backend.Check.Read
@@ -378,7 +378,7 @@ def chosen : List (T × List String) := [
 def never : List (String × String) := [("set: []", "`stmt` gives a value only to a variable, or a field, that there is")]
 
 def main (args : List String) : IO UInt32 := do
-  let n := (args.head?.bind String.toNat?).getD 300
+  let n := (args.head?.bind String.toNat?).getD Small.Cover.programs
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut known := 0
   let mut taken : Std.HashSet Nat := {}
@@ -410,7 +410,7 @@ def main (args : List String) : IO UInt32 := do
         known := known + 1
         calls := calls.push s!"\tis(\"f{i}\", {quote w}, func() any \{ return f{i}({", ".intercalate (vs.map (·.2) ++ ks.map (hostText[·]!))}) })"
   -- (fewer programs, or others, may miss a branch that is rare)
-  if n == 400 && args.length == 1 then
+  if args.isEmpty then
     let wrong := Small.Cover.wrong "Leanto/Backend/Go/GoModel.lean" Covered.rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1

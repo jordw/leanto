@@ -16,7 +16,7 @@ fi
 # leanto reads Ruby as Ruby's own parser does
 ruby -w tests/fixtures/small/rb/check.rb & a=$!
 { m=.lake/rb-model; mkdir -p $m && cp Leanto/Backend/Ruby/rt.rb $m/ &&
-  { dev lake env lean --run ../tests/fixtures/small/RandomRb.lean 800 > $m/main.rb || { head -c 2000 $m/main.rb; false; }; } && ruby $m/main.rb; } & b=$!
+  { dev lake env lean --run ../tests/fixtures/small/RandomRb.lean > $m/main.rb || { head -c 2000 $m/main.rb; false; }; } && ruby $m/main.rb; } & b=$!
 { r=.lake/rb-read; mkdir -p $r && read() { dev lake env lean --run ../tests/fixtures/small/ReadRb.lean "$@"; } &&
   { read random 12000 > $r/random.jsonl & read files 400 "$PWD"/$out/*.rb > $r/files.jsonl && wait $!; } &&
   ruby tests/fixtures/small/rb/read.rb $r/random.jsonl 1000 && ruby tests/fixtures/small/rb/read.rb $r/files.jsonl 400; } & c=$!
