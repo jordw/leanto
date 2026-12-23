@@ -13,6 +13,10 @@
 set -euo pipefail
 cd /work
 export S="${LEANTO_SCRATCH:?run lanes through bin/test}"   # the steps' commands use it
+# Once a day the first `go` deletes what is older than five days from its cache, and the image's is: the others, side by side, would
+# find files missing.
+go_trimmed="${GOCACHE:-/nonexistent}/trim.txt"
+[ ! -w "$go_trimmed" ] || [ -n "$(find "$go_trimmed" -mmin -600)" ] || { date +%s > "$go_trimmed.$$" && mv "$go_trimmed.$$" "$go_trimmed"; }
 update=false; [ "${LEANTO_UPDATE:-}" = 1 ] && update=true
 full=false; [ "${LEANTO_FULL:-}" = 1 ] && full=true
 jobs="${LEANTO_JOBS:-$(nproc)}"

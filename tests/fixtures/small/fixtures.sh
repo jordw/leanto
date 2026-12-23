@@ -56,7 +56,7 @@ check() {
   p=$1
   (cd ${p}ts && echo '{"type":"module"}' > package.json &&
     sed 's#"include".*#"include": ["**/*.ts"]#' /work/tests/fixtures/small/config/tsconfig.json > tsconfig.json && tsc -p .) &&
-  (cd ${p}py && cp /work/tests/fixtures/small/config/pyrightconfig.json . && timeout 600 pyright > /dev/null && timeout 600 mypy --strict --no-incremental .) &&
+  (cd ${p}py && cp /work/tests/fixtures/small/config/pyrightconfig.json . && { timeout 600 pyright > pyright.log || { cat pyright.log; exit 1; }; } && timeout 600 mypy --strict --no-incremental .) &&
   (cd ${p}rb && for f in $(find . -name "*.rb"); do o="$(ruby -w -e "require \"$f\"" 2>&1)"; [ -z "$o" ] || { echo "$o"; exit 1; }; done) &&
   (cd ${p}go && { [ -z "$(gofmt -l .)" ] || { gofmt -d .; exit 1; }; } && go vet ./...) &&
   (cd ${p}java && javac --release 21 -Xlint:all -Werror -d "$out/${p}classes" $(find . -name "*.java")) &&
