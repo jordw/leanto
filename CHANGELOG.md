@@ -61,6 +61,14 @@ generated tree: the bundled runtimes changed.
 - **`gen --certificate <dir>`** keeps the proofs as a compiled Lean module,
   with the theorem of each function and the SHA-256 of each file.
 
+### Changed
+
+- **A gen that proves takes longer**, because it proves the text of the file
+  too. For the Raft example's 253 functions, with nothing cached, on 8 cores:
+  about 24 s before and 34 to 38 s now, but TypeScript 89 s before and 71 s
+  now. The kernel checks the parts side by side. A model that didn't change
+  still comes from the cache.
+
 ### Fixed
 
 - **Code that wasn't proved could pass for code that was.** A used model's
