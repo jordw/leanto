@@ -24,6 +24,7 @@ def usage : String :=
        leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [options]
                                                   the code of the module's @[leanto] functions, each
                                                   proved to return what the Lean returns (leanto gen --help)
+       leanto verify <Module> <gen's options>     prove it again without the cache, and compare the files in --out to the byte
        leanto list <Module>                       list declarations tagged @[leanto]
        leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms,
                                                   and every @[leanto_machine] in the named modules runs
@@ -1137,7 +1138,7 @@ unsafe def main (gen models machines : List String → IO UInt32) (args : List S
   | ["--version"] =>
     IO.println s!"leanto {Leanto.Host.version} (Lean {Lean.versionString})"; return 0
   | "--root" :: dir :: rest => rootRef.set (some dir); main gen models machines rest
-  | "gen" :: _ => gen args
+  | "gen" :: _ | "verify" :: _ => gen args
   | "models" :: _ | "model" :: _ => models args
   | "machines" :: _ => machines args
   | _ => run args

@@ -139,6 +139,16 @@ produced, kept in `.lake/leanto-gen-cache/` — same output, same warnings;
 `--check` and `--explored` are not cached. `LEANTO_GEN_CACHE=0` turns the
 cache off; `LEANTO_GEN_CACHE_DIR` puts it elsewhere.
 
+`leanto verify`, with the module and the options that it was generated with,
+proves everything again without the cache, and compares each file in `--out`
+with what was proved, to the byte. It writes nothing, fails if a file was
+changed, is missing or is left over, and refuses to run if the kernel's checks
+are turned off:
+
+```sh
+lake exe leanto verify Logic --to ts --out ../src/logic
+```
+
 ### `--emit-schema`: the public interface as JSON
 
 ```sh
@@ -636,7 +646,7 @@ What stays trusted, for each language:
   them, or refuses if a used model's differ from what it writes;
 - that an entry of the gen cache was written by a gen that proved it. gen writes
   the text that it makes, never the cache's, and proves again if they differ.
-  `LEANTO_GEN_CACHE=0` proves everything again;
+  `leanto verify` proves everything again;
 - the compiler or engine that runs the code, and Lean's kernel.
 
 The theorem is about calls that finish within the engine's limits. Recursion

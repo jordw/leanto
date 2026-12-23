@@ -44,6 +44,8 @@ structure DepBuild where
   subs : List DepBuild := []
 
 structure Opts where
+  /-- write nothing: prove without the cache, and compare the files that are there (`leanto verify`) -/
+  verify : Bool := false
   /-- The name of the Go module that the packages are in. -/
   goModule : String := "leanto.gen"
   noGoMod : Bool := false
@@ -881,7 +883,7 @@ def oleanHash (f : System.FilePath) : IO String :=
 /-- The cache key: a hash of everything a gen reads (above), or none if this gen is not cached. -/
 def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args : List String) (o : Opts) :
     IO (Option String) := do
-  if (← IO.getEnv "LEANTO_GEN_CACHE") == some "0" then return none
+  if o.verify || (← IO.getEnv "LEANTO_GEN_CACHE") == some "0" then return none
   -- a gen whose kernel checks were skipped (LEANTO_KERNEL=skip) is kept under keys of its own: it
   -- is served only to another such gen, never to one the kernel checks
   let kernel := (← IO.getEnv "LEANTO_KERNEL").getD "check"
@@ -1142,6 +1144,26 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
           if s == (← samePath (out / p).toString) then
             IO.eprintln s!"error: {mod}: --emit-schema {f} is {out / p}, which gen writes: give the schema a path of its own"
             return 1
+    if o.verify then
+      let mut bad := 0
+      for (out, files) in byOut do
+        for (path, text) in files do
+          let f := out / path
+          let why ← try pure (if (← IO.FS.readBinFile f) == text.toUTF8 then none else some "isn't what was proved") catch _ => pure (some "can't be read")
+          if let some why := why then bad := bad + 1; IO.eprintln s!"error: {mod}: {f} {why}"
+        -- what an earlier gen of the module left there is no part of what was proved
+        for (p, owners) in ← Leanto.Cli.readManifest out do
+          if owners.contains mod.toString && !files.any (·.1 == p) then
+            bad := bad + 1; IO.eprintln s!"error: {mod}: {out / p} is listed as generated from it, and isn't"
+      if let (some f, some s) := (o.emitSchema, schema) then
+        unless (← try IO.FS.readBinFile f catch _ => pure .empty) == s.toUTF8 do
+          bad := bad + 1; IO.eprintln s!"error: {mod}: the schema {f} isn't the one of what was proved"
+      if bad != 0 then
+        IO.eprintln s!"leanto verify: {mod}: {bad} file(s) differ; nothing was written. Generate again with the same options, or find out who changed them"
+        return 1
+      for line in proved do IO.eprintln line
+      IO.println s!"leanto verify: {mod}: proved again without the cache, by Lean's kernel, and the {(byOut.toList.map (·.2.length)).sum} files on disk are what was proved, to the byte; nothing was written"
+      return 0
     progress "writing generated code..."
     for (out, files) in byOut do
       try
@@ -1202,6 +1224,8 @@ where
 
 def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [--to <lang> --out <dir>]... [--emit-schema <file>] [--ts-imports ts|js|bare] (TypeScript) [--module <path>] [--no-go-mod] (Go) [--rb-namespace <A::B>] (Ruby) [--package <a.b>] (Java) [--proofs <Modules...>] [--explored <records...>] [--require-spec[=one|any|all]] [--check]"
 
+def verifyUsage : String := "usage: leanto verify <Module> <the options that it was generated with>: proves the module again, without the cache, and compares the files in --out with what was proved; writes nothing"
+
 /-- `--to <lang> --out <dir>`, once or more, and what follows. -/
 def targetsOf : List String → List (String × String) × List String
   | "--to" :: code :: "--out" :: out :: rest => let (ts, r) := targetsOf rest; ((code, out) :: ts, r)
@@ -1209,14 +1233,20 @@ def targetsOf : List String → List (String × String) × List String
 
 unsafe def main : List String → IO UInt32
   | ["gen", "--help"] | ["gen", "-h"] => do IO.println usage; return 0
-  | "gen" :: mod :: rest => do
+  | ["verify", "--help"] | ["verify", "-h"] => do IO.println verifyUsage; return 0
+  | ["verify"] => do IO.eprintln verifyUsage; return 2
+  | cmd :: mod :: rest => do
+    let verify := cmd == "verify"
+    if verify && (← unchecked) then
+      IO.eprintln "error: leanto verify has Lean's kernel check the proofs: unset LEANTO_KERNEL"; return 2
     let (pairs, rest) := targetsOf rest
     if pairs.isEmpty then IO.eprintln usage; return 2
     let codes := pairs.map (·.1)
     unless codes.eraseDups.length == codes.length do IO.eprintln "error: a language is named twice"; return 2
     let some ts := pairs.mapM (fun (code, out) => (targets.find? (·.code == code)).map (·, (out : System.FilePath)))
       | IO.eprintln usage; return 2
-    let some o := opts codes rest {} | IO.eprintln usage; return 2
+    let some o := opts codes rest { verify } | IO.eprintln usage; return 2
+    if verify && o.contract.checkBlocks then IO.eprintln "error: --check is for gen: verify compares the whole files"; return 2
     let c := o.contract
     if c.proofs.isEmpty && (c.requireSpec.isSome || c.checkBlocks || !c.explored.isEmpty) then
       IO.eprintln "error: --require-spec, --check and --explored need --proofs <Modules...>"; return 2

@@ -18,5 +18,6 @@ code that wasn't proved, in a used model's file or the cache, is refused (tests/
 code that wasn't proved, in a used model's file or the cache, is refused (tests/genout/tamper.sh): java | bash tests/genout/tamper.sh "$S" java
 code that wasn't proved, in a used model's file or the cache, is refused (tests/genout/tamper.sh): go | bash tests/genout/tamper.sh "$S" go
 code that wasn't proved, in a used model's file or the cache, is refused (tests/genout/tamper.sh): rs | bash tests/genout/tamper.sh "$S" rs
+leanto verify: proves again without the cache, and tells which files differ (tests/genout/verify.sh) | bash tests/genout/verify.sh "$S"
 code that wasn't proved, in a used model's file or the cache, is refused (tests/genout/tamper.sh): cache | bash tests/genout/tamper.sh "$S" cache
 STEPS
