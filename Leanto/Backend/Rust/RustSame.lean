@@ -83,9 +83,9 @@ theorem evl_cons {x xs v vs} (h : Evals M σ x v) (hs : EvalsL M σ xs vs) : Eva
 theorem evl_one {x v} (h : Evals M σ x v) : EvalsL M σ [x] [v] := evl_cons h evl_nil
 theorem ev_var {y v} (h : σ.lookup y = some v) : Evals M σ (.path [y]) v := ev_step (Gives.const rfl) fun _ => by rw [eval, h]
 theorem ev_name {y v} (h : σ.lookup y = none) (hv : global [y] = some v) : Evals M σ (.path [y]) v :=
-  ev_step (Gives.const rfl) fun _ => by rw [eval, h]; dsimp only; rw [hv]; rfl
+  ev_step (Gives.const rfl) fun _ => by rw [eval, h]; show (global _).map _ = _; rw [hv]; rfl
 theorem ev_global {a b p v} (hv : global (a :: b :: p) = some v) : Evals M σ (.path (a :: b :: p)) v :=
-  ev_step (Gives.const rfl) fun _ => by rw [eval]; dsimp only; rw [hv]; rfl; intro x h; cases h
+  ev_step (Gives.const rfl) fun _ => by rw [eval]; show (global _).map _ = _; rw [hv]; rfl; intro x h; cases h
 theorem ev_int {n} : Evals M σ (.int n none) (.lit n) := ev_step (Gives.const rfl) fun _ => by rw [eval]
 theorem ev_uint {n w} (h : n < 2 ^ w) : Evals M σ (.int n (some w)) (.u w n) := ev_step (Gives.const rfl) fun _ => by rw [eval]; simp [h]
 theorem ev_chr {n} : Evals M σ (.chr n) (.chr n) := ev_step (Gives.const rfl) fun _ => by rw [eval]
@@ -98,7 +98,7 @@ theorem ev_field {f x v w} (h : Evals M σ x v) (hv : field v f = some w) : Eval
   ev_step (andV h (k := fun _ v σ => (field v f).map (Ctl.val · σ)) (.const (by rw [hv]; rfl))) fun _ => by rw [eval]
 theorem ev_bin {o a b v w u} (ho : o ≠ "&&" ∧ o ≠ "||") (ha : Evals M σ a v) (hb : Evals M σ b w) (h : binop o v w = some u) : Evals M σ (.bin o a b) u :=
   ev_step (andV ha (k := fun n v σ => next (eval n M σ b) fun w σ => (binop o v w).map (Ctl.val · σ))
-    (andV hb (k := fun _ w σ => (binop o v w).map (Ctl.val · σ)) (.const (by rw [h]; rfl)))) fun _ => by rw [eval]; simp only [ho.1, ho.2, ite_false]
+    (andV hb (k := fun _ w σ => (binop o v w).map (Ctl.val · σ)) (.const (by rw [h]; rfl)))) fun _ => by rw [eval]; simp only [ho.1, ho.2, ite_false]; rfl
 theorem ev_and {a b t v} (ha : Evals M σ a (.bool t)) (hb : t = true → Evals M σ b v) (hv : t = false → v = .bool false) : Evals M σ (.bin "&&" a b) v := by
   refine ev_step (andV ha (k := fun n v σ => match v with | .bool true => eval n M σ b | .bool false => some (.val v σ) | _ => none) ?_)
     fun _ => by rw [eval]; simp only [ite_true]; exact next_same fun v _ => by cases v with | bool b => cases b <;> rfl | _ => rfl
@@ -115,7 +115,7 @@ theorem ev_or {a b t v} (ha : Evals M σ a (.bool t)) (hb : t = false → Evals 
   | true => rw [hv rfl]; exact .const rfl
 theorem ev_method {m x xs v vs w} (h : Evals M σ x v) (hs : EvalsL M σ xs vs) (hv : method v m vs = some w) : Evals M σ (.method x m xs) w :=
   ev_step (andV h (k := fun n v σ => (evals n M σ xs).bind fun (vs, σ) => (method v m vs).map (Ctl.val · σ))
-    (andL hs (k := fun _ (vs, σ) => (method v m vs).map (Ctl.val · σ)) (.const (by dsimp only; rw [hv]; rfl)))) fun _ => by rw [eval]
+    (andL hs (k := fun _ (vs, σ) => (method v m vs).map (Ctl.val · σ)) (.const (by dsimp only; rw [hv]; rfl)))) fun _ => by rw [eval]; rfl
 theorem ev_index {x i xs k v} (h : Evals M σ x (.arr xs)) (hi : Evals M σ i k) (hk : ∃ n, like (.u 0 0) k = some (.u 0 n) ∧ xs[n]? = some v) :
     Evals M σ (.index x i) v := by
   obtain ⟨n, hk, hn⟩ := hk
@@ -128,7 +128,7 @@ theorem ev_index {x i xs k v} (h : Evals M σ x (.arr xs)) (hi : Evals M σ i k)
 theorem ev_tuple {xs vs} (h : EvalsL M σ xs vs) : Evals M σ (.tuple xs) (.tuple vs) :=
   ev_step (andL h (k := fun _ (vs, σ) => some (.val (.tuple vs) σ)) (.const rfl)) fun _ => by rw [eval]
 theorem ev_static {a b p xs vs v} (h : EvalsL M σ xs vs) (hv : static (a :: b :: p) vs = some v) : Evals M σ (.call (.path (a :: b :: p)) xs) v :=
-  ev_step (andL h (k := fun _ (vs, σ) => (static (a :: b :: p) vs).map (Ctl.val · σ)) (.const (by dsimp only; rw [hv]; rfl))) fun _ => by rw [eval]
+  ev_step (andL h (k := fun _ (vs, σ) => (static (a :: b :: p) vs).map (Ctl.val · σ)) (.const (by dsimp only; rw [hv]; rfl))) fun _ => by rw [eval]; rfl
 theorem ev_block {n r x} (h : eval n M σ x = some (.val r σ)) : Model.block (n + 2) M σ (one x) = some (.val r σ) := by
   rw [one, Model.block, Model.stmts, h]; simp [Ctl.leave, Model.pop]
 theorem ev_if {q a b t v} (hq : Evals M σ q (.bool t)) (h : Evals M σ (if t then a else b) v) : Evals M σ (.ifE q (one a) (some (one b))) v := by

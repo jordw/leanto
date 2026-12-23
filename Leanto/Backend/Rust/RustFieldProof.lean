@@ -291,7 +291,7 @@ theorem obj_does (hM : M.fns.find? (·.name == "Some") = none) (hr : Good W K M 
     refine ⟨.some _, ?_, .some hd hk hc h2⟩
     have hn := (hs.reserved "Some" (by simp [Tree.W.reserved])).2
     exact ev_step (andL h1 (k := fun _ (vs, σ') => (static ["Some"] vs).map (Ctl.val · σ')) (.const (by simp [static]))) fun _ => by
-      rw [call, eval.eq_def]; simp only [hn, hM, Option.isSome_none, Bool.false_eq_true, ite_false]
+      rw [call, eval.eq_def]; simp only [hn, hM, Option.isSome_none, Bool.false_eq_true, ite_false]; rfl
   · rename_i a k ts hk hc
     split at h <;> try cases h
     rename_i hf; have hf := eq_of_beq hf; subst hf

@@ -209,7 +209,7 @@ theorem eval_agrees (n : Nat) (x y : RE) (h : agrees x y = true) {ρ r} (hr : ev
       obtain ⟨ho, rfl⟩ := ho
       obtain ⟨k, hk⟩ := eval_agrees (n + 1) x b h hr
       refine Gives.succ (f := fun i => next (eval i M ρ b) fun v ρ => (evals i M ρ []).bind fun (vs, ρ) => (method v m vs).map (Ctl.val · ρ))
-        ⟨k + 1, fun i hi => ?_⟩ fun _ => by rw [eval]
+        ⟨k + 1, fun i hi => ?_⟩ fun _ => by rw [eval]; rfl
       obtain ⟨i, rfl⟩ : ∃ j, i = j + 1 := ⟨i - 1, by omega⟩
       have hk := hk (i + 1) (by omega); dsimp only at hk ⊢; rw [hk]
       cases r <;> simp [next, evals, kept_gives ho]

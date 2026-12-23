@@ -222,6 +222,17 @@ def armOf (v : Val) : List (List Pat × RE) → Option (Env × RE)
 
 /-! ## Running -/
 
+/-- What rt.rs and num.rs give: an operator, a method, a function, a constant, and the elements that `xs[i]` looks in. (And what
+Rust's own operators, methods and functions give, of its own types.) -/
+class RtRust where
+  binop : String → Val → Val → Option Val
+  method : Val → String → List Val → Option Val
+  static : List String → List Val → Option Val
+  global : List String → Option Val
+  items : List Val → Option (List Val)
+/-- As they are written above. (RustReal.lean has what the functions of the files return.) -/
+@[reducible] instance model : RtRust := ⟨binop, method, static, global, .some⟩
+
 /-- The functions of a file, and what those of the host give. -/
 structure Module where
   fns : List Fn
@@ -234,6 +245,7 @@ def typed (ty : List String) (v : Val) : Option Val := match v, ty with
     | Option.none => if t = "Nat" ∨ t = "Int" then Option.none else .some v
   | v, _ => .some v
 
+variable [R : RtRust]
 mutual
 def eval : Nat → Module → Env → RE → Option Ctl
   | 0, _, _, _ => Option.none
@@ -241,8 +253,8 @@ def eval : Nat → Module → Env → RE → Option Ctl
     let one (r : Option Val) (ρ : Env) : Option Ctl := r.map (Ctl.val · ρ)
     match e with
     | .path p => match p with
-      | [x] => match ρ.lookup x with | .some v => .some (.val v ρ) | Option.none => one (global p) ρ
-      | _ => one (global p) ρ
+      | [x] => match ρ.lookup x with | .some v => .some (.val v ρ) | Option.none => one (R.global p) ρ
+      | _ => one (R.global p) ρ
     | .int k w => match w with
       | Option.none => .some (.val (.lit k) ρ)
       | .some w => if k < 2 ^ w then .some (.val (.u w k) ρ) else Option.none
@@ -252,12 +264,12 @@ def eval : Nat → Module → Env → RE → Option Ctl
     | .bin o a b => next (eval n M ρ a) fun v ρ =>
       if o = "&&" then match v with | .bool true => eval n M ρ b | .bool false => .some (.val v ρ) | _ => Option.none
       else if o = "||" then match v with | .bool false => eval n M ρ b | .bool true => .some (.val v ρ) | _ => Option.none
-      else next (eval n M ρ b) fun w ρ => one (binop o v w) ρ
+      else next (eval n M ρ b) fun w ρ => one (R.binop o v w) ρ
     | .cast e t => next (eval n M ρ e) fun v ρ => one (cast v t) ρ
-    | .method e m es => next (eval n M ρ e) fun v ρ => (evals n M ρ es).bind fun (vs, ρ) => one (method v m vs) ρ
+    | .method e m es => next (eval n M ρ e) fun v ρ => (evals n M ρ es).bind fun (vs, ρ) => one (R.method v m vs) ρ
     | .field e f => next (eval n M ρ e) fun v ρ => one (field v f) ρ
     | .index a i => next (eval n M ρ a) fun v ρ => next (eval n M ρ i) fun i ρ => match v, like (.u 0 0) i with
-      | .arr xs, .some (.u 0 i) => one xs[i]? ρ
+      | .arr xs, .some (.u 0 i) => (R.items xs).bind fun xs => one xs[i]? ρ
       | _, _ => Option.none
     | .tuple es => (evals n M ρ es).bind fun (vs, ρ) => .some (.val (.tuple vs) ρ)
     | .struct p fs base => (evals n M ρ (fs.map (·.2))).bind fun (vs, ρ) =>
@@ -271,8 +283,8 @@ def eval : Nat → Module → Env → RE → Option Ctl
       | .path [f] => match ρ.lookup f with
         | .some (.fn k) => one (M.host k vs) ρ'
         | .some _ => Option.none
-        | Option.none => if (M.fns.find? (·.name == f)).isSome then one (call n M f vs) ρ' else one (static [f] vs) ρ'
-      | .path p => one (static p vs) ρ'
+        | Option.none => if (M.fns.find? (·.name == f)).isSome then one (call n M f vs) ρ' else one (R.static [f] vs) ρ'
+      | .path p => one (R.static p vs) ρ'
       | _ => Option.none
     | .isMatch e ps => next (eval n M ρ e) fun v ρ => (anyPat v ps).bind fun r => .some (.val (.bool r.isSome) ρ)
     | .unreachable => Option.none
