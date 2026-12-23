@@ -38,7 +38,7 @@ def Rep : T → Val → V → Prop
   | .lit64, .lit i, u => ∃ k : Nat, k < 2 ^ 64 ∧ i = k ∧ u = .i "u64" k
   | .liti64, .lit i, u => HostRust.I64 i ∧ u = .i "i64" i
   | .litsize, .lit i, u => ∃ k : Nat, k < 2 ^ 64 ∧ i = k ∧ u = .lit k
-  | .u w, .u w' k, u => w' = w ∧ u = .i (uname w) k
+  | .u w, .u w' k, u => w' = w ∧ k < 2 ^ (if w = 0 then 64 else w) ∧ u = .i (uname w) k
   | .str, .str s, u => u = .s s.toList
   | .chr, .chr k, u => k.isValidChar ∧ u = .c (Char.ofNat k)
   | .bool, .bool b, u => u = .b b
@@ -132,7 +132,7 @@ theorem Rep.one {t a b u} (h : Rep t a u) (h' : Rep t b u) : a = b := by
   case lit64 => obtain ⟨x, _, rfl, e⟩ := h; obtain ⟨y, _, rfl, e'⟩ := h'; rw [e] at e'; injection e' with _ e; rw [e]
   case liti64 => obtain ⟨_, e⟩ := h; obtain ⟨_, e'⟩ := h'; rw [e] at e'; injection e' with _ e; rw [e]
   case litsize => obtain ⟨x, _, rfl, e⟩ := h; obtain ⟨y, _, rfl, e'⟩ := h'; rw [e] at e'; injection e' with e; rw [e]
-  case u => obtain ⟨rfl, e⟩ := h; obtain ⟨rfl, e'⟩ := h'; rw [e] at e'; injection e' with _ e; rw [Int.natCast_inj.1 e]
+  case u => obtain ⟨rfl, _, e⟩ := h; obtain ⟨rfl, _, e'⟩ := h'; rw [e] at e'; injection e' with _ e; rw [Int.natCast_inj.1 e]
   case str => have := V.s.inj (h.symm.trans h'); rw [String.toList_inj.1 this]
   case chr => obtain ⟨v, e⟩ := h; obtain ⟨v', e'⟩ := h'; have := congrArg Char.toNat (V.c.inj (e.symm.trans e')); rw [of_valid v, of_valid v'] at this; rw [this]
   case bool => rw [V.b.inj (h.symm.trans h')]

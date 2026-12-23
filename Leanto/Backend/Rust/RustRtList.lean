@@ -210,7 +210,6 @@ theorem list_ends (al) {l : L V} (hl : l.Ok) {k : Nat} : Soon fun n => call n (r
 def Plain (v : V) : Prop := (∀ (n : Nat) (M : Mod), meth (n + 1) M v "clone" "" [] = .some v) ∧ ∀ (n : Nat) (al) (es ρ), ask n (rtMod al) "clone" "" es v ρ = (evs n (rtMod al) ρ es).bind fun (vs, ρ) => out (meth n (rtMod al) v "clone" "" vs) ρ
 theorem plain_any {v} : Plain (.any v) := ⟨fun n M => by rw [m_any (by decide)]; simp [higher, method], fun _ _ _ _ => rfl⟩
 theorem plain_c {c} : Plain (.c c) := ⟨fun n M => by rw [m_c (by decide)]; simp [higher, method], fun _ _ _ _ => rfl⟩
-def onto : V := .clo ["r", "x"] (.call (.path "cons") [.method (.path "x") "clone" "" [], .path "r"]) []
 /-- Each `cons` has its own answer from `get_mut`. -/
 theorem fold_is {ρ : Env} (hρ : ρ.lookup "cons" = Option.none) : ∀ (xs : List V) (r : L V), r.Ok → (∀ x ∈ xs, Plain x) → xs.length + r.val.length + 1 < 2 ^ 64 → ∀ n, xs.length + 60 ≤ n →
     ∃ r' : L V, fold n (rtMod al) (.clo ["r", "x"] (.call (.path "cons") [.method (.path "x") "clone" "" [], .path "r"]) ρ) (listV r) xs = .some (listV r') ∧ r'.Ok ∧ r'.val = xs.reverse ++ r.val := by

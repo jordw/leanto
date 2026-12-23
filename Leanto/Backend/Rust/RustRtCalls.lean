@@ -97,7 +97,7 @@ theorem slice_ret {i j} {xs : List Val} (hs : xs.length < 2 ^ 64) : Yields [name
     subst r; subst e; subst r'; subst e'; cases r''
     exact soon 120 (fun _ => slice_is ha hb (by rw [List.length_map]; exact hs)) (by simp [Rep, List.map_take, List.map_drop])
 theorem index_ret {k} (h : k < 2 ^ 64) : Yields [named "index"] [.nat] (.u 0) [.nat k] (.u 0 k) := ret1 fun _ _ ⟨a, ha, e, r⟩ => by
-  subst r; subst e; exact soon 80 (fun _ => index_is ha) ⟨rfl, by rw [Nat.min_eq_left (by omega)]; rfl⟩
+  subst r; subst e; exact soon 80 (fun _ => index_is ha) ⟨rfl, h, by rw [Nat.min_eq_left (by omega)]; rfl⟩
 
 /-! ## Strings and characters -/
 
