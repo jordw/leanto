@@ -40,6 +40,20 @@ key holds everything a gen reads, so a gen in another project with the same inpu
 def cacheDir : IO System.FilePath := do
   return (← IO.getEnv "LEANTO_GEN_CACHE_DIR").map System.FilePath.mk |>.getD (".lake" / "leanto-gen-cache")
 
+def readCached (f : System.FilePath) : IO (Option Cached) := do
+  if !(← f.pathExists) then return none
+  return ((Lean.Json.parse (← IO.FS.readFile f)).bind Lean.FromJson.fromJson?).toOption
+
+/-- A temporary file of this process's own, then a rename: gens sharing the directory never see half a file. A cache that can't be
+written is no error. -/
+def writeCached (f : System.FilePath) (c : Cached) : IO Unit := do
+  try
+    if let some dir := f.parent then IO.FS.createDirAll dir
+    let tmp := f.toString ++ s!".{← IO.Process.getPID}.tmp"
+    IO.FS.writeFile tmp (Lean.ToJson.toJson c).compress
+    IO.FS.rename tmp f
+  catch _ => pure ()
+
 /-- A compiled module's hash: what Lake's `.olean.hash` says, else the `.olean`'s own bytes. -/
 def oleanHash (f : System.FilePath) : IO String :=
   try IO.FS.readFile (f.toString ++ ".hash") catch _ => pure (toString (← IO.FS.readBinFile f).hash)
