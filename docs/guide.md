@@ -611,8 +611,8 @@ language to behave as modeled; the project tests the generated code against
 Lean's answers in all six languages to check that.
 
 The proofs reach the file. gen reads the text it is about to write back as
-syntax trees, and the kernel compares each function, and each type that the
-file declares, with the ones the proofs are about. The theorem is about the
+syntax trees, and the kernel compares each function with the one the proofs
+are about; in Python, Ruby and Java, the classes of the values too. The theorem is about the
 function your code calls. If a function isn't as the proofs say, gen writes
 nothing. A file that calls another model's is proved together with it.
 
@@ -628,6 +628,9 @@ What stays trusted, for each language:
   the other languages each runtime function is copied into Lean by hand beside
   its source, which the tests hold to the shipped file, and proved to be what
   the model says;
+- the declarations of types in TypeScript, Rust and Go, and Python's `type`
+  lines and annotations. gen checks only that they are declarations, not what
+  they say; that is left to the compiler or type checker;
 - the files around the code, which hold no logic: Rust's `lib.rs` and
   `Cargo.toml`, `go.mod`, Python's `__init__.py`, Ruby's signatures. gen writes
   them, or refuses if a used model's differ from what it writes;
