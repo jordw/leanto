@@ -18,7 +18,63 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## Unreleased
 
-Written at release, from `git log` since the last tag.
+The proof now reaches the generated text in all six languages: for each
+exported function, Lean's kernel checks a theorem that the function in the
+file, read by leanto and run in leanto's model of the language, gives Lean's
+answer. `leanto verify` checks files that are already there. Regenerate every
+generated tree: the bundled runtimes changed.
+
+### Breaking
+
+- **`leanto replay` and the generated JSON code are gone**: the
+  `encode…`/`decode…` functions, `workflowStart`/`workflowNext`/
+  `workflowTrace`, `gen --no-codecs`, and the schema's `codec` keys. leanto
+  translates rules; reading and writing JSON is the host's. Read JSON with your
+  language's own library and build the generated types from it; run a workflow
+  by calling its `start` and `resume`. `Leanto.EncodeJson` and `DecodeJson`
+  stay in Lean, for `leanto eval` and traces.
+- **`leanto explore` is gone**, with `gen --explored`, its records,
+  `leanto-explore` and `leanto-kit`. Write the model as a machine:
+  `leanto check` searches it and checks again what it found.
+- **`leanto review` and `@[leanto_vocab]` are gone.** `leanto summary` lists
+  each spec with its comment, statement and proof status.
+- **Regenerate everything.** The runtimes lost their JSON functions, and
+  TypeScript's changed in other places too. Generated files say when Lean's
+  kernel didn't check them (`LEANTO_KERNEL=skip`).
+- Generated Rust asks for exactly `num-bigint` 0.5.1, the version that the
+  tests run with.
+
+### Added
+
+- **Proofs down to the text of the file**, in TypeScript, Rust, Go, Python,
+  Ruby and Java, with the files of other models that it calls. They replace
+  0.9.1's check of the written text, which was itself trusted. If a file
+  isn't what was proved, gen writes nothing and names the function.
+  [The guide](docs/guide.md) lists what is still trusted: leanto's reader of
+  each language and its model, the runtimes' code outside TypeScript, type
+  declarations in TypeScript, Rust and Go, the argument checks, and the
+  compilers.
+- **`leanto verify <Module> <gen's options>`** proves a module again without
+  the cache and compares the files on disk with what was proved, to the byte.
+- **`leanto verify --independent`** has con-ron and nanoda, two checkers that
+  come with Lean and share no code with its kernel, check the proofs too.
+- **`gen --certificate <dir>`** keeps the proofs as a compiled Lean module,
+  with the theorem of each function and the SHA-256 of each file.
+
+### Fixed
+
+- **Code that wasn't proved could pass for code that was.** A used model's
+  file could have code hidden in a comment that gen passed over, and an
+  edited cache entry was served. Used files are compared strictly now, and a
+  cache entry has to equal what gen writes.
+- **Ruby: a call of another model's function with more than one word in its
+  name** (`scoreOf`) had no module, and failed when it ran.
+- **Rust: a type of another model that only a function's body uses** was a
+  bare name, which didn't compile.
+- A set or a map beside a list in one signature was refused, and a function
+  that returns a pair with a list in it was called twice.
+- Python: pyright's strictest settings pass on every generated file of the
+  tests. Go: files that import another model's are as gofmt writes them.
 
 ## [0.9.2] - 2026-12-22
 
