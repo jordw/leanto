@@ -51,14 +51,15 @@ for m in MachineCounter MachineBuggy; do
   grep -q "export function step(" "$out/gen/${m}_ts/tests/fixtures/machine/$m.ts" || { echo "machines: $m's gen does not export its step"; exit 1; }
 done
 cd "$out/gen"
+# (joined by &&: what runs before `||` doesn't stop at a failure)
 check() {
   p=$1
   (cd ${p}ts && echo '{"type":"module"}' > package.json &&
-    sed 's#"include".*#"include": ["**/*.ts"]#' /work/tests/fixtures/small/config/tsconfig.json > tsconfig.json && tsc -p .)
-  (cd ${p}py && cp /work/tests/fixtures/small/config/pyrightconfig.json . && timeout 600 pyright > /dev/null && timeout 600 mypy --strict --no-incremental .)
-  (cd ${p}rb && for f in $(find . -name "*.rb"); do o="$(ruby -w -e "require \"$f\"" 2>&1)"; [ -z "$o" ] || { echo "$o"; exit 1; }; done)
-  (cd ${p}go && { [ -z "$(gofmt -l .)" ] || { gofmt -d .; exit 1; }; } && go vet ./...)
-  (cd ${p}java && javac --release 21 -Xlint:all -Werror -d "$out/${p}classes" $(find . -name "*.java"))
+    sed 's#"include".*#"include": ["**/*.ts"]#' /work/tests/fixtures/small/config/tsconfig.json > tsconfig.json && tsc -p .) &&
+  (cd ${p}py && cp /work/tests/fixtures/small/config/pyrightconfig.json . && timeout 600 pyright > /dev/null && timeout 600 mypy --strict --no-incremental .) &&
+  (cd ${p}rb && for f in $(find . -name "*.rb"); do o="$(ruby -w -e "require \"$f\"" 2>&1)"; [ -z "$o" ] || { echo "$o"; exit 1; }; done) &&
+  (cd ${p}go && { [ -z "$(gofmt -l .)" ] || { gofmt -d .; exit 1; }; } && go vet ./...) &&
+  (cd ${p}java && javac --release 21 -Xlint:all -Werror -d "$out/${p}classes" $(find . -name "*.java")) &&
   (cd ${p}rs && CARGO_TARGET_DIR=/work/.lake/rs-target-$p RUSTFLAGS="-D warnings" cargo check -q)
 }
 # sequentially: the two chains' checkers (mypy, cargo, javac) in parallel
