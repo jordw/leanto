@@ -126,7 +126,6 @@ Options:
 | `--require-spec[=one\|any\|all]` | with `--proofs`: refuse unless every exported function has a proved spec (`one`, the default), any spec (`any`), or all its specs proved (`all`) |
 | `--check` | with `--proofs`: write nothing; fail if the spec comments in `--out` are out of date |
 | `--certificate <dir>` | also write the proofs to `<dir>`: `LeantoCert.olean`, a compiled Lean module, and `certificate.json`, which names the theorem of each function and has the SHA-256 of each generated file |
-| `--explored <records…>` | with `--proofs`: add the results of `leanto explore --record` to the comments |
 
 The output directory gets the code, the small runtime it calls (no package to
 install) and `.leanto-files`, the list of files leanto wrote. A later run
@@ -137,7 +136,7 @@ A repeat `gen` with the same inputs (the leanto binary, the toolchain, the
 options, and the `.olean` hashes of the module, the `--proofs` modules and all
 they import) reuses the proof already
 produced, kept in `.lake/leanto-gen-cache/` — same output, same warnings;
-`--check` and `--explored` are not cached. `LEANTO_GEN_CACHE=0` turns the
+`--check` is not cached. `LEANTO_GEN_CACHE=0` turns the
 cache off; `LEANTO_GEN_CACHE_DIR` puts it elsewhere.
 
 `leanto verify`, with the module and the options that it was generated with,
@@ -153,7 +152,7 @@ lake exe leanto verify Logic --to ts --out ../src/logic
 With `--independent`, two other checkers that come with Lean, con-ron and
 nanoda, check the proofs too. They share no code with Lean's kernel. Both have
 to accept each theorem about the files and all that it rests on, with no axioms
-but Lean's three. It takes about a minute more. A certificate on disk isn't
+but Lean's three. It takes a minute or more. A certificate on disk isn't
 used for this: its theorems could have the right names and say something else,
 so verify makes them again.
 
@@ -410,59 +409,6 @@ spec says `specs: none`.
 Review specs before proofs: a spec can be proved and still say too little
 (always returning zero satisfies "a discount never raises the price").
 
-### Review specs in English: `leanto review`
-
-```sh
-lake exe leanto review Specs Proofs                    # each spec in English, with its proof status
-lake exe leanto review Specs Proofs --format markdown  # or json; --lean adds the Lean to the text format
-```
-
-For a reader who knows the business but not Lean. Each spec shows its English,
-the proof status (from the same check as `leanto check`; the English never makes
-a spec "proved"), its location, and the Lean it came from (markdown and json
-always; `--lean` for text). The English is written from the *elaborated*
-proposition, mechanically and offline: no model is involved, the same Lean
-always gives the same words. A part the renderer does not read stays Lean,
-in place, as `⟦Lean: …⟧`, and the spec's rendering is `complete`, `partial`
-(some parts stay Lean) or `unsupported` (its conclusion does); nothing is
-left out or weakened. Grouping is never left to wording: a compound operand is
-parenthesised or laid out as numbered, indented clauses, `∃` says what its value
-may depend on, `Nat` subtraction, division and remainder are spelled out
-(`a minus b, or 0 if b is greater than a`), and a shadowed name is shown under
-a subscript with a note.
-
-For example, a rollout spec reads
-
-```text
-Examples.FeatureFlags.Spec.monotone
-  proof: proved; rendering: complete
-  For every flag and userId (strings), and p and q (non-negative integers), if p is at most q and inRollout(flag, userId, p) is true, then inRollout(flag, userId, q) is true.
-```
-
-A statement too long for one sentence is laid out as `If …,` / `then …`.
-When terminology from `@[leanto_vocab]` is used the rendering reads `complete,
-with vocabulary` (json: `"with_vocabulary": true`), so you know some words are
-the annotation author's.
-
-Trust: the English is derived from the Lean, not checked against it, and
-only the Lean statement is what was proved. Check anything the English words
-differently from what you meant against the Lean.
-
-Optional terminology names a function and labels its parameters:
-
-```lean
-@[leanto_vocab "discounted price" (cents "original price" "cents") (percent "discount percentage" "percent")]
-def discounted (cents percent : Nat) : Nat := …
-```
-
-`leanto review` then writes `«discounted price»(«original price»: cents «cents»; …)`:
-text between `«…»` is yours, everything else the renderer's. The annotation only
-labels, so each argument is still shown once, in order. It is refused, with a
-location, when it names a parameter that is not an explicit non-proof
-parameter, names one twice, or uses a name, label or unit with punctuation or
-one of the words the renderer's sentences are built from (`if`, `and`, `not`,
-`every`, `at`, `least`, …). Free-form phrase templates are not supported.
-
 ## Test with Lean's answers
 
 Expected values in tests come from Lean, never from a person:
@@ -481,10 +427,6 @@ model-convention one); an `Array` argument is written `#[…]`, not `[…]`.
 objects with a `tag`, and numbers as strings, so none loses digits.
 
 ## State machines
-
-- `leanto explore` checks a model (`@[leanto_explore]`, `Leanto.Explore`) up to
-  bounds: every reachable state, its properties, counterexamples as traces.
-  `--record <file>` saves the result for `gen --explored`.
 
 ### Machines: `leanto check`
 

@@ -102,7 +102,6 @@ main>h1{padding-top:44px;font-size:clamp(34px,4.4vw,54px)}
 #users i{aspect-ratio:1;border-radius:50%;background:var(--rule)}
 #users .in{background:var(--spark)}
 .reading{min-height:150px;margin-top:20px}
-blockquote{margin:0;font-size:21px;line-height:1.45}
 fieldset{border:0;padding:0;margin:0 0 18px}
 fieldset label{display:block;padding-top:10px}
 fieldset input{width:17px;height:17px;vertical-align:-3px;margin:0 8px 0 0;accent-color:var(--timber)}

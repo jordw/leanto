@@ -23,7 +23,7 @@ def allLangs : List String := ["ts", "rb", "py", "java", "go", "rs"]
 /-- At most this many spec lines, then "and N more: <kinds>". -/
 def contractCap : Nat := 5
 
-/-- One spec or exploration line of the block. -/
+/-- One spec line of the block. -/
 def specLine (c : FnContract) (s : SpecRef) : String :=
   let axs := if s.axioms.isEmpty then "" else s!"; axioms: {", ".intercalate s.axioms.toList}"
   let kits := String.join (s.kits.toList.map fun k =>
@@ -35,11 +35,6 @@ def specLine (c : FnContract) (s : SpecRef) : String :=
   | .result =>
     let via := match s.via with | some v => s!"; through {v}" | none => ""
     s!"{s.status.label}{unres}: {s.name} ({s.file}{via}{kits}{axs})"
-
-def exploredLine (e : ExploredRef) : String :=
-  let bs := ", ".intercalate (e.bounds.toList.map fun (k, v) => s!"{k} {v}")
-  let bs := if bs.isEmpty then "default bounds" else bs
-  s!"{Status.exploredWithinBounds.label}: {e.model} {e.property} ({bs}; {e.states} states, {if e.complete then "every reachable state" else "search cut short"})"
 
 /-- The block for a function, one string per line, each starting with two
 spaces except the header; `[]` when there is no contract. -/
@@ -58,11 +53,10 @@ def contractLinesOf (c : FnContract) (cap : Bool := true)
     out := out ++ [s!"  not checked at the call (Lean's signature requires it): {"; ".intercalate (c.notChecked.toList.map (s!"`{·}`"))}"]
   unless c.refinedTypes.isEmpty do
     out := out ++ [s!"  refined argument types (checked by the JSON decoders; a value the host builds itself may not be): {"; ".intercalate c.refinedTypes.toList}"]
-  -- the constraining specs and explorations, strongest first, then the
-  -- specs that only assume the function
+  -- the constraining specs, strongest first, then the specs that only
+  -- assume the function
   let constrain := (c.specs.filter (·.position == .result)).map fun s => (s.status.rank, s.name, specLine c s)
-  let explored := c.explored.map fun e => (Status.exploredWithinBounds.rank, s!"{e.model}.{e.property}", exploredLine e)
-  let sorted := (constrain ++ explored).qsort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2.1 < b.2.1)
+  let sorted := constrain.qsort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2.1 < b.2.1)
   let assumes := (c.specs.filter (·.position == .assumes)).map fun s => specLine c s
   let lines := sorted.map (·.2.2) ++ assumes
   if lines.isEmpty then
@@ -72,7 +66,7 @@ def contractLinesOf (c : FnContract) (cap : Bool := true)
     if cap && lines.size > contractCap then
       -- strongest first, so the hidden lines are the weakest: say what they are
       let rank (r : Nat) : String :=
-        match [Status.proved, .provedUnderAssumptions, .exploredWithinBounds, .testedOnly].find? (·.rank == r) with
+        match [Status.proved, .provedUnderAssumptions, .testedOnly].find? (·.rank == r) with
         | some s => s.label | none => "other"
       let hidden := (sorted.map (rank ·.1)).toList ++ assumes.toList.map (fun _ => "assumes")
       let hidden := hidden.drop contractCap

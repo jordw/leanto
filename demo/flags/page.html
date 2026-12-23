@@ -23,10 +23,10 @@
 <div class="wrap">
   <!--NAV-->
   <header>
-    <span class="label">leanto demo · generated from <span class="mono">Examples/FeatureFlags.lean</span></span>
     <h1>Feature rollouts</h1>
     <p class="lede">Enter a flag and a user ID. Each pair gets a bucket from 0 to 99. A user in bucket 24 gets the feature at 25%, but not at 24%.</p>
   </header>
+  <!--CODE-->
 
   <div class="grid2">
     <section class="panel" aria-label="Look up a user">
@@ -80,7 +80,7 @@
   </section>
 
   <section class="panel" aria-label="Source">
-    <details open>
+    <details>
       <summary>Rollout logic in Lean and TypeScript</summary>
       <div class="grid2">
         <div class="field"><span class="label">Examples/FeatureFlags.lean</span><pre>/*SRC:Examples/FeatureFlags.lean::^/-- 32-bit FNV-1a::^  bucket flag userId < percent*/</pre></div>

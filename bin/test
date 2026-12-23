@@ -4,7 +4,7 @@
 #   build     lake build (leanto, dev/, the small core's tests: building
 #             tests.fixtures.small.Show* writes the generated samples)
 #   checks    leanto check of Specs, proposals and Proofs, the runtime
-#             quotes, tests/lean, links, release gates, leanto review,
+#             quotes, tests/lean, links, release gates,
 #             bump-version --check
 #   machines  the machine tests (tests/machine) not in lanes raft/paxos:
 #             exit codes, Paxos, fairness, the bound, symmetry
@@ -14,7 +14,7 @@
 #             one language each (tests/fixtures/small/<lang>/check.sh): the generated
 #             samples compiled and linted, and compared with Lean's answers
 #   fixtures  tests/fixtures/small/fixtures.sh: the fixtures in all six languages
-#   host      tests/explore, tests/host, tests/machine/hardening
+#   host      tests/host, tests/machine/hardening
 #   init      leanto init and init.sh in fresh host projects
 #   upgrade   a host of the previous release, upgraded (--verify only)
 #   genout    what gen writes and refuses to, its schema and its cache
@@ -27,8 +27,8 @@
 # last step, the end of its log and the log's path.
 #
 #   bin/test [--update] [--full] [--lang <lane>[,<lane>...]] [-j <n>]
-#   --update      rewrite the committed expectations (tests/explore, the
-#                 apps' vectors/SHA256SUMS) instead of comparing
+#   --update      rewrite the committed expectations (the apps'
+#                 vectors/SHA256SUMS) instead of comparing
 #   --full        accepted; there are no extra lanes now
 #   --lang        only these lanes (and build), e.g. --lang ts or --lang rb,py;
 #                 --lang build runs build alone

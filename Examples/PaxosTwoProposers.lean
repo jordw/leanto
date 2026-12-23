@@ -14,7 +14,7 @@ model: only these inputs and these bounds.
 -/
 
 namespace Examples.PaxosTwoProposers
-open Leanto Examples.PaxosMachine Examples.Explore.Paxos
+open Leanto Examples.PaxosMachine Examples.Model.Paxos
 
 /-- Agreement and the other invariants, 2 nodes and 2 proposers. -/
 @[leanto_machine] def paxosTwoProposersAgreement : Machine St Ev :=

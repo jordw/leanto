@@ -1,37 +1,29 @@
 # leanto's own development package: the examples, test fixtures, specs and
-# proofs and the explorer. It is not part of the package hosts
+# proofs. It is not part of the package hosts
 # require (the root lakefile.toml: the `Leanto` library and the `leanto`
 # command only), so none of these generic module names (`Specs.*`,
 # `Examples.*`, ...) can clash with a host project's own. The sources stay
 # where they are, at the repository root (srcDir = ".."); build and run them
 # from here: `cd dev && lake build`, or bin/test.
 name = "leanto-dev"
-defaultTargets = ["SmallFixtures", "Examples", "MachineFixtures", "ReviewFixtures", "Specs", "Proposals", "Proofs", "leanto-explore", "leanto-kit"]
+defaultTargets = ["SmallFixtures", "Examples", "MachineFixtures", "Specs", "Proposals", "Proofs"]
 
 [[require]]
 name = "leanto"
 path = ".."
 
-# Showcase programs (Cart, Paxos, Raft) and the explorer's models
-# (Examples.Explore.*, run by `leanto-explore`).
+# Showcase programs (Cart, Paxos, Raft) and their machines.
 [[lean_lib]]
 name = "Examples"
 srcDir = ".."
 globs = ["Examples", "Examples.+"]
 
-# Inputs of the tests of the commands other than gen: the explorer
-# (tests/explore), gen's writing rules and contracts (tests/genout) and the
+# Inputs of the tests of the commands other than gen: gen's writing rules and contracts (tests/genout) and the
 # machine checks (tests/machine): their machine and spec fixtures.
 [[lean_lib]]
 name = "MachineFixtures"
 srcDir = ".."
 globs = ["tests.fixtures.machine.+"]
-
-# Adversarial statements for `leanto review` (tests/review).
-[[lean_lib]]
-name = "ReviewFixtures"
-srcDir = ".."
-globs = ["tests.fixtures.review.+"]
 
 [[lean_lib]]
 name = "Specs"
@@ -49,19 +41,6 @@ globs = ["proposals.+"]
 name = "Proofs"
 srcDir = ".."
 globs = ["Proofs.+"]
-
-# The explorer, over the example models (Examples.Explore.*).
-[[lean_exe]]
-name = "leanto-explore"
-srcDir = ".."
-root = "Explore"
-
-# Assumption kits: a model's properties under its
-# declared environment faults, stronger and weaker ones.
-[[lean_exe]]
-name = "leanto-kit"
-srcDir = ".."
-root = "Kit"
 
 # Tests of the compiler (tests/fixtures/small/): its operations, samples
 # and fixtures, in every language.

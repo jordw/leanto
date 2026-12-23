@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run a command inside the leanto dev container, in the repository root
 # (/work), or with --dev in the dev package (dev/: the examples, fixtures,
-# specs, proofs and the explorer), e.g.
+# specs and proofs), e.g.
 #   bin/dev lake build                                  # leanto itself
 #   bin/dev --dev lake build                            # and everything in dev/
 #   bin/dev --dev lake exe leanto list Examples.Cart

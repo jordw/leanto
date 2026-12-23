@@ -2,38 +2,38 @@ import Examples.PaxosMachine
 import Examples.CanonSim
 
 /-!
-# The canonical Paxos machine against the explorer's
+# The canonical Paxos machine against the model's
 
 What is proved here about `Examples.PaxosMachine` and what is not.
 
 Proved (no `sorry`, no `native_decide`; core Lean only):
 
-* (a) `explReach_wf`, `toExplore_ofExplore_beq_of_reach`: every state the
-  explorer reaches is well-formed (`WF`: `sent` without duplicates,
+* (a) `modelReach_wf`, `toModel_ofModel_beq_of_reach`: every state the
+  model reaches is well-formed (`WF`: `sent` without duplicates,
   `sentHash` and `nodesHash` the sums they are maintained as; by induction
-  over the explorer's step, `init_wf`, `apply_wf`), and for a well-formed
-  `s`, `toExplore (ofExplore s) == s` under the explorer's own `BEq`
-  (`toExplore_ofExplore_beq`);
-* (a) `ofExplore_congr`: `s == t → ofExplore s l = ofExplore t l` for
+  over the model's step, `init_wf`, `apply_wf`), and for a well-formed
+  `s`, `toModel (ofModel s) == s` under the model's own `BEq`
+  (`toModel_ofModel_beq`);
+* (a) `ofModel_congr`: `s == t → ofModel s l = ofModel t l` for
   states with duplicate-free `sent` (uses that `packetKey` is injective,
   `packetKey_inj`, so sorting by it and deduplicating gives one list per
   set of packets: `Examples.CanonSim.canonBy_eq_of_mem_iff`);
-* (b) `stepSt_isSome_iff`, `stepSt_of_enabled`, `stepSt_ofExplore`: an
-  input is enabled at a canonical state exactly when the explorer's
-  `enabled` says so at `toExplore` of it, and then the machine's step is
-  `ofExplore` of the explorer's own `step` on the original `s` (plus the
-  ghost `lapses`), by `step_congr`: the explorer's step does not depend on
+* (b) `stepSt_isSome_iff`, `stepSt_of_enabled`, `stepSt_ofModel`: an
+  input is enabled at a canonical state exactly when the model's
+  `enabled` says so at `toModel` of it, and then the machine's step is
+  `ofModel` of the model's own `step` on the original `s` (plus the
+  ghost `lapses`), by `step_congr`: the model's step does not depend on
   the order of `sent`;
-* (c) `reachable_iff`, `faithful_of_residual`, `agreementInv_ofExplore`:
-  given `Residual`, the machine's reachable states are exactly `ofExplore`
-  of the explorer's reachable states, and the one invariant with an
-  explorer counterpart, `agreement`, agrees.
+* (c) `reachable_iff`, `faithful_of_residual`, `agreementInv_ofModel`:
+  given `Residual`, the machine's reachable states are exactly `ofModel`
+  of the model's reachable states, and the one invariant with an
+  model counterpart, `agreement`, agrees.
 
 Not proved, only checked (`tests/machine/canon.sh`, on every reachable
 state): the three fields of `Residual`:
 
-* `hin`: the machine's input list covers every event the explorer lists;
-* `henabled`: the machine's direct `enabled` predicate is the explorer's
+* `hin`: the machine's input list covers every event the model lists;
+* `henabled`: the machine's direct `enabled` predicate is the model's
   `events` list (a `for`/`mut` do-block; unfolding it is the blocker);
 * `hlapse`: no step of `Examples.Paxos.step` breaks a transition spec, so
   the ghost `lapses` stay empty (this is what the `native_decide`
@@ -41,7 +41,7 @@ state): the three fields of `Residual`:
 -/
 
 namespace Examples.PaxosMachine
-open Leanto Examples.Paxos Examples.Explore.Paxos
+open Leanto Examples.Paxos Examples.Model.Paxos
 open Examples.CanonSim (foldl_add_shift)
 
 deriving instance ReflBEq for Ballot
@@ -56,19 +56,19 @@ deriving instance ReflBEq for Examples.Paxos.Node
 deriving instance LawfulBEq for Examples.Paxos.Node
 deriving instance ReflBEq for Ev
 
-abbrev ExplReach := Examples.CanonSim.ExplReach (State.init cfg) (events cfg)
-  (Examples.Explore.Paxos.step Examples.Paxos.step)
+abbrev ModelReach := Examples.CanonSim.ModelReach (State.init cfg) (events cfg)
+  (Examples.Model.Paxos.step Examples.Paxos.step)
 
 /-! ## (b) The step commutes -/
 
 theorem stepSt_isSome_iff (c : St) (e : Ev) :
-    (stepSt cfg Examples.Paxos.step c e).isSome = true ↔ enabled cfg (toExplore c) e = true := by
+    (stepSt cfg Examples.Paxos.step c e).isSome = true ↔ enabled cfg (toModel c) e = true := by
   unfold stepSt
-  by_cases h : enabled cfg (toExplore c) e = true <;> simp [h]
+  by_cases h : enabled cfg (toModel c) e = true <;> simp [h]
 
-theorem stepSt_of_enabled (c : St) (e : Ev) (h : enabled cfg (toExplore c) e = true) :
+theorem stepSt_of_enabled (c : St) (e : Ev) (h : enabled cfg (toModel c) e = true) :
     ∃ l, stepSt cfg Examples.Paxos.step c e =
-      some (ofExplore (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore c) e) l) := by
+      some (ofModel (Examples.Model.Paxos.step Examples.Paxos.step (toModel c) e) l) := by
   unfold stepSt
   simp only [h, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   exact ⟨_, rfl⟩
@@ -95,7 +95,7 @@ theorem canonPackets_mem {ps : List Packet} {x : Packet} : x ∈ canonPackets ps
 theorem canonPackets_nodup (ps : List Packet) : (canonPackets ps).Nodup := by
   rw [canonPackets_eq]; exact Examples.CanonSim.nodup_canonBy _ _
 
-/-- Well-formed explorer states: what `State.init` and `State.send`/`apply`
+/-- Well-formed model states: what `State.init` and `State.send`/`apply`
 maintain. -/
 structure WF (s : State) : Prop where
   nodup : s.sent.Nodup
@@ -106,26 +106,26 @@ theorem state_beq_eq (s t : State) : (s == t) =
     (s.nodesHash == t.nodesHash && s.sentHash == t.sentHash && s.timeouts == t.timeouts &&
       s.nodes == t.nodes && s.sent.length == t.sent.length && s.sent.all t.sent.contains) := rfl
 
-theorem toExplore_ofExplore_beq (s : State) (h : WF s) : toExplore (ofExplore s) == s := by
+theorem toModel_ofModel_beq (s : State) (h : WF s) : toModel (ofModel s) == s := by
   have hperm : (canonPackets s.sent).Perm s.sent :=
     (List.perm_ext_iff_of_nodup (canonPackets_nodup _) h.nodup).2 fun x => canonPackets_mem
-  have e1 : (toExplore (ofExplore s)).nodesHash = s.nodesHash := h.nodesHash.symm
-  have e2 : (toExplore (ofExplore s)).sentHash = s.sentHash := by
+  have e1 : (toModel (ofModel s)).nodesHash = s.nodesHash := h.nodesHash.symm
+  have e2 : (toModel (ofModel s)).sentHash = s.sentHash := by
     have := hashSum_perm hperm
     show hashSum (canonPackets s.sent) = s.sentHash
     rw [this]; exact h.sentHash.symm
-  have e3 : ((toExplore (ofExplore s)).nodes == s.nodes) = true := by
+  have e3 : ((toModel (ofModel s)).nodes == s.nodes) = true := by
     show (s.nodes.toList.toArray == s.nodes) = true
     rw [Array.toArray_toList]; exact beq_self_eq_true _
-  have e4 : (toExplore (ofExplore s)).sent.length = s.sent.length := hperm.length_eq
-  have e5 : (toExplore (ofExplore s)).sent.all s.sent.contains = true := by
+  have e4 : (toModel (ofModel s)).sent.length = s.sent.length := hperm.length_eq
+  have e5 : (toModel (ofModel s)).sent.all s.sent.contains = true := by
     simp only [List.all_eq_true, List.contains_iff_mem]
     intro x hx; exact canonPackets_mem.1 hx
   rw [state_beq_eq]
   simp [e1, e2, e3, e4, e5]
   rfl
 
-/-! ## (a) `ofExplore` respects the explorer's `BEq` -/
+/-! ## (a) `ofModel` respects the model's `BEq` -/
 
 theorem toNat_inj (c d : Char) (h : c.toNat = d.toNat) : c = d := by
   first
@@ -186,8 +186,8 @@ theorem packetKey_inj {p q : Packet} (h : packetKey p = packetKey q) : p = q := 
   simp_all
   exact msgKey_inj h3
 
-theorem ofExplore_congr (s t : State) (hs : s.sent.Nodup) (ht : t.sent.Nodup) (h : s == t)
-    (l : List String) : ofExplore s l = ofExplore t l := by
+theorem ofModel_congr (s t : State) (hs : s.sent.Nodup) (ht : t.sent.Nodup) (h : s == t)
+    (l : List String) : ofModel s l = ofModel t l := by
   rw [state_beq_eq] at h
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.contains_iff_mem] at h
   obtain ⟨⟨⟨⟨⟨-, -⟩, htimeouts⟩, hnodes⟩, hlen⟩, hsub⟩ := h
@@ -207,7 +207,7 @@ theorem ofExplore_congr (s t : State) (hs : s.sent.Nodup) (ht : t.sent.Nodup) (h
     rw [canonPackets_eq, canonPackets_eq]
     exact Examples.CanonSim.canonBy_eq_of_mem_iff packetKey (fun a b => packetKey_inj)
       fun x => ⟨hsub x, hts x⟩
-  simp only [ofExplore, hc, hnodes, htimeouts]
+  simp only [ofModel, hc, hnodes, htimeouts]
 
 theorem hashSum_cons (p : Packet) (l : List Packet) : hashSum (p :: l) = hash p + hashSum l := by
   unfold hashSum
@@ -233,27 +233,27 @@ theorem foldl_send_wf (out : List Packet) (s : State) (h1 : s.sent.Nodup)
     have := send_wf s x h1 h2
     exact ih _ this.1 this.2
 
-/-! ## (c) The machine simulates the explorer -/
+/-! ## (c) The machine simulates the model -/
 
-/-- The machine simulates the explorer's model: the three one-step
-facts of `Examples.CanonSim.reachable_iff`, at explorer-reachable states. -/
+/-- The machine simulates the model's model: the three one-step
+facts of `Examples.CanonSim.reachable_iff`, at model-reachable states. -/
 structure Faithful : Prop where
-  hin : ∀ s, ExplReach s → ∀ e ∈ events cfg s, e ∈ paxosAgreement.inputs
-  hfwd : ∀ s, ExplReach s → ∀ e ∈ events cfg s,
-    paxosAgreement.step (ofExplore s) e =
-      some (ofExplore (Examples.Explore.Paxos.step Examples.Paxos.step s e))
-  hback : ∀ s, ExplReach s → ∀ e ∈ paxosAgreement.inputs,
-    (paxosAgreement.step (ofExplore s) e).isSome = true → e ∈ events cfg s
+  hin : ∀ s, ModelReach s → ∀ e ∈ events cfg s, e ∈ paxosAgreement.inputs
+  hfwd : ∀ s, ModelReach s → ∀ e ∈ events cfg s,
+    paxosAgreement.step (ofModel s) e =
+      some (ofModel (Examples.Model.Paxos.step Examples.Paxos.step s e))
+  hback : ∀ s, ModelReach s → ∀ e ∈ paxosAgreement.inputs,
+    (paxosAgreement.step (ofModel s) e).isSome = true → e ∈ events cfg s
 
 theorem reachable_iff (h : Faithful) (m : St) :
-    paxosAgreement.Reachable m ↔ ∃ s, ExplReach s ∧ ofExplore s = m :=
-  Examples.CanonSim.reachable_iff _ _ _ paxosAgreement ofExplore rfl h.hin h.hfwd h.hback m
+    paxosAgreement.Reachable m ↔ ∃ s, ModelReach s ∧ ofModel s = m :=
+  Examples.CanonSim.reachable_iff _ _ _ paxosAgreement ofModel rfl h.hin h.hfwd h.hback m
 
-/-- The one invariant with an explorer counterpart agrees on every state. -/
-theorem agreementInv_ofExplore (s : State) : agreementInv (ofExplore s) = agreement s := by
-  simp only [agreementInv, agreement, toExplore, ofExplore, mkSt, Array.toArray_toList]
+/-- The one invariant with a model counterpart agrees on every state. -/
+theorem agreementInv_ofModel (s : State) : agreementInv (ofModel s) = agreement s := by
+  simp only [agreementInv, agreement, toModel, ofModel, mkSt, Array.toArray_toList]
 
-/-! ## `WF` holds on every explorer-reachable state -/
+/-! ## `WF` holds on every model-reachable state -/
 
 theorem foldl_plus_shift (a : UInt64) (l : List UInt64) :
     l.foldl (fun h x => h + x) a = a + l.foldl (fun h x => h + x) 0 := by
@@ -302,7 +302,7 @@ theorem nsum_range (g : Nat → Node) (m k : Nat) :
     rw [foldl_plus_shift (0 + nodeHash k (g k))]
     simp [UInt64.zero_add]
 
-theorem init_wf (c : Examples.Explore.Paxos.Config) : WF (State.init c) := by
+theorem init_wf (c : Examples.Model.Paxos.Config) : WF (State.init c) := by
   refine ⟨by simp [State.init], by simp [State.init, hashSum], ?_⟩
   have key := nsum_range (fun i => Node.init i (List.range c.nodes)) c.nodes 0
   rw [← List.range_eq_range'] at key
@@ -347,7 +347,7 @@ theorem apply_wf (stepFn : Node → Event → Node × List Packet) (s : State) (
   · exact h
 
 theorem step_wf (stepFn : Node → Event → Node × List Packet) (s : State) (e : Ev) (h : WF s) :
-    WF (Examples.Explore.Paxos.step stepFn s e) := by
+    WF (Examples.Model.Paxos.step stepFn s e) := by
   cases e with
   | propose i => exact apply_wf _ _ _ _ h
   | timeout i =>
@@ -355,17 +355,17 @@ theorem step_wf (stepFn : Node → Event → Node × List Packet) (s : State) (e
     exact ⟨this.nodup, this.sentHash, this.nodesHash⟩
   | deliver p => exact apply_wf _ _ _ _ h
 
-theorem explReach_wf {s : State} (h : ExplReach s) : WF s := by
+theorem modelReach_wf {s : State} (h : ModelReach s) : WF s := by
   induction h with
   | init => exact init_wf cfg
   | step _ _ ih => exact step_wf _ _ _ ih
 
-/-- The strongest form of (a) for this machine: on every state the explorer
-reaches, `toExplore (ofExplore s) == s` under the explorer's own `BEq`. -/
-theorem toExplore_ofExplore_beq_of_reach {s : State} (h : ExplReach s) :
-    toExplore (ofExplore s) == s := toExplore_ofExplore_beq s (explReach_wf h)
+/-- The strongest form of (a) for this machine: on every state the model
+reaches, `toModel (ofModel s) == s` under the model's own `BEq`. -/
+theorem toModel_ofModel_beq_of_reach {s : State} (h : ModelReach s) :
+    toModel (ofModel s) == s := toModel_ofModel_beq s (modelReach_wf h)
 
-/-! ## The explorer's step does not depend on the order of `sent` -/
+/-! ## The model's step does not depend on the order of `sent` -/
 
 theorem mem_send {s : State} {p x : Packet} : x ∈ (s.send p).sent ↔ x ∈ s.sent ∨ x = p := by
   unfold State.send
@@ -384,20 +384,20 @@ theorem mem_foldl_send (out : List Packet) (s : State) (x : Packet) :
     simp only [List.foldl_cons, ih, mem_send, List.mem_cons]
     grind
 
-/-- Two explorer states with the same nodes, timeouts and set of sent
+/-- Two model states with the same nodes, timeouts and set of sent
 packets have the same canonical state (no `WF` needed). -/
-theorem ofExplore_eq_of (s t : State) (hn : s.nodes = t.nodes) (hm : ∀ x, x ∈ s.sent ↔ x ∈ t.sent)
-    (ht : s.timeouts = t.timeouts) (l : List String) : ofExplore s l = ofExplore t l := by
+theorem ofModel_eq_of (s t : State) (hn : s.nodes = t.nodes) (hm : ∀ x, x ∈ s.sent ↔ x ∈ t.sent)
+    (ht : s.timeouts = t.timeouts) (l : List String) : ofModel s l = ofModel t l := by
   have hc : canonPackets s.sent = canonPackets t.sent := by
     rw [canonPackets_eq, canonPackets_eq]
     exact Examples.CanonSim.canonBy_eq_of_mem_iff packetKey (fun a b => packetKey_inj) hm
-  simp only [ofExplore, hc, hn, ht]
+  simp only [ofModel, hc, hn, ht]
 
 theorem step_congr (stepFn : Node → Event → Node × List Packet) (s t : State)
     (hn : s.nodes = t.nodes) (hm : ∀ x, x ∈ s.sent ↔ x ∈ t.sent) (ht : s.timeouts = t.timeouts)
     (e : Ev) (l : List String) :
-    ofExplore (Examples.Explore.Paxos.step stepFn s e) l =
-      ofExplore (Examples.Explore.Paxos.step stepFn t e) l := by
+    ofModel (Examples.Model.Paxos.step stepFn s e) l =
+      ofModel (Examples.Model.Paxos.step stepFn t e) l := by
   have key : ∀ (i : NodeId) (ev : Event),
       (s.apply stepFn i ev).nodes = (t.apply stepFn i ev).nodes ∧
       (∀ x, x ∈ (s.apply stepFn i ev).sent ↔ x ∈ (t.apply stepFn i ev).sent) ∧
@@ -419,44 +419,44 @@ theorem step_congr (stepFn : Node → Event → Node × List Packet) (s t : Stat
   cases e with
   | propose i =>
     obtain ⟨a, b, c⟩ := key i (.propose (ownValue i))
-    exact ofExplore_eq_of _ _ a b c l
+    exact ofModel_eq_of _ _ a b c l
   | timeout i =>
     obtain ⟨a, b, c⟩ := key i .timeout
-    exact ofExplore_eq_of (Examples.Explore.Paxos.step stepFn s (.timeout i)) (Examples.Explore.Paxos.step stepFn t (.timeout i)) a b (by show s.timeouts + 1 = t.timeouts + 1; omega) l
+    exact ofModel_eq_of (Examples.Model.Paxos.step stepFn s (.timeout i)) (Examples.Model.Paxos.step stepFn t (.timeout i)) a b (by show s.timeouts + 1 = t.timeouts + 1; omega) l
   | deliver p =>
     obtain ⟨a, b, c⟩ := key p.dst (.recv p)
-    exact ofExplore_eq_of _ _ a b c l
+    exact ofModel_eq_of _ _ a b c l
 
-theorem stepSt_ofExplore (s : State) (e : Ev) (hen : enabled cfg (toExplore (ofExplore s)) e = true) :
-    ∃ l, stepSt cfg Examples.Paxos.step (ofExplore s) e =
-      some (ofExplore (Examples.Explore.Paxos.step Examples.Paxos.step s e) l) := by
-  obtain ⟨l, hl⟩ := stepSt_of_enabled (ofExplore s) e hen
+theorem stepSt_ofModel (s : State) (e : Ev) (hen : enabled cfg (toModel (ofModel s)) e = true) :
+    ∃ l, stepSt cfg Examples.Paxos.step (ofModel s) e =
+      some (ofModel (Examples.Model.Paxos.step Examples.Paxos.step s e) l) := by
+  obtain ⟨l, hl⟩ := stepSt_of_enabled (ofModel s) e hen
   refine ⟨l, hl.trans ?_⟩
   congr 1
-  exact step_congr Examples.Paxos.step (toExplore (ofExplore s)) s (by simp [toExplore, ofExplore, mkSt])
+  exact step_congr Examples.Paxos.step (toModel (ofModel s)) s (by simp [toModel, ofModel, mkSt])
     (fun x => canonPackets_mem) rfl e l
 
 /-- What `Faithful` still needs once the step congruence above is used: the
-three facts that are about the protocol or the explorer's `events` loop, and
+three facts that are about the protocol or the model's `events` loop, and
 so are only checked (`tests/machine/canon.sh`), not proved here:
 
-* `hin`: the machine's input list covers every event the explorer lists
+* `hin`: the machine's input list covers every event the model lists
   (the alphabet is complete for the bounds);
 * `henabled`: the machine's direct `enabled` predicate says the same as
-  the explorer's `events` list (a `for`/`mut` do-block);
+  the model's `events` list (a `for`/`mut` do-block);
 * `hlapse`: no step of the protocol breaks a transition spec (the ghost
   `lapses` stay empty; this is the `transitionSpecsHold` invariant, which
   the `native_decide` certificate establishes). -/
 structure Residual : Prop where
-  hin : ∀ s, ExplReach s → ∀ e ∈ events cfg s, e ∈ paxosAgreement.inputs
-  henabled : ∀ s, ExplReach s → ∀ e, enabled cfg (toExplore (ofExplore s)) e = true ↔ e ∈ events cfg s
-  hlapse : ∀ s, ExplReach s → ∀ e ∈ events cfg s, ∀ l,
-    stepSt cfg Examples.Paxos.step (ofExplore s) e = some (ofExplore (Examples.Explore.Paxos.step Examples.Paxos.step s e) l) → l = []
+  hin : ∀ s, ModelReach s → ∀ e ∈ events cfg s, e ∈ paxosAgreement.inputs
+  henabled : ∀ s, ModelReach s → ∀ e, enabled cfg (toModel (ofModel s)) e = true ↔ e ∈ events cfg s
+  hlapse : ∀ s, ModelReach s → ∀ e ∈ events cfg s, ∀ l,
+    stepSt cfg Examples.Paxos.step (ofModel s) e = some (ofModel (Examples.Model.Paxos.step Examples.Paxos.step s e) l) → l = []
 
 theorem faithful_of_residual (r : Residual) : Faithful where
   hin := r.hin
   hfwd s hs e he := by
-    obtain ⟨l, hl⟩ := stepSt_ofExplore s e ((r.henabled s hs e).2 he)
+    obtain ⟨l, hl⟩ := stepSt_ofModel s e ((r.henabled s hs e).2 he)
     rw [show l = [] from r.hlapse s hs e he l hl] at hl
     exact hl
   hback s hs e _ hsome := (r.henabled s hs e).1 ((stepSt_isSome_iff _ e).1 hsome)

@@ -3,8 +3,7 @@ import Examples.RaftLogMachine
 /-!
 # Raft log with one heartbeat tick: Lean's own counts
 
-The plain machine at `cfgLogH1` (74,698 states: the explorer's
-complete run for this model, `tests/explore/explore.txt`) and the
+The plain machine at `cfgLogH1` (74,698 states) and the
 tagged `raftLogHeartbeat` check, computed here by the parallel
 search (`bfsPar`/`check`); `tests/machine/raftlog.sh` compares the
 CLI's counts for `raftLogHeartbeat` against the line printed here.

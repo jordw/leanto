@@ -8,8 +8,6 @@ import Leanto.Workflow
 import Leanto.Bounded
 import Leanto.Specs
 import Leanto.Summary
-import Leanto.Review
-import Leanto.Explore
 import Leanto.Core.Lib
 import Leanto.Machine
 import Leanto.Machine.Tags

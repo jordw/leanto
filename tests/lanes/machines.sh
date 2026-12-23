@@ -11,7 +11,7 @@ check, machines check, gen and eval read the current source: edit, no rebuild, t
 check, machines check, gen and eval read the current source: edit, no rebuild, the answer is the rebuilt one's; a compile error fails: leanto machines check (tests/machine/stale-verify.sh) | bash tests/machine/stale-verify.sh machines
 check, machines check, gen and eval read the current source: edit, no rebuild, the answer is the rebuilt one's; a compile error fails: gen, eval, a module no library builds (tests/machine/stale-verify.sh) | bash tests/machine/stale-verify.sh rest
 the machines convention and `leanto machines check` (tests/machine/machines-cmd.sh) | bash tests/machine/machines-cmd.sh
-canonical Paxos machine against the explorer's, exhaustively (tests/machine/canon-paxos.sh) | bash tests/machine/canon-paxos.sh
+canonical Paxos machine against the model's, exhaustively (tests/machine/canon-paxos.sh) | bash tests/machine/canon-paxos.sh
 a failing, a live and a symmetric machine print byte-identical output at LEANTO_THREADS=1, 3 and default, compiled and interpreted (tests/machine/determinism.sh) | bash tests/machine/determinism.sh tests.fixtures.machine.MachineBuggy tests.fixtures.machine.MachineMutex tests.fixtures.machine.MachineSym
 parallel check (Tasks) identical to sequential at LEANTO_THREADS=1 and default (tests/machine/parallel.sh) | bash tests/machine/parallel.sh "$S"
 the symmetry audit compares inputs with ==, not their JSON (tests/machine/trust/syminputs.sh) | bash tests/machine/trust/syminputs.sh

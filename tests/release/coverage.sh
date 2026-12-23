@@ -48,8 +48,7 @@ assert len(fns) == total, f"schema lists {len(fns)} functions, gen proved {total
 def rank(status):  # Leanto.ContractData.Status.rank, on the label text
     if status == "proved" or status.startswith("proved (vacuous"): return 0
     if status.startswith("proved under assumptions"): return 1
-    if status.startswith("explored"): return 2
-    return 3  # tested only
+    return 2  # tested only
 def meets(f, level):
     if f["params"] == []:
         return level in ("one", "all")  # a constant export is exempt in gen

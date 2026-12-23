@@ -1,5 +1,5 @@
 import Leanto
-import Examples.Explore.Raft
+import Examples.Model.Raft
 
 /-!
 # Raft as a machine for `leanto check`
@@ -7,44 +7,44 @@ import Examples.Explore.Raft
 `Examples.Raft.step` (the protocol itself, unchanged) in a bounded model for
 `leanto check` (`Leanto.Machine`): 3 nodes, at most 2 election timeouts in
 all (so terms stay at or below 2), no heartbeats, client requests or
-restarts, and the network of `Examples.Explore.Raft`: the set of every
+restarts, and the network of `Examples.Model.Raft`: the set of every
 packet sent, any of which may be delivered again, or never.
 
-The state is a canonical form of the explorer's own state
-(`Examples.Explore.Raft.State`, whose `events` give which inputs are
-enabled and `Explore.Raft.step` what they do), plus a ghost list of the
-transition specs a step broke. The explorer walks an event list built per
+The state is a canonical form of the model's own state
+(`Examples.Model.Raft.State`, whose `events` give which inputs are
+enabled and `Model.Raft.step` what they do), plus a ghost list of the
+transition specs a step broke. The model walks an event list built per
 state; a machine has one fixed input list, so `alphabet` lists every
 packet that can occur within the bounds, and `packetsInAlphabet` is an
 invariant: a bound too small to hold a packet the protocol sent fails the
 check rather than quietly narrowing the model.
 
-Canonical form: the explorer compares `sent` and `elections` as sets (and
+Canonical form: the model compares `sent` and `elections` as sets (and
 `BEq Node` compares the per-peer maps by value, not by tree shape), which
 is not lawful, so `Machine.checkCertificate_sound`'s `LawfulBEq` cannot be
-had for the explorer's state directly. This machine's state therefore
-stores, instead of the explorer's fields:
+had for the model's state directly. This machine's state therefore
+stores, instead of the model's fields:
 
 * `sent` and `elections` sorted and deduplicated (by an injective packet
   key, resp. lexicographic order), maintained by canonicalising after
-  every explorer step (`ofExplore`); the explorer's own step functions
+  every model step (`ofModel`); the model's own step functions
   only test membership in these lists, so their order cannot affect what
   a step does;
 * each node's `nextIndex`/`matchIndex` as the list of values at its
-  `peers`, in peer order (the explorer's `peerMap`), instead of the AVL
+  `peers`, in peer order (the model's `peerMap`), instead of the AVL
   tree, whose shape depends on insertion history;
-* no hash fields from the explorer state; two redundant sum fingerprints
+* no hash fields from the model state; two redundant sum fingerprints
   (`nodesHash`, `sentHash`), recomputed from the other fields by `mkSt`,
   sit first so the derived-by-`decide` equality below rejects most
   unequal states on two `UInt64` compares.
 
 Equality on the canonical state is structural (`decide (a = b)`, after the
 fingerprints), hence lawful: equal states are structurally equal. This is
-the same identification the explorer's set-style `BEq` made — two runs
+the same identification the model's set-style `BEq` made — two runs
 reaching the same nodes, the same set of sent packets and the same
 elections, in any order, are one state — so the reachable-state count is
 unchanged. `Examples.Raft.step` itself is untouched; the wrapper only
-converts to and from the explorer's state around its step, and the
+converts to and from the model's state around its step, and the
 conversion preserves every field its step reads (per-peer map values are
 rebuilt from the peer lists, so `getD` answers the same).
 
@@ -81,7 +81,7 @@ reachable state of the bounded model.
 namespace Examples.RaftMachine
 open Leanto
 open Examples.Raft
-open Examples.Explore.Raft
+open Examples.Model.Raft
 
 deriving instance DecidableEq for Examples.Raft.Entry
 deriving instance DecidableEq for Examples.Raft.Role
@@ -90,11 +90,11 @@ deriving instance DecidableEq for Examples.Raft.Packet
 deriving instance DecidableEq for Ev
 
 /-- The bounded model: 3 nodes and 2 election timeouts, nothing else. -/
-def cfg : Examples.Explore.Raft.Config := { nodes := 3, timeouts := 2 }
+def cfg : Examples.Model.Raft.Config := { nodes := 3, timeouts := 2 }
 
 /-! ## The canonical state -/
 
-/-- A node as the explorer's `BEq` sees it: every scalar field verbatim
+/-- A node as the model's `BEq` sees it: every scalar field verbatim
 (order-sensitive ones like `votes` included, as before), but the per-peer
 maps as their values at `peers` in peer order, not as AVL trees. -/
 structure CNode where
@@ -113,7 +113,7 @@ structure CNode where
   deriving DecidableEq, Hashable
 
 /-- The machine's state: a canonical, structural form of
-`Examples.Explore.Raft.State` (see the module doc). `sent` and
+`Examples.Model.Raft.State` (see the module doc). `sent` and
 `elections` are sorted and deduplicated; `nodesHash`/`sentHash` are
 redundant fingerprints recomputed by `mkSt` (they are fields, so
 structural equality includes them, but canonical states always carry the
@@ -192,7 +192,7 @@ deduplicated. -/
 def canonElections (es : List (Nat × Nat)) : List (Nat × Nat) :=
   dedupList (es.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2))
 
-/-- The canonical node for an explorer node (`peerMap` for the maps). -/
+/-- The canonical node for a model node (`peerMap` for the maps). -/
 def cnodeOf (n : Node) : CNode :=
   { id := n.id, peers := n.peers, currentTerm := n.currentTerm, votedFor := n.votedFor,
     log := n.log, role := n.role, commitIndex := n.commitIndex, leader := n.leader,
@@ -200,15 +200,15 @@ def cnodeOf (n : Node) : CNode :=
     nextIndex := peerMap n n.nextIndex, matchIndex := peerMap n n.matchIndex }
 
 /-- The per-peer map holding the given values at `peers` (absent where the
-value is `none`, as in the explorer's maps). -/
+value is `none`, as in the model's maps). -/
 def mapOfPeers (peers : List Nat) (vals : List (Option Nat)) : Leanto.Map Nat Nat :=
   (peers.zip vals).foldl (fun m pv => match pv.2 with
     | some v => m.insert pv.1 v
     | none => m) {}
 
-/-- An explorer node from a canonical node: the maps hold the canonical
+/-- A model node from a canonical node: the maps hold the canonical
 per-peer values, so every `getD` the protocol does answers as it did for
-the explorer node this canonical node came from. -/
+the model node this canonical node came from. -/
 def nodeOfC (n : CNode) : Node :=
   { id := n.id, peers := n.peers, currentTerm := n.currentTerm, votedFor := n.votedFor,
     log := n.log, role := n.role, commitIndex := n.commitIndex, leader := n.leader,
@@ -216,17 +216,17 @@ def nodeOfC (n : CNode) : Node :=
     nextIndex := mapOfPeers n.peers n.nextIndex,
     matchIndex := mapOfPeers n.peers n.matchIndex }
 
-/-- The explorer's state for a canonical state, with its hash fields
-recomputed in the explorer's own (order-independent) sums. -/
-def toExplore (s : St) : State :=
+/-- The model's state for a canonical state, with its hash fields
+recomputed in the model's own (order-independent) sums. -/
+def toModel (s : St) : State :=
   let nodes := s.nodes.map nodeOfC
   { nodes := nodes.toArray, sent := s.sent, timeouts := s.timeouts,
     heartbeats := s.heartbeats, requests := s.requests, restarts := s.restarts,
     elections := s.elections, sentHash := s.sentHash,
     nodesHash := (nodes.zipIdx).foldl (fun h p => h + nodeHash p.2 p.1) 0 }
 
-/-- The canonical state for an explorer's state. -/
-def ofExplore (s : State) (lapses : List String := []) : St :=
+/-- The canonical state for a model's state. -/
+def ofModel (s : State) (lapses : List String := []) : St :=
   mkSt (s.nodes.toList.map cnodeOf) (canonPackets s.sent) s.timeouts s.heartbeats
     s.requests s.restarts (canonElections s.elections) lapses
 
@@ -250,21 +250,21 @@ def target : Ev → Option NodeId
   | .deliver p => some p.dst
   | .restart _ => none
 
-/-- `Explore.Raft.step`, recording the transition specs it broke. An event
-is enabled when the explorer's `events` lists it. The explorer steps on
+/-- `Model.Raft.step`, recording the transition specs it broke. An event
+is enabled when the model's `events` lists it. The model steps on
 the reconstructed state and the result is canonicalised, so every
 reachable machine state is in canonical form. -/
 def stepSt (s : St) (e : Ev) : Option St :=
-  let core := toExplore s
+  let core := toModel s
   if !(events cfg core).contains e then none
   else
-    let core' := Examples.Explore.Raft.step Examples.Raft.step core e
+    let core' := Examples.Model.Raft.step Examples.Raft.step core e
     let lapses := match target e with
       | some i => match core.nodes[i]?, core'.nodes[i]? with
         | some n, some n' => lapsesOf n n'
         | _, _ => []
       | none => []
-    some (ofExplore core' (s.lapses ++ lapses.filter (!s.lapses.contains ·)))
+    some (ofModel core' (s.lapses ++ lapses.filter (!s.lapses.contains ·)))
 
 /-- Every packet that can be sent with at most 2 election timeouts and
 empty logs: requests, votes, heartbeat appends and their replies at terms
@@ -314,7 +314,7 @@ def grantedVotesRecorded (s : St) : Bool :=
       voter.currentTerm > t || (voter.currentTerm == t && voter.votedFor == some p.dst)
     | _, _ => true
 
-/-! ## Printing (a trace is JSON: states and inputs as the explorer prints them) -/
+/-! ## Printing (a trace is JSON: states and inputs as the model prints them) -/
 
 structure NodeV where
   id : Nat
@@ -348,7 +348,7 @@ instance : EncodeJson Ev := ⟨fun e => EncodeJson.str (showEv e), false⟩
 2 election timeouts, with every packet ever sent deliverable at any time.
 Bounded model: only these inputs and these bounds; no log entries. -/
 @[leanto_machine] def raftElection : Machine St Ev where
-  init := ofExplore (State.init cfg)
+  init := ofModel (State.init cfg)
   step := stepSt
   inputs := inputs
   invariants := [

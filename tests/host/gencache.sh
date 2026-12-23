@@ -1,5 +1,5 @@
 #!/bin/sh
-# The gen cache (Leanto/Cli/Gen.lean, "The gen cache"), in the host project
+# The gen cache (Leanto/Cli/Gen/Cache.lean, "The gen cache"), in the host project
 # tests/host: a second gen with the same inputs writes what the first proved,
 # byte for byte what a gen without the cache writes; a different option or a
 # changed module is proved again. Run inside the dev image after tests/host/run.sh.

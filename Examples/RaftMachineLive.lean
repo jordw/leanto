@@ -68,7 +68,7 @@ lasso", per `proposals/machine-liveness.md`.
 namespace Examples.RaftMachineLive
 open Leanto
 open Examples.Raft
-open Examples.Explore.Raft
+open Examples.Model.Raft
 open Examples.RaftMachine
 
 /-- Some node is leader. -/

@@ -1,7 +1,7 @@
 # The package a host project requires: the `Leanto` library (the
 # `@[leanto]` attribute and the compiler; the backends are in Leanto/Backend,
 # built for the commands that use them) and the `leanto` commands, nothing
-# else. leanto's own examples, fixtures, specs, proofs, corpus and explorer
+# else. leanto's own examples, fixtures, specs, proofs and corpus
 # are a separate package in dev/ (dev/lakefile.toml), so their module names
 # never clash with a host's.
 name = "leanto"

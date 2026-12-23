@@ -25,7 +25,7 @@ invariant is unchanged by renaming.
 namespace Examples.RaftLogSymmetry
 open Leanto
 open Examples.Raft
-open Examples.Explore.Raft
+open Examples.Model.Raft
 open Examples.RaftMachine
 open Examples.RaftLogMachine
 
@@ -817,7 +817,7 @@ theorem sorted_mapOfPeers (peers : List Nat) (vals : List (Option Nat)) :
   foldl_insertStep_sorted _ _ sorted_empty
 
 
-/-! ## Renaming explorer nodes and per-peer maps -/
+/-! ## Renaming model nodes and per-peer maps -/
 
 theorem mem_mergeSort_map_img_pre {π : List Nat} (hπ : π ∈ groupLog cfgLog)
     {peers : List Nat} (hpeers : ∀ x ∈ peers, x < 3) (q : Nat) :
@@ -896,7 +896,7 @@ theorem renMap_getD {π : List Nat} (hπ : π ∈ groupLog cfgLog)
     (renMap π peers m).getD q d = m.getD (preLog π q) d := by
   simp [Leanto.Map.getD, renMap_get?_eq hπ hnd hpeers hsorted hkeys q]
 
-/-- An explorer node renamed by `π`: ids mapped by `imgLog`, peers the
+/-- A model node renamed by `π`: ids mapped by `imgLog`, peers the
 renamed peers re-sorted, per-peer maps via `renMap`. -/
 def renNode (π : List Nat) (n : Node) : Node :=
   { n with
@@ -2260,11 +2260,11 @@ theorem sortPacketsLog_nil : sortPacketsLog ([] : List Packet) = [] := by
   rfl
 
 theorem raftLogGood_init : raftLogGood raftLog.init := by
-  refine ⟨by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog_nil, dedupList], ?_, by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList],
-    by simp only [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, dedupList, List.map_nil, List.mergeSort, sortPacketsLog_nil], ?_, by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], ?_, by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList],
-    by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], ?_⟩
+  refine ⟨by simp [raftLog, machineLog, ofModel, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog_nil, dedupList], ?_, by simp [raftLog, machineLog, ofModel, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], by simp [raftLog, machineLog, ofModel, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList],
+    by simp only [raftLog, machineLog, ofModel, State.init, mkSt, cfgLog, canonPackets, dedupList, List.map_nil, List.mergeSort, sortPacketsLog_nil], ?_, by simp [raftLog, machineLog, ofModel, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], ?_, by simp [raftLog, machineLog, ofModel, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList],
+    by simp [raftLog, machineLog, ofModel, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], by simp [raftLog, machineLog, ofModel, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], by simp [raftLog, machineLog, ofModel, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], ?_⟩
   · intro i n hi
-    simp [raftLog, machineLog, ofExplore, State.init, mkSt] at hi
+    simp [raftLog, machineLog, ofModel, State.init, mkSt] at hi
     obtain ⟨hi3, hrange, hn⟩ := hi
     have hi3eq : hi3 = i := by
       have h := List.getElem?_eq_some_iff.mp hrange
@@ -2275,15 +2275,15 @@ theorem raftLogGood_init : raftLogGood raftLog.init := by
     subst hi3eq
     refine ⟨rfl, rfl, by simp [cnodeOf, peerMap], by simp [cnodeOf, peerMap]⟩
   · intro p hp
-    have hnil : (raftLog.init).sent = [] := by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList]
+    have hnil : (raftLog.init).sent = [] := by simp [raftLog, machineLog, ofModel, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList]
     rw [hnil] at hp
     exact (List.not_mem_nil hp).elim
   · intro e he
-    have hnil : (raftLog.init).elections = [] := by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList]
+    have hnil : (raftLog.init).elections = [] := by simp [raftLog, machineLog, ofModel, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList]
     rw [hnil] at he
     exact (List.not_mem_nil he).elim
   · intro x hx
-    simp [raftLog, machineLog, ofExplore, mkSt] at hx
+    simp [raftLog, machineLog, ofModel, mkSt] at hx
 
 theorem mapStLog_nodes_length (π : List Nat) (s : St) :
     (mapStLog π s).nodes.length = s.nodes.length := by
