@@ -26,8 +26,9 @@ def py : Target where
       s!"from {dots}{if pkgpath.isEmpty then "" else pkgpath} import {bm.getLastD "x"} as {alias}\n"
     let text := if depImports.isEmpty then text else
       let ls := text.splitOn "\n"
-      let pos := ((ls.findIdx? (fun l => l.startsWith "from __future__")).map (· + 1)).getD 0
-      "\n".intercalate (ls.take pos ++ depImports ++ ls.drop pos)
+      let pos := (ls.findIdx? (fun l => l.startsWith "from __future__")).getD 0
+      "\n".intercalate (ls.take pos ++ ["# The functions of other generated files are called behind those checks.", "# pyright: reportPrivateUsage=false"] ++
+        (ls.drop pos).take 1 ++ depImports ++ ls.drop (pos + 1))
     return ([(path m ++ ".py", text), ("rt.py", include_str "../../Backend/Python/rt.py"), ("py.typed", "")] ++ packages, pub)
   prove f := Python.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (at_ := pyPath f.m)
   names _ _ st roots pub := return namesOf (← Python.worldOf st roots) (Python.usedIn · (pub.map ("", ·)))
