@@ -348,18 +348,24 @@ def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : ContractOption
             s!"    add a spec in {model}/Spec.lean and its proof in {model}/Proof.lean\n"
           else
             s!"    prove {", ".intercalate specs.toList} in {model}/Proof.lean\n"
+      -- specs that only assume something of the function don't count: say so
+      let assumed (c : Leanto.Contract.FnContract) : String :=
+        let specs := (c.specs.filter (·.position == .assumes)).toList.map (·.name)
+        if !(c.specs.all (·.position == .assumes)) || specs.isEmpty then "" else
+          s!"    {", ".intercalate specs}: only a hypothesis (left of a →) mentions {c.fn}, so it doesn't count: it says nothing if {c.fn} never gives that\n" ++
+          s!"    say what {c.fn} gives, as in: match {c.fn} … with | <the result meant> => <what holds> | _ => True\n"
       match gate with
       | .all =>
         some <| s!"error: --require-spec=all: {bad.size} public function(s) not meeting it (every spec proved):\n" ++
           String.join (bad.toList.map fun c =>
             s!"  {c.fn}{src c}: {c.statusLabel}\n" ++
             String.join ((c.specs.filter (!·.isProof)).toList.map fun s =>
-              s!"    {s.name} ({s.file}{if s.line == 0 then "" else s!":{s.line}"}): {s.statusText}\n") ++ fix c)
+              s!"    {s.name} ({s.file}{if s.line == 0 then "" else s!":{s.line}"}): {s.statusText}\n") ++ assumed c ++ fix c)
       | _ =>
         let any := gate == .any
         let need := if any then "a spec (proved, or tested only)" else "a proved spec"
         some <| s!"error: --require-spec{if any then "=any" else ""}: {bad.size} public function(s) without {need}:\n" ++
-          String.join (bad.toList.map fun c => s!"  {c.fn}{src c}: {c.statusLabel}\n" ++ fix c)
+          String.join (bad.toList.map fun c => s!"  {c.fn}{src c}: {c.statusLabel}\n" ++ assumed c ++ fix c)
 
 /-- `gen --check`: the contract blocks of the generated `files` against the
 ones already in `out`. Prints each stale block's first differing line. A

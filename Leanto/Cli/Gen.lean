@@ -70,16 +70,18 @@ structure Kept where
 
 /-- Translate `roots` together, write the text, and prove each of them, for each target. The
 translation, and its proof, depend only on whether the language has `forms`: targets that agree
-share them, and targets with one `cfgKey` share the kernel's check that the program translates. -/
+share them, and targets with one `cfgKey` share the kernel's check that the program translates. `stage` holds the target it is at,
+and whether it is past what comes before any language. -/
 def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : List (Name × List String) := [])
     (twinOf : List (Name × Name) := []) (twinTypes : List (Name × Name) := [])
-    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String × List Name))) := none) (prove := true) (kept : Option (IO.Ref Kept) := none) :
+    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String × List Name))) := none) (prove := true) (stage : Option (IO.Ref (Option (Target × Bool))) := none) (kept : Option (IO.Ref Kept) := none) :
     MetaM (List (Nat × List (String × String) × List (String × String × List String))) := do
   let pubRoots := roots
   let roots := roots ++ twinOf.map (·.2)
   let mut cores : List (Bool × St × Name) := []
   let mut out := []
   for t in ts do
+    if let some r := stage then r.set (some (t, false))
     let (st, base) ← match cores.find? (·.1 == t.forms) with
       | some (_, st, base) => pure (st, base)
       | none => do
@@ -134,6 +136,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         smallLog s!"proved to the core in {(← IO.monoMsNow) - t1} ms"
         progress s!"proved to the core in {secs ((← IO.monoMsNow) - t1)}" 
         pure (st, base)
+    if let some r := stage then r.set (some (t, true))
     cores := (t.forms, st, base) :: cores
     checkNameCollisions t st pubRoots twinTypes
     let st := { st with coreTypes := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2)).getD []).eraseDups.filter st.omitTypes.contains }
@@ -359,16 +362,19 @@ def load (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) : 
   checkDepCode targets mod (closure cross)
   return (sysroot, { targets, mod, o := { o with deps, cross }, env, roots })
 
-/-- Says which of the functions can't be proved, or `e` if each can by itself. -/
-def blame (j : Job) (t : Target) (e : String) (build : List Name → IO (Except String Unit)) : IO Unit := do
+/-- Says which of the functions can't be proved, or `e` if each can by itself. It failed at `t`: in that language if `inT`, else before any. -/
+def blame (j : Job) (t : Target) (inT : Bool) (e : String) (build : List Name → IO (Except String Unit)) : IO Unit := do
   let mut bad := 0
   for r in j.roots do
     if let .error e ← build [r] then
       bad := bad + 1
       let at_ := match ← run1 j.env (place r) with | .ok p => p | .error _ => ""
       IO.eprintln s!"{at_}error: {r}: {userError e}"
+  let ok := s!"{j.roots.length - bad} of {j.roots.length} functions"
+  let all := ", ".intercalate (j.targets.map (·.1.name))
   if bad == 0 then IO.eprintln s!"error: {j.mod}: {userError e}"
-  else IO.eprintln s!"leanto: {j.mod}: {j.roots.length - bad} of {j.roots.length} functions proved from Lean to {t.name}; nothing written"
+  else if inT || j.targets.length == 1 then IO.eprintln s!"leanto: {j.mod}: {ok} proved from Lean to {t.name}; nothing written"
+  else IO.eprintln s!"leanto: {j.mod}: {ok} can be translated, to any language; nothing written ({all})"
 
 /-- The files for each target, proved: now, or before on these exact inputs, whose files are `cached`. -/
 def prove (j : Job) (cache : Option System.FilePath) (cached : Option Cached)
@@ -382,13 +388,14 @@ def prove (j : Job) (cache : Option System.FilePath) (cached : Option Cached)
         IO.eprintln "leanto: proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache)"
         return now
       IO.eprintln "leanto: the gen cache holds something else than what was proved; proving again"
-  match ← run1 env (build ts j.o j.mod j.roots notes twinOf twinTypes (kept := some kept)) with
+  let stage ← IO.mkRef none
+  match ← run1 env (build ts j.o j.mod j.roots notes twinOf twinTypes (stage := some stage) (kept := some kept)) with
   | .ok results =>
     let c : Cached := ⟨results, j.roots.length, guarantees⟩
     if let some f := cache then writeCached f c
     return c
   | .error e =>
-    if let t :: _ := ts then blame j t e fun rs => do
+    if let some (t, inT) ← stage.get then blame j t inT e fun rs => do
       return (← run1 env (build [t] j.o j.mod rs notes (twinOf.filter (rs.contains ·.1)) twinTypes)).map fun _ => ()
     throw 1
 

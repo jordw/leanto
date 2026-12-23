@@ -13,6 +13,7 @@ gen --emit-schema: the public interface as JSON, names checked against the gener
 gen never overwrites a file it did not write; a refusal changes nothing (tests/genout/run.sh) | bash tests/genout/run.sh "$S"
 gen refuses a user's file at a generated subdirectory path (tests/genout/foreign.sh) | bash tests/genout/foreign.sh "$S"
 gen --require-spec: constants are exempt (tests/genout/constant.sh) | bash tests/genout/constant.sh
+gen says why it refuses (tests/genout/messages.sh) | bash tests/genout/messages.sh "$S"
 schema diff: field order; gen: the cache key and the schema path; api: Map and Except (tests/genout/audit.sh) | bash tests/genout/audit.sh "$S"
 code that wasn't proved, in a used model's file or the cache, is refused (tests/genout/tamper.sh): ts | bash tests/genout/tamper.sh "$S" ts
 code that wasn't proved, in a used model's file or the cache, is refused (tests/genout/tamper.sh): py | bash tests/genout/tamper.sh "$S" py
