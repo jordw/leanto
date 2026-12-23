@@ -575,15 +575,15 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
     · exact ev_un (v := .int _) (ev_int rfl) (by show some (Val.int _) = _; congr 2; omega)
     · rename_i i h; exact ev_int (by show some (Val.int _) = _; congr 2; omega)
   chr _ _ := ev_int rfl
-  u _ _ := ev_int rfl
+  u _ _ _ := ev_int rfl
   enum _ _ _ _ := ev_str
   cell _ _ _ _ _ hx _ hy _ := ev_tup (evl_cons hx (not_dots hx) (evl_cons hy (not_dots hy) evl_nil))
   made hc h hx hv := made_ok hE hc h hx hv
-  pair _ _ hx := ev_tup hx
-  nth _ hx hi := ev_index hx int_ev ((p_index _ _).trans hi)
-  head _ _ hk hx := by rw [show wr.part = part from rfl, part, ite_eq_left hk]; exact ev_index hx (ev_int rfl) rfl
-  tail _ _ hk hx := by rw [show wr.part = part from rfl, part, ite_eq_left hk]; exact ev_index hx (ev_int rfl) rfl
-  part _ h _ hk _ _ hx hl := by rw [show wr.part = part from rfl, part_field h hk]; exact ev_field hx hl
+  pair _ _ _ hx := ev_tup hx
+  nth _ _ hx hi := ev_index hx int_ev ((p_index _ _).trans hi)
+  head _ _ hk hx := ev_eq (ite_eq_left hk) (ev_index hx (ev_int rfl) rfl)
+  tail _ _ hk hx := ev_eq (ite_eq_left hk) (ev_index hx (ev_int rfl) rfl)
+  part _ h _ hk _ _ hx hl _ := ev_eq (part_field h hk) (ev_field hx hl)
   copy {σ c t d k ts x o v fs us xs ws vs} hc h hd hsh hct hx hv hn hus hxs hvs := by
     obtain ⟨k', ts', js, vs0, e, s0, e1, rfl⟩ := same_struct hE.types hv hd hsh
     rw [hct] at e; cases e; cases e1
@@ -599,7 +599,7 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
     have e2 : decide (n ≤ m) = !decide (m < n) := by rw [← decide_not]; exact decide_eq_decide.2 (by omega)
     cases o <;> cases no <;> refine congrArg (fun b => some (Val.bool b)) ?_ <;>
       simp only [Cmp.run, e1, e2, Bool.xor_false, Bool.xor_true, Int.ofNat_lt, Int.ofNat_le, Int.ofNat_inj, decide_not]
-  same _ hx sa hy sb := by obtain ⟨_, _, rfl, rfl, e⟩ := strs_are hE.types sa sb; rw [← decide_eq_decide.2 e]; exact same_ev hx hy
+  same _ _ hx sa hy sb := by obtain ⟨_, _, rfl, rfl, e⟩ := strs_are hE.types sa sb; rw [← decide_eq_decide.2 e]; exact same_ev hx hy
   not _ := rfl
   is {t d k k' fs vs} hd hsh hl hk := by
     have F := W.fine hE.types hd

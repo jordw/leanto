@@ -83,10 +83,10 @@ def wr : Wr where
   made f es := .new f es
   pair := .arr
   nth x i := .idx x (.int i)
-  part := part
+  part c _ d _ := part c d
   copy c _ _ x new := match new with | [] => x | new => .call (.mem x "with") (new.map fun (f, e) => .kw (c.field f) e)
   cmp o no _ _ x y := some (.bin (sign o no) x y)
-  same no x y := .bin (if no then "!=" else "==") x y
+  same _ no x y := .bin (if no then "!=" else "==") x y
   host t f es :=
     let x := .call (.mem f "call") es
     (checkOne "a callback's result" x t).getD x

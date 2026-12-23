@@ -51,9 +51,9 @@ theorem up : ∀ n, Up M n
       · exact (ih.ev _ _).bind fun _ => .refl _
       · refine (ih.ev _ _).bind fun v => ?_
         split
-        · split; exact ih.ev _ _; exact .refl _; exact .refl _
+        · split; exact (ih.ev _ _).bind fun _ => .refl _; exact .refl _; exact .refl _
         · split
-          · split; exact ih.ev _ _; exact .refl _; exact .refl _
+          · split; exact (ih.ev _ _).bind fun _ => .refl _; exact .refl _; exact .refl _
           · exact (ih.ev _ _).bind fun _ => .refl _
       · refine (ih.ev _ _).bind fun v => ?_
         split; exact ih.ev _ _; exact ih.ev _ _; exact .refl _
@@ -196,6 +196,7 @@ def EvalsL (M : Module) (σ : Env) (xs : List X) (vs : List Val) : Prop := Gives
 
 section
 variable {σ : Env}
+theorem ev_eq {x y v} (e : x = y) (h : Evals M σ y v) : Evals M σ x v := e ▸ h
 theorem evl_nil : EvalsL M σ [] [] := (Gives.const rfl).succ fun _ => by rw [evals]
 theorem evl_cons {x xs v vs} (h : Evals M σ x v) (hd : ∀ e, x ≠ .dots e) (hs : EvalsL M σ xs vs) : EvalsL M σ (x :: xs) (v :: vs) :=
   (h.bind (k := fun n v => (evals n M σ xs).map (v :: ·)) (Gives.map hs)).succ fun _ => by rw [evals]; exact hd
@@ -211,17 +212,17 @@ theorem ev_un {o x v w} (h : Evals M σ x v) (hv : Dy.unop o v = some w) : Evals
 theorem ev_bin {o a b v w u} (ho : o ≠ "&&" ∧ o ≠ "||") (ha : Evals M σ a v) (hb : Evals M σ b w) (h : Dy.binop o v w = some u) : Evals M σ (.bin o a b) u :=
   (ha.bind (k := fun n v => (eval n M σ b).bind (Dy.binop o v)) (hb.bind (k := fun _ => Dy.binop o v) (.const h))).succ fun _ => by
     rw [eval]; simp only [ho.1, ho.2, ite_false]
-theorem ev_and {a b t v} (ha : Evals M σ a (.bool t)) (hb : t = true → Evals M σ b v) (hv : t = false → v = .bool false) : Evals M σ (.bin "&&" a b) v := by
-  refine (ha.bind (k := fun n v => match v with | .bool true => eval n M σ b | .bool false => some v | _ => none) ?_).succ
+theorem ev_and {a b t u} (ha : Evals M σ a (.bool t)) (hb : t = true → Evals M σ b (.bool u)) (hv : t = false → u = false) : Evals M σ (.bin "&&" a b) (.bool u) := by
+  refine (ha.bind (k := fun n v => match v with | .bool true => (eval n M σ b).bind truth | .bool false => some v | _ => none) ?_).succ
     fun _ => by rw [eval]; simp only [ite_true]; rfl
   cases t with
-  | true => exact hb rfl
+  | true => exact (hb rfl).bind (k := fun _ => truth) (.const rfl)
   | false => rw [hv rfl]; exact .const rfl
-theorem ev_or {a b t v} (ha : Evals M σ a (.bool t)) (hb : t = false → Evals M σ b v) (hv : t = true → v = .bool true) : Evals M σ (.bin "||" a b) v := by
-  refine (ha.bind (k := fun n v => match v with | .bool false => eval n M σ b | .bool true => some v | _ => none) ?_).succ
+theorem ev_or {a b t u} (ha : Evals M σ a (.bool t)) (hb : t = false → Evals M σ b (.bool u)) (hv : t = true → u = true) : Evals M σ (.bin "||" a b) (.bool u) := by
+  refine (ha.bind (k := fun n v => match v with | .bool false => (eval n M σ b).bind truth | .bool true => some v | _ => none) ?_).succ
     fun _ => by rw [eval]; simp only [ite_true, show ("||" = "&&") = False by simp, ite_false]; rfl
   cases t with
-  | false => exact hb rfl
+  | false => exact (hb rfl).bind (k := fun _ => truth) (.const rfl)
   | true => rw [hv rfl]; exact .const rfl
 theorem ev_cond {q a b t v} (hq : Evals M σ q (.bool t)) (h : Evals M σ (if t then a else b) v) : Evals M σ (.cond q a b) v := by
   refine (hq.bind (k := fun n v => match v with | .bool true => eval n M σ a | .bool false => eval n M σ b | _ => none) ?_).succ fun _ => by rw [eval]; rfl

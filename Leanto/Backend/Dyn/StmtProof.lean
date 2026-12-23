@@ -143,6 +143,7 @@ structure HowOk (h : How) (W : W) (R : String → Prop) (K : Calls) (M : Module)
   before : BeforeOk h.before W R K
   switch : SwitchOk h.switch W R K M
   ifs : ∀ {x a b tt σ r}, Clear R σ → Evals M σ x (.bool tt) → Gives (stmts · M σ (if tt then a else b)) r → Gives (stmts · M σ (h.ifs x a b)) r := by exact fun _ h g => ss_one (st_if h (no_named h) g)
+  given : ∀ {σ t x w v}, Evals M σ x v → Same W t w v → Evals M σ (h.given t x) v := by exact fun h _ => h
 
 /-! ## Each -/
 
@@ -303,7 +304,7 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
         have hnew : x ∉ ρ.map (·.1) := fun h => by rw [hs.only x h] at hx; cases hx.1
         refine put_ok (x := x) (y := y) (t := t') hs hF ⟨t, hy⟩ (fun z hz => look_cons_ne hz) ⟨[x], rfl⟩ (List.nodup_cons.2 ⟨hnew, hs.once⟩) (fun z hz => by simpa using hz) ?_ ?_ ?_
           (fun z hz => look_cons_ne hz) look_cons_eq (fun z hz => ?_) (fun _ w' h => by rw [look_cons_eq] at h; cases h; exact sv) (fun h => absurd h hnew) (fun z _ h => by simp [giving1] at h)
-          (ss_one (st_set hv)) id hd (ih hm)
+          (ss_one (st_set (hH.given hv sv))) id hd (ih hm)
         · rfl
         · rfl
         · rfl
@@ -343,7 +344,7 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
         have hn := jset_names (ρ := ρ) (x := x) (w := w0)
         refine put_ok (x := x) (y := y) (t := t) hs hF (hs.names _ _ _ hy) (fun z hz => by rw [jset_look, ite_eq_right hz]) ⟨[], by rw [hn]; rfl⟩ (by rw [hn]; exact hs.once) (fun z hz => by rw [hn] at hz; exact .inr hz) ?_ ?_ ?_
           (fun z hz => ?_) ?_ (fun z hz => ?_) (fun _ w' h => ?_) (fun _ => ⟨by simp [sets1], ?_, hy⟩) (fun z hz h => absurd (by simpa [giving1] using h) hz)
-          (ss_one (st_set hv)) id hd (ih hm)
+          (ss_one (st_set (hH.given hv sv))) id hd (ih hm)
         · rfl
         · rfl
         · rfl
@@ -359,7 +360,7 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
       simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
       obtain ⟨s, hs', rfl⟩ := h
       cases hd with
-      | ret hw => obtain ⟨v, hv, sv⟩ := ex_ok hs.state hs' hw; exact ⟨_, ss_one (st_ret hv), .ret sv⟩
+      | ret hw => obtain ⟨v, hv, sv⟩ := ex_ok hs.state hs' hw; exact ⟨_, ss_one (st_ret (hH.given hv sv)), .ret sv⟩
       | subRet h | subCont h | subNext h => cases h
     · -- `continue`
       cases h

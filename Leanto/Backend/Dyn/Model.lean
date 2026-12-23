@@ -48,6 +48,8 @@ inductive Ctl where
   deriving Repr, Inhabited
 
 def held : Val → Option Val | .unset => none | v => some v
+/-- (Of anything else, nothing is said.) -/
+def truth : Val → Option Val | .bool b => some (.bool b) | _ => none
 def isNil : Val → Bool | .nil => true | _ => false
 
 /-- What differs between the languages. -/
@@ -130,8 +132,8 @@ def eval : Nat → Module → Env → X → Option Val
     | .sym s => some (.sym s)
     | .un o e => (eval n M ρ e).bind (Dy.unop o)
     | .bin o a b => (eval n M ρ a).bind fun v =>
-      if o = "&&" then match v with | .bool true => eval n M ρ b | .bool false => some v | _ => none
-      else if o = "||" then match v with | .bool false => eval n M ρ b | .bool true => some v | _ => none
+      if o = "&&" then match v with | .bool true => (eval n M ρ b).bind truth | .bool false => some v | _ => none
+      else if o = "||" then match v with | .bool false => (eval n M ρ b).bind truth | .bool true => some v | _ => none
       else (eval n M ρ b).bind (Dy.binop o v)
     | .cond q a b => (eval n M ρ q).bind fun v => match v with | .bool true => eval n M ρ a | .bool false => eval n M ρ b | _ => none
     | .mem e f => (eval n M ρ e).bind (Dy.field · f)

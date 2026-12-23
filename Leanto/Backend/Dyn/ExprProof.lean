@@ -39,23 +39,27 @@ structure Laws (wr : Wr) (W : W) (R : String → Prop) (K : Calls) (M : Module) 
   null : ∀ {σ}, Clear R σ → Evals M σ wr.null .nil
   big : ∀ {σ t i}, Clear R σ → Evals M σ (wr.big t i) (.int i)
   chr : ∀ {σ n}, Clear R σ → n.isValidChar → Evals M σ (wr.num .char n) (Hold.chr n)
-  u : ∀ {σ w n}, Clear R σ → n < 2 ^ w → Evals M σ (wr.num (.u w) n) (Hold.u w n)
+  u : ∀ {σ w n}, Clear R σ → ToJS.width w = true → n < 2 ^ w → Evals M σ (wr.num (.u w) n) (Hold.u w n)
   enum : ∀ {σ t d s}, Clear R σ → W.data t = some d → d.shape = .enum → s ∈ d.ctors.map (·.1) → Evals M σ (wr.enum d (W.word s)) (Hold.enum d.base (W.word s))
   cell : ∀ {σ} {c : Cx} {t d x y a b n k u j l}, Clear R σ → c.w = W → W.data t = some d → d.kind = .list → d.ctors = [n, (k, [("head", u), ("tail", t)])] →
     Evals M σ x a → Same W u j a → Evals M σ y b → Same W t l b → Evals M σ (wr.cell c d x y) (Hold.cons a b)
   made : ∀ {σ t f fs xs js vs}, Clear R σ → Class W t f fs → EvalsL M σ xs vs → SameL W (fs.map (·.2)) js vs → Evals M σ (wr.made f xs) (.data f ((fs.map (W.field ·.1)).zip vs))
-  pair : ∀ {σ xs vs}, Clear R σ → vs.length = 2 → EvalsL M σ xs vs → Evals M σ (wr.pair xs) (Hold.pair vs)
-  nth : ∀ {σ x vs i v}, Clear R σ → Evals M σ x (Hold.pair vs) → vs[i]? = some v → Evals M σ (wr.nth x i) v
-  head : ∀ {σ} {c : Cx} {d x a b}, Clear R σ → c.w = W → d.kind = .list → Evals M σ x (Hold.cons a b) → Evals M σ (wr.part c d x "head") a
-  tail : ∀ {σ} {c : Cx} {d x a b}, Clear R σ → c.w = W → d.kind = .list → Evals M σ x (Hold.cons a b) → Evals M σ (wr.part c d x "tail") b
-  part : ∀ {σ} {c : Cx} {t d x f u cl fs vs v}, Clear R σ → c.w = W → W.data t = some d → d.kind ≠ .list → Class W t cl fs → fs.lookup f = some u →
-    Evals M σ x (.data cl ((fs.map (W.field ·.1)).zip vs)) → ((fs.map (W.field ·.1)).zip vs).lookup (W.field f) = some v → Evals M σ (wr.part c d x f) v
+  pair : ∀ {σ xs vs}, Clear R σ → vs.length = 2 → (∀ v ∈ vs, held v = some v) → EvalsL M σ xs vs → Evals M σ (wr.pair xs) (Hold.pair vs)
+  nth : ∀ {σ x vs i v}, Clear R σ → vs.length = 2 → Evals M σ x (Hold.pair vs) → vs[i]? = some v → Evals M σ (wr.nth x i) v
+  head : ∀ {σ} {c : Cx} {t d e x a b}, Clear R σ → c.w = W → d.kind = .list → Evals M σ x (Hold.cons a b) → Evals M σ (wr.part c t d e x "head") a
+  tail : ∀ {σ} {c : Cx} {t d e x a b}, Clear R σ → c.w = W → d.kind = .list → Evals M σ x (Hold.cons a b) → Evals M σ (wr.part c t d e x "tail") b
+  /-- (what is known of an object's constructor is so) -/
+  part : ∀ {σ} {c : Cx} {t d e x f u cl fs vs v}, Clear R σ → c.w = W → W.data t = some d → d.kind ≠ .list → Class W t cl fs → fs.lookup f = some u →
+    Evals M σ x (.data cl ((fs.map (W.field ·.1)).zip vs)) → ((fs.map (W.field ·.1)).zip vs).lookup (W.field f) = some v → (d.shape = .union → ∀ k ns, c.known t d e = some (k, ns) → cl = W.ctor d k) →
+    Evals M σ (wr.part c t d e x f) v
   copy : ∀ {σ} {c : Cx} {t d k ts x o v} {fs : List String} {us xs ws vs}, Clear R σ → c.w = W → W.data t = some d → d.shape = .struct → d.ctors = [(k, ts)] → Evals M σ x v → Same W t (.obj o) v →
     fs.Nodup → fs.mapM (List.lookup · ts) = some us → Each M σ xs vs → SameL W us ws vs →
     ∃ v', Evals M σ (wr.copy c d ts x (fs.zip xs)) v' ∧ Same W t (.obj (override o (fs.zip ws))) v'
   cmp : ∀ {σ o no t u x y z m n a b}, Clear R σ → wr.cmp o no t u x y = some z → Evals M σ x a → Same W t (.num m) a → Evals M σ y b → Same W u (.num n) b →
     Evals M σ z (.bool (o.run m n ^^ no))
-  same : ∀ {σ no t x y a b v v'}, Clear R σ → Evals M σ x v → Same W t (.str a) v → Evals M σ y v' → Same W t (.str b) v' → Evals M σ (wr.same no x y) (.bool (decide (a = b) ^^ no))
+  same : ∀ {σ no t x y a b v v'}, Clear R σ → (t = .str ∨ ∃ d, W.data t = some d ∧ d.shape = .enum) → Evals M σ x v → Same W t (.str a) v → Evals M σ y v' → Same W t (.str b) v' → Evals M σ (wr.same t no x y) (.bool (decide (a = b) ^^ no))
+  cond : ∀ {σ} {c : Cx} {t a b q x y tt w v}, Clear R σ → c.w = W → Evals M σ q (.bool tt) → Evals M σ (if tt then x else y) v → Same W t w v → Evals M σ (wr.cond c t a b q x y) v := by
+    exact fun _ _ hq h _ => ev_cond hq h
   not : ∀ b, Dy.unop "!" (.bool b) = some (.bool !b)
   /-- classes are told apart -/
   is : ∀ {t d k k' fs vs}, W.data t = some d → d.shape = .union → d.ctors.lookup k = some fs → k' ∈ d.ctors.map (·.1) → isOf M (.data (W.ctor d k) vs) (W.ctor d k') = decide (k = k')
@@ -82,6 +86,9 @@ theorem not_lambda (h : Evals M σ x v) : lambda x = none := by
     all_goals (intros; contradiction)
   · rfl
 end
+theorem helds : ∀ {ts : List Ty} {js vs}, SameL W ts js vs → ∀ v ∈ vs, held v = some v
+  | _, _, _, .cons h _, _, .head _ => same_held h
+  | _, _, _, .cons _ hs, _, .tail _ h => helds hs _ h
 omit [Verification.Lang] [JHost] [Hold] in
 theorem Each.list : ∀ {xs vs}, Each M σ xs vs → EvalsL M σ xs vs
   | _, _, .nil => evl_nil
@@ -128,7 +135,7 @@ theorem num_does (hr : Good W R K M r) (hs : State W R c ρ σ) {e' p} (h : exNu
     cases hw
     split at h
     · split at h <;> cases h
-      rename_i hok; exact ⟨_, L.u hs.clear (of_decide_eq_true hok), .u (of_decide_eq_true hok)⟩
+      rename_i hok; obtain ⟨hw, hok⟩ := Bool.and_eq_true_iff.1 hok; exact ⟨_, L.u hs.clear hw (of_decide_eq_true hok), .u (of_decide_eq_true hok)⟩
     · split at h <;> cases h
       rename_i hok; exact ⟨_, L.chr hs.clear (of_decide_eq_true hok), .chr (of_decide_eq_true hok)⟩
     · simp at h
@@ -140,6 +147,16 @@ theorem cmp_does (hr : Good W R K M r) (hs : State W R c ρ σ) {o no a b m n} (
   obtain ⟨v, hv, sv⟩ := num_does L hr hs hp ha
   obtain ⟨u, hu, su⟩ := num_does L hr hs hq hb
   exact L.cmp hs.clear h hv sv hu su
+omit L in
+theorem str_ty (hs : State W R c ρ σ) {s} (h : exStr wr c t s = some x) : t = .str ∨ ∃ d, W.data t = some d ∧ d.shape = .enum := by
+  unfold exStr at h; split at h
+  · exact .inl rfl
+  · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨d, hd, h⟩ := h
+    split at h <;> cases h
+    rename_i he
+    simp only [Bool.and_eq_true, beq_iff_eq] at he
+    exact .inr ⟨d, hs.data _ ▸ hd, he.1⟩
 theorem str_does (hs : State W R c ρ σ) {s} (h : exStr wr c t s = some x) : ∃ v, Evals M σ x v ∧ Same W t (.str s) v := by
   unfold exStr at h; split at h
   · cases h; exact ⟨_, ev_str, .str⟩
@@ -157,7 +174,7 @@ theorem is_does (hr : Good W R K M r) (hs : State W R c ρ σ) {s no s'} (h : ex
   obtain ⟨p, hp, y, hy, rfl⟩ := h
   obtain ⟨_, v, hv, sv⟩ := on_does hr hs hp hw
   obtain ⟨u, hu, su⟩ := str_does L hs hy
-  exact L.same hs.clear hv sv hu su
+  exact L.same hs.clear (str_ty hs hy) hv sv hu su
 omit L in
 theorem mem_lookup {α} {l : List (String × α)} {k a} (h : l.lookup k = some a) : k ∈ l.map (·.1) := List.mem_map_of_mem (f := (·.1)) (lookup_mem h)
 theorem tag_does (hr : Good W R K M r) (hs : State W R c ρ σ) {s no s'} (h : exTag r c e s no = some x) (hw : DEv K ρ (.mem e "tag") (.str s')) : Evals M σ x (.bool (decide (s' = s) ^^ no)) := by
@@ -252,7 +269,7 @@ theorem mem_does (hr : Good W R K M r) (hs : State W R c ρ σ) {f o} (h : exMem
   obtain ⟨u, rfl, ⟨k1, fs1, hm1, hf1, hk1⟩, hall⟩ := ty_mem_narrow ht hty hd
   have hd' := hd; rw [hs.data] at hd'
   have F := W.fine hs.ok hd'
-  suffices h : ∃ v, Evals M σ (wr.part c d p.2 f) v ∧ Same W u w v by
+  suffices h : ∃ v, Evals M σ (wr.part c p.1 d e p.2 f) v ∧ Same W u w v by
     obtain ⟨v, a, b⟩ := h; exact ⟨v, a, narrow_ok hs b (.mem hw ho)⟩
   -- a type of which an object is of its second constructor
   have second : ∀ {n k fs}, d.ctors = [(n, []), (k, fs)] → fs.lookup f = some u := by
@@ -282,7 +299,7 @@ theorem mem_does (hr : Good W R K M r) (hs : State W R c ρ σ) {f o} (h : exMem
         rw [hc'] at hc; cases hc
         have hf := second hc'
         obtain ⟨v, h1, h2⟩ := class_fields hs.ok hd' (k := k) (fs := fs) (by rw [hc']; simp) svs hf ho
-        exact ⟨v, L.part hs.clear hs.w hd' hk (.boxed hd' ⟨hsh, hk⟩ hc') hf hv h1, h2⟩
+        exact ⟨v, L.part hs.clear hs.w hd' hk (.boxed hd' ⟨hsh, hk⟩ hc') hf hv h1 (by rw [hsh]; nofun), h2⟩
   | bool => obtain ⟨_, e, _⟩ := same_bool hs.ok (F.bool.2 hsh ▸ sv); cases e
   | pair => obtain ⟨_, _, _, _, _, _, _, e, _⟩ := same_pair hs.ok sv hd' hsh; cases e
   | enum => obtain ⟨_, _, e, _⟩ := same_enum hs.ok sv hd' hsh; cases e
@@ -291,7 +308,7 @@ theorem mem_does (hr : Good W R K M r) (hs : State W R c ρ σ) {f o} (h : exMem
     cases e
     rw [hc] at hm1; cases List.mem_singleton.1 hm1
     obtain ⟨v, h1, h2⟩ := class_fields hs.ok hd' (k := k1) (by rw [hc]; simp) svs hf1 ho
-    exact ⟨v, L.part hs.clear hs.w hd' (fun e => by have := (F.list e).1; rw [hsh] at this; cases this) (.struct hd' hsh hc) hf1 hv h1, h2⟩
+    exact ⟨v, L.part hs.clear hs.w hd' (fun e => by have := (F.list e).1; rw [hsh] at this; cases this) (.struct hd' hsh hc) hf1 hv h1 (by rw [hsh]; nofun), h2⟩
   | union =>
     have sv0 := sv
     obtain ⟨k, fs, js, vs, hl, svs, eo, rfl, hi⟩ := same_union hs.ok sv hd' hsh
@@ -325,7 +342,8 @@ theorem mem_does (hr : Good W R K M r) (hs : State W R c ρ σ) {f o} (h : exMem
         exact absurd (List.mem_map_of_mem (f := (·.1)) (lookup_mem hf)) (F.names _ _ (lookup_mem hl)).2.2
       · exact ho
     obtain ⟨v, h1, h2⟩ := class_fields hs.ok hd' (lookup_mem hl) svs hf ho
-    exact ⟨v, L.part hs.clear hs.w hd' (fun e => by have := (F.list e).1; rw [hsh] at this; cases this) (.union hd' hsh hl) hf hv h1, h2⟩
+    exact ⟨v, L.part hs.clear hs.w hd' (fun e => by have := (F.list e).1; rw [hsh] at this; cases this) (.union hd' hsh hl) hf hv h1 fun _ k' ns hkn =>
+      congrArg (W.ctor d) ((hi k').1 (known_ok hs hd' (.inr ⟨plain_kind hs.ok hd' (by rw [hsh]; decide) hno, hsh⟩) sv0 hw hkn)).symm, h2⟩
 theorem idx_does (hr : Good W R K M r) (hs : State W R c ρ σ) {i js} (h : exIdx wr r c e i = some x) (ht : ty c (.idx e i) = some t) (hw : DEv K ρ e (.arr js)) (ho : js[i]? = some w) :
     ∃ v, Evals M σ x v ∧ Same W t w v := by
   simp only [exIdx, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
@@ -343,7 +361,7 @@ theorem idx_does (hr : Good W R K M r) (hs : State W R c ρ σ) {i js} (h : exId
     have : [a.2, b.2] = [a, b].map (·.2) := rfl
     rw [this, List.getElem?_map, hf]; rfl)
   rw [ho] at h1; cases h1
-  exact ⟨v, L.nth hs.clear hv h2, narrow_ok hs h3 (.idx hw ho)⟩
+  exact ⟨v, L.nth hs.clear (by have := sv.length; simp at this; omega) hv h2, narrow_ok hs h3 (.idx hw ho)⟩
 
 /-! ## Calls -/
 
@@ -461,7 +479,7 @@ theorem form_does (hr : Good W R K M r) (hs : State W R c ρ σ) (h : exForm wr 
       obtain ⟨vs, hv, sv, _⟩ := all_does hr hs hx hw
       obtain ⟨_, a, b, hc'⟩ := (W.fine hs.ok hd).pair hsh
       have hl := sv.length; rw [hc] at hc'; cases hc'
-      exact ⟨_, L.pair hs.clear (by simp at hl; omega) hv.list, .pair hd hsh hc sv⟩
+      exact ⟨_, L.pair hs.clear (by simp at hl; omega) (helds sv) hv.list, .pair hd hsh hc sv⟩
     · cases h
   · -- a copy
     cases hw with | spread hw _ hws =>
@@ -504,7 +522,8 @@ theorem form_does (hr : Good W R K M r) (hs : State W R c ρ σ) (h : exForm wr 
     | andF hw => exact ⟨_, ev_and (bool_does hr hs hy hw) (by simp) (by simp), .bool⟩
     | andT h1 h2 =>
       obtain ⟨v, hv, sv⟩ := hr (learn_ok hs h1) hz h2
-      exact ⟨v, ev_and (bool_does hr hs hy h1) (fun _ => hv) (by simp), sv⟩
+      obtain ⟨_, _, rfl⟩ := same_bool hs.ok sv
+      exact ⟨_, ev_and (bool_does hr hs hy h1) (fun _ => hv) (by simp), sv⟩
   · cases ty_bool (tight rfl) (by rw [ty.eq_def])
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨y, hy, z, hz, rfl⟩ := h
@@ -512,14 +531,15 @@ theorem form_does (hr : Good W R K M r) (hs : State W R c ρ σ) (h : exForm wr 
     | orT hw => exact ⟨_, ev_or (bool_does hr hs hy hw) (by simp) (by simp), .bool⟩
     | orF h1 h2 =>
       obtain ⟨v, hv, sv⟩ := hr (learn_ok hs h1) hz h2
-      exact ⟨v, ev_or (bool_does hr hs hy h1) (fun _ => hv) (by simp), sv⟩
+      obtain ⟨_, _, rfl⟩ := same_bool hs.ok sv
+      exact ⟨_, ev_or (bool_does hr hs hy h1) (fun _ => hv) (by simp), sv⟩
   · -- `cond`
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨q, hq, a, ha, b, hb, rfl⟩ := h
     cases hw with | @cond _ _ _ u _ h1 h2 =>
     cases u
-    · obtain ⟨v, hv, sv⟩ := hr (learn_ok hs h1) hb h2; exact ⟨v, ev_cond (bool_does hr hs hq h1) hv, sv⟩
-    · obtain ⟨v, hv, sv⟩ := hr (learn_ok hs h1) ha h2; exact ⟨v, ev_cond (bool_does hr hs hq h1) hv, sv⟩
+    · obtain ⟨v, hv, sv⟩ := hr (learn_ok hs h1) hb h2; exact ⟨v, L.cond hs.clear hs.w (bool_does hr hs hq h1) hv sv, sv⟩
+    · obtain ⟨v, hv, sv⟩ := hr (learn_ok hs h1) ha h2; exact ⟨v, L.cond hs.clear hs.w (bool_does hr hs hq h1) hv sv, sv⟩
   · cases hw with | call h1 h2 => exact call_does L hr hs h (tight rfl) h1 h2
   · -- a function of the host's
     split at h

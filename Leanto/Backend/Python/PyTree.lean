@@ -88,10 +88,10 @@ def wr : Wr where
   made f es := .call (.id f) es
   pair := .tup
   nth x i := .idx x (.int i)
-  part := part
+  part c _ d _ := part c d
   copy c d ts x new := .call (.id d.base) (ts.map fun (f, _) => (new.lookup f).getD (part c d x f))
   cmp o no _ _ x y := some (.bin (sign o no) x y)
-  same no x y := .bin (if no then "!=" else "==") x y
+  same _ no x y := .bin (if no then "!=" else "==") x y
   host t f es :=
     let x := .call f es
     match badHost t with | some (q, what) => rt "host_result" [x, .obj "lambda" [("v", q)], .str what] | none => x

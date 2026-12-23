@@ -52,15 +52,17 @@ structure Wr where
   /-- a new object of a class -/
   made : String → List X → X
   pair : List X → X
-  /-- a part of a pair, and a field of anything else -/
+  /-- a part of a pair, and a field of anything else: of `x`, a value of this type, which is the tree of the expression -/
   nth : X → Nat → X
-  part : Cx → Data → X → String → X
+  part : Cx → Ty → Data → JE → X → String → X
   /-- `x` with new values for the fields `new`, of all of them -/
   copy : Cx → Data → List (String × Ty) → X → List (String × X) → X
   /-- one number by another: `no`, whether the opposite is asked -/
   cmp : Cmp → Bool → Ty → Ty → X → X → Option X
   /-- whether two names, or strings, are one -/
-  same : Bool → X → X → X
+  same : Ty → Bool → X → X → X
+  /-- one of two values of a type, whose expressions these are -/
+  cond : Cx → Ty → JE → JE → X → X → X → X := fun _ _ _ _ q x y => .cond q x y
   /-- what the host's function gives for these, checked -/
   host : Ty → X → List X → X
   /-- an operation; and one that isn't so, if that has a form of its own -/
@@ -76,7 +78,7 @@ def isNum : JE → Bool | .num .. => true | _ => false
 /-- One of two characters, or numbers of fixed width; `e'`: the other. -/
 def exNum (e e' : JE) : Option (Ty × X) := match e with
   | .num n _ => (if isNum e' then some (.u 64) else ty c e').bind fun t =>
-    let ok : Bool := match t with | .u w => decide (n < 2 ^ w) | .char => decide n.isValidChar | _ => false
+    let ok : Bool := match t with | .u w => ToJS.width w && decide (n < 2 ^ w) | .char => decide n.isValidChar | _ => false
     if ok then some (t, w.num t n) else none
   | e => on r c e
 def exCmp (o : Cmp) (no : Bool) (a b : JE) : Option X := do
@@ -108,13 +110,13 @@ def exCopy (t : Ty) (e : JE) (fs : List String) (es : List JE) : Option X := do
     let us ← fs.mapM (List.lookup · ts)
     some (w.copy c d ts (← r c t e) (fs.zip (← all (r c) us es)))
   | _, _ => none
-def exMem (e : JE) (f : String) : Option X := do let (t, x) ← on r c e; let d ← c.data t; if d.shape == .opt then none else some (w.part c d x f)
+def exMem (e : JE) (f : String) : Option X := do let (t, x) ← on r c e; let d ← c.data t; if d.shape == .opt then none else some (w.part c t d e x f)
 def exIdx (e : JE) (i : Nat) : Option X := do let (t, x) ← on r c e; let d ← c.data t; if d.shape == .pair then some (w.nth x i) else none
 /-- Whether constructor `s` made `e`, or not. -/
 def exTag (e : JE) (s : String) (no : Bool) : Option X := do
   let (t, x) ← on r c e; let d ← c.data t
   if d.shape != .union || (d.ctors.lookup s).isNone then none else some (orNot no (.isA x [c.ctor d s] none))
-def exIs (e : JE) (s : String) (no : Bool) : Option X := do let (t, x) ← on r c e; some (w.same no x (← exStr w c t s))
+def exIs (e : JE) (s : String) (no : Bool) : Option X := do let (t, x) ← on r c e; some (w.same t no x (← exStr w c t s))
 def exNot (e : JE) : Option X := match e with
   | .isNull e => do some (.un "!" (.isNull (← on r c e).2))
   | .eqs (.mem e "tag") s => exTag r c e s true
@@ -141,7 +143,7 @@ def exForm (t : Ty) (e : JE) : Option X := match e with
   | .not e => exNot w r c e
   | .and a b => do some (.bin "&&" (← r c boolTy a) (← r (c.learn true a) boolTy b))
   | .or a b => do some (.bin "||" (← r c boolTy a) (← r (c.learn false a) boolTy b))
-  | .cond q a b => do some (.cond (← r c boolTy q) (← r (c.learn true q) t a) (← r (c.learn false q) t b))
+  | .cond q a b => do some (w.cond c t a b (← r c boolTy q) (← r (c.learn true q) t a) (← r (c.learn false q) t b))
   | .call f es => do let g ← c.fns.lookup f; let s ← c.sigs.lookup f; some (.call (.id g) (← all (r c) s.1 es))
   | .host (.var f) _ es => if c.unset.contains f then none else do
     let (y, t) ← c.vars.lookup f
