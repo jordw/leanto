@@ -19,8 +19,8 @@ bash -c "cd $out && javac --release 21 -Xlint:all -Werror -d cls leanto/*.java g
 { m=.lake/java-model; rm -rf $m; mkdir -p $m/leanto && cp Leanto/Backend/Java/Rt.java $m/leanto/ &&
   dev lake env lean --run ../tests/fixtures/small/RandomJava.lean 300 1 "$PWD/$m" && (cd $m && javac -nowarn -d cls leanto/Rt.java gen/M.java Main.java && java -cp cls Main); } & b=$!
 { r=.lake/java-read; mkdir -p $r/cls && read() { dev lake env lean --run ../tests/fixtures/small/ReadJava.lean "$@"; } &&
-  { read random 12000 > $r/random.txt & read files 100 "$PWD"/$out/gen/*.java > $r/files.txt && wait $!; } &&
+  { read random 12000 > $r/random.txt & read files 300 "$PWD"/$out/gen/*.java > $r/files.txt && wait $!; } &&
   inside=$(for p in tree code util; do echo "--add-exports jdk.compiler/com.sun.tools.javac.$p=ALL-UNNAMED"; done) &&
-  javac $inside -d $r/cls tests/fixtures/small/java/Read.java && java $inside -cp $r/cls Read $r/random.txt 1000 && java $inside -cp $r/cls Read $r/files.txt 200; } & c=$!
+  javac $inside -d $r/cls tests/fixtures/small/java/Read.java && java $inside -cp $r/cls Read $r/random.txt 1000 && java $inside -cp $r/cls Read $r/files.txt 400; } & c=$!
 failed=0; for p in $a $b $c; do wait $p || failed=1; done
 [ $failed = 0 ]

@@ -1,5 +1,11 @@
 import Leanto.Backend.TypeScript.TextProof
 import tests.fixtures.small.Mutate
+import tests.fixtures.small.Fixtures.CallbacksOrder
+import tests.fixtures.small.Fixtures.OptionalFields
+import Examples.Cart
+import Examples.Money
+import Examples.Paxos
+import Examples.Validators
 import Examples.Consent
 /-!
 # A TypeScript file with one word changed is not what was proved
