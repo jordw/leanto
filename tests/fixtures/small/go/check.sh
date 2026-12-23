@@ -22,4 +22,8 @@ fi
 { r=.lake/go-read; mkdir -p $r/read && cp tests/fixtures/small/go/read/main.go $r/read/ && cp $out/go.mod $r/ && read() { dev lake env lean --run ../tests/fixtures/small/ReadGo.lean "$@"; } &&
   { read random 6000 > $r/random.jsonl & read files "$PWD"/$out/*/*.go > $r/files.jsonl && wait $!; } &&
   bash -c "cd $r && go build -o reads ./read && ./reads random.jsonl 2500 && ./reads files.jsonl 800"; } & c=$!
-failed=0; for p in $a $b $c; do wait $p || failed=1; done; exit $failed
+# (and that the model of the runtime's own text gives what Go gives, of lists that share memory)
+{ t=.lake/go-rt; mkdir -p $t/rt $t/check && cp Leanto/Backend/Go/rt/{rt,num,chars}.go $t/rt/ && cp $out/go.mod $t/ &&
+  { dev lake env lean --run ../tests/fixtures/small/RandomRtGo.lean > $t/check/main.go || { head -c 2000 $t/check/main.go; false; }; } &&
+  bash -c "cd $t && go run ./check"; } & d=$!
+failed=0; for p in $a $b $c $d; do wait $p || failed=1; done; exit $failed
