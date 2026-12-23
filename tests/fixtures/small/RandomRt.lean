@@ -6,6 +6,7 @@ import Leanto.Backend.Python.PyRt
 if Python gives anything but what the model says. It fails itself if a function of rt.py isn't read, but for those named here, or has no answer.
 -/
 open Leanto.Backend.Python Leanto.Backend.Python.Rt Leanto.Backend.Dyn
+open Leanto.Backend.Dyn.Rt (startsOf)
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -80,7 +81,7 @@ def main (as : List String) : IO UInt32 := do
     for _ in List.range n do
       let (vs, g') := (ts.mapM value).run g
       g := g'
-      if let some (.ok v) := call 3000 (rtMod host) f vs then
+      if let some (.ok v) := Leanto.Backend.Dyn.Rt.call 3000 (rtMod host) f vs then
         let some want := shown false v | IO.eprintln s!"{f} gives {repr v}"; return 1
         let some us := (vs.zip ts).mapM fun (v, t) => shown (t == .cls) v | IO.eprintln "no value"; return 1
         IO.println s!"is_(\"{f}\", {want}, lambda: rt.{f}({", ".intercalate us}))"

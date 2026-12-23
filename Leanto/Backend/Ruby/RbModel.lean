@@ -3,8 +3,8 @@ import Leanto.Backend.Ruby.RbOps
 /-!
 # What generated Ruby means
 
-What Dyn/Model.lean leaves to Ruby: its operators, the methods and functions that the code calls (`Rt.` those of rt.rb, which
-RbRuntime.lean has what they do) and what kind a value is of. Trusted, but for rt.rb: that Ruby does this.
+What Dyn/Model.lean leaves to Ruby: its operators, the methods and functions that the code calls (`Rt.` those of rt.rb: RbRtProof.lean
+proves this of its text, and RbReal.lean puts what was read from it in the place of this) and what kind a value is of. Trusted, but for rt.rb: that Ruby does this.
 
 * A number is an `Integer`, a character too; a constructor that holds nothing is a symbol; an array has a tuple's values; an object of
   a class says its class; a list is `nil`, or a `Rt::Cons`.
@@ -73,6 +73,8 @@ def index : Val → Val → Option Val
 
 def isNat : Val → Bool | .int i => decide (0 ≤ i) | _ => false
 def isChar : Val → Bool | .int i => decide (0 ≤ i ∧ i.toNat.isValidChar) | _ => false
+-- model: `n.bit_length` for `n` ≥ 0 (Ruby reference, `Integer#bit_length`): the least `k` for which `n < 2 ** k`.
+def HostRbBitLength (n : Nat) : Nat := if n = 0 then 0 else n.log2 + 1
 /-- A check that gives what it is given. -/
 def pass (b : Bool) (v : Val) : Option Val := if b then some v else none
 /-- The class that a value is. -/

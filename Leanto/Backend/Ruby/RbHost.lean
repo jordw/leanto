@@ -1,6 +1,6 @@
 import Leanto.Backend.Dyn.Classes
 import Leanto.Backend.Ruby.RbChecks
-import Leanto.Backend.Ruby.RbRuntime
+import Leanto.Backend.Ruby.RbRt
 /-!
 # What a call of a method in a Ruby file gives
 
@@ -32,39 +32,8 @@ theorem isChk_eq {W : Dyn.W} {deep e t q} (h : isChk W deep e t q = true) : ∃ 
 
 /-! ## The classes -/
 
-/- source: Leanto/Backend/Ruby/rt.rb
-      def initialize(head, tail)
-        @head = head
-        @tail = tail
-      end
--/
-/- source: Leanto/Backend/Ruby/rt.rb
-      def initialize(val)
-        @val = val
-      end
--/
-/- source: Leanto/Backend/Ruby/rt.rb
-      def initialize(size, key, val, left, right)
-        @size = size
-        @key = key
-        @val = val
-        @left = left
-        @right = right
-      end
--/
-/- source: Leanto/Backend/Ruby/rt.rb
-      def initialize(tree)
-        @tree = tree
-      end
-
-      # A copy with other values for some fields.
-      def with(tree: @tree)
-        Set.new(tree)
-      end
--/
-/-- Those of rt.rb. -/
-def rtClasses : List Cls := [plainCls "Rt::Cons" ["head", "tail"], plainCls "Rt::Some" ["val"], plainCls "Rt::Node" ["size", "key", "val", "left", "right"],
-  { plainCls "Rt::Set" ["tree"] with copies := true }]
+/-- Those of rt.rb, read from it. -/
+def rtClasses : List Cls := Rt.classes
 /-- Each field is what the class is given for it, checked or not. -/
 def initsOk (W : W) : List (String × X) → List (String × Ty) → Bool
   | [], [] => true

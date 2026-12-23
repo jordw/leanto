@@ -8,6 +8,7 @@ was read from rt.py returns that value.
 -/
 namespace Leanto.Backend.Python.Rt
 open Leanto.Backend.Dyn (Val Env)
+open Leanto.Backend.Dyn.Rt
 open Leanto.Backend.Python.Model (ofItems items)
 open Correctness.Runtime.Python
 variable {h : Nat → List Val → Option Val}
@@ -55,12 +56,12 @@ theorem no_any : rt.find? (·.name == "any") = none := by rfl
 attribute [local irreducible] rt
 
 /-- What running code asks for: each form of it, one step of fuel at a time. -/
-macro "runs" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| simp [call, bind, run, step, eval, evals, apply, andThen, ok, rtMod, List.lookup, global, binop, pow, atMost, Model.binop,
-  builtin, method, Model.unop, Dyn.isNil, index, Model.index, no_type, no_len, no_abs, no_min, no_divmod, no_str, no_ord, no_chr, no_tuple, no_list, no_set, no_reversed, no_any, $ts,*])
+macro "runs" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| simp [call, vars, run, step, eval, evals, apply, andThen, ok, rtMod, List.lookup, global, binop, pow, atMost, Model.binop,
+  builtin, method, Model.unop, Dyn.isNil, pyLib, Model.index, no_type, no_len, no_abs, no_min, no_divmod, no_str, no_ord, no_chr, no_tuple, no_list, no_set, no_reversed, no_any, $ts,*])
 
 /-- `runs` of one call, where what it calls is known: that isn't opened. -/
-macro "runs1" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (rw [call]; simp [bind, run, step, eval, evals, apply, andThen, ok, rtMod, List.lookup, global, binop, pow, atMost, Model.binop,
-  builtin, method, Model.unop, Dyn.isNil, index, Model.index, no_type, no_len, no_abs, no_min, no_divmod, no_str, no_ord, no_chr, no_tuple, no_list, no_set, no_reversed, no_any, $ts,*]))
+macro "runs1" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (rw [call]; simp [vars, run, step, eval, evals, apply, andThen, ok, rtMod, List.lookup, global, binop, pow, atMost, Model.binop,
+  builtin, method, Model.unop, Dyn.isNil, pyLib, Model.index, no_type, no_len, no_abs, no_min, no_divmod, no_str, no_ord, no_chr, no_tuple, no_list, no_set, no_reversed, no_any, $ts,*]))
 
 /-! ## Numbers -/
 
@@ -103,13 +104,13 @@ theorem look_ne {x y : String} {v : Val} {ρ : Env} (h : y ≠ x) : List.lookup 
 theorem ofItems_cons (v vs r) : ofItems (v :: vs) r = .tup [v, ofItems vs r] := rfl
 
 /-- `while l is not None: r.append(l[0]); l = l[1]` -/
-theorem array_loop {M : Mod} : ∀ (vs r : List Val) (ρ : Env), ρ.lookup "l" = some (ofItems vs) → ρ.lookup "r" = some (holding "list" r) →
-    ∃ ρ', (∀ n, vs.length + 15 ≤ n → loop n M ρ (.un "!" (.isNull (.id "l"))) [.push "r" (.idx (.id "l") (.int 0)), .set "l" (.idx (.id "l") (.int 1))] = some (.ok (.next ρ'))) ∧
+theorem array_loop : ∀ (vs r : List Val) (ρ : Env), ρ.lookup "l" = some (ofItems vs) → ρ.lookup "r" = some (holding "list" r) →
+    ∃ ρ', (∀ n, vs.length + 15 ≤ n → loop n (rtMod h) ρ (.un "!" (.isNull (.id "l"))) [.push "r" (.idx (.id "l") (.int 0)), .set "l" (.idx (.id "l") (.int 1))] = some (.ok (.next ρ'))) ∧
       Left ρ ρ' ["l", "r"] "r" (holding "list" (r ++ vs))
   | [], r, ρ, h1, h2 => ⟨ρ, fun n hn => by obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn; runs [loop, h1, ofItems], by simp [h2], fun _ _ => rfl⟩
   | v :: vs, r, ρ, h1, h2 => by
     rw [ofItems_cons] at h1
-    obtain ⟨ρ', e, l1, l2⟩ := array_loop (M := M) vs (r ++ [v]) (("l", ofItems vs) :: ("r", holding "list" (r ++ [v])) :: ρ) (by simp [List.lookup]) (by simp [List.lookup])
+    obtain ⟨ρ', e, l1, l2⟩ := array_loop vs (r ++ [v]) (("l", ofItems vs) :: ("r", holding "list" (r ++ [v])) :: ρ) (by simp [List.lookup]) (by simp [List.lookup])
     refine ⟨ρ', fun n hn => ?_, by simpa using l1, fun y hy => ?_⟩
     · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn
       rw [show n + ((v :: vs).length + 15) = n + vs.length + 15 + 1 by simp; omega, loop, ← e (n + vs.length + 15) (by omega)]
@@ -118,7 +119,7 @@ theorem array_loop {M : Mod} : ∀ (vs r : List Val) (ρ : Env), ρ.lookup "l" =
       rw [l2 y (by simp [hy]), look_ne hy.1, look_ne hy.2]
 theorem array_calls (vs : List Val) (n : Nat) (hn : vs.length + 30 ≤ n) : call n (rtMod h) "array" [ofItems vs] = some (.ok (.tup vs)) := by
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' (Nat.le_trans (Nat.le_add_left 30 _) hn)
-  obtain ⟨ρ', e, l1, l2⟩ := array_loop (M := rtMod h) vs [] [("r", holding "list" []), ("l", ofItems vs)] (by simp [List.lookup]) (by simp [List.lookup])
+  obtain ⟨ρ', e, l1, l2⟩ := array_loop (h := h) vs [] [("r", holding "list" []), ("l", ofItems vs)] (by simp [List.lookup]) (by simp [List.lookup])
   have l3 : ρ'.lookup "tuple" = none := (l2 "tuple" (by simp)).trans (by simp [List.lookup])
   have e := e (n + 26) (by omega)
   simp only [rtMod, holding] at e
@@ -126,14 +127,14 @@ theorem array_calls (vs : List Val) (n : Nat) (hn : vs.length + 30 ≤ n) : call
   runs [at_array, e, l1, l3, iter, holding]
 
 /-- `while l is not None: x = (l[0], x); l = l[1]` -/
-theorem onto_loop {M : Mod} {x : String} (hx : x ≠ "l") : ∀ (vs : List Val) (r : Val) (ρ : Env), ρ.lookup "l" = some (ofItems vs) → ρ.lookup x = some r →
-    ∃ ρ', (∀ n, vs.length + 15 ≤ n → loop n M ρ (.un "!" (.isNull (.id "l"))) [.set x (.tup [.idx (.id "l") (.int 0), .id x]), .set "l" (.idx (.id "l") (.int 1))] = some (.ok (.next ρ'))) ∧
+theorem onto_loop {x : String} (hx : x ≠ "l") : ∀ (vs : List Val) (r : Val) (ρ : Env), ρ.lookup "l" = some (ofItems vs) → ρ.lookup x = some r →
+    ∃ ρ', (∀ n, vs.length + 15 ≤ n → loop n (rtMod h) ρ (.un "!" (.isNull (.id "l"))) [.set x (.tup [.idx (.id "l") (.int 0), .id x]), .set "l" (.idx (.id "l") (.int 1))] = some (.ok (.next ρ'))) ∧
       Left ρ ρ' ["l", x] x (ofItems vs.reverse r)
   | [], r, ρ, h1, h2 => ⟨ρ, fun n hn => by obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn; runs [loop, h1, ofItems], by simp [h2, ofItems], fun _ _ => rfl⟩
   | v :: vs, r, ρ, h1, h2 => by
     rw [ofItems_cons] at h1
     have hx' : ("l" == x) = false := beq_eq_false_iff_ne.2 (Ne.symm hx)
-    obtain ⟨ρ', e, l1, l2⟩ := onto_loop (M := M) hx vs (.tup [v, r]) (("l", ofItems vs) :: (x, .tup [v, r]) :: ρ) (by simp [List.lookup]) (by rw [look_ne hx]; simp [List.lookup])
+    obtain ⟨ρ', e, l1, l2⟩ := onto_loop hx vs (.tup [v, r]) (("l", ofItems vs) :: (x, .tup [v, r]) :: ρ) (by simp [List.lookup]) (by rw [look_ne hx]; simp [List.lookup])
     refine ⟨ρ', fun n hn => ?_, by rw [l1, List.reverse_cons]; simp [ofItems], fun y hy => ?_⟩
     · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn
       rw [show n + ((v :: vs).length + 15) = n + vs.length + 15 + 1 by simp; omega, loop, ← e (n + vs.length + 15) (by omega)]
@@ -142,13 +143,13 @@ theorem onto_loop {M : Mod} {x : String} (hx : x ≠ "l") : ∀ (vs : List Val) 
       rw [l2 y (by simp [hy]), look_ne hy.1, look_ne hy.2]
 theorem reverse (vs : List Val) : Returns h "reverse" [ofItems vs] (ofItems vs.reverse) := ⟨vs.length + 30, fun n hn => by
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' (Nat.le_trans (Nat.le_add_left 30 _) hn)
-  obtain ⟨ρ', e, l1, l2⟩ := onto_loop (M := rtMod h) (x := "r") (by decide) vs .nil [("r", .nil), ("l", ofItems vs)] (by simp [List.lookup]) (by simp [List.lookup])
+  obtain ⟨ρ', e, l1, l2⟩ := onto_loop (h := h) (x := "r") (by decide) vs .nil [("r", .nil), ("l", ofItems vs)] (by simp [List.lookup]) (by simp [List.lookup])
   have e := e (n + 26) (by omega)
   rw [rtMod] at e
   runs [at_reverse, e, l1]⟩
 theorem reverse_onto (vs : List Val) (r : Val) : Returns h "reverse_onto" [ofItems vs, r] (ofItems vs.reverse r) := ⟨vs.length + 30, fun n hn => by
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' (Nat.le_trans (Nat.le_add_left 30 _) hn)
-  obtain ⟨ρ', e, l1, l2⟩ := onto_loop (M := rtMod h) (x := "rest") (by decide) vs r [("l", ofItems vs), ("rest", r)] (by simp [List.lookup]) (by simp [List.lookup])
+  obtain ⟨ρ', e, l1, l2⟩ := onto_loop (h := h) (x := "rest") (by decide) vs r [("l", ofItems vs), ("rest", r)] (by simp [List.lookup]) (by simp [List.lookup])
   have e := e (n + 27) (by omega)
   rw [rtMod] at e
   runs [at_reverse_onto, e, l1]⟩
@@ -211,7 +212,7 @@ theorem untyped (v : Val) : Returns h "untyped" [v] v := ⟨20, fun n hn => by
 theorem string {vs : List Val} {ns : List Nat} (hs : Model.chars? vs = some ns) : Returns h "string" [ofItems vs] (.str (String.ofList (ns.map Char.ofNat))) := ⟨vs.length + 60, fun n hn => by
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' (Nat.le_trans (Nat.le_add_left 60 _) hn)
   have m : ∀ (vs : List Val) (ns : List Nat) (ρ : Env), ρ.lookup "chr" = none → Model.chars? vs = some ns → ∀ n, vs.length + 5 ≤ n →
-      maps n ⟨rt, h⟩ ρ "chr" vs = some (.ok (ns.map fun n => .str (String.singleton (Char.ofNat n)))) := by
+      maps n ⟨rt, pyLib, h⟩ ρ "chr" vs = some (.ok (ns.map fun n => .str (String.singleton (Char.ofNat n)))) := by
     intro vs
     induction vs with
     | nil => intro ns ρ _ e n hn; obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn; cases e; rfl
@@ -267,7 +268,7 @@ theorem types_in (t : String) (v : Val) : (match typeOf v with | .str s => decid
       · simp [h]
   | _ => first | rfl | (simp only [typeOf, Model.typeIs]; rw [Bool.eq_iff_iff]; simp only [decide_eq_true_eq, beq_iff_eq]; exact eq_comm)
 theorem tuple_is (vs : List Val) : Model.typeIs (.tup vs) "tuple" = true := rfl
-theorem maps_type (vs : List Val) (ρ : Env) (hρ : ρ.lookup "type" = none) : ∀ n, vs.length + 5 ≤ n → maps n ⟨rt, h⟩ ρ "type" vs = some (.ok (vs.map typeOf)) := by
+theorem maps_type (vs : List Val) (ρ : Env) (hρ : ρ.lookup "type" = none) : ∀ n, vs.length + 5 ≤ n → maps n ⟨rt, pyLib, h⟩ ρ "type" vs = some (.ok (vs.map typeOf)) := by
   induction vs with
   | nil => intro n hn; obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn; rfl
   | cons v vs ih =>
@@ -327,7 +328,7 @@ theorem bad_nats (v : Val) : Returns h "bad_nats" [v] (.bool !(match v with | .t
 /-! ## Functions that are given a check -/
 
 theorem maps_host {k : Nat} {g : String} {ρ : Env} (hρ : ρ.lookup g = some (.fn k)) (vs us : List Val) (hu : vs.mapM (fun v => h k [v]) = some us) :
-    ∀ n, vs.length + 5 ≤ n → maps n ⟨rt, h⟩ ρ g vs = some (.ok us) := by
+    ∀ n, vs.length + 5 ≤ n → maps n ⟨rt, pyLib, h⟩ ρ g vs = some (.ok us) := by
   induction vs generalizing us with
   | nil => intro n hn; obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn; cases hu; rfl
   | cons v vs ih =>
@@ -362,7 +363,7 @@ def cells : List St := (rt_function "bad_list").body.head?.elim [] fun | .whileS
 def Bare (ρ : Env) : Prop := ρ.lookup "len" = none ∧ ρ.lookup "True" = none ∧ ρ.lookup "False" = none
 theorem bad_list_loop {k : Nat} : ∀ (v : Val) (us : List Val) (bs : List Bool) (ρ : Env), ρ.lookup "x" = some v → ρ.lookup "bad" = some (.fn k) → Bare ρ →
     (Model.heads v).1.mapM (fun v => h k [v]) = some us → Model.bools? us = some bs →
-    ∀ n, (Model.heads v).1.length + 25 ≤ n → ∃ ρ', loop n ⟨rt, h⟩ ρ (.un "!" (.isNull (.id "x"))) cells =
+    ∀ n, (Model.heads v).1.length + 25 ≤ n → ∃ ρ', loop n ⟨rt, pyLib, h⟩ ρ (.un "!" (.isNull (.id "x"))) cells =
       some (.ok (if bs.any id || !(Model.heads v).2 then .ret (.bool true) else .next ρ')) ∧ Bare ρ' := by
   intro v
   fun_induction Model.heads v with
@@ -418,7 +419,7 @@ theorem bad_list {k : Nat} {v w : Val} {vs us : List Val} (hp : Model.parts "rt.
   obtain ⟨e, h4⟩ := e
   simp only [cells, List.head?, Option.elim] at e
   rw [rtMod, call, at_bad_list]
-  simp only [bind, run, step, List.length_cons, List.length_nil, ite_true, List.zip_cons_cons, List.zip_nil_right, e]
+  simp only [vars, run, step, List.length_cons, List.length_nil, ite_true, List.zip_cons_cons, List.zip_nil_right, e]
   cases hc : (bs.any id || !(Model.heads v).2) <;> simp [andThen, run, step, eval, ok, global, h4.2.2]⟩
 
 /-! ## Numbers as text -/

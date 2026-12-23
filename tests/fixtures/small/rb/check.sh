@@ -20,7 +20,9 @@ ruby -w tests/fixtures/small/rb/check.rb & a=$!
 { r=.lake/rb-read; mkdir -p $r && read() { dev lake env lean --run ../tests/fixtures/small/ReadRb.lean "$@"; } &&
   { read random 12000 > $r/random.jsonl & read files 400 "$PWD"/$out/*.rb > $r/files.jsonl && wait $!; } &&
   ruby tests/fixtures/small/rb/read.rb $r/random.jsonl 1000 && ruby tests/fixtures/small/rb/read.rb $r/files.jsonl 400; } & c=$!
-failed=0; for p in $a $b $c; do wait $p || failed=1; done
+{ m=.lake/rb-rt; mkdir -p $m && cp Leanto/Backend/Ruby/rt.rb $m/ &&
+  { dev lake env lean --run ../tests/fixtures/small/RandomRtRb.lean > $m/main.rb || { head -c 2000 $m/main.rb; false; }; } && ruby $m/main.rb; } & d=$!
+failed=0; for p in $a $b $c $d; do wait $p || failed=1; done
 [ $failed = 0 ] || exit 1
 
 # The signatures (sig/, written beside each .rb): well formed, and about this code, both ways.

@@ -9,9 +9,9 @@ namespace Leanto.Backend.Dyn
 open Check.Read
 
 /-- `D`, but for the functions that code calls, and what becomes of a check's answers. -/
-@[reducible] def Dy.over (D : Dy) (fn : String → List Val → Option Val) (whole : String → Val → List Val → Option Val) : Dy := { D with fn := fun _ => fn, whole }
+@[reducible] def Dy.over (D : Dy) (fn : (Val → String → Bool) → String → List Val → Option Val) (whole : String → Val → List Val → Option Val) : Dy := { D with fn, whole }
 
-variable {D : Dy} {fn' : String → List Val → Option Val} {whole' : String → Val → List Val → Option Val} {M : Module}
+variable {D : Dy} {fn' : (Val → String → Bool) → String → List Val → Option Val} {whole' : String → Val → List Val → Option Val} {M : Module}
 /-- What `maps` gives are the answers of one function. -/
 theorem answers [Dy] {m : Nat} {σ y q} : ∀ {n vs us}, n ≤ m → maps n M σ y q vs = some us → vs.mapM (fun v => eval m M ((y, v) :: σ) q) = some us
   | 0, _, _, _, h => by rw [maps] at h; cases h
@@ -22,7 +22,7 @@ theorem answers [Dy] {m : Nat} {σ y q} : ∀ {n vs us}, n ≤ m → maps n M σ
     obtain ⟨us', h2, rfl⟩ := Option.map_eq_some_iff.1 h
     rw [List.mapM_cons, more_fuel (fun n => (up n).ev _ _) (by omega : n ≤ m) u h1, answers (by omega) h2]; rfl
 /-- With the fuel `n`, all that `D` gives. -/
-structure Over (D : Dy) (fn' : String → List Val → Option Val) (whole' : String → Val → List Val → Option Val) (M : Module) (n : Nat) : Prop where
+structure Over (D : Dy) (fn' : (Val → String → Bool) → String → List Val → Option Val) (whole' : String → Val → List Val → Option Val) (M : Module) (n : Nat) : Prop where
   ev : ∀ σ x, Le (@eval D n M σ x) (@eval (D.over fn' whole') n M σ x)
   evs : ∀ σ xs, Le (@evals D n M σ xs) (@evals (D.over fn' whole') n M σ xs)
   mps : ∀ σ y q vs, Le (@maps D n M σ y q vs) (@maps (D.over fn' whole') n M σ y q vs)
@@ -37,7 +37,7 @@ theorem over_caseOf : @caseOf (D.over fn' whole') M = @caseOf D M := by
   induction cs with
   | nil => rfl
   | cons c cs ih => obtain ⟨ls, y, b⟩ := c; simp only [caseOf]; rw [ih]; rfl
-theorem over (hf : ∀ o f vs, Le (D.fn o f vs) (fn' f vs)) (hw : ∀ f v vs us, D.parts f v = some vs → (∃ q : Val → Option Val, vs.mapM q = some us) → Le (D.whole f v us) (whole' f v us)) : ∀ n, Over D fn' whole' M n
+theorem over (hf : ∀ f vs, Le (D.fn (@isOf D M) f vs) (fn' (@isOf D M) f vs)) (hw : ∀ f v vs us, D.parts f v = some vs → (∃ q : Val → Option Val, vs.mapM q = some us) → Le (D.whole f v us) (whole' f v us)) : ∀ n, Over D fn' whole' M n
   | 0 => ⟨fun _ _ => by simp only [eval]; exact .none, fun _ _ => by simp only [evals]; exact .none, fun _ _ _ _ => by simp only [maps]; exact .none, fun _ _ => by simp only [make]; exact .none,
       fun _ _ => by simp only [stmts]; exact .none, fun _ _ => by simp only [stmt]; exact .none, fun _ _ => by simp only [loop]; exact .none, fun _ _ => by simp only [call]; exact .none⟩
   | n + 1 => by
@@ -92,7 +92,7 @@ theorem over (hf : ∀ o f vs, Le (D.fn o f vs) (fn' f vs)) (hw : ∀ f v vs us,
             · exact ih.cl _ _
             · split
               · exact ih.new _ _
-              · exact hf _ _ _
+              · exact hf _ _
       · exact .refl _
     · intro σ xs
       rw [@evals.eq_def D, @evals.eq_def (D.over fn' whole')]; dsimp only
@@ -163,7 +163,7 @@ theorem over (hf : ∀ o f vs, Le (D.fn o f vs) (fn' f vs)) (hw : ∀ f v vs us,
         · exact Le.ctl (f := fun r => match r with | some (.ret v) => some v | _ => none) (g := fun r => match r with | some (.ret v) => some v | _ => none)
             (ih.sts _ _) rfl fun _ => .refl _
 /-- What a call gives, it gives with the runtime's own functions. -/
-theorem Gives.over {f vs v} (h : Gives (@call D · M f vs) v) (hf : ∀ o f vs, Le (D.fn o f vs) (fn' f vs)) (hw : ∀ f v vs us, D.parts f v = some vs → (∃ q : Val → Option Val, vs.mapM q = some us) → Le (D.whole f v us) (whole' f v us)) :
+theorem Gives.over {f vs v} (h : Gives (@call D · M f vs) v) (hf : ∀ f vs, Le (D.fn (@isOf D M) f vs) (fn' (@isOf D M) f vs)) (hw : ∀ f v vs us, D.parts f v = some vs → (∃ q : Val → Option Val, vs.mapM q = some us) → Le (D.whole f v us) (whole' f v us)) :
     Gives (@call (D.over fn' whole') · M f vs) v :=
   let ⟨n, h⟩ := h; ⟨n, fun m hm => (Dyn.over hf hw m).cl f vs v (h m hm)⟩
 end Leanto.Backend.Dyn

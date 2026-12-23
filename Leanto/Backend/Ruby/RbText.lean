@@ -3,8 +3,8 @@ import Leanto.Backend.Ruby.RbFile
 # The theorem of each exported function, from Lean to the Ruby file
 
 `proveText` reads the text of a generated file and has the kernel compare its methods and classes with those that the proofs are
-about (RbHost.lean). The theorem `f.ruby.file` is then about the methods and classes that the text reads as, with rt.rb's as the
-model has them.
+about (RbHost.lean). The theorem `f.ruby.file` is then about the methods and classes that the text reads as, with those of
+rt.rb as they were read from it (RbReal.lean).
 -/
 namespace Leanto.Backend.Ruby
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
@@ -12,8 +12,6 @@ open Leanto.Backend.Go (Data freeName)
 open Leanto.Backend.Tree Leanto.Backend.Text
 open Leanto.Backend.Dyn (Cls)
 open Check.Read (X S Fun Tok Word)
-
-deriving instance ToExpr for Cls
 
 /-! ## The program that a file is compared with -/
 
@@ -121,7 +119,7 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
   let taken (known : Array Expr) := mkApp2 (mkConst ``Tree.taken) F known[1]!
   let thms ← Text.prove
     { code := `ruby, lang := ``rbLang, val := ``Dyn.Val, holds := ``Tree.holds, world := ``Dyn.W, worldOk := ``Dyn.W.okTypes, fn := mkConst ``Fun
-      textOk := ``Tree.text_ok, wrapped := (``Dyn.Tree.areWrappers, ``Dyn.Tree.areWrappers.head, ``Dyn.Tree.areWrappers.tail, ``Tree.wrapped_ok) }
+      textOk := ``Tree.text_ok, wrapped := (``Dyn.Tree.areWrappers, ``Dyn.Tree.areWrappers.head, ``Dyn.Tree.areWrappers.tail, ``Tree.wrapped_ok), real := some ``Real.real_ok }
     { fns := .of w.fns, world := mkAppN (mkConst ``Dyn.Tree.world) #[sp, words, types, fns, sigs], sigs := .of w.sigs
       known := [(`cx, mkForall `u .default (mkConst ``Unit') (mkForall `f .default str (mkConst ``Dyn.Tree.Cx)), mkAppN (mkConst ``Dyn.Tree.unit) #[sp, words, types, sigs]),
         (`cs, toTypeExpr (List Cls), toExpr found.classes)]

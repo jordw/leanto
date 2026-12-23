@@ -1,4 +1,4 @@
-import Leanto.Backend.Check.Quote
+import Leanto.Backend.Dyn.Rt
 import Leanto.Backend.Python.PyModel
 import Leanto.Backend.Python.PyRead
 /-!
@@ -7,47 +7,15 @@ import Leanto.Backend.Python.PyRead
 `rtText` is the runtime that gen writes beside generated code, and `rt` its functions, as `functions` reads them from that text
 when this file is built. The theorems (PyRtProof.lean) are about `rt`, so a change to a function in rt.py is a change to what they say.
 
-rt.py is written in more of Python than generated code is: `while` with a test, `for`, `try`, lists that change, `map`. `eval` and
-`run` say what that does, on the values of Dyn/Model.lean. Trusted: that Python does this. What has no meaning here (`none`) is
-code that rt.py doesn't have, or a call that nothing is proved of.
-
-* A list is changed only by the function that made it, under its one name, so a variable holds what is in it.
-* `map` calls its function on each value at once. Python does when it is asked for the next, so not on all of them where `any` has
-  found one; what is said here is said of functions that answer on all.
-* A name that is no variable, function of rt.py or built-in one has no value.
+What those do is Dyn/Rt.lean's to say, with what is Python's own (`pyLib`). Trusted: that Python does this.
 -/
 namespace Leanto.Backend.Python.Rt
 open Lean Check.Read
 open Leanto.Backend.Dyn (Val Env)
+open Leanto.Backend.Dyn.Rt
 
 /-- The runtime, as gen writes it. -/
 def rtText : String := include_str "rt.py"
-
-inductive St where
-  | set (x : String) (e : X)
-  /-- `a, b = e` -/
-  | unpack (xs : List String) (e : X)
-  /-- `x.append(e)` -/
-  | push (x : String) (e : X)
-  /-- a value that nothing keeps -/
-  | run (e : X)
-  /-- `x[i] = e` -/
-  | setAt (x : String) (i e : X)
-  | ret (e : X)
-  | raise (e : X)
-  | ifS (q : X) (a b : List St)
-  | whileS (q : X) (b : List St)
-  | forS (x : String) (e : X) (b : List St)
-  /-- `try: b` `except c: h` -/
-  | tryS (b : List St) (c : String) (h : List St)
-  deriving Repr, Inhabited
-structure Func where
-  name : String
-  params : List String
-  /-- `*x`, which has the other arguments -/
-  rest : Option String
-  body : List St
-  deriving Repr, Inhabited
 
 /-! ## Reading -/
 
@@ -146,14 +114,6 @@ def noComment (l : String) : String := match l.splitOn "  # " with
 def plainText (text : String) : String :=
   let ls := (text.splitOn "\n").map noComment
   "\n".intercalate (ls.filter fun l => !(l.startsWith "    \"\"\"" && l.endsWith "\"\"\"" && (l.splitOn "\"").length == 7))
-/-- What starts at the start of a line with `word`, each with what is further in. -/
-partial def startsOf (word text : String) : List String :=
-  let rec go : List String → List String
-    | [] => []
-    | l :: ls =>
-      let more := ls.takeWhile fun l => l.isEmpty || l.startsWith " " || l.startsWith ")"
-      if l.startsWith word then "\n".intercalate (l :: more) :: go (ls.drop more.length) else go ls
-  go (text.splitOn "\n")
 /-- The functions of a file that can be read, and why the others can't. -/
 def functions (text : String) : List Func × List String :=
   (startsOf "def " (plainText text)).foldr (fun t (fs, no) => match Check.Read.run lang func t with
@@ -166,22 +126,6 @@ def classesIn (text : String) : List Dyn.Cls × List String :=
 
 /-! ## As a term -/
 
-private def list (t : Expr) (es : List Expr) : Expr := es.foldr (mkApp3 (mkConst ``List.cons [0]) t) (mkApp (mkConst ``List.nil [0]) t)
-partial def St.quote : St → Expr
-  | .set x e => mkApp2 (mkConst ``St.set) (toExpr x) (toExpr e)
-  | .unpack xs e => mkApp2 (mkConst ``St.unpack) (toExpr xs) (toExpr e)
-  | .push x e => mkApp2 (mkConst ``St.push) (toExpr x) (toExpr e)
-  | .run e => mkApp (mkConst ``St.run) (toExpr e)
-  | .setAt x i e => mkApp3 (mkConst ``St.setAt) (toExpr x) (toExpr i) (toExpr e)
-  | .ret e => mkApp (mkConst ``St.ret) (toExpr e)
-  | .raise e => mkApp (mkConst ``St.raise) (toExpr e)
-  | .ifS q a b => mkApp3 (mkConst ``St.ifS) (toExpr q) (body a) (body b)
-  | .whileS q b => mkApp2 (mkConst ``St.whileS) (toExpr q) (body b)
-  | .forS x e b => mkApp3 (mkConst ``St.forS) (toExpr x) (toExpr e) (body b)
-  | .tryS b c h => mkApp3 (mkConst ``St.tryS) (body b) (toExpr c) (body h)
-where body (b : List St) : Expr := list (mkConst ``St) (b.map St.quote)
-instance : ToExpr St := ⟨St.quote, mkConst ``St⟩
-deriving instance ToExpr for Func
 deriving instance ToExpr for Dyn.Cls
 
 elab "rt_classes" : term => do
@@ -198,21 +142,6 @@ elab "rt_function " n:str : term => do
 def rt : List Func := rt_functions
 
 /-! ## What it does -/
-
-/-- How code ends that ends: with a value, or an exception of a class. -/
-inductive Out (α : Type) where
-  | ok (a : α)
-  | raised (c : String)
-  deriving Repr, Inhabited
-/-- `f` of a value; an exception goes on. -/
-def andThen {α β : Type} (a : Option (Out α)) (f : α → Option (Out β)) : Option (Out β) := match a with
-  | some (.ok a) => f a | some (.raised c) => some (.raised c) | none => none
-def ok {α : Type} (a : Option α) : Option (Out α) := a.map .ok
-
-inductive Ctl where
-  | next (ρ : Env)
-  | ret (v : Val)
-  deriving Repr, Inhabited
 
 /-- A list, a set, or what `map` and `reversed` give: not a tuple, and with values in it. (No class that is declared has a field of this name.) -/
 def holding (kind : String) (vs : List Val) : Val := .data kind [("", .tup vs)]
@@ -269,112 +198,30 @@ def atMost : Val → Val → Option Val
   | .data "set" [("", .tup a)], .data "set" [("", .tup b)] => (Model.strs? b).map fun b => .bool (a.all fun v => match v with | .str s => b.contains s | _ => false)
   | a, b => Model.binop "<=" a b
 def binop (o : String) (a b : Val) : Option Val := if o = "**" then pow a b else if o = "<=" then atMost a b else Model.binop o a b
-def index (a i : Val) : Option Val := Model.index a i
 /-- `x[i] = v`, in a list. -/
 def setIn (l i v : Val) : Option Val := match l, i with
   | .data "list" [("", .tup vs)], .int i => if 0 ≤ i ∧ i.toNat < vs.length then some (holding "list" (vs.set i.toNat v)) else none
   | _, _ => none
 def pushIn (l v : Val) : Option Val := match l with | .data "list" [("", .tup vs)] => some (holding "list" (vs ++ [v])) | _ => none
-/-- The variables of a call. -/
-def bind (f : Func) (vs : List Val) : Option Env := match f.rest with
-  | none => if f.params.length = vs.length then some (f.params.zip vs) else none
-  | some r => if f.params.length ≤ vs.length then some (f.params.zip vs ++ [(r, .tup (vs.drop f.params.length))]) else none
-
-/-- What a file has, and what the functions that it is given answer. -/
-structure Mod where
-  fns : List Func
-  host : Nat → List Val → Option Val
-
-mutual
-def eval : Nat → Mod → Env → X → Option (Out Val)
-  | 0, _, _, _ => none
-  | n + 1, M, ρ, e => match e with
-    | .id x => match ρ.lookup x with | some v => some (.ok v) | none => ok (global x)
-    | .int k s => if s = "" then some (.ok (.int k)) else none
-    | .str s => some (.ok (.str s))
-    | .un o e => andThen (eval n M ρ e) fun v => ok (Model.unop o v)
-    | .bin o a b => andThen (eval n M ρ a) fun v =>
-      if o = "&&" then match v with | .bool true => eval n M ρ b | .bool false => some (.ok v) | _ => none
-      else if o = "||" then match v with | .bool false => eval n M ρ b | .bool true => some (.ok v) | _ => none
-      else andThen (eval n M ρ b) fun u => ok (binop o v u)
-    | .cond q a b => andThen (eval n M ρ q) fun v => match v with | .bool true => eval n M ρ a | .bool false => eval n M ρ b | _ => none
-    | .idx a i => andThen (eval n M ρ a) fun v => andThen (eval n M ρ i) fun i => ok (index v i)
-    | .tup es => andThen (evals n M ρ es) fun vs => some (.ok (.tup vs))
-    | .arr es => andThen (evals n M ρ es) fun vs => some (.ok (holding "list" vs))
-    | .isNull e => andThen (eval n M ρ e) fun v => some (.ok (.bool (Dyn.isNil v)))
-    | .isA e [t] none => andThen (eval n M ρ e) fun v => some (.ok (.bool (Model.typeIs v t)))
-    | .call (.id f) es => match f, es with
-      | "map", [.id g, e] => andThen (eval n M ρ e) fun v => match iter v with
-        | some vs => andThen (maps n M ρ g vs) fun us => some (.ok (holding "map" us))
-        | none => none
-      | f, es => andThen (evals n M ρ es) fun vs => apply n M ρ f vs
-    | .call (.mem e m) es => andThen (eval n M ρ e) fun v => andThen (evals n M ρ es) fun vs => method v m vs
-    | _ => none
-def evals : Nat → Mod → Env → List X → Option (Out (List Val))
-  | 0, _, _, _ => none
-  | n + 1, M, ρ, es => match es with
-    | [] => some (.ok [])
-    | .un "*" e :: es => andThen (eval n M ρ e) fun v => match iter v with
-      | some us => andThen (evals n M ρ es) fun vs => some (.ok (us ++ vs)) | none => none
-    | e :: es => andThen (eval n M ρ e) fun v => andThen (evals n M ρ es) fun vs => some (.ok (v :: vs))
-/-- The function `g` of each. -/
-def maps : Nat → Mod → Env → String → List Val → Option (Out (List Val))
-  | 0, _, _, _, _ => none
-  | n + 1, M, ρ, g, vs => match vs with
-    | [] => some (.ok [])
-    | v :: vs => andThen (apply n M ρ g [v]) fun u => andThen (maps n M ρ g vs) fun us => some (.ok (u :: us))
-/-- A call by a name: of what a variable holds, or a function of the file, or one of Python's. -/
-def apply : Nat → Mod → Env → String → List Val → Option (Out Val)
-  | 0, _, _, _, _ => none
-  | n + 1, M, ρ, f, vs => match ρ.lookup f with
-    | some (.fn k) => ok (M.host k vs)
-    | some _ => none
-    | none => if (M.fns.find? (·.name == f)).isSome then call n M f vs else builtin f vs
-def run : Nat → Mod → Env → List St → Option (Out Ctl)
-  | 0, _, _, _ => none
-  | n + 1, M, ρ, ss => match ss with
-    | [] => some (.ok (.next ρ))
-    | s :: ss => andThen (step n M ρ s) fun c => match c with | .next ρ => run n M ρ ss | .ret v => some (.ok (.ret v))
-def step : Nat → Mod → Env → St → Option (Out Ctl)
-  | 0, _, _, _ => none
-  | n + 1, M, ρ, s => match s with
-    | .set x e => andThen (eval n M ρ e) fun v => some (.ok (.next ((x, v) :: ρ)))
-    | .unpack xs e => andThen (eval n M ρ e) fun v => match v with
-      | .tup vs => if xs.length = vs.length then some (.ok (.next (xs.zip vs ++ ρ))) else none | _ => none
-    | .push x e => andThen (eval n M ρ e) fun v => ((ρ.lookup x).bind (pushIn · v)).map fun l => .ok (.next ((x, l) :: ρ))
-    | .run e => andThen (eval n M ρ e) fun _ => some (.ok (.next ρ))
-    | .setAt x i e => andThen (eval n M ρ e) fun v => andThen (eval n M ρ i) fun i => ((ρ.lookup x).bind (setIn · i v)).map fun l => .ok (.next ((x, l) :: ρ))
-    | .ret e => andThen (eval n M ρ e) fun v => some (.ok (.ret v))
-    | .ifS q a b => andThen (eval n M ρ q) fun v => match v with | .bool true => run n M ρ a | .bool false => run n M ρ b | _ => none
-    | .whileS q b => loop n M ρ q b
-    | .forS x e b => andThen (eval n M ρ e) fun v => match iter v with | some vs => each n M ρ x vs b | none => none
-    -- (one statement, so that no variable has a new value when it raises)
-    | .tryS [s] c h => match step n M ρ s with | some (.raised d) => if c = d then run n M ρ h else some (.raised d) | r => r
-    -- what is raised by rt.py itself is made with functions that aren't read
-    | .tryS .. | .raise _ => none
-def loop : Nat → Mod → Env → X → List St → Option (Out Ctl)
-  | 0, _, _, _, _ => none
-  | n + 1, M, ρ, q, b => andThen (eval n M ρ q) fun v => match v with
-    | .bool true => andThen (run n M ρ b) fun c => match c with | .next ρ => loop n M ρ q b | .ret v => some (.ok (.ret v))
-    | .bool false => some (.ok (.next ρ))
-    | _ => none
-def each : Nat → Mod → Env → String → List Val → List St → Option (Out Ctl)
-  | 0, _, _, _, _, _ => none
-  | n + 1, M, ρ, x, vs, b => match vs with
-    | [] => some (.ok (.next ρ))
-    | v :: vs => andThen (run n M ((x, v) :: ρ) b) fun c => match c with | .next ρ => each n M ρ x vs b | .ret v => some (.ok (.ret v))
-def call : Nat → Mod → String → List Val → Option (Out Val)
-  | 0, _, _, _ => none
-  | n + 1, M, f, vs => match M.fns.find? (·.name == f) with
-    | none => none
-    | some g => match bind g vs with
-      | none => none
-      | some ρ => andThen (run n M ρ g.body) fun c => match c with | .ret v => some (.ok v) | .next _ => some (.ok .nil)
-end
+/-- Python. -/
+@[reducible] def pyLib : Lib where
+  global := global
+  int k s := if s = "" then some (.int k) else none
+  unop := Model.unop
+  binop := binop
+  index := Model.index
+  isA := Model.typeIs
+  builtin := builtin
+  method := method
+  arr := holding "list"
+  mapped := holding "map"
+  iter := iter
+  setIn := setIn
+  pushIn := pushIn
 
 /-- rt.py, given what the functions that are passed to it answer. -/
-def rtMod (h : Nat → List Val → Option Val) : Mod := ⟨rt, h⟩
-/-- A call of rt.py's function `f` returns `v`: with all fuel from some on. -/
-def Returns (h : Nat → List Val → Option Val) (f : String) (vs : List Val) (v : Val) : Prop := ∃ N, ∀ n, N ≤ n → call n (rtMod h) f vs = some (.ok v)
+def rtMod (h : Nat → List Val → Option Val) : Mod := ⟨rt, pyLib, h⟩
+/-- A call of rt.py's function `f` returns `v`. -/
+abbrev Returns (h : Nat → List Val → Option Val) (f : String) (vs : List Val) (v : Val) : Prop := Dyn.Rt.Returns (rtMod h) f vs v
 
 end Leanto.Backend.Python.Rt
