@@ -137,7 +137,8 @@ elab "cover_model " file:str " as " new:ident dotted?:(dotteds)? : command => do
 /-- What is wrong with the branches that were taken. `never`: those that no call can take, and why. -/
 def wrong (file : String) (rules : List Rule) (taken : Std.HashSet Nat) (never : List (String × String)) : List String :=
   let missed := rules.filter (!taken.contains ·.at_)
-  (missed.filter fun r => !never.any (·.1 == r.name)).map (fun r => s!"{file}:{r.line}: no program takes this branch of {r.name}") ++
-    (never.filter fun k => !missed.any (·.name == k.1)).map (s!"said to be a branch that nothing takes, but a program does, or it is gone: {·.1}")
+  let is (k : String) (r : Rule) : Bool := if k.endsWith "…" then r.name.startsWith (k.dropEnd 1).toString else r.name == k
+  (missed.filter fun r => !never.any (is ·.1 r)).map (fun r => s!"{file}:{r.line}: no program takes this branch of {r.name}") ++
+    (never.filter fun k => !missed.any (is k.1) || rules.any fun r => is k.1 r && taken.contains r.at_).map (s!"said to be a branch that nothing takes, but a program does, or it is gone: {·.1}")
 
 end Small.Cover
