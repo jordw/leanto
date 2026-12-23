@@ -42,6 +42,7 @@ def rb : Target where
   refer _ _ dm := rbPath dm
   qualifier o dep := rbModule o (dep.module.components.map toString)
   coreName pub text := if has text s!"def unchecked_{pub}(" then "unchecked_" ++ pub else pub
+  callNames plain := [Ruby.fieldName plain, plain]
   -- RBS names every type by its full path under this model's own
   -- namespace (`::…::A::Api::Decision`): a dependency's type is that
   -- path with its own namespace instead. A signature file holds types

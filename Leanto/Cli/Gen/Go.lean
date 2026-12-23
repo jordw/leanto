@@ -22,7 +22,7 @@ def go : Target where
     let text := if depImports.isEmpty then text else
       let ls := text.splitOn "\n"
       let idx := (ls.findIdx? fun l => l.startsWith "package ").getD 0
-      "\n".intercalate (ls.take (idx + 1) ++ depImports ++ ls.drop (idx + 1))
+      "\n".intercalate (ls.take (idx + 1) ++ [""] ++ depImports ++ ls.drop (idx + 1))
     return ([(path (m ++ [p]) ++ ".go", text), ("rt/rt.go", include_str "../../Backend/Go/rt/rt.go"),
       ("rt/num.go", include_str "../../Backend/Go/rt/num.go"), ("rt/chars.go", include_str "../../Backend/Go/rt/chars.go")] ++
       if o.noGoMod then [] else [("go.mod", s!"module {o.goModule}\n\ngo 1.23\n")], pub)
