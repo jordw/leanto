@@ -115,9 +115,15 @@ def nav(current):
     links = [f'<a class="home" href="index.html">{mark}leanto</a>'] + [
         f'<a href="{n}.html"{" aria-current=page" if n == current else ""}>{t}</a>'
         for n, t in PAGES[1:]]
-    return ('<nav class="sitenav" aria-label="Demos">' + "".join(links) + '</nav>'
-            '<aside class="scope"><strong>Proof scope</strong> ' + claims[current] +
-            ' <a href="index.html#trust">How to read this</a></aside>')
+    return '<nav class="sitenav" aria-label="Demos">' + "".join(links) + "</nav>"
+# Under each demo's title: what is proved of it (the claim's first sentence), what isn't, and the Lean it is made from
+SOURCE = {"billing": "apps/billing/Billing", "raft": "Examples/Raft.lean", "paxos": "Examples/Paxos.lean", "orset": "Examples/ORSet.lean",
+          "flags": "Examples/FeatureFlags.lean", "money": "Examples/Money.lean", "validators": "Examples/Validators.lean", "semver": "Examples/Semver.lean"}
+def proof(current):
+    proved, rest = claims[current].split(". ", 1)
+    assert (root / SOURCE[current]).exists(), SOURCE[current]
+    return (f'<p class="proof"><strong>Proved in Lean:</strong> {proved[0].lower() + proved[1:] if current != "validators" else proved}. {rest} '
+            f'<a href="https://github.com/jordw/leanto/blob/main/{SOURCE[current]}">Lean source</a></p>')
 
 def source(m):
     # /*SRC:path*/, /*SRC:path:a-b*/ (lines a..b) or /*SRC:path::START::END*/
@@ -165,7 +171,7 @@ for name, _ in PAGES:
             for i, (lang, code) in enumerate(samples)))
         page = re.sub(r"(<pre(?! class=\"plain\")[^>]*>)(.*?)(</pre>)", highlight, page, flags=re.S)
     else:
-        page = page.replace("<!--NAV-->", nav(name))
+        page = page.replace("<!--NAV-->", nav(name)).replace("<!--PROOF-->", proof(name))
     page = page.replace("/*COMMON*/", common)
     page = page.replace("/*LOADER*/", loader, 1).replace("/*BUNDLE:billing*/", billing, 1).replace("/*BUNDLE*/", bundle, 1)
     if not page.lstrip().lower().startswith("<!doctype"):
