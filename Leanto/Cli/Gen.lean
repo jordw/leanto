@@ -2,7 +2,7 @@ import Leanto.Cli.Main
 import Leanto.Backend.TypeScript.TextProof
 import Leanto.Backend.TypeScript.Runtime
 import Leanto.Backend.Go.GoText
-import Leanto.Backend.Ruby.RbPrint
+import Leanto.Backend.Ruby.RbText
 import Leanto.Backend.Ruby.RbSig
 import Leanto.Backend.Python.PyText
 import Leanto.Backend.Java.JavaPrint
@@ -127,8 +127,15 @@ partial def pyDeps (i : Nat) (bs : List DepBuild) : List Text.Dep := bs.filterMa
   let (ns, cs, used) := (b.names.lookup "py").getD ([], [], [])
   return .mk (pyPath (b.module.components.map toString)) text ns cs used (pyDeps i b.subs)
 
+/-- The Ruby files that a file loads, by their paths. -/
+def rbPath (m : List String) : String := "/".intercalate (m.map Ruby.snake)
+partial def rbDeps (i : Nat) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
+  let (_, text) ← (← b.results[i]?).2.1.head?
+  let (ns, cs, used) := (b.names.lookup "rb").getD ([], [], [])
+  return .mk (rbPath (b.module.components.map toString)) text ns cs used (rbDeps i b.subs)
+
 /-- The languages whose file's text is proved: the kernel compares it with the trees that the proofs are about. -/
-def proved : List String := ["ts", "rs", "go", "py"]
+def proved : List String := ["ts", "rs", "go", "py", "rb"]
 
 def ts : Target where
   code := "ts"; name := "TypeScript"; imports := `Leanto.Backend.TypeScript.TextProof; lang := ``Leanto.Verification.jsLang; ok := ``Leanto.Verification.ToJS.jsOK; suffix := `typescript
@@ -161,7 +168,7 @@ def go : Target where
       if o.noGoMod then [] else [("go.mod", s!"module {o.goModule}\n\ngo 1.23\n")], pub)
 
 def rb : Target where
-  code := "rb"; name := "Ruby"; imports := `Leanto.Backend.Ruby.RbPrint; lang := ``Leanto.Backend.Ruby.rbLang; ok := ``Leanto.Backend.Ruby.rbOK; suffix := `ruby
+  code := "rb"; name := "Ruby"; imports := `Leanto.Backend.Ruby.RbText; lang := ``Leanto.Backend.Ruby.rbLang; ok := ``Leanto.Backend.Ruby.rbOK; suffix := `ruby
   files o m st roots := do
     let mod := "::".intercalate (o.rbNamespace ++ m.map Ruby.constant)
     let (text, pub) ← Ruby.moduleTexts st roots mod (up m ++ "rt")
@@ -650,6 +657,9 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
           else if t.code == "py" then do
             let w := (← Python.worldOf st pubRoots)
             pure (((w.map (·.fns)).getD []).filter fun (f, _) => !st.omitFns.contains f, (w.map (Python.usedIn · (pub.map fun (_, p, _) => ("", p)))).getD [])
+          else if t.code == "rb" then do
+            let w := (← Ruby.worldOf st pubRoots)
+            pure (((w.map (·.fns)).getD []).filter fun (f, _) => !st.omitFns.contains f, (w.map (Ruby.usedIn · (pub.map fun (_, p, _) => ("", p)))).getD [])
           else do
           let fns := ((← Rust.worldOf st pubRoots).map (·.fns)).getD []
           pure (fns.filter fun (f, _) => !st.omitFns.contains f, Rust.keywords ++ fns.map (·.2))
@@ -659,6 +669,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
       let (thms, not) ← if t.code == "ts" then TypeScript.proveText text (t.cfg st) base st roots pubRoots (key := t.cfgKey) (deps := tsDeps o i m o.cross) (rt := tsRt o m)
         else if t.code == "go" then Go.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := goDeps o i o.cross) (runtime := o.goModule ++ "/rt")
         else if t.code == "py" then Python.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := pyDeps i o.cross) (at_ := pyPath m)
+        else if t.code == "rb" then Ruby.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := rbDeps i o.cross) (at_ := rbPath m)
         else Rust.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := rsDeps i o.cross)
       smallLog s!"proved {thms.length} of {roots.length} functions to the file's text in {(← IO.monoMsNow) - t4} ms; not covered: {", ".intercalate not}"
       let not := not ++ (pubRoots.filter fun r => !(pub.any (·.1 == r.toString))).map (s!"{·}, which isn't exported")

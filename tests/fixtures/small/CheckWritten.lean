@@ -17,8 +17,7 @@ open Lean Meta Elab Command Leanto.Core Leanto.Verification Leanto.Backend
 
 /-- Each language's check and its printer, which is given what to do with each function. -/
 def languages : List (String × Bool × (Check.World → String → JFn → String → Except String Unit) × (Leanto.Frontend.St → List Name → Check.Look → MetaM Unit)) :=
-  [("ruby", true, Ruby.Check.check, fun st roots look => discard <| Ruby.moduleTexts st roots "M" (look := look)),
-   ("java", true, Java.Check.check, fun st roots look => discard <| Java.moduleText st roots "M" (look := look))]
+  [("java", true, Java.Check.check, fun st roots look => discard <| Java.moduleText st roots "M" (look := look))]
 
 elab "#mutants " lang:ident ids:ident+ : command => liftTermElabM do
   let some (_, forms, check, print) := languages.find? (·.1 == lang.getId.toString) | throwError "no language {lang}"
@@ -37,32 +36,6 @@ elab "#mutants " lang:ident ids:ident+ : command => liftTermElabM do
         kept.modify ((s!"{name}: {what}: {String.join near}").trimAsciiEnd.toString :: ·)
   if (← refused.get) < 10 * ids.size then throwError "only {← refused.get} refused"
   logInfo ("\n".intercalate (s!"accepted:" :: (← kept.get).reverse))
-
-/-! ## ruby: accepted are what `canonical` doesn't reach (`48 != 48 && …`) -/
-/-- info: accepted: -/
-#guard_msgs in
-#mutants ruby Examples.Cart.subtotal Examples.Cart.tierPct
-/--
-info: accepted:
-canonical: canonical_all to tail: 48 != 48 && tail(ds))¶end
-canonical: canonical_all to ds: 48 != 48 && ds(ds))¶end
-canonical: ds to head: != 48 && canonical_all(head))¶end
-canonical: ds to canonical_all: != 48 && canonical_all(canonical_all))¶end
--/
-#guard_msgs in
-#mutants ruby Examples.Money.format Examples.Money.parse Examples.Money.convertCents Examples.Money.splitCharge
-/-- info: accepted: -/
-#guard_msgs in
-#mutants ruby Examples.Paxos.step Examples.Paxos.simulate Examples.Paxos.Cluster.agrees
-/-- info: accepted: -/
-#guard_msgs in
-#mutants ruby Examples.Validators.ibanValid Examples.Validators.luhnValid Examples.Validators.parseInt64 Examples.Validators.frameValid
-/-- info: accepted: -/
-#guard_msgs in
-#mutants ruby Small.Fixtures.CallbacksOrder.andOrder Small.Fixtures.CallbacksOrder.argOrder Small.Fixtures.CallbacksOrder.letOrder
-/-- info: accepted: -/
-#guard_msgs in
-#mutants ruby Small.Fixtures.OptionalFields.text
 
 /-! ## java: accepted are what `canonical` doesn't reach (`48 != 48 && …`), and other names for variables that aren't used -/
 /-- info: accepted: -/

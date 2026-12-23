@@ -11,7 +11,7 @@ open Lean Meta Elab Command Leanto.Cli.Gen Leanto.Frontend
 namespace Small.GenSamples
 
 elab "#gen " t:ident m:ident : command => do
-  let some t := [go, rust, py].find? (·.code == t.getId.toString) | throwError "no such language"
+  let some t := [go, rust, py, rb].find? (·.code == t.getId.toString) | throwError "no such language"
   let env ← getEnv
   let mod := m.getId
   let roots ← rootsOf env mod
@@ -28,6 +28,8 @@ elab "#gen " t:ident m:ident : command => do
 #gen go Examples.Validators
 #gen py Examples.Money
 #gen py Examples.Validators
+#gen rb Examples.Money
+#gen rb Examples.Validators
 #gen rs Examples.Money
 #gen rs Examples.Validators
 

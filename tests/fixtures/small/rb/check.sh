@@ -8,11 +8,20 @@ out=.lake/rb-new; mkdir -p $out
 cp Leanto/Backend/Ruby/rt.rb $out/
 if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
   rm -f dev/.lake/build/lib/lean/tests/fixtures/small/ShowRb.{trace,olean}  # so that it writes its files again
-  dev lake build Proofs Leanto.Backend.Ruby.RbOps tests.fixtures.small.ShowRb > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
+  dev lake build Proofs Leanto.Backend.Ruby.RbText tests.fixtures.small.ShowRb > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
 fi
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/ops.json $out/ops.json; else dev lake env lean --run ../tests/fixtures/small/Vectors.lean > $out/ops.json; fi; } || { head -c 2000 $out/ops.json; exit 1; }
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/samples.json $out/samples.json; else dev lake env lean --run ../tests/fixtures/small/SampleVectors.lean > $out/samples.json; fi; } || { head -c 2000 $out/samples.json; exit 1; }
-ruby -w tests/fixtures/small/rb/check.rb
+# At once: the generated code, that the model that the proofs are about gives what Ruby gives (methods made at random), and that
+# leanto reads Ruby as Ruby's own parser does
+ruby -w tests/fixtures/small/rb/check.rb & a=$!
+{ m=.lake/rb-model; mkdir -p $m && cp Leanto/Backend/Ruby/rt.rb $m/ &&
+  { dev lake env lean --run ../tests/fixtures/small/RandomRb.lean 800 > $m/main.rb || { head -c 2000 $m/main.rb; false; }; } && ruby $m/main.rb; } & b=$!
+{ r=.lake/rb-read; mkdir -p $r && read() { dev lake env lean --run ../tests/fixtures/small/ReadRb.lean "$@"; } &&
+  { read random 12000 > $r/random.jsonl & read files 400 "$PWD"/$out/*.rb > $r/files.jsonl && wait $!; } &&
+  ruby tests/fixtures/small/rb/read.rb $r/random.jsonl 1000 && ruby tests/fixtures/small/rb/read.rb $r/files.jsonl 400; } & c=$!
+failed=0; for p in $a $b $c; do wait $p || failed=1; done
+[ $failed = 0 ] || exit 1
 
 # The signatures (sig/, written beside each .rb): well formed, and about this code, both ways.
 cp Leanto/Backend/Ruby/rt.rbs $out/sig/rt.rbs
