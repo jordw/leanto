@@ -184,7 +184,7 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
   smallLog s!"typescript: the file is what was proved ({N.length} functions) in {(← IO.monoMsNow) - t0} ms"
   let D := mkConst (kb ++ `types)
   -- each theorem finds its function's name by where it is, given once that the names differ: `lookup` compares strings, all that stand before it
-  let differ := Name.num (kb ++ `names) 0
+  let differ := kb ++ `file_names
   addNames differ (mkConst ``String) NE (N.map (·.1))
   let at_ : Std.HashMap String Nat := .ofList (N.map (·.1)).zipIdx
   let thms ← proveRoots "typescript.file" (· ++ `typescript ++ `file) base st roots
