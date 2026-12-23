@@ -1,5 +1,6 @@
 import Leanto.Cli.Main
 import Leanto.Cli.SameCode
+import Leanto.Cli.Certificate
 import Leanto.Backend.TypeScript.TextProof
 import Leanto.Backend.TypeScript.Runtime
 import Leanto.Backend.Go.GoText
@@ -46,6 +47,10 @@ structure DepBuild where
 structure Opts where
   /-- write nothing: prove without the cache, and compare the files that are there (`leanto verify`) -/
   verify : Bool := false
+  /-- with `verify`: have the proofs checked by others than Lean's kernel -/
+  independent : Bool := false
+  /-- where to write the proofs, and what they are of -/
+  certificate : Option String := none
   /-- The name of the Go module that the packages are in. -/
   goModule : String := "leanto.gen"
   noGoMod : Bool := false
@@ -582,7 +587,7 @@ translation, and its proof, depend only on whether the language has `forms`: tar
 share them, and targets with one `cfgKey` share the kernel's check that the program translates. -/
 def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : List (Name × List String) := [])
     (twinOf : List (Name × Name) := []) (twinTypes : List (Name × Name) := [])
-    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String))) := none) (prove := true) :
+    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String))) := none) (prove := true) (kept : Option (IO.Ref (List (String × List Name) × Option Environment)) := none) :
     MetaM (List (Nat × List (String × String) × List (String × String × List String))) := do
   let pubRoots := roots
   let roots := roots ++ twinOf.map (·.2)
@@ -695,11 +700,13 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
       -- a function that isn't as the proofs say is no code to hand out
       unless not.isEmpty && (t.code == "go" || thms.length == roots.length) do
         throwError "the file isn't what was proved: {", ".intercalate not}"
+      if let some k := kept then k.modify fun (l, e) => (l ++ [(t.code, thms)], e)
     let thms ← TypeScript.proveLang t.lang t.ok t.suffix (t.cfg st) base st roots (key := t.cfgKey)
     smallLog s!"proved to {t.name} in {(← IO.monoMsNow) - t3} ms"
     progress s!"proved to {t.name} in {secs ((← IO.monoMsNow) - t3)}" 
     unless thms.length == roots.length do throwError "{roots.length} functions but {thms.length} theorems"
     out := out ++ [(st.fns.size, files, pub)]
+  if let some k := kept then let env ← getEnv; k.modify fun (l, _) => (l, some env)
   return out
 
 /-- The roots with a function-typed parameter (a callback). -/
@@ -883,7 +890,7 @@ def oleanHash (f : System.FilePath) : IO String :=
 /-- The cache key: a hash of everything a gen reads (above), or none if this gen is not cached. -/
 def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args : List String) (o : Opts) :
     IO (Option String) := do
-  if o.verify || (← IO.getEnv "LEANTO_GEN_CACHE") == some "0" then return none
+  if o.verify || o.certificate.isSome || (← IO.getEnv "LEANTO_GEN_CACHE") == some "0" then return none
   -- a gen whose kernel checks were skipped (LEANTO_KERNEL=skip) is kept under keys of its own: it
   -- is served only to another such gen, never to one the kernel checks
   let kernel := (← IO.getEnv "LEANTO_KERNEL").getD "check"
@@ -1051,10 +1058,11 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
           IO.eprintln "leanto: the gen cache holds something else than what was proved; proving again"
           pure none
       | .error _ => pure none
+  let kept ← IO.mkRef ([], none)
   let fresh : Except UInt32 (Cached × Option String) ← match hit with
     | some c => pure (.ok (c, none))
     | none => do
-      match ← run1 twEnv (build (targets.map (·.1)) { o with deps, cross := depBuilds } mod roots notes twinOf twinTypes) with
+      match ← run1 twEnv (build (targets.map (·.1)) { o with deps, cross := depBuilds } mod roots notes twinOf twinTypes (kept := some kept)) with
       | .ok results =>
         let c : Cached := ⟨results, roots.length, guarantees⟩
         pure (.ok (c, some "store"))
@@ -1161,6 +1169,19 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       if bad != 0 then
         IO.eprintln s!"leanto verify: {mod}: {bad} file(s) differ; nothing was written. Generate again with the same options, or find out who changed them"
         return 1
+      if o.independent then
+        progress "checking the proofs with con-ron and nanoda..."
+        let (thms, some proofs) ← kept.get | IO.eprintln s!"error: {mod}: the proofs weren't kept"; return 1
+        let want := (thms.flatMap (·.2)).eraseDups
+        if thms.length != targets.length || thms.any (·.2.isEmpty) then IO.eprintln s!"error: {mod}: a language has no theorem"; return 1
+        let tmp ← IO.FS.createTempDir
+        let no ← try
+            Certificate.saveProofs proofs tmp
+            Certificate.independent sysroot (← searchPathRef.get) tmp want
+          catch e => pure (some e.toString)
+        IO.FS.removeDirAll tmp
+        if let some no := no then IO.eprintln s!"error: {mod}: {no}"; return 1
+        IO.println s!"leanto verify: {mod}: con-ron and nanoda, which have none of the code of Lean's kernel, accept the {want.length} theorems about the files and all that they rest on"
       for line in proved do IO.eprintln line
       IO.println s!"leanto verify: {mod}: proved again without the cache, by Lean's kernel, and the {(byOut.toList.map (·.2.length)).sum} files on disk are what was proved, to the byte; nothing was written"
       return 0
@@ -1173,6 +1194,15 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         -- target that is not a regular file) is the user's to act on, not
         -- an uncaught exception: name it and exit 1, nothing written yet
         IO.eprintln s!"error: {mod}: {userError e.toString}"; return 1
+    if let some d := o.certificate then
+      let (thms, some proofs) ← kept.get | IO.eprintln s!"error: {mod}: the proofs weren't kept"; return 1
+      try
+        Certificate.saveProofs proofs d
+        let olean ← IO.FS.readBinFile ((d : System.FilePath) / "LeantoCert.olean")
+        let files := (targets.zip results).flatMap fun ((t, out), _) => ((byOut.find? (·.1 == out)).map (·.2)).getD [] |>.map fun (p, text) => (t.code, p, text)
+        IO.FS.writeFile ((d : System.FilePath) / "certificate.json") (Certificate.describe mod.toString Leanto.Host.version thms files olean)
+        IO.println s!"leanto gen: wrote the proofs, and what they are of, to {d}"
+      catch e => IO.eprintln s!"error: {mod}: cannot write the certificate to {d}: {userError e.toString}"; return 1
     match o.emitSchema, schema with
     | some f, some s =>
       -- and once more, by the file system itself, now that every generated file exists:
@@ -1215,6 +1245,8 @@ partial def opts (codes : List String) : List String → Opts → Option Opts
   | "--require-spec" :: r, o | "--require-spec=one" :: r, o => opts codes r { o with contract.requireSpec := some .one }
   | "--require-spec=any" :: r, o => opts codes r { o with contract.requireSpec := some .any }
   | "--require-spec=all" :: r, o => opts codes r { o with contract.requireSpec := some .all }
+  | "--certificate" :: v :: r, o => if o.certificate.isNone && !o.verify && !v.startsWith "--" then opts codes r { o with certificate := some v } else none
+  | "--independent" :: r, o => if o.verify then opts codes r { o with independent := true } else none
   | "--check" :: r, o => opts codes r { o with contract.checkBlocks := true }
   | _, _ => none
 where
@@ -1222,9 +1254,9 @@ where
     let (ms, r) := r.span (!·.startsWith "--")
     if ms.isEmpty then none else (set ms).bind (opts codes r)
 
-def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [--to <lang> --out <dir>]... [--emit-schema <file>] [--ts-imports ts|js|bare] (TypeScript) [--module <path>] [--no-go-mod] (Go) [--rb-namespace <A::B>] (Ruby) [--package <a.b>] (Java) [--proofs <Modules...>] [--explored <records...>] [--require-spec[=one|any|all]] [--check]"
+def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [--to <lang> --out <dir>]... [--emit-schema <file>] [--ts-imports ts|js|bare] (TypeScript) [--module <path>] [--no-go-mod] (Go) [--rb-namespace <A::B>] (Ruby) [--package <a.b>] (Java) [--proofs <Modules...>] [--explored <records...>] [--require-spec[=one|any|all]] [--check] [--certificate <dir>]"
 
-def verifyUsage : String := "usage: leanto verify <Module> <the options that it was generated with>: proves the module again, without the cache, and compares the files in --out with what was proved; writes nothing"
+def verifyUsage : String := "usage: leanto verify <Module> <the options that it was generated with, but --certificate> [--independent]: proves the module again, without the cache, and compares the files in --out with what was proved; writes nothing. --independent has the proofs checked by con-ron and nanoda too, which come with Lean"
 
 /-- `--to <lang> --out <dir>`, once or more, and what follows. -/
 def targetsOf : List String → List (String × String) × List String
@@ -1246,6 +1278,9 @@ unsafe def main : List String → IO UInt32
     let some ts := pairs.mapM (fun (code, out) => (targets.find? (·.code == code)).map (·, (out : System.FilePath)))
       | IO.eprintln usage; return 2
     let some o := opts codes rest { verify } | IO.eprintln usage; return 2
+    if o.certificate.isSome && (← unchecked) then
+      IO.eprintln "error: --certificate is of proofs that Lean's kernel checked: unset LEANTO_KERNEL"; return 2
+    if o.certificate.isSome && o.contract.checkBlocks then IO.eprintln "error: --check writes nothing: leave out --certificate"; return 2
     if verify && o.contract.checkBlocks then IO.eprintln "error: --check is for gen: verify compares the whole files"; return 2
     let c := o.contract
     if c.proofs.isEmpty && (c.requireSpec.isSome || c.checkBlocks || !c.explored.isEmpty) then

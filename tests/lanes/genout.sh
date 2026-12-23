@@ -2,7 +2,9 @@
 # schema, and its cache (tests/genout). Split out of lane checks, with lane
 # models, by measured time.
 . tests/lanes/lib.sh
-side_by_side <<'STEPS'
+{ cat <<'STEPS'
+certificate: what isn't proved is refused, by others than Lean's kernel too (tests/genout/certificate.sh) | bash tests/genout/certificate.sh "$S" refused
+certificate: the proofs are kept, and accepted by con-ron and nanoda (tests/genout/certificate.sh): py | bash tests/genout/certificate.sh "$S" py
 gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh): the kernel mode, options, specs, proofs, imports | bash tests/genout/cache-audit.sh "$S" project
 gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh): another model, indirect imports | bash tests/genout/cache-audit.sh "$S" proofs
 gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh): a model in a dependency package | bash tests/genout/cache-audit.sh "$S" dependency
@@ -21,3 +23,7 @@ code that wasn't proved, in a used model's file or the cache, is refused (tests/
 leanto verify: proves again without the cache, and tells which files differ (tests/genout/verify.sh) | bash tests/genout/verify.sh "$S"
 code that wasn't proved, in a used model's file or the cache, is refused (tests/genout/tamper.sh): cache | bash tests/genout/tamper.sh "$S" cache
 STEPS
+# (each takes most of a minute: with the other proofs, under --verify)
+[ "${LEANTO_KERNEL:-}" = skip ] || for l in ts rs go rb java; do
+  echo "certificate: the proofs are kept, and accepted by con-ron and nanoda (tests/genout/certificate.sh): $l | bash tests/genout/certificate.sh \"\$S\" $l"
+done; } | side_by_side

@@ -125,6 +125,7 @@ Options:
 | `--proofs <Modules…>` | your specs and proofs: each function's doc comment lists its specs and whether they are proved |
 | `--require-spec[=one\|any\|all]` | with `--proofs`: refuse unless every exported function has a proved spec (`one`, the default), any spec (`any`), or all its specs proved (`all`) |
 | `--check` | with `--proofs`: write nothing; fail if the spec comments in `--out` are out of date |
+| `--certificate <dir>` | also write the proofs to `<dir>`: `LeantoCert.olean`, a compiled Lean module, and `certificate.json`, which names the theorem of each function and has the SHA-256 of each generated file |
 | `--explored <records…>` | with `--proofs`: add the results of `leanto explore --record` to the comments |
 
 The output directory gets the code, the small runtime it calls (no package to
@@ -148,6 +149,13 @@ are turned off:
 ```sh
 lake exe leanto verify Logic --to ts --out ../src/logic
 ```
+
+With `--independent`, two other checkers that come with Lean, con-ron and
+nanoda, check the proofs too. They share no code with Lean's kernel. Both have
+to accept each theorem about the files and all that it rests on, with no axioms
+but Lean's three. It takes about a minute more. A certificate on disk isn't
+used for this: its theorems could have the right names and say something else,
+so verify makes them again.
 
 ### `--emit-schema`: the public interface as JSON
 
@@ -647,7 +655,8 @@ What stays trusted, for each language:
 - that an entry of the gen cache was written by a gen that proved it. gen writes
   the text that it makes, never the cache's, and proves again if they differ.
   `leanto verify` proves everything again;
-- the compiler or engine that runs the code, and Lean's kernel.
+- the compiler or engine that runs the code, and Lean's kernel, which
+  `leanto verify --independent` has two others check.
 
 The theorem is about calls that finish within the engine's limits. Recursion
 that isn't a loop can overflow the stack when it goes deep, and strings and
