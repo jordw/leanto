@@ -1,4 +1,5 @@
 import Leanto.Backend.Rust.RustModel
+import tests.fixtures.small.Cover
 /-!
 # The model of Rust, against rustc
 
@@ -7,6 +8,8 @@ Functions made at random, of what gen writes, that call rt.rs, each other and fu
 the function that `readFn` reads its text as.
 -/
 open Leanto.Backend.Rust Leanto.Backend.Rust.Model
+
+cover_model "../../../Leanto/Backend/Rust/RustModel.lean" as Covered
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -257,10 +260,43 @@ fn is<T: Shown>(wrong: &mut u32, name: &str, want: &str, f: impl FnOnce() -> T) 
 }
 "#
 
+/-- The branches of the model that no program here takes yet. A new one isn't to be added: a program that takes it is.
+(`natOf` is called by nothing.) -/
+def notYet : List String := [
+  "set: []",
+  "like: 64",
+  "width: .some 16",
+  "wrapping: .some 16",
+  "method: .some v",
+  "method: .some v (2)",
+  "method: .some (.bool true) (3)",
+  "method: .some v (4)",
+  "method: .some (.bool false) (3)",
+  "field: f.toNat?.bind (vs[·]?)",
+  "natOf: .some n",
+  "natOf: .some i.toNat",
+  "rt: .some (.arr xs) (2)",
+  "rt: .some (.list (.list xs :: ys))",
+  "rt: .some (.arr (ys ++ [.arr xs]))",
+  "rt: .some (.data [\"rt\", \"Node\"] [(\"size\", s), (\"key\", k), (\"val\", v), (\"left\", l), (\"right\", r)])",
+  "static: (signed s.toList).map .int",
+  "static: .some (.arr xs)",
+  "static: .some .leaf",
+  "global: .some (.data p [])",
+  "Pat.run: .some (.some []) (2)",
+  "Pat.run: .some Option.none",
+  "Pat.run: []",
+  "typed: like (.u w 0) v",
+  "typed: .some v",
+  "eval: (evals n M ρ es).bind fun (vs, ρ) => .some (.val (.tuple vs) ρ)",
+  "eval: .some (.val .unit ρ) (2)",
+  "stmts: stmts n M ((x, .unit) :: ρ) ss last"]
+
 def main (args : List String) : IO UInt32 := do
   let n := (args.head?.bind String.toNat?).getD 300
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut known := 0
+  let mut taken : Std.HashSet Nat := {}
   let mut calls : Array String := #[]
   IO.println start
   for i in List.range n do
@@ -281,8 +317,18 @@ def main (args : List String) : IO UInt32 := do
     for (vs, ks) in argss do
       if let some v := call 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn) then
         let some w := shown v | IO.eprintln s!"f{i} gives {repr v}"; return 1
+        let (again, hits) ← Small.Cover.taking fun _ => Covered.call 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn)
+        if again != some v then IO.eprintln s!"f{i}: the model with its branches noted gives something else"; return 1
+        taken := taken.insertMany hits
         known := known + 1
         calls := calls.push s!"is(wrong, \"f{i}\", {value.quote w}, || f{i}({", ".intercalate (vs.map (·.2) ++ ks.map (hostText[·]!))}));"
+  -- (the list is of what these programs take: others, of another number or seed, may miss a branch that is rare)
+  let missed := (Covered.rules.filter (!taken.contains ·.at_)).length
+  IO.eprintln s!"the programs take {Covered.rules.length - missed} of the {Covered.rules.length} branches of RustModel.lean"
+  if n == 400 && args.length == 1 then
+    let wrong := Small.Cover.wrong "Leanto/Backend/Rust/RustModel.lean" Covered.rules taken notYet
+    for w in wrong do IO.eprintln w
+    unless wrong.isEmpty do return 1
   -- a model that says nothing is not one that agrees
   if known < 2 * n then IO.eprintln s!"the model gives only {known} of {5 * n}"; return 1
   -- (in parts: rustc is slow with one long function)
