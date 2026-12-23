@@ -1,13 +1,13 @@
-import Leanto.Backend.Rust.RustHost
 import Leanto.Backend.Rust.RustPrint
-import Leanto.Backend.Rust.RustRuntime
+import Leanto.Backend.Rust.RustReal
 import Leanto.Backend.Rust.RustQuote
 import Leanto.Backend.Text
 /-!
 # The theorem of each exported function, from Lean to the Rust file
 
 `proveText` reads the text of a generated file and has the kernel compare its functions with those that the proofs are about
-(RustFile.lean). The theorem `f.rust.file` is then about the functions that the text reads as, with rt.rs's as the model has them.
+(RustFile.lean). The theorem `f.rust.file` is then about the functions that the text reads as, with those that were read from rt.rs and
+num.rs (RustReal.lean).
 -/
 namespace Leanto.Backend.Rust
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
@@ -187,7 +187,7 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
   let sp := toExpr found.spelling; let types := toExpr (Table.of w.types); let sigs := toExpr (Table.of w.sigs); let fns := toExpr (Table.of w.fns)
   let thms ← Text.prove
     { code := `rust, lang := ``rustLang, val := ``Model.Val, holds := ``Tree.holds, world := ``Tree.W, worldOk := ``Tree.W.ok, fn := mkConst ``Read.Fn
-      textOk := ``Tree.text_ok, wrapped := (``Tree.areWrappers, ``Tree.areWrappers.head, ``Tree.areWrappers.tail, ``Tree.wrapped_ok) }
+      textOk := ``Tree.text_ok, wrapped := (``Tree.areWrappers, ``Tree.areWrappers.head, ``Tree.areWrappers.tail, ``Tree.wrapped_ok), real := some ``Real.real_ok }
     { fns := .of w.fns, world := mkAppN (mkConst ``Tree.world) #[sp, types, fns, sigs], sigs := .of w.sigs
       known := [(`cx, mkForall `u .default (mkConst ``Unit') (mkConst ``Tree.Cx), mkAppN (mkConst ``Tree.unit) #[sp, types, sigs])]
       agrees := fun cx F => mkApp2 (mkConst ``Tree.fnAgrees) cx[0]! F

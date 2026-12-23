@@ -585,15 +585,14 @@ What stays trusted, for each language:
 - the reader of the text; the tests compare it with the language's own parser
   (Rust's only through what those random programs do);
 - the runtime's own code. TypeScript's `rt.ts` is read and run as the rest.
-  Python's `rt.py`, Ruby's `rt.rb`, Java's `Rt.java` and Go's `rt/*.go` are read
-  too, and run by a model of the more that they are written in, which the tests
-  compare with the language as well. Trusted there: that Python's `record` makes
-  a class with those fields, that `refuse` raises, what Java's `Array` holds, and
-  what Go's `math/big`, `unicode/utf8`, atomics and `unsafe` views of bytes do;
-  of the errors nothing else is said, nor of a value that is too long (2^31 or
-  more in Java, 2^60 or more in Go). For Rust each runtime function is copied
-  into Lean by hand beside its source, which the tests hold to the shipped file,
-  and proved to be what the model says;
+  Python's `rt.py`, Ruby's `rt.rb`, Java's `Rt.java`, Go's `rt/*.go` and Rust's
+  `rt.rs` and `num.rs` are read too, and run by a model of the more that they
+  are written in, which the tests compare with the language as well. Trusted
+  there: that Python's `record` makes a class with those fields, that `refuse`
+  raises, what Java's `Array` holds, what Go's `math/big`, `unicode/utf8`,
+  atomics and `unsafe` views of bytes do, and what Rust's `num-bigint` and `Arc`
+  do; of the errors nothing else is said, nor of a value that is too long (2^31
+  or more in Java, 2^60 or more in Go, 2^63 or more in Rust);
 - the declarations of types in TypeScript, Rust and Go, and Python's `type`
   lines and annotations. gen checks only that they are declarations, not what
   they say; that is left to the compiler or type checker;
