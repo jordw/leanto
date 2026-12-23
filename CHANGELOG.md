@@ -18,6 +18,10 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## Unreleased
 
+Written at release, from `git log` since the last tag.
+
+## [0.10.0] - 2026-12-23
+
 The proof now reaches the generated text in all six languages: for each
 exported function, Lean's kernel checks a theorem that the function in the
 file, read by leanto and run in leanto's model of the language, gives Lean's
