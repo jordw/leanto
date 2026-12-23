@@ -113,6 +113,8 @@ elab "cover_model " file:str " as " new:ident dotted?:(dotteds)? : command => do
     if Parser.isTerminalCommand cmd then break
     let defines (c : Syntax) : Option Name :=
       if c.getKind == ``Parser.Command.declaration && c[1].getKind == ``Parser.Command.definition then some c[1][1][0].getId else none
+    -- (an instance with a name says which of the functions are run, and here that is these)
+    let instance_ := cmd.getKind == ``Parser.Command.declaration && cmd[1].getKind == ``Parser.Command.instance && !cmd[1][3].isNone
     -- (a type's own function goes by the type, which is the model's)
     let ofType (n : Name) : CommandElabM Bool := return !dots.any (fun d => d.type ++ d.f == n) && !n.getPrefix.isAnonymous && (← getEnv).contains (old ++ n.getPrefix)
     if cmd.getKind == ``Parser.Command.namespace then
@@ -122,7 +124,7 @@ elab "cover_model " file:str " as " new:ident dotted?:(dotteds)? : command => do
     else if cmd.getKind == ``Parser.Command.end then
       elabCommand (← `(end $(mkIdent (beside old))))
     else if [``Parser.Command.open, ``Parser.Command.variable].contains cmd.getKind then elabCommand cmd
-    else if cmd.getKind == ``Parser.Command.mutual || (defines cmd).isSome then
+    else if cmd.getKind == ``Parser.Command.mutual || (defines cmd).isSome || instance_ then
       if let some n := defines cmd then if (← ofType n) || proves cmd then continue
       let (cmd, found) ← (note base ictx.fileMap cmd).run #[]
       rules := rules ++ found

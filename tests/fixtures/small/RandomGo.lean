@@ -402,9 +402,9 @@ def main (args : List String) : IO UInt32 := do
       | .error e => IO.eprintln s!"not read: {e}\n{t}"; return 1
       IO.println t
     for (vs, ks) in argss do
-      if let some v := call 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn) then
+      if let some v := call (R := Leanto.Backend.Go.Model.model) 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn) then
         let some w := shown v | IO.eprintln s!"f{i} gives {repr v}"; return 1
-        let (again, hits) ← Small.Cover.taking fun _ => Covered.call 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn)
+        let (again, hits) ← Small.Cover.taking fun _ => Covered.call (R := Leanto.Backend.Go.Covered.model) 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn)
         unless again == some v do IO.eprintln s!"f{i}: the model with its branches noted gives something else"; return 1
         taken := taken.insertMany hits
         known := known + 1
