@@ -76,6 +76,11 @@ def lean_string_end(s, i):
     return n
 
 
+# Characters that start nothing in Lean, or in the languages of `clike`: a run of them is copied at once
+LEAN_PLAIN = re.compile(r"[^-/\"r']+")
+CLIKE_PLAIN = re.compile(r"[^/\"`r']+")
+
+
 def lean(s):
     out, i, n = [], 0, len(s)
     while i < n:
@@ -112,7 +117,9 @@ def lean(s):
             else:
                 out.append(c); i += 1
         else:
-            out.append(c); i += 1
+            m = LEAN_PLAIN.match(s, i)
+            j = m.end() if m else i + 1
+            out.append(s[i:j]); i = j
     return "".join(out)
 
 
@@ -150,7 +157,9 @@ def clike(s, lang):
             else:
                 out.append(c); i += 1
         else:
-            out.append(c); i += 1
+            m = CLIKE_PLAIN.match(s, i)
+            j = m.end() if m else i + 1
+            out.append(s[i:j]); i = j
     return "".join(out)
 
 
