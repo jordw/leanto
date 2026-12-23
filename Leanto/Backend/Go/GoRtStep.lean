@@ -115,6 +115,16 @@ theorem ev_call {f es} (h : ∀ a b, es ≠ [a, .dots b]) : eval (n + 1) M H ρ 
   · rfl
   · intros; first | exact h _ _ ‹_› | (rename_i he; exact h _ _ he)
 theorem ev_append {a b} : eval (n + 1) M H ρ (.call (.id "append") [a, .dots b]) = (eval1 n M H ρ a).bind fun (v, H) => (eval1 n M H ρ b).bind fun (u, H) => memory M H "append..." [v, u] := by rw [eval]
+/-- `e.used.Store(u)`, `e.used.CompareAndSwap(u, w)` -/
+theorem ev_used {e m es} : eval (n + 1) M H ρ (.call (.mem (.mem e "used") m) es) = (eval1 n M H ρ e).bind fun (v, H) => (evals n M H ρ es).bind fun (vs, H) => match v with
+      | .p a => match H[a]? with
+        | some (.o t fs) => match vs with
+          | [u] => if m = "Store" then (setField "used" u fs).map fun fs => ([], H.set a (.o t fs)) else none
+          | [u, w] => if m = "CompareAndSwap" then (match fs.lookup "used", u with
+              | some (.i _ x), .i _ y => if x = y ∧ M.alone then (setField "used" w fs).map fun fs => ([.b true], H.set a (.o t fs)) else some ([.b false], H) | _, _ => none) else none
+          | _ => none
+        | _ => none
+      | _ => none := by rw [eval]; rfl
 theorem ev1 {e v H'} (h : eval n M H ρ e = some ([v], H')) : eval1 (n + 1) M H ρ e = some (v, H') := by rw [eval1, h]
 theorem evs0 : evals (n + 1) M H ρ [] = some ([], H) := by rw [evals]
 theorem evs1 {e} : evals (n + 1) M H ρ [e] = eval n M H ρ e := by rw [evals]
@@ -194,8 +204,9 @@ theorem mk_int1 : make "Int" [("small", .lit 1), ("big", .w m)] H = some (.o "In
 theorem var_big {M : Mod} : builtin M H "var big.Int" [] = some ([.at_ H.length], H ++ [.big 0 false]) := by rfl
 end
 
-macro "runs" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| simp (config := { implicitDefEqProofs := false }) [ev_int, ev_chr, ev_str, ev_id, ev_cast, ev_not, ev_neg, ev_star, ev_addr, ev_addrIdx, ev_addrMem, ev_addrObj, ev_and, ev_or, ev_bin, ev_mem, ev_idx, ev_slice, ev_from, ev_obj, ev_meth, ev_call, ev_append,
+macro "steps" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| simp (config := { implicitDefEqProofs := false }) [ev_int, ev_chr, ev_str, ev_id, ev_cast, ev_not, ev_neg, ev_star, ev_addr, ev_addrIdx, ev_addrMem, ev_addrObj, ev_and, ev_or, ev_bin, ev_mem, ev_idx, ev_slice, ev_from, ev_obj, ev_meth, ev_call, ev_append,
   evs0, evs1, evs2, e1, sts0, sts1, st_ret, st_run, st_if, st_decl, st_set, st_brk, as0, as1, as_id, as_mem, as_cell, as_idx, as_star, setVar, setField, seq_next, seq_ret, seq_brk, branch_true, branch_false, branch_of, branch_not, fin_ret, fst_one, fst_two, wrap_u, wrap_64, wrap_int, wrap_r, wrap_b, seq_ite, fin_ite, fst_ite, bind_ite, map_ite,
-  rtMod, List.lookup, globals, field, load, typeds, ty_lit, ty_nil, ty_i, ty_b, ty_s, ty_w, ty_ws, ty_p, ty_pf, ty_o, ty_sl, ty_bs, ty_any, numbers, slices, Ctl.leave, pop, held, out, mk_nat0, mk_nat, mk_natBig, mk_int0, mk_int, mk_intBig, mk_int1, binop, like, same, $ts,*])
+  rtMod, List.lookup, globals, typeds, ty_lit, ty_nil, ty_i, ty_b, ty_s, ty_w, ty_ws, ty_p, ty_pf, ty_o, ty_sl, ty_bs, ty_any, numbers, slices, Ctl.leave, pop, held, out, mk_nat0, mk_nat, mk_natBig, mk_int0, mk_int, mk_intBig, mk_int1, binop, like, same, $ts,*])
+macro "runs" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| steps [field, load, $ts,*])
 attribute [congr] c_seq c_branch c_fin c_fst
 end Leanto.Backend.Go.Rt

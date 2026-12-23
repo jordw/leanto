@@ -62,7 +62,7 @@ macro "ints" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| num
 def viewedI (a : GoInt) : V := .big a.val a.big.isSome
 theorem intAdd_big {H : Heap} {a b : GoInt} (ha : a.Ok) (hb : b.Ok) (l : ¬ (a.big = none ∧ b.big = none)) :
     Gives (rtMod h more alone) H "Int.Add" [intV a, intV b] (intV (intOwned (a.val + b.val))) := by
-  refine ⟨_, ⟨[viewedI a, viewedI b, usedI (a.val + b.val)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[viewedI a, viewedI b, usedI (a.val + b.val)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_intAdd rfl]
   obtain ⟨s, x⟩ := a; obtain ⟨t, y⟩ := b
   cases x <;> cases y <;> simp only [intV_is, intV_big, viewedI, GoInt.val, Option.getD_none, Option.getD_some, Option.isSome] at l ⊢
@@ -75,7 +75,7 @@ theorem intAdd_small {H : Heap} {s t : Int} : Gives (rtMod h more alone) H "Int.
     have c' := beq_iff_eq.2 c
     rw [call_is at_intAdd rfl, q]
     ints [intV_is, wrap_eq, c, c']
-  · refine ⟨_, ⟨[.big s false, .big t false, usedI (s + t)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  · refine ⟨_, ⟨[.big s false, .big t false, usedI (s + t)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
     have q : intAdd ⟨s, none⟩ ⟨t, none⟩ = intOwned (s + t) := by unfold intAdd; rw [ite_eq_left ⟨rfl, rfl⟩]; exact ite_eq_right c
     have c' := beq_eq_false_iff_ne.2 c
     rw [call_is at_intAdd rfl, q]
@@ -86,7 +86,7 @@ theorem intAdd_is {H : Heap} {a b : GoInt} (ha : a.Ok) (hb : b.Ok) : Gives (rtMo
   · rw [show intAdd a b = intOwned (a.val + b.val) by unfold intAdd; rw [ite_eq_right l]; rfl]; exact intAdd_big ha hb l
 theorem intSub_big {H : Heap} {a b : GoInt} (ha : a.Ok) (hb : b.Ok) (l : ¬ (a.big = none ∧ b.big = none)) :
     Gives (rtMod h more alone) H "Int.Sub" [intV a, intV b] (intV (intOwned (a.val - b.val))) := by
-  refine ⟨_, ⟨[viewedI a, viewedI b, usedI (a.val - b.val)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[viewedI a, viewedI b, usedI (a.val - b.val)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_intSub rfl]
   obtain ⟨s, x⟩ := a; obtain ⟨t, y⟩ := b
   cases x <;> cases y <;> simp only [intV_is, intV_big, viewedI, GoInt.val, Option.getD_none, Option.getD_some, Option.isSome] at l ⊢
@@ -99,7 +99,7 @@ theorem intSub_small {H : Heap} {s t : Int} : Gives (rtMod h more alone) H "Int.
     have c' := beq_iff_eq.2 c
     rw [call_is at_intSub rfl, q]
     ints [intV_is, wrap_eq, c, c']
-  · refine ⟨_, ⟨[.big s false, .big t false, usedI (s - t)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  · refine ⟨_, ⟨[.big s false, .big t false, usedI (s - t)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
     have q : intSub ⟨s, none⟩ ⟨t, none⟩ = intOwned (s - t) := by unfold intSub; rw [ite_eq_left ⟨rfl, rfl⟩]; exact ite_eq_right c
     have c' := beq_eq_false_iff_ne.2 c
     rw [call_is at_intSub rfl, q]
@@ -140,7 +140,7 @@ theorem intCmp_small {H : Heap} {s t : Int} : Gives (rtMod h more alone) H "Int.
       rw [e]; ints [intV_is, c, d]
 theorem intCmp_big {H : Heap} {a b : GoInt} (ha : a.Ok) (hb : b.Ok) (l : ¬ (a.big = none ∧ b.big = none)) :
     Gives (rtMod h more alone) H "Int.Cmp" [intV a, intV b] (.i "int" (if a.val < b.val then -1 else if a.val = b.val then 0 else 1)) := by
-  refine ⟨_, ⟨[viewedI a, viewedI b], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[viewedI a, viewedI b], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_intCmp rfl]
   obtain ⟨s, x⟩ := a; obtain ⟨t, y⟩ := b
   cases x <;> cases y <;> simp only [intV_is, intV_big, viewedI, GoInt.val, Option.getD_none, Option.getD_some, Option.isSome] at l ⊢
@@ -168,7 +168,7 @@ theorem intLe_is {H : Heap} {a b : GoInt} (ha : a.Ok) (hb : b.Ok) : Gives (rtMod
   runs [at_intCmp, c]
 theorem intMul_big {H : Heap} {a b : GoInt} (ha : a.Ok) (hb : b.Ok) (l : ¬ (a.big = none ∧ b.big = none)) :
     Gives (rtMod h more alone) H "Int.Mul" [intV a, intV b] (intV (intOwned (a.val * b.val))) := by
-  refine ⟨_, ⟨[viewedI a, viewedI b, usedI (a.val * b.val)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[viewedI a, viewedI b, usedI (a.val * b.val)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_intMul rfl]
   obtain ⟨s, x⟩ := a; obtain ⟨t, y⟩ := b
   cases x <;> cases y <;> simp only [intV_is, intV_big, viewedI, GoInt.val, Option.getD_none, Option.getD_some, Option.isSome] at l ⊢
@@ -177,14 +177,14 @@ theorem intMul_big {H : Heap} {a b : GoInt} (ha : a.Ok) (hb : b.Ok) (l : ¬ (a.b
 /-- Of the smallest number, whose size is no number of 64 bits, or where the product is none. -/
 theorem intMul_min {H : Heap} {s t : Int} (c : s = -9223372036854775808 ∨ t = -9223372036854775808) :
     Gives (rtMod h more alone) H "Int.Mul" [intV ⟨s, none⟩, intV ⟨t, none⟩] (intV (intOwned (s * t))) := by
-  refine ⟨_, ⟨[.big s false, .big t false, usedI (s * t)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[.big s false, .big t false, usedI (s * t)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_intMul rfl]
   by_cases d : s = -9223372036854775808
   · ints [intV_is, d]
   · ints [intV_is, d, c.resolve_left d]
 theorem intMul_over {H : Heap} {s t : Int} (hs : -9223372036854775808 < s ∧ s < 9223372036854775808) (ht : -9223372036854775808 < t ∧ t < 9223372036854775808)
     (c : ¬ absU s * absU t ≤ 9223372036854775807) : Gives (rtMod h more alone) H "Int.Mul" [intV ⟨s, none⟩, intV ⟨t, none⟩] (intV (intOwned (s * t))) := by
-  refine ⟨_, ⟨[.big s false, .big t false, usedI (s * t)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[.big s false, .big t false, usedI (s * t)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_intMul rfl]
   have a1 : ¬ s = -9223372036854775808 := by omega
   have a2 : ¬ t = -9223372036854775808 := by omega
@@ -292,12 +292,12 @@ theorem intDiv_small {H : Heap} {s t : Int} (hs : -9223372036854775808 ≤ s ∧
       ints [intV_is, z, eq_true m, o, e1, e2, w1, w2, c]
     · ints [intV_is, z, m, e1, e2, w1, w2, c]
 theorem intDiv_min {H : Heap} : Gives (rtMod h more alone) H "Int.Div" [intV ⟨-9223372036854775808, none⟩, intV ⟨-1, none⟩] (intV (intOwned 9223372036854775808)) := by
-  refine ⟨_, ⟨[.big (-9223372036854775808) false, .big (-1) false, usedI 9223372036854775808], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[.big (-9223372036854775808) false, .big (-1) false, usedI 9223372036854775808], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_intDiv rfl]
   ints [intV_is]
 theorem intDiv_big {H : Heap} {a b : GoInt} (ha : a.Ok) (hb : b.Ok) (z : ¬ b.val = 0) (l : ¬ (a.big = none ∧ b.big = none)) :
     Gives (rtMod h more alone) H "Int.Div" [intV a, intV b] (intV (intOwned (a.val / b.val))) := by
-  refine ⟨_, ⟨[viewedI a, viewedI b, usedI (a.val / b.val)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[viewedI a, viewedI b, usedI (a.val / b.val)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_intDiv rfl]
   obtain ⟨s, x⟩ := a; obtain ⟨t, y⟩ := b
   cases x <;> cases y <;> simp only [intV_is, intV_big, viewedI, GoInt.val, Option.getD_none, Option.getD_some, Option.isSome] at l z ⊢
@@ -305,7 +305,7 @@ theorem intDiv_big {H : Heap} {a b : GoInt} (ha : a.Ok) (hb : b.Ok) (z : ¬ b.va
   all_goals ints [ha, hb, z]
 theorem intMod_big {H : Heap} {a b : GoInt} (ha : a.Ok) (hb : b.Ok) (z : ¬ b.val = 0) (l : ¬ (a.big = none ∧ b.big = none)) :
     Gives (rtMod h more alone) H "Int.Mod" [intV a, intV b] (intV (intOwned (a.val % b.val))) := by
-  refine ⟨_, ⟨[viewedI a, viewedI b, usedI (a.val % b.val)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[viewedI a, viewedI b, usedI (a.val % b.val)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_intMod rfl]
   obtain ⟨s, x⟩ := a; obtain ⟨t, y⟩ := b
   cases x <;> cases y <;> simp only [intV_is, intV_big, viewedI, GoInt.val, Option.getD_none, Option.getD_some, Option.isSome] at l z ⊢
@@ -327,9 +327,42 @@ theorem intMod_small {H : Heap} {s t : Int} (hs : -9223372036854775808 ≤ s ∧
       ints [intV_is, z, o, e2, w2, w3, c, d]
   · ints [intV_is, z, o, e2, w2, c]
 theorem intMod_one {H : Heap} {s : Int} : Gives (rtMod h more alone) H "Int.Mod" [intV ⟨s, none⟩, intV ⟨-1, none⟩] (intV (intOwned (s % (-1)))) := by
-  refine ⟨_, ⟨[.big s false, .big (-1) false, usedI (s % (-1))], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[.big s false, .big (-1) false, usedI (s % (-1))], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_intMod rfl]
   ints [intV_is]
+/-- A number other than 0 in either form isn't one that `Int.Div` takes for 0. -/
+theorem zero_or {b : GoInt} (hb : b.Ok) : b = ⟨0, none⟩ ∧ intIsZero b = true ∨ ¬ b.val = 0 ∧ intIsZero b = false := by
+  obtain ⟨t, y⟩ := b
+  cases y with
+  | none =>
+    by_cases z : t = 0
+    · subst z; exact .inl ⟨rfl, rfl⟩
+    · exact .inr ⟨z, by simp [intIsZero, z]⟩
+  | some m => refine .inr ⟨fun e => ?_, ?_⟩ <;> simp [GoInt.Ok, GoInt.val, intIsZero] at * <;> omega
+theorem intDiv_is {H : Heap} {a b : GoInt} (ha : a.Ok) (hb : b.Ok) : Gives (rtMod h more alone) H "Int.Div" [intV a, intV b] (intV (intDiv a b)) := by
+  rcases zero_or hb with ⟨rfl, _⟩ | ⟨z, nz⟩
+  · exact intDiv_zero a
+  by_cases l : a.big = none ∧ b.big = none
+  · obtain ⟨s, x⟩ := a; obtain ⟨t, y⟩ := b; obtain ⟨rfl, rfl⟩ := l
+    simp only [GoInt.Ok] at ha hb
+    by_cases m : s = -9223372036854775808 ∧ t = -1
+    · obtain ⟨rfl, rfl⟩ := m; exact intDiv_min
+    · rw [show intDiv ⟨s, none⟩ ⟨t, none⟩ = _ by unfold intDiv; rw [nz, ite_eq_right (by simp), ite_eq_left ⟨rfl, rfl, m⟩]]
+      exact intDiv_small (by omega) z m
+  · rw [show intDiv a b = intOwned (a.val / b.val) by unfold intDiv; rw [nz, ite_eq_right (by simp), ite_eq_right fun u => l ⟨u.1, u.2.1⟩]; rfl]
+    exact intDiv_big ha hb z l
+theorem intMod_is {H : Heap} {a b : GoInt} (ha : a.Ok) (hb : b.Ok) : Gives (rtMod h more alone) H "Int.Mod" [intV a, intV b] (intV (intMod a b)) := by
+  rcases zero_or hb with ⟨rfl, _⟩ | ⟨z, nz⟩
+  · exact intMod_zero a
+  by_cases l : a.big = none ∧ b.big = none
+  · obtain ⟨s, x⟩ := a; obtain ⟨t, y⟩ := b; obtain ⟨rfl, rfl⟩ := l
+    simp only [GoInt.Ok] at ha hb
+    by_cases m : t = -1
+    · subst m; exact intMod_one
+    · rw [show intMod ⟨s, none⟩ ⟨t, none⟩ = _ by unfold intMod; rw [nz, ite_eq_right (by simp), ite_eq_left ⟨rfl, rfl, m⟩]]
+      exact intMod_small (by omega) (by omega) z m
+  · rw [show intMod a b = intOwned (a.val % b.val) by unfold intMod; rw [nz, ite_eq_right (by simp), ite_eq_right fun u => l ⟨u.1, u.2.1⟩]; rfl]
+    exact intMod_big ha hb z l
 theorem intNatAbs_small {H : Heap} {s : Int} (h1 : -9223372036854775808 ≤ s) (h2 : s < 9223372036854775808) : Gives (rtMod h more alone) H "Int.NatAbs" [intV ⟨s, none⟩] (natV ⟨absU s, none⟩) := by
   refine ⟨_, .refl, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_intNatAbs rfl]
@@ -338,7 +371,7 @@ theorem intNatAbs_small {H : Heap} {s : Int} (h1 : -9223372036854775808 ≤ s) (
   · have h1' : -9223372036854775808 < s := by omega
     ints [intV_is, natV_is, at_absU, absU_is, h1', h2]
 theorem intNatAbs_big {H : Heap} {s m : Int} : Gives (rtMod h more alone) H "Int.NatAbs" [intV ⟨s, some m⟩] (natV (if m.natAbs < 2 ^ 64 then ⟨m.natAbs, none⟩ else ⟨0, some m.natAbs⟩)) := by
-  refine ⟨_, ⟨[.big m.natAbs true], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[.big m.natAbs true], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_intNatAbs rfl, intV_big]
   generalize m.natAbs = k
   by_cases c : (k : Int) < 18446744073709551616

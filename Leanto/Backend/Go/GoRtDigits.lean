@@ -74,9 +74,21 @@ theorem half_loop {H : Heap} {s r : Env} : ∀ (m l k : Nat), l - k ≤ m → 0 
 /-! ## `conv` -/
 
 /-- Only the cell `p`, of those there were, may have changed. -/
-def Keep (p : Nat) (H H' : Heap) : Prop := H.length ≤ H'.length ∧ ∀ i, i < H.length → i ≠ p → H'[i]? = H[i]?
+def Keep (p : Nat) (H H' : Heap) : Prop := H.length ≤ H'.length ∧ (∀ i, i < H.length → i ≠ p → H'[i]? = H[i]?) ∧ ∀ (i : Nat) (v : V), H'[i]? = some v → calm v = false → H[i]? = some v
 theorem Keep.trans {p H H' H''} (a : Keep p H H') (b : Keep p H' H'') : Keep p H H'' :=
-  ⟨Nat.le_trans a.1 b.1, fun i hi hp => (b.2 i (Nat.lt_of_lt_of_le hi a.1) hp).trans (a.2 i hi hp)⟩
+  ⟨Nat.le_trans a.1 b.1, fun i hi hp => (b.2.1 i (Nat.lt_of_lt_of_le hi a.1) hp).trans (a.2.1 i hi hp), fun i v e c => a.2.2 i v (b.2.2 i v e c) c⟩
+theorem calm_set {H : Heap} {a : Nat} {w} (cw : calm w = true) : ∀ (i : Nat) (v : V), (H.set a w)[i]? = some v → calm v = false → H[i]? = some v := fun i v e c => by
+  rw [List.getElem?_set] at e
+  split at e
+  · split at e
+    · cases e; rw [cw] at c; cases c
+    · cases e
+  · exact e
+theorem calm_app {H T : Heap} (cT : T.all calm = true) : ∀ (i : Nat) (v : V), (H ++ T)[i]? = some v → calm v = false → H[i]? = some v := fun i v e c => by
+  by_cases l : i < H.length
+  · rwa [List.getElem?_append_left l] at e
+  · rw [List.getElem?_append_right (by omega)] at e
+    have := List.all_eq_true.1 cT v (List.mem_of_getElem? e); rw [c] at this; cases this
 /-- What the table in `p` has are the addresses of powers of ten. -/
 def Pow (H : Heap) (p : Nat) (kvs : List (Int × V)) : Prop := ∀ k v, kvs.lookup k = some v → ∃ b w, v = .p b ∧ b ≠ p ∧ H[b]? = some (.big (10 ^ k.toNat) w)
 /-- What `conv` does with the digits `d`. -/
@@ -87,7 +99,7 @@ def Conv (h : Nat → List V → Option V) (more : Nat → Nat) (alone : Bool) (
 theorem conv_short {H : Heap} {p kvs} {d : List Char} (hp : H[p]? = some (.map kvs)) (hk : Pow H p kvs) (hd : ∀ c ∈ d, c.isDigit) (h0 : d ≠ []) (hl : d.length ≤ 1024) :
     Conv h more alone H p kvs d := by
   have lt := (List.getElem?_eq_some_iff.1 hp).1
-  refine ⟨H ++ [.big (value d) false], H.length, kvs, by rw [List.getElem?_append_left lt]; exact hp, fun k v e => ?_, ⟨by simp, fun i hi _ => List.getElem?_append_left hi⟩, Nat.le_refl _, get0,
+  refine ⟨H ++ [.big (value d) false], H.length, kvs, by rw [List.getElem?_append_left lt]; exact hp, fun k v e => ?_, ⟨by simp, fun i hi _ => List.getElem?_append_left hi, calm_app rfl⟩, Nat.le_refl _, get0,
     fun k v e u => ?_, fun k v e => .inl e, 60, fun n hn => ?_⟩
   · obtain ⟨b, w, rfl, hb, e⟩ := hk k v e
     exact ⟨b, w, rfl, hb, by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 e).1]; exact e⟩
@@ -184,7 +196,7 @@ theorem split_conv : ∀ (L : Nat) {H : Heap} {p kvs} {d : List Char}, d.length 
       (fun c hc => hd c (List.mem_of_mem_drop hc)) (ne (by omega) (by omega)).2 (by simp; omega)
     have lt : a1 < H1.length := (List.getElem?_eq_some_iff.1 e1).1
     have np : a1 ≠ p := by rintro rfl; rw [p1] at e1; cases e1
-    have e1' := (q2.2 a1 lt np).trans e1
+    have e1' := (q2.2.1 a1 lt np).trans e1
     have n21 : a1 ≠ a2 := by omega
     have old : ∀ k v, kvs2.lookup k = some v → v ≠ .p a1 := fun k v e u => by
       rcases f2 k v e with e | ⟨b, lb, rfl⟩
@@ -200,15 +212,15 @@ theorem split_conv : ∀ (L : Nat) {H : Heap} {p kvs} {d : List Char}, d.length 
       obtain ⟨b, w, rfl, nb, eb⟩ := o2 _ _ ef
       simp only [Int.toNat_natCast] at eb
       obtain ⟨K, hK⟩ := conv_found (h := h) (more := more) (alone := alone) hd hl hz ek k1 c1 c2 p2 e1' e2 ef eb n21
-      refine ⟨_, a1, kvs2, kept p2 np, fun k v e => ?_, ⟨by simpa using keep.1, fun i hi hp => ?_⟩, l1, at_set e1', old, fresh, K, hK⟩
+      refine ⟨_, a1, kvs2, kept p2 np, fun k v e => ?_, ⟨by simpa using keep.1, fun i hi hp => ?_, fun i v e c => keep.2.2 i v (calm_set rfl i v e c) c⟩, l1, at_set e1', old, fresh, K, hK⟩
       · obtain ⟨b, w, rfl, nb, eb⟩ := o2 k v e
         exact ⟨b, w, rfl, nb, kept eb fun u => old _ _ e (by rw [u])⟩
-      · rw [List.getElem?_set_ne (by omega)]; exact keep.2 i hi hp
+      · rw [List.getElem?_set_ne (by omega)]; exact keep.2.1 i hi hp
     | none =>
       obtain ⟨K, hK⟩ := conv_made (h := h) (more := more) (alone := alone) hd hl hz ek k1 c1 c2 p2 e1' e2 ef n21
       have lp : p < H2.length := (List.getElem?_eq_some_iff.1 p2).1
       have la : a1 < H2.length := (List.getElem?_eq_some_iff.1 e1').1
-      refine ⟨_, a1, _, kept (at_set (v := .map kvs2) (by rw [List.getElem?_append_left lp]; exact p2)) np, fun k' v e => ?_, ⟨by have := keep.1; simp; omega, fun i hi hp => ?_⟩, l1,
+      refine ⟨_, a1, _, kept (at_set (v := .map kvs2) (by rw [List.getElem?_append_left lp]; exact p2)) np, fun k' v e => ?_, ⟨by have := keep.1; simp; omega, fun i hi hp => ?_, fun i v e c => keep.2.2 i v (calm_app rfl i v (calm_set rfl i v (calm_set rfl i v e c) c) c) c⟩, l1,
         at_set (v := .big (value (d.take (d.length - k))) false) (kept (by rw [List.getElem?_append_left la]; exact e1') np.symm), fun k' v e => ?_, fun k' v e => ?_, K, hK⟩
       · rw [List.lookup_cons] at e
         split at e
@@ -217,7 +229,7 @@ theorem split_conv : ∀ (L : Nat) {H : Heap} {p kvs} {d : List Char}, d.length 
           rw [eq_of_beq u, Int.toNat_natCast]; exact get0
         · obtain ⟨b, w, rfl, nb, eb⟩ := o2 k' v e
           exact ⟨b, w, rfl, nb, kept (kept (by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 eb).1]; exact eb) nb.symm) fun u => old _ _ e (by rw [u])⟩
-      · rw [List.getElem?_set_ne (by omega), List.getElem?_set_ne (by omega), List.getElem?_append_left (by have := keep.1; omega)]; exact keep.2 i hi hp
+      · rw [List.getElem?_set_ne (by omega), List.getElem?_set_ne (by omega), List.getElem?_append_left (by have := keep.1; omega)]; exact keep.2.1 i hi hp
       · rw [List.lookup_cons] at e; split at e
         · cases e; intro u; cases u; omega
         · exact old _ _ e
@@ -232,12 +244,20 @@ theorem conv_is {H : Heap} {p : Nat} {d : List Char} (hp : H[p]? = some (.map []
   let ⟨H', a, _, _, _, k, l, e, _, _, c⟩ := split_conv d.length (Nat.le_refl _) hp (by intro k v e; cases e) hd h0 hz
   ⟨H', a, k, l, e, c⟩
 theorem keep_new {p : Nat} {H H' : Heap} {v} (k : Keep H.length (H ++ [v]) H') : ∀ i, i < H.length → H'[i]? = H[i]? := fun i hi => by
-  rw [k.2 i (by simp; omega) (by omega), List.getElem?_append_left hi]
-theorem ext_of {H H' : Heap} (l : H.length ≤ H'.length) (k : ∀ i, i < H.length → H'[i]? = H[i]?) : Ext H H' := by
-  refine ⟨H'.drop H.length, List.ext_getElem? fun i => ?_⟩
-  by_cases c : i < H.length
-  · rw [k i c, List.getElem?_append_left c]
-  · rw [List.getElem?_append_right (by omega), List.getElem?_drop]; congr 1; omega
+  rw [k.2.1 i (by simp; omega) (by omega), List.getElem?_append_left hi]
+theorem ext_of {H H' : Heap} (l : H.length ≤ H'.length) (k : ∀ i, i < H.length → H'[i]? = H[i]?) (q : ∀ (i : Nat) (v : V), H'[i]? = some v → calm v = false → H[i]? = some v) : Ext H H' := by
+  refine ⟨H'.drop H.length, List.ext_getElem? fun i => ?_, List.all_eq_true.2 fun v hv => ?_⟩
+  · by_cases c : i < H.length
+    · rw [k i c, List.getElem?_append_left c]
+    · rw [List.getElem?_append_right (by omega), List.getElem?_drop]; congr 1; omega
+  · obtain ⟨i, e⟩ := List.mem_iff_getElem?.1 hv
+    rw [List.getElem?_drop] at e
+    cases c : calm v
+    · have := (List.getElem?_eq_some_iff.1 (q _ _ e c)).1; omega
+    · rfl
+theorem ext_set {H H' : Heap} {a : Nat} {w} (x : Ext H H') (l : H.length ≤ a) (cw : calm w = true) : Ext H (H'.set a w) := by
+  obtain ⟨T, rfl, c⟩ := x
+  refine ext_of (by simp) (fun i hi => by rw [List.getElem?_set_ne (by omega), List.getElem?_append_left hi]) fun i v e n => calm_app c i v (calm_set cw i v e n) n
 /-- What `bigOfDigits` does with `s`, which is the number `i`. -/
 def Digits (h : Nat → List V → Option V) (more : Nat → Nat) (alone : Bool) (H : Heap) (s : List Char) (i : Int) : Prop :=
   ∃ H' a, Ext H H' ∧ H.length ≤ a ∧ H'[a]? = some (.big i false) ∧ ∃ K, ∀ n, K ≤ n → call n (rtMod h more alone) H "bigOfDigits" [.s s] = some ([.p a, .b true], H')
@@ -253,13 +273,13 @@ theorem byte_minus {H : Heap} {c : Char} {d : List Char} (hc : c.isDigit) : ∃ 
 theorem digits_is {H : Heap} {d : List Char} (hd : ∀ c ∈ d, c.isDigit) (h0 : d ≠ []) (hz : d.length < 1152921504606846976) : Digits h more alone H d (value d) := by
   have hs := size_digits hd
   by_cases c : (d.length : Int) ≤ 1024
-  · refine ⟨_, H.length, ⟨[.big (value d) false], rfl⟩, Nat.le_refl _, get0, 60, fun n hn => ?_⟩
+  · refine ⟨_, H.length, ⟨[.big (value d) false], rfl, rfl⟩, Nat.le_refl _, get0, 60, fun n hn => ?_⟩
     obtain ⟨n, rfl⟩ := up hn
     have e : signed d = some (value d : Int) := setString_digits (List.all_eq_true.2 hd) h0
     rw [call_is at_bigOfDigits rfl]
     digs [builtin, hs, c, e]
   · obtain ⟨H', a, k, l, e, K, r⟩ := conv_is (h := h) (more := more) (alone := alone) (H := H ++ [V.map []]) (p := H.length) (d := d) get0 hd h0 hz
-    refine ⟨H', a, ext_of (by have := k.1; simp at this; omega) (keep_new (p := 0) k), by simp at l; omega, e, K + 60, fun n hn => ?_⟩
+    refine ⟨H', a, ext_of (by have := k.1; simp at this; omega) (keep_new (p := 0) k) (fun i v e c => calm_app rfl i v (k.2.2 i v e c) c), by simp at l; omega, e, K + 60, fun n hn => ?_⟩
     obtain ⟨n, rfl, hm⟩ := fuel hn
     have r : ∀ j, call (n + j) ⟨rt, rtConsts, h, more, alone⟩ (H ++ [V.map []]) "conv" [.p H.length, .s d] = some ([.p a, .b true], H') := fun j => r _ (hm j)
     have mk : make "map" [] H = some (.p H.length, H ++ [V.map []]) := by rfl
@@ -272,7 +292,7 @@ theorem digits_is {H : Heap} {d : List Char} (hd : ∀ c ∈ d, c.isDigit) (h0 :
 theorem digits_minus {H : Heap} {d : List Char} (hd : ∀ c ∈ d, c.isDigit) (h0 : d ≠ []) (hz : d.length < 1152921504606846975) : Digits h more alone H ('-' :: d) (-(value d : Int)) := by
   have hs : size ('-' :: d) = d.length + 1 := by have := size_digits hd; simp only [size, List.map_cons, List.sum_cons] at this ⊢; rw [this]; rw [show '-'.utf8Size = 1 by decide]; omega
   by_cases c : (d.length : Int) + 1 ≤ 1024
-  · refine ⟨_, H.length, ⟨[.big (-(value d : Int)) false], rfl⟩, Nat.le_refl _, get0, 60, fun n hn => ?_⟩
+  · refine ⟨_, H.length, ⟨[.big (-(value d : Int)) false], rfl, rfl⟩, Nat.le_refl _, get0, 60, fun n hn => ?_⟩
     obtain ⟨n, rfl⟩ := up hn
     have e : signed ('-' :: d) = some (-(value d : Int)) := by simp only [signed, decimal]; rw [ite_eq_left ⟨h0, List.all_eq_true.2 hd⟩]; rfl
     rw [call_is at_bigOfDigits rfl]
@@ -280,7 +300,7 @@ theorem digits_minus {H : Heap} {d : List Char} (hd : ∀ c ∈ d, c.isDigit) (h
   · obtain ⟨H', a, x, l, e, K, r⟩ := digits_is (h := h) (more := more) (alone := alone) (H := H) hd h0 (by omega)
     have ha := (List.getElem?_eq_some_iff.1 e).1
     refine ⟨H'.set a (.big (-(value d : Int)) false), a, ?_, l, at_set e, K + 60, fun n hn => ?_⟩
-    · obtain ⟨T, rfl⟩ := x; exact ⟨T.set (a - H.length) (.big (-(value d : Int)) false), by rw [List.set_append_right _ _ l]⟩
+    · exact ext_set x l rfl
     obtain ⟨n, rfl, hm⟩ := fuel hn
     have r : ∀ j, call (n + j) ⟨rt, rtConsts, h, more, alone⟩ H "bigOfDigits" [.s d] = some ([.p a, .b true], H') := fun j => r _ (hm j)
     have i0 : index H (.s ('-' :: d)) (.lit 0) = some (.i "byte" 45) := byte_first (c := '-') (by decide)
@@ -295,7 +315,7 @@ theorem natFromString_is {H : Heap} {s : List Char} {m : Nat} (hs : decimal s = 
   obtain ⟨a, b, rfl⟩ := decimal_some hs
   obtain ⟨H', c, x, l, e, K, r⟩ := digits_is (h := h) (more := more) (alone := alone) (H := H) (List.all_eq_true.1 b) a hz
   refine ⟨H'.set c (usedN (value s)), ?_, K + 100, fun n hn => ?_⟩
-  · obtain ⟨T, rfl⟩ := x; exact ⟨T.set (c - H.length) (usedN (value s)), by rw [List.set_append_right _ _ l]⟩
+  · exact ext_set x l rfl
   obtain ⟨n, rfl, hm⟩ := fuel hn
   have r : ∀ j, call (n + j) ⟨rt, rtConsts, h, more, alone⟩ H "bigOfDigits" [.s s] = some ([.p c, .b true], H') := fun j => r _ (hm j)
   have o := fun j (hj : 50 ≤ j) => owned (h := h) (more := more) (alone := alone) (n := n + j) (Int.natCast_nonneg (value s)) e (by omega)
@@ -313,7 +333,7 @@ theorem intFromString_is {H : Heap} {s : List Char} {i : Int} (hs : signed s = s
       exact digits_is (List.all_eq_true.1 b) a hz
   obtain ⟨H', c, x, l, e, K, r⟩ := dg
   refine ⟨H'.set c (usedI i), ?_, K + 100, fun n hn => ?_⟩
-  · obtain ⟨T, rfl⟩ := x; exact ⟨T.set (c - H.length) (usedI i), by rw [List.set_append_right _ _ l]⟩
+  · exact ext_set x l rfl
   obtain ⟨n, rfl, hm⟩ := fuel hn
   have r : ∀ j, call (n + j) ⟨rt, rtConsts, h, more, alone⟩ H "bigOfDigits" [.s s] = some ([.p c, .b true], H') := fun j => r _ (hm j)
   have o := fun j (hj : 60 ≤ j) => intOwned_is (h := h) (more := more) (alone := alone) (n := n + j) e (by omega)

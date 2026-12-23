@@ -122,11 +122,15 @@ theorem typed_int {t : String} {v : GoInt} : typed t (intV v) = some (intV v) :=
 theorem natV_is (s : Nat) : natV ⟨s, none⟩ = .o "Nat" [("small", .i "uint64" s), ("big", .s [])] := rfl
 theorem natV_big (s m : Nat) : natV ⟨s, some m⟩ = .o "Nat" [("small", .i "uint64" s), ("big", .w m)] := rfl
 macro "nums" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| runs [not_ours, not_const, var_big, get0, get1, get2, set0, set1, set2, bigM, memory, at_natView, at_natOwned, view_small, view_big, owned2, typed_nat, typed_int, $ts,*])
+/-- Whether a cell isn't an `ext` that has bytes for more text (chars.go): what the numbers and lists put in memory is never one. -/
+def calm : V → Bool
+  | .o _ fs => match fs.lookup "size" with | none | some (.i _ 0) => true | _ => false
+  | _ => true
 /-- `H'` is `H`, with more in use. -/
-def Ext (H H' : Heap) : Prop := ∃ T, H' = H ++ T
-theorem Ext.refl {H : Heap} : Ext H H := ⟨[], by simp⟩
+def Ext (H H' : Heap) : Prop := ∃ T, H' = H ++ T ∧ T.all calm = true
+theorem Ext.refl {H : Heap} : Ext H H := ⟨[], by simp, rfl⟩
 theorem Ext.trans {H H' H'' : Heap} (a : Ext H H') (b : Ext H' H'') : Ext H H'' := by
-  obtain ⟨T, rfl⟩ := a; obtain ⟨U, rfl⟩ := b; exact ⟨T ++ U, by simp⟩
+  obtain ⟨T, rfl, x⟩ := a; obtain ⟨U, rfl, y⟩ := b; exact ⟨T ++ U, by simp, by rw [List.all_append, x, y]; rfl⟩
 /-- A call that returns `v`, and changes nothing that was in memory. -/
 def Gives (M : Mod) (H : Heap) (f : String) (us : List V) (v : V) : Prop := ∃ H', Ext H H' ∧ ∃ k, ∀ n, k ≤ n → call n M H f us = some ([v], H')
 /-- With enough fuel, the fuel is a number of steps and some more. -/
@@ -148,17 +152,17 @@ theorem natCmp_is {H : Heap} (a b : GoNat) : Gives (rtMod h more alone) H "Nat.C
       · have e : natCmp ⟨s, none⟩ ⟨t, none⟩ = 0 := by simp [natCmp]; omega
         rw [e]; nums [natV_is, c, d]
   · rename_i m
-    refine ⟨_, ⟨[.big s false, .big m true], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+    refine ⟨_, ⟨[.big s false, .big m true], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
     rw [call_is at_natCmp rfl]
     have e : natCmp ⟨s, none⟩ ⟨t, some m⟩ = if (s : Int) < m then -1 else if (s : Int) = m then 0 else 1 := by simp [natCmp, bigCmp, GoNat.view, GoNat.val]; split <;> (try split) <;> (try split) <;> omega
     rw [e]; nums [natV_is, natV_big]
   · rename_i m
-    refine ⟨_, ⟨[.big m true, .big t false], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+    refine ⟨_, ⟨[.big m true, .big t false], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
     rw [call_is at_natCmp rfl]
     have e : natCmp ⟨s, some m⟩ ⟨t, none⟩ = if (m : Int) < t then -1 else if (m : Int) = t then 0 else 1 := by simp [natCmp, bigCmp, GoNat.view, GoNat.val]; split <;> (try split) <;> (try split) <;> omega
     rw [e]; nums [natV_is, natV_big]
   · rename_i m k
-    refine ⟨_, ⟨[.big m true, .big k true], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+    refine ⟨_, ⟨[.big m true, .big k true], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
     rw [call_is at_natCmp rfl]
     have e : natCmp ⟨s, some m⟩ ⟨t, some k⟩ = if (m : Int) < k then -1 else if (m : Int) = k then 0 else 1 := by simp [natCmp, bigCmp, GoNat.view, GoNat.val]; split <;> (try split) <;> (try split) <;> omega
     rw [e]; nums [natV_is, natV_big]
@@ -172,7 +176,7 @@ theorem natAdd_small {H : Heap} {s t : Nat} (c : s + t < 18446744073709551616) :
   nums [natV_is, builtin, c0, c1]
 theorem natAdd_over {H : Heap} {s t : Nat} (ha : s < 18446744073709551616) (hb : t < 18446744073709551616) (c : ¬ s + t < 18446744073709551616) :
     Gives (rtMod h more alone) H "Nat.Add" [natV ⟨s, none⟩, natV ⟨t, none⟩] (natV (natAdd ⟨s, none⟩ ⟨t, none⟩)) := by
-  refine ⟨_, ⟨[.big s false, .big t false, usedN (s + t)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[.big s false, .big t false, usedN (s + t)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_natAdd rfl]
   have e : natAdd ⟨s, none⟩ ⟨t, none⟩ = natOwned (s + t) := by
     have : (s + t) / 2 ^ 64 = 1 := by omega
@@ -190,18 +194,18 @@ theorem natAdd_is {H : Heap} {a b : GoNat} (ha : a.Ok) (hb : b.Ok) : Gives (rtMo
       · exact natAdd_small c
       · exact natAdd_over ha hb c
     | some m =>
-      refine ⟨_, ⟨[.big s false, .big m true, usedN (s + m)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+      refine ⟨_, ⟨[.big s false, .big m true, usedN (s + m)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
       have p : (0 : Int) ≤ s + m := by omega
       rw [call_is at_natAdd rfl, show natAdd ⟨s, none⟩ ⟨t, some m⟩ = natOwned (s + m) by simp [natAdd, bigAdd, GoNat.view, GoNat.val]]
       nums [natV_is, natV_big, p]
   | some k => cases y with
     | none =>
-      refine ⟨_, ⟨[.big k true, .big t false, usedN (k + t)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+      refine ⟨_, ⟨[.big k true, .big t false, usedN (k + t)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
       have p : (0 : Int) ≤ k + t := by omega
       rw [call_is at_natAdd rfl, show natAdd ⟨s, some k⟩ ⟨t, none⟩ = natOwned (k + t) by simp [natAdd, bigAdd, GoNat.view, GoNat.val]]
       nums [natV_is, natV_big, p]
     | some m =>
-      refine ⟨_, ⟨[.big k true, .big m true, usedN (k + m)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+      refine ⟨_, ⟨[.big k true, .big m true, usedN (k + m)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
       have p : (0 : Int) ≤ k + m := by omega
       rw [call_is at_natAdd rfl, show natAdd ⟨s, some k⟩ ⟨t, some m⟩ = natOwned (k + m) by simp [natAdd, bigAdd, GoNat.view, GoNat.val]]
       nums [natV_is, natV_big, p]
@@ -248,7 +252,7 @@ theorem natSub_is {H : Heap} {a b : GoNat} (ha : a.Ok) (hb : b.Ok) : Gives (rtMo
     | some x => cases y with
       | none =>
         simp only [GoNat.Ok, GoNat.val, Option.getD_none, Option.getD_some] at ha hb l'
-        refine ⟨H' ++ [.big x true, .big t false, usedN (x - t)], e.trans ⟨_, rfl⟩, k + 200, fun n hn => ?_⟩; obtain ⟨n, rfl, hm⟩ := fuel hn
+        refine ⟨H' ++ [.big x true, .big t false, usedN (x - t)], e.trans ⟨_, rfl, rfl⟩, k + 200, fun n hn => ?_⟩; obtain ⟨n, rfl, hm⟩ := fuel hn
         have p : (0 : Int) ≤ x - t := by omega
         have p' : t ≤ x := by omega
         have q : natSub ⟨s, some x⟩ ⟨t, none⟩ = natOwned (x - t) := by simp [natSub, l, bigSub, GoNat.view, GoNat.val]
@@ -258,7 +262,7 @@ theorem natSub_is {H : Heap} {a b : GoNat} (ha : a.Ok) (hb : b.Ok) : Gives (rtMo
         nums [at_natLt, c, p, p']
       | some y =>
         simp only [GoNat.Ok, GoNat.val, Option.getD_none, Option.getD_some] at ha hb l'
-        refine ⟨H' ++ [.big x true, .big y true, usedN (x - y)], e.trans ⟨_, rfl⟩, k + 200, fun n hn => ?_⟩; obtain ⟨n, rfl, hm⟩ := fuel hn
+        refine ⟨H' ++ [.big x true, .big y true, usedN (x - y)], e.trans ⟨_, rfl, rfl⟩, k + 200, fun n hn => ?_⟩; obtain ⟨n, rfl, hm⟩ := fuel hn
         have p : (0 : Int) ≤ x - y := by omega
         have p' : y ≤ x := by omega
         have q : natSub ⟨s, some x⟩ ⟨t, some y⟩ = natOwned (x - y) := by simp [natSub, l, bigSub, GoNat.view, GoNat.val]
@@ -283,7 +287,7 @@ theorem natMul_small {H : Heap} {s t : Nat} (c : s * t < 18446744073709551616) :
   rw [e]
   nums [natV_is, builtin, c0, c1]
 theorem natMul_over {H : Heap} {s t : Nat} (c : ¬ s * t < 18446744073709551616) : Gives (rtMod h more alone) H "Nat.Mul" [natV ⟨s, none⟩, natV ⟨t, none⟩] (natV (natMul ⟨s, none⟩ ⟨t, none⟩)) := by
-  refine ⟨_, ⟨[.big s false, .big t false, usedN (s * t)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+  refine ⟨_, ⟨[.big s false, .big t false, usedN (s * t)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_natMul rfl]
   have e : natMul ⟨s, none⟩ ⟨t, none⟩ = natOwned (s * t) := by
     have : ¬ (s * t) / 2 ^ 64 = 0 := by omega
@@ -301,18 +305,18 @@ theorem natMul_is {H : Heap} (a b : GoNat) : Gives (rtMod h more alone) H "Nat.M
       · exact natMul_small c
       · exact natMul_over c
     | some m =>
-      refine ⟨_, ⟨[.big s false, .big m true, usedN (s * m)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+      refine ⟨_, ⟨[.big s false, .big m true, usedN (s * m)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
       have p : (0 : Int) ≤ s * m := by rw [← Int.natCast_mul]; omega
       rw [call_is at_natMul rfl, show natMul ⟨s, none⟩ ⟨t, some m⟩ = natOwned (s * m) by simp [natMul, bigMul, GoNat.view, GoNat.val]]
       nums [natV_is, natV_big, p]
   | some k => cases y with
     | none =>
-      refine ⟨_, ⟨[.big k true, .big t false, usedN (k * t)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+      refine ⟨_, ⟨[.big k true, .big t false, usedN (k * t)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
       have p : (0 : Int) ≤ k * t := by rw [← Int.natCast_mul]; omega
       rw [call_is at_natMul rfl, show natMul ⟨s, some k⟩ ⟨t, none⟩ = natOwned (k * t) by simp [natMul, bigMul, GoNat.view, GoNat.val]]
       nums [natV_is, natV_big, p]
     | some m =>
-      refine ⟨_, ⟨[.big k true, .big m true, usedN (k * m)], rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+      refine ⟨_, ⟨[.big k true, .big m true, usedN (k * m)], rfl, rfl⟩, 200, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
       have p : (0 : Int) ≤ k * m := by rw [← Int.natCast_mul]; omega
       rw [call_is at_natMul rfl, show natMul ⟨s, some k⟩ ⟨t, some m⟩ = natOwned (k * m) by simp [natMul, bigMul, GoNat.view, GoNat.val]]
       nums [natV_is, natV_big, p]
@@ -342,7 +346,7 @@ theorem natDiv_small {H : Heap} {s t : Nat} (ha : s < 18446744073709551616) (z :
 theorem natDiv_bigs {H : Heap} (a b : GoNat) (z : natIsZero b = false) (y : ¬ b.val = 0) (l : ¬ (a.big = none ∧ b.big = none)) :
     Gives (rtMod h more alone) H "Nat.Div" [natV a, natV b] (natV (natDiv a b)) := by
   obtain ⟨H', e, k, c⟩ := (natIsZero_is (h := h) (more := more) (alone := alone) (H := H) b).use
-  refine ⟨H' ++ [viewed a, viewed b, usedN ((a.val : Int).tdiv b.val)], e.trans ⟨_, rfl⟩, k + 200, fun n hn => ?_⟩; obtain ⟨n, rfl, hm⟩ := fuel hn
+  refine ⟨H' ++ [viewed a, viewed b, usedN ((a.val : Int).tdiv b.val)], e.trans ⟨_, rfl, rfl⟩, k + 200, fun n hn => ?_⟩; obtain ⟨n, rfl, hm⟩ := fuel hn
   have q : natDiv a b = natOwned ((a.val : Int).tdiv b.val) := by
     unfold natDiv; rw [ite_eq_right (by simp [z]), ite_eq_right l]; rfl
   replace c := c n hm
@@ -388,7 +392,7 @@ theorem natMod_small {H : Heap} {s t : Nat} (ha : s < 18446744073709551616) (z :
 theorem natMod_bigs {H : Heap} (a b : GoNat) (z : natIsZero b = false) (y : ¬ b.val = 0) (l : ¬ (a.big = none ∧ b.big = none)) :
     Gives (rtMod h more alone) H "Nat.Mod" [natV a, natV b] (natV (natMod a b)) := by
   obtain ⟨H', e, k, c⟩ := (natIsZero_is (h := h) (more := more) (alone := alone) (H := H) b).use
-  refine ⟨H' ++ [viewed a, viewed b, usedN ((a.val : Int).tmod b.val)], e.trans ⟨_, rfl⟩, k + 200, fun n hn => ?_⟩; obtain ⟨n, rfl, hm⟩ := fuel hn
+  refine ⟨H' ++ [viewed a, viewed b, usedN ((a.val : Int).tmod b.val)], e.trans ⟨_, rfl, rfl⟩, k + 200, fun n hn => ?_⟩; obtain ⟨n, rfl, hm⟩ := fuel hn
   have q : natMod a b = natOwned ((a.val : Int).tmod b.val) := by
     unfold natMod; rw [ite_eq_right (by simp [z]), ite_eq_right l]; rfl
   replace c := c n hm
@@ -416,7 +420,7 @@ theorem natToInt_is {H : Heap} {a : GoNat} (ha : a.Ok) : Gives (rtMod h more alo
       rw [call_is at_natToInt rfl, show natToInt ⟨s, none⟩ = ⟨s, none⟩ by simp [natToInt]; omega]
       have w : wrap "int64" (s : Int) = s := wrap_64 (by omega) (by omega)
       nums [natV_is, intV, c, convert, w]
-    · refine ⟨_, ⟨[.big s true], rfl⟩, 50, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+    · refine ⟨_, ⟨[.big s true], rfl, rfl⟩, 50, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
       have p : 0 < s := by omega
       rw [call_is at_natToInt rfl, show natToInt ⟨s, none⟩ = ⟨1, some s⟩ by simp [natToInt]; omega]
       have o := fun k (hk : 20 ≤ k) => ownedWords_is (H := H ++ [.big s false]) (h := h) (more := more) (alone := alone) (a := H.length) get0 p hk
@@ -460,7 +464,7 @@ theorem natString_is {H : Heap} (a : GoNat) (ha : a.Ok) : Gives (rtMod h more al
     nums [natV_is, builtin, GoNat.val]
     exact Nat.toList_repr
   | some m =>
-    refine ⟨_, ⟨[.big m true], rfl⟩, 50, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
+    refine ⟨_, ⟨[.big m true], rfl, rfl⟩, 50, fun n hn => ?_⟩; obtain ⟨n, rfl⟩ := up hn
     rw [call_is at_natString rfl]
     nums [natV_big, GoNat.val]
     exact Nat.toList_repr
