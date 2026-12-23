@@ -1,6 +1,6 @@
 import Leanto.Backend.TypeScript.TSPrint
 import Leanto.Backend.Go.GoOps
-import Leanto.Backend.Check.Compare
+import Leanto.Backend.Check.World
 import Leanto.Backend.Go.GoRead
 /-!
 # The same trees to Go text, and modules
@@ -1201,8 +1201,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let goText (t : Ty) : String := match (Ctx.go { types := types', sigs := cfg.S, fns } t).run {} with | .ok (s, _) => s | .error _ => "?"
   let ctorName (d : Data) (k : String) : String := d.base ++ exported k
   -- (an option's name is that of what it holds)
-  let table := Check.typeTable goText types' cfg.S
-  let world : Check.World := { types := types'.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d), sigs := cfg.S, fns, field := exported, cls := ctorName, name := ctorName, typed := (table[·]?)
+  let world : Check.World := { types := types'.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d), sigs := cfg.S, fns, field := exported,
                                used := reserved ++ typeNames ++ fns.map (·.2) }
   let idle := st.twins.filterMap fun (o, tw) => if wrappedB.contains o then none else some tw
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name && !idle.contains f.name) do

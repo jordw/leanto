@@ -5,7 +5,7 @@ import Leanto.Backend.Go.GoText
 import Leanto.Backend.Ruby.RbText
 import Leanto.Backend.Ruby.RbSig
 import Leanto.Backend.Python.PyText
-import Leanto.Backend.Java.JavaPrint
+import Leanto.Backend.Java.JavaText
 import Leanto.Backend.Rust.RustText
 import Leanto.Frontend.HostTwin
 import Leanto.Schema.Schema
@@ -134,8 +134,19 @@ partial def rbDeps (i : Nat) (bs : List DepBuild) : List Text.Dep := bs.filterMa
   let (ns, cs, used) := (b.names.lookup "rb").getD ([], [], [])
   return .mk (rbPath (b.module.components.map toString)) text ns cs used (rbDeps i b.subs)
 
+/-- A Java file's package and its class. -/
+def javaPath (o : Opts) (m : List String) : List String × String :=
+  let package := o.javaPackage ++ m.dropLast.map fun s => Java.safe s.toLower
+  (if package.isEmpty then ["gen"] else package, Java.typeName (m.getLastD "Generated"))
+def javaClass (o : Opts) (m : List String) : String := let (p, c) := javaPath o m; ".".intercalate (p ++ [c])
+/-- The Java files that a file calls, by their classes. -/
+partial def javaDeps (o : Opts) (i : Nat) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
+  let (_, text) ← (← b.results[i]?).2.1.head?
+  let (ns, cs, used) := (b.names.lookup "java").getD ([], [], [])
+  return .mk (javaClass o (b.module.components.map toString)) text ns cs used (javaDeps o i b.subs)
+
 /-- The languages whose file's text is proved: the kernel compares it with the trees that the proofs are about. -/
-def proved : List String := ["ts", "rs", "go", "py", "rb"]
+def proved : List String := ["ts", "rs", "go", "py", "rb", "java"]
 
 def ts : Target where
   code := "ts"; name := "TypeScript"; imports := `Leanto.Backend.TypeScript.TextProof; lang := ``Leanto.Verification.jsLang; ok := ``Leanto.Verification.ToJS.jsOK; suffix := `typescript
@@ -204,11 +215,9 @@ def py : Target where
     return ([(path m ++ ".py", text), ("rt.py", include_str "../Backend/Python/rt.py"), ("py.typed", "")] ++ packages, pub)
 
 def java : Target where
-  code := "java"; name := "Java"; imports := `Leanto.Backend.Java.JavaPrint; lang := ``Leanto.Backend.Java.javaLang; ok := ``Leanto.Backend.Java.javaOK; suffix := `java
+  code := "java"; name := "Java"; imports := `Leanto.Backend.Java.JavaText; lang := ``Leanto.Backend.Java.javaLang; ok := ``Leanto.Backend.Java.javaOK; suffix := `java
   files o m st roots := do
-    let outer := Java.typeName (m.getLastD "Generated")
-    let package := o.javaPackage ++ m.dropLast.map fun s => Java.safe s.toLower
-    let package := if package.isEmpty then ["gen"] else package
+    let (package, outer) := javaPath o m
     let (text, pub) ← Java.moduleText st roots outer (".".intercalate package)
     return ([(path (package ++ [outer]) ++ ".java", text), ("leanto/Rt.java", include_str "../Backend/Java/Rt.java")], pub)
 
@@ -660,6 +669,9 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
           else if t.code == "rb" then do
             let w := (← Ruby.worldOf st pubRoots)
             pure (((w.map (·.fns)).getD []).filter fun (f, _) => !st.omitFns.contains f, (w.map (Ruby.usedIn · (pub.map fun (_, p, _) => ("", p)))).getD [])
+          else if t.code == "java" then do
+            let w := (← Java.worldOf st pubRoots (javaPath o m).2)
+            pure (((w.map (·.fns)).getD []).filter fun (f, _) => !st.omitFns.contains f, (w.map (Java.usedIn · (pub.map fun (_, p, _) => ("", p)))).getD [])
           else do
           let fns := ((← Rust.worldOf st pubRoots).map (·.fns)).getD []
           pure (fns.filter fun (f, _) => !st.omitFns.contains f, Rust.keywords ++ fns.map (·.2))
@@ -670,6 +682,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         else if t.code == "go" then Go.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := goDeps o i o.cross) (runtime := o.goModule ++ "/rt")
         else if t.code == "py" then Python.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := pyDeps i o.cross) (at_ := pyPath m)
         else if t.code == "rb" then Ruby.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := rbDeps i o.cross) (at_ := rbPath m)
+        else if t.code == "java" then Java.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := javaDeps o i o.cross) (at_ := javaClass o m)
         else Rust.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := rsDeps i o.cross)
       smallLog s!"proved {thms.length} of {roots.length} functions to the file's text in {(← IO.monoMsNow) - t4} ms; not covered: {", ".intercalate not}"
       let not := not ++ (pubRoots.filter fun r => !(pub.any (·.1 == r.toString))).map (s!"{·}, which isn't exported")

@@ -697,7 +697,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let mut shown : List (List String) := []
   let convLinesB := convDeclsRb st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsRb st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
   let mut hidden : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
-  let world : Check.World := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns, field := fieldName, cls := classOf, name := fun _ => snake }
+  let world : Check.World := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns, field := fieldName }
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     let c : Go.Ctx := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns := fns ++ shared ++ pubB }

@@ -1,10 +1,10 @@
 import Leanto.Backend.TypeScript.TextProof
-import tests.fixtures.small.CheckWritten
+import tests.fixtures.small.Mutate
 import Examples.Consent
 /-!
 # A TypeScript file with one word changed is not what was proved
 
-The command `#file_mutants`, which tests/lean/FileMutantsTS*.lean use: as CheckWritten.lean, for the check that the theorems
+The command `#file_mutants`, which tests/lean/FileMutantsTS*.lean use: as MutantsGo.lean, for the check that the theorems
 about a whole file rest on (Leanto/Backend/TypeScript/TextProof.lean): `readFile` has to say of each changed file that
 something in it isn't as the proofs say. The files are as gen writes them, with the functions that the host calls.
 -/

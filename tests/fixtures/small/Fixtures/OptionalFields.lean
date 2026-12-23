@@ -22,7 +22,7 @@ namespace Small.Fixtures.OptionalFields
 
 @[leanto] def clear (r : Reading) : Reading := { r with a := none, n := r.a }
 
-/-- What a codec does with some of the fields, for the tests of the check (CheckWritten.lean). -/
+/-- What a codec does with some of the fields, for the tests of the check (MutantsRb.lean). -/
 def text (a b c : Option Int) : String :=
   let int (i : Int) : String := if i < 0 then "-" ++ toString (0 - i).toNat else toString i.toNat
   let x := "{a:" ++ (match a with | none => "null" | some i => let s := int i; "<" ++ s ++ ">")

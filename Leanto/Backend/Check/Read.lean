@@ -290,7 +290,7 @@ partial def dotted (G : Grammar) : R String := do
   let x ← ident G
   if ← isSym "." then skip1; return x ++ "." ++ (← dotted G) else return x
 
-/-- The text of a type, without spaces, up to one of `stops`: only `World.typed` looks at it. -/
+/-- The text of a type, without spaces, up to one of `stops`. (What is compared is without it, but in Rust.) -/
 partial def typeText (stops : List String) (depth : Nat := 0) (acc : String := "") : R String := do
   let t ← peek
   match t with

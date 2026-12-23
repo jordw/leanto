@@ -34,7 +34,8 @@ run_cmd do
       ``Leanto.Backend.Rust.Tree.fnAgrees, ``Leanto.Backend.Rust.Tree.unit, ``Leanto.Backend.Rust.Tree.areWrappers, ``Leanto.Backend.TypeScript.fnWritten,
       ``Leanto.Backend.Dyn.Tree.fnAgrees, ``Leanto.Backend.Dyn.Tree.unit, ``Leanto.Backend.Dyn.Tree.areWrappers, ``Leanto.Backend.Python.Tree.badArg, ``Leanto.Backend.Python.Tree.how,
       ``Leanto.Backend.Python.Tree.wr, ``Leanto.Backend.Python.Tree.classesOk,
-      ``Leanto.Backend.Ruby.Tree.badArg, ``Leanto.Backend.Ruby.Tree.how, ``Leanto.Backend.Ruby.Tree.wr, ``Leanto.Backend.Ruby.Tree.classesOk] do
+      ``Leanto.Backend.Ruby.Tree.badArg, ``Leanto.Backend.Ruby.Tree.how, ``Leanto.Backend.Ruby.Tree.wr, ``Leanto.Backend.Ruby.Tree.classesOk,
+      ``Leanto.Backend.Java.Tree.badArg, ``Leanto.Backend.Java.Tree.how, ``Leanto.Backend.Java.Tree.wr, ``Leanto.Backend.Java.Tree.classesOk] do
     unless env.contains c do throwError "no {c}"
     let l := stuck env [c]
     unless l.isEmpty do throwError "{c} uses {l}"

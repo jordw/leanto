@@ -99,14 +99,13 @@ def beam():
     xs, y = [24, 311, 598, 885], lambda x: 34 + x * .075
     posts = "".join(f'<line x1="{x}" y1="{y(x):.0f}" x2="{x}" y2="190" stroke="#8b5e34" stroke-width="16"/>' for x in xs)
     end = xs[3] + 22
-    solid = f'<line x1="18" y1="{y(18):.0f}" x2="{xs[2]}" y2="{y(xs[2]):.0f}" stroke="#d08a45" stroke-width="34"/>'
-    dash = f'<line x1="{xs[2] + 44}" y1="{y(xs[2] + 44):.0f}" x2="{end}" y2="{y(end):.0f}" stroke="#f0743a" stroke-width="14" stroke-dasharray="26 30"/>'
+    solid = f'<line x1="18" y1="{y(18):.0f}" x2="{end}" y2="{y(end):.0f}" stroke="#d08a45" stroke-width="34"/>'
     def label(a, b, text, fill, up):
         x = (a + b) / 2
         return f'<text x="{x:.0f}" y="{y(x) + up:.0f}" text-anchor="middle" fill="{fill}" transform="rotate(4.29 {x:.0f} {y(x):.0f})">{text}</text>'
-    return ('<svg class="beam" viewBox="0 0 1120 204" role="img" aria-label="Step 1, simplify, is proved for every function. Step 2, translate, is proved once for all functions. Step 3, write the file, is checked for every function, not proved." stroke-linecap="round">'
-            + posts + solid + dash + '<g stroke="none">' + label(xs[0], xs[1], "Proved for every function", "#1c1108", 6)
-            + label(xs[1], xs[2], "Proved once, for all functions", "#1c1108", 6) + label(xs[2], xs[3], "Checked for every function", "#f0743a", 38) + "</g></svg>")
+    return ('<svg class="beam" viewBox="0 0 1120 204" role="img" aria-label="Step 1, simplify, is proved for every function. Step 2, translate, is proved once for all functions. Step 3, write the file, is proved for every function." stroke-linecap="round">'
+            + posts + solid + '<g stroke="none">' + label(xs[0], xs[1], "Proved for every function", "#1c1108", 6)
+            + label(xs[1], xs[2], "Proved once, for all functions", "#1c1108", 6) + label(xs[2], xs[3], "Proved for every function", "#1c1108", 6) + "</g></svg>")
 KEYWORDS = ("theorem partial def structure inductive where match with induction unless do throwError export interface readonly function while if else "
             "return true false class self raise while is None not or and end private loop let mut pub struct fn func type for range public static "
             "record new throw nil null").split()

@@ -1,5 +1,5 @@
 import Leanto.Backend.Host
-import Leanto.Backend.Check.Compare
+import Leanto.Backend.Check.World
 import Leanto.Backend.Check.Quote
 import Leanto.Backend.TypeScript.TSPrint
 /-!

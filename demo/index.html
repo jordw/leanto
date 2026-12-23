@@ -64,10 +64,10 @@
     <ol class="stages">
       <li><strong>1. Simplify</strong>leanto rewrites your function in a <a href="https://github.com/jordw/leanto/blob/main/Leanto/Core/Core.lean">much smaller language</a>. It also writes a proof that both versions always give the same answer, and Lean checks that proof.<em>Proved for every function</em></li>
       <li><strong>2. Translate</strong>The small version becomes loops, objects and numbers as your language has them. We proved once that this step never changes an answer, whatever the function, based on <a href="https://github.com/jordw/leanto/blob/main/Leanto/Verification/JS.lean">a description of each language</a>.<em>Proved once, for all functions</em></li>
-      <li><strong>3. Write the file</strong>leanto turns the result into text, reads the text back, and compares the two. This is a check and not a proof, so the beam is dashed here.<em>Checked for every function</em></li>
+      <li><strong>3. Write the file</strong>leanto turns the result into text, reads the text back, and proves that it is the program from step 2. The proof is about the function your application calls.<em>Proved for every function</em></li>
       <li><strong>What you get</strong>An ordinary source file that your application calls like any other code.</li>
     </ol>
-    <p style="max-width:68ch;margin-top:30px">We also make sure that mistakes get caught, by making them on purpose. <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/Reject.lean">One test</a> swaps the two branches of an <code>if</code> during step 1, and the proof has to fail. <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/CheckWritten.lean">Another</a> changes one word of the text in step 3, thousands of times over, and the check has to catch every change that matters.</p>
+    <p style="max-width:68ch;margin-top:30px">We also make sure that mistakes get caught, by making them on purpose. <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/Reject.lean">One test</a> swaps the two branches of an <code>if</code> during step 1, and the proof has to fail. <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/MutantsGo.lean">Another</a> changes one word of the text in step 3, thousands of times over, and step 3 has to refuse every change that matters.</p>
   </section>
 
   <section class="pair" id="limits">
@@ -78,9 +78,10 @@
     </div>
     <ul class="unproved">
       <li><strong>The language you run it on.</strong> The proofs rely on a description of each language, such as <a href="https://github.com/jordw/leanto/blob/main/Leanto/Backend/TypeScript/HostTS.lean">how JavaScript divides a <code>BigInt</code></a>. Lean can’t check that your runtime matches it.</li>
-      <li><strong>The check of the saved file.</strong> The <a href="https://github.com/jordw/leanto/tree/main/Leanto/Backend/Check">checker</a> is ordinary code and could have a bug. It also skips the code that validates and converts arguments.</li>
+      <li><strong>Reading the text back.</strong> The <a href="https://github.com/jordw/leanto/tree/main/Leanto/Backend/Check/Read.lean">reader</a> is ordinary code and could have a bug. We compare it with each language’s own parser, except Rust’s.</li>
+      <li><strong>Refusing bad arguments.</strong> The proofs are about arguments of the right types. That a function turns away every other one is tested, not proved.</li>
       <li><strong>Reading and writing JSON text.</strong> Splitting JSON into pieces and quoting strings use each language’s own string functions.</li>
-      <li><strong>Lists passed to Java and Rust.</strong> Both copy or move your list into leanto’s own array type first.</li>
+      <li><strong>The code that ships with yours.</strong> Outside TypeScript, leanto’s small runtime library is proved on a copy in Lean, which was written by hand beside the original.</li>
       <li><strong>Functions you pass in.</strong> If your code hands leanto a callback, the proof assumes it behaves like the Lean function it stands for.</li>
     </ul>
   </section>

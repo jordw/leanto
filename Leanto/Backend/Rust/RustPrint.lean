@@ -1,4 +1,4 @@
-import Leanto.Backend.Check.Compare
+import Leanto.Backend.Check.World
 import Leanto.Backend.Rust.RustRead
 import Leanto.Backend.Rust.RustSyntax
 import Leanto.Backend.Ruby.RbPrint

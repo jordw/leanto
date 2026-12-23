@@ -360,16 +360,14 @@ Two separate things:
 The translation proof goes from the Lean definition to a
 [small core language](Leanto/Core/Core.lean) and then to a
 [model of how the target language runs it](Leanto/Verification/ToJSProof.lean),
-for inputs that are valid Lean values. For TypeScript it goes on to the file:
-the theorem is about the functions that gen writes, running the code of the
-runtime. For the other languages the last step, writing the modeled
-code as text, is checked rather than proved: gen reads the text of each
-function back, compares what it does with the modeled code on every path,
-and writes nothing if it can't show that they agree. That the runtime and
-the target language behave as modeled is tested: generated programs are compared
-with Lean's own answers ([conformance tests](tests/fixtures/small/SampleVectors.lean)). The public functions' conversion from the language's own arrays
-is proved too (through the host twins above), except Java's copy of a
-`List` into the runtime's array and Rust's move of a `Vec` into it.
+for inputs that are valid Lean values, and on to the file: gen reads the text
+it is about to write, and the theorem is about the functions in it that your
+code calls. gen writes nothing if the text isn't what was proved. That the
+runtime and the target language behave as modeled is tested: generated programs
+are compared with Lean's own answers
+([conformance tests](tests/fixtures/small/SampleVectors.lean)). The guide lists
+[what stays trusted](docs/guide.md#what-is-trusted). The public functions' conversion
+from the language's own arrays is proved too (through the host twins above).
 
 leanto accepts a subset of Lean. Use a fold or recursion instead of a
 `for` loop, and [Leanto.Map and Leanto.Set](Leanto/Core/Lib.lean) for

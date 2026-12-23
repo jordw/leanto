@@ -610,40 +610,45 @@ model of each target language. They trust Lean's kernel, and the runtime and
 language to behave as modeled; the project tests the generated code against
 Lean's answers in all six languages to check that.
 
-For TypeScript the proofs reach the file. gen reads the text it is about to
-write back as syntax trees, and the kernel compares each function with the one
-the proofs are about, running the code of `rt.ts` itself. The theorem is about
-the function your code calls. What stays trusted is the model of JavaScript
-([Model.lean](../Leanto/Backend/TypeScript/Model.lean)) and the reader of the
-text; the tests compare the first with Node and the second with TypeScript's own
-parser. If a function isn't as the proofs say, gen writes nothing. A file that
-imports another model's is proved together with it.
+The proofs reach the file. gen reads the text it is about to write back as
+syntax trees, and the kernel compares each function, and each type that the
+file declares, with the ones the proofs are about. The theorem is about the
+function your code calls. If a function isn't as the proofs say, gen writes
+nothing. A file that calls another model's is proved together with it.
+
+What stays trusted, for each language:
+
+- the model of the language, `Model.lean` (or `PyModel.lean`, `RbModel.lean`,
+  `GoModel.lean`, `JavaModel.lean`, `RustModel.lean`) in its folder of
+  [Leanto/Backend/](../Leanto/Backend/); the tests run programs made at random
+  on the real engine and compare;
+- the reader of the text; the tests compare it with the language's own parser
+  (Rust's only through what those random programs do);
+- the runtime's own code. TypeScript's `rt.ts` is read and run as the rest. For
+  the other languages each runtime function is copied into Lean by hand beside
+  its source, which the tests hold to the shipped file, and proved to be what
+  the model says;
+- the compiler or engine that runs the code, and Lean's kernel.
 
 The theorem is about calls that finish within the engine's limits. Recursion
 that isn't a loop can overflow the stack when it goes deep, and strings and
 BigInts have a largest size; the engine then throws, and returns nothing wrong.
-It also takes for granted that arguments are of the declared types, which an
-exported function doesn't check, that a function you pass in returns what the
-Lean one does, and that nothing has replaced JavaScript's own functions.
-
-For the other languages the text that gen writes is checked, not proved. gen
-reads the body of each function back, runs it on unknown arguments beside the modeled code, and
-compares every path: the tests, the results, and the calls of callbacks and how
-their results are checked. If it can't show that the two agree, it writes
-nothing. That check ([Leanto/Backend/Check/](../Leanto/Backend/Check/)) is
-itself trusted. It does not look at type declarations, which the target's
-compiler or type checker checks, or at the code that checks and converts
-arguments where they come in.
+It also takes for granted that arguments are of the declared types, that a
+function you pass in returns what the Lean one does, and that nothing has
+replaced the language's own functions. An exported function checks most
+arguments (TypeScript's doesn't); that such a check refuses everything it
+should is tested, not proved. In Go, code of yours that changes a slice after
+passing it in, or after getting it back, isn't covered.
 
 The boundary is proved too. An exported function whose signature holds a
 list keeps core types inside (under `<Name>Core` / `<name>Core`), and gen
 writes, in Lean, its host twin: the same function over arrays, with a twin
 of each of your types that holds a list (arrays for lists) and the
 conversions between them. The twins are translated and proved with the
-rest, and the public function calls its twin. What stays outside the
-proofs is one step at each end in two languages: Java copies a `List`
-argument into an `Rt.Array` (`Rt.Array.copyOf`, no copy for an
-`Rt.Array`), and Rust moves a `Vec` into an `rt::Array` and back
-(`rt::Array::from`, `rt::into_vec`). `Map`/`Set`
+rest, and the public function calls its twin. The proofs include the step
+at each end in Java, which copies a `List` argument into an `Rt.Array`
+(`Rt.Array.copyOf`, no copy for an `Rt.Array`), and in Rust, which moves a
+`Vec` into an `rt::Array` and back (`rt::Array::from`, `rt::into_vec`).
+`Map`/`Set`
 values keep their runtime types, and lists inside map keys or values are
 not converted. An exported function may take function parameters of one or two arguments (callbacks) and only call them (or pass them on unchanged to a definition that only calls them); the host's function must be pure, total and deterministic, and it is called as often as Lean calls it; what it returns is checked (a value of the wrong type is an error, not an answer), and the proofs hold for any host function that agrees with the Lean one. Its arguments and result must be numbers, characters, strings or booleans. Storing, returning or partly applying a callback, or giving it a list, array, map, set or twin type, is refused; a function with a callback is left out of the schema, with a note.

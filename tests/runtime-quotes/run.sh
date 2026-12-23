@@ -31,7 +31,7 @@ def strip_comments(s):
 bad = 0; quotes = 0
 model_globs = ["Leanto/Backend/TypeScript/TS*.lean", "Leanto/Backend/TypeScript/HostTS.lean",
                "Leanto/Backend/Go/Go*.lean", "Leanto/Backend/Go/HostGo*.lean",
-               "Leanto/Backend/Java/Java.lean", "Leanto/Backend/Java/HostJava.lean",
+               "Leanto/Backend/Java/Java*.lean", "Leanto/Backend/Java/HostJava.lean",
                "Leanto/Backend/Python/Py*.lean", "Leanto/Backend/Dyn/*.lean", "Leanto/Backend/Ruby/R*b*.lean",
                "Leanto/Backend/Rust/Rust*.lean", "Leanto/Backend/Rust/HostRust.lean"]
 files = sorted({f for g in model_globs for f in pathlib.Path(".").glob(g)})

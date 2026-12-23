@@ -48,7 +48,7 @@ main>section{padding:76px 0 0;scroll-margin-top:0}
 #languages button:hover{color:var(--spark)}
 #languages [aria-pressed=true],.views [aria-pressed=true]{color:var(--ink);box-shadow:0 4px 0 -1px var(--timber)}
 
-/* the proof as the roof beam: solid timber is proved, the dashed end is not */
+/* the proof as the roof beam: all of it is solid */
 .beam{display:block;width:100%;height:auto;margin-top:30px}
 .beam text{font:600 17px var(--sans)}
 .stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 28px;margin:0;padding:0;list-style:none}
@@ -118,10 +118,8 @@ fieldset input{width:17px;height:17px;vertical-align:-3px;margin:0 8px 0 0;accen
   .beam{display:none}
   .stages{grid-template-columns:minmax(0,1fr);margin-top:26px}
   .stages li{padding:0 0 22px 22px;border-left:8px solid var(--timber)}
-  .stages li:nth-child(3){border-left:8px dashed var(--ember)}
   .stages li:last-child{border-color:transparent;padding-bottom:0}
   .stages em{display:block;font-style:normal;color:var(--timber);margin-top:6px}
-  .stages li:nth-child(3) em{color:var(--ember)}
   .demos thead{display:none}.demos tr{display:block;padding:14px 0;border-bottom:1px solid var(--rule)}
   .demos td{display:block;border:0;padding:0}
 }
