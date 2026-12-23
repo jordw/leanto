@@ -53,8 +53,9 @@ theorem ev_str {s} : ev (n + 1) M ρ (.str s) = .some (.v (.s s.toList) ρ) := b
 theorem ev_mut {e} : ev (n + 1) M ρ (.un "&mut" e) = out ((place ρ e).map fun (x, p) => .mut x p) ρ := by rw [ev]; simp only [ite_true]; rfl
 theorem ev_ref {e} : ev (n + 1) M ρ (.un "&" e) = next (ev n M ρ e) fun v ρ => .some (.v v ρ) := by rw [ev]; simp
 theorem ev_star {e} : ev (n + 1) M ρ (.un "*" e) = next (ev n M ρ e) fun v ρ => .some (.v v ρ) := by rw [ev]; simp
-theorem ev_neg {e} : ev (n + 1) M ρ (.un "-" e) = next (ev n M ρ e) fun v ρ => out (match v with | .big t z => if t = "BigInt" then .some (.big t (-z)) else Option.none | _ => Option.none) ρ := by
-  rw [ev]; simp only [show ("-" = "&mut") = False by simp, ite_false]; congr 1; funext v ρ; cases v <;> simp [out]
+def minus : V → Option V | .big t z => if t = "BigInt" then .some (.big t (-z)) else Option.none | _ => Option.none
+theorem ev_neg {e} : ev (n + 1) M ρ (.un "-" e) = next (ev n M ρ e) fun v ρ => out (minus v) ρ := by
+  rw [ev]; simp only [show ("-" = "&mut") = False by simp, ite_false]; congr 1; funext v ρ; cases v <;> simp [out, minus]
 theorem ev_and {a b} : ev (n + 1) M ρ (.bin "&&" a b) = next (ev n M ρ a) fun v ρ => branch v (ev n M ρ b) (.some (.v (.b false) ρ)) := by
   rw [ev]; simp only [ite_true]; congr 1; funext v ρ; rcases v with _ | _ | ⟨_ | _⟩ <;> rfl
 theorem ev_bin {o a b} (h : o ≠ "&&") : ev (n + 1) M ρ (.bin o a b) = next (ev n M ρ a) fun v ρ => next (ev n M ρ b) fun w ρ => out (op n M o v w) ρ := by rw [ev]; simp only [h, ite_false]; rfl
@@ -70,8 +71,12 @@ def ask (n : Nat) (M : Mod) (m ty : String) (es : List E) (v : V) (ρ : Env) : O
   match v with
   | .mut x p => if changes.contains m then changing n M m es x p ρ else (evs n M ρ es).bind fun (vs, ρ) => (load ρ (.mut x p)).bind fun v => out (meth n M v m ty vs) ρ
   | v => (evs n M ρ es).bind fun (vs, ρ) => out (meth n M v m ty vs) ρ
-theorem ev_place {e m ty es x p} (h : changes.contains m = true) (h' : place ρ e = .some (x, p)) : ev (n + 1) M ρ (.method e m ty es) = changing n M m es x p ρ := by
-  rw [ev]; simp only [h, ite_true, h']; rfl
+theorem ev_place {e m ty es} (h : changes.contains m = true) :
+    ev (n + 1) M ρ (.method e m ty es) = match place ρ e with | .some (x, p) => changing n M m es x p ρ | Option.none => next (ev n M ρ e) (ask n M m ty es) := by
+  cases h' : place ρ e with
+  | some q => rw [ev]; simp only [h, ite_true, h']; rfl
+  | none =>
+    rw [ev]; simp only [h, ite_true, h']; congr 1; funext v ρ; cases v <;> simp only [ask, h, ite_true] <;> rfl
 theorem ev_meth {e m ty es} (h : changes.contains m = false ∨ place ρ e = Option.none) : ev (n + 1) M ρ (.method e m ty es) = next (ev n M ρ e) (ask n M m ty es) := by
   have : (if changes.contains m = true then place ρ e else Option.none) = Option.none := by rcases h with h | h <;> simp only [h, ite_self, Bool.false_eq_true, ite_false]
   rw [ev]; simp only [this]; congr 1; funext v ρ; cases v <;> rfl
@@ -88,12 +93,28 @@ theorem ev_while {q b} : ev (n + 1) M ρ (.whileE q b) = loop n M ρ q b := by r
 theorem ev_ret {e} : ev (n + 1) M ρ (.ret e) = next (ev n M ρ e) fun v ρ => .some (.ret v ρ) := by rw [ev]
 theorem ev_ask {e} : ev (n + 1) M ρ (.ask e) = next (ev n M ρ e) fun v ρ => match v with | .some v => .some (.v v ρ) | .none => .some (.ret .none ρ) | _ => Option.none := by rw [ev]; rfl
 theorem ev_let {p e} : ev (n + 1) M ρ (.letE p e) = next (ev n M ρ e) fun v ρ => match P.run p v with | .some (.some new) => .some (.v .unit (new ++ ρ)) | _ => Option.none := by rw [ev]; rfl
-theorem ev_set {l e x p} (h : ∀ ρ', ev n M ρ e = .some (.v w ρ') → place ρ' l = .some (x, p)) (hl : ∀ a i, l ≠ .index a i) (he : ev n M ρ e = .some (.v w ρ')) :
+theorem ev_set {l e x p} (h : place ρ' l = .some (x, p)) (hl : ∀ a i, l ≠ .index a i) (he : ev n M ρ e = .some (.v w ρ')) :
     ev (n + 1) M ρ (.set l e) = (store ρ' x p w).map (.v .unit) := by
   rw [ev, he, next_v]
   split
   · rename_i a i; exact absurd rfl (hl a i)
-  · rw [h _ he]; rfl
+  · rw [h]; rfl
+/-- What is indexed: an array is what it derefs to. -/
+def whole (n : Nat) (M : Mod) (v : V) : Option V := if typeOf v = "Array" then call n M "Deref for Array::deref" [v] else .some v
+def cut (i j : V) : V → Option V | .vec xs => (nat? i).bind fun i => (nat? j).bind fun j => if i ≤ j ∧ j ≤ xs.length then .some (.vec ((xs.drop i).take (j - i))) else Option.none | _ => Option.none
+theorem ev_index {e i} (h : ∀ a b, i ≠ .range a b) (he : ev n M ρ e = .some (.v v ρ)) (hv : (load ρ v).bind (whole n M) = .some (.vec xs)) :
+    ev (n + 1) M ρ (.index e i) = next (ev n M ρ i) fun i ρ => out ((nat? i).bind (xs[·]?)) ρ := by
+  rw [ev]; simp only [he, next_v]
+  obtain ⟨u, h1, h2⟩ := Option.bind_eq_some_iff.1 hv
+  unfold whole at h2
+  rw [h1]; simp only [Option.bind_some, h2]
+  cases i <;> first | rfl | exact (h _ _ rfl).elim
+theorem ev_range {e a b} (he : ev n M ρ e = .some (.v v ρ)) (hv : (load ρ v).bind (whole n M) = .some (.vec xs)) :
+    ev (n + 1) M ρ (.index e (.range (.some a) (.some b))) = next (ev n M ρ a) fun i ρ => next (ev n M ρ b) fun j ρ => out (cut i j (.vec xs)) ρ := by
+  rw [ev]; simp only [he, next_v]
+  obtain ⟨u, h1, h2⟩ := Option.bind_eq_some_iff.1 hv
+  unfold whole at h2
+  rw [h1]; simp only [Option.bind_some, h2]; rfl
 theorem ev_tup {es} : ev (n + 1) M ρ (.tup es) = (evs n M ρ es).map fun (vs, ρ) => .v (.tup vs) ρ := by rw [ev]
 theorem ev_vec {es} : ev (n + 1) M ρ (.vec es) = (evs n M ρ es).map fun (vs, ρ) => .v (.vec vs) ρ := by rw [ev]
 theorem ev_obj {t fs} : ev (n + 1) M ρ (.obj t fs) = (evs n M ρ (fs.map (·.2))).map fun (vs, ρ) => .v (.o t ((fs.map (·.1)).zip vs)) ρ := by rw [ev]

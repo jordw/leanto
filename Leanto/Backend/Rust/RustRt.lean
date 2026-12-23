@@ -533,6 +533,8 @@ def parse (t : String) (cs : List Char) : Option V :=
   else if t = "BigUint" then (Leanto.Verification.decimal cs).map fun n => .ok (.big t n)
   else if t = "BigInt" then (Leanto.Verification.signed cs).map fun n => .ok (.big t n) else Option.none
 def collect (t : String) (vs : List V) : Option V := if t = "Vec" then .some (.vec vs) else if t = "String" then (vs.mapM char?).map .s else Option.none
+/-- What follows `c`, if a string starts with it. -/
+def strip (c : Char) : List Char → V | [] => .none | d :: cs => if d = c then .some (.s cs) else .none
 /-- `v.m::<ty>(…)`, for what takes no function. -/
 def method (v : V) (m ty : String) (vs : List V) : Option V :=
   let same := m = "clone" ∨ m = "as_ref" ∨ m = "to_vec" ∨ m = "as_bytes" ∨ m = "cloned"
@@ -569,7 +571,7 @@ def method (v : V) (m ty : String) (vs : List V) : Option V :=
   | .s cs, [] =>
     if same ∨ m = "to_string" ∨ m = "to_owned" then .some v else if m = "len" then .some (usize (bytes cs).length) else if m = "bytes" then .some (.it ((bytes cs).map fun (n : Nat) => .i "u8" (n : Int)))
     else if m = "chars" then .some (.it (cs.map .c)) else if m = "parse" then parse ty cs else Option.none
-  | .s cs, [.c c] => if m = "strip_prefix" then .some (match cs with | [] => .none | d :: cs => if d = c then .some (.s cs) else .none) else Option.none
+  | .s cs, [.c c] => if m = "strip_prefix" then .some (strip c cs) else Option.none
   -- (of ASCII, where a byte is a character)
   | .s cs, [.i "usize" k] => if m = "split_at" ∧ cs.all (·.toNat < 128) ∧ 0 ≤ k ∧ k ≤ cs.length then .some (.tup [.s (cs.take k.toNat), .s (cs.drop k.toNat)]) else Option.none
   | .vec xs, [] => if same then .some v else if m = "len" then .some (usize xs.length) else if m = "iter" then .some (.it xs) else Option.none
