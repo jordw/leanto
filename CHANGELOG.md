@@ -20,6 +20,28 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 Written at release, from `git log` since the last tag.
 
+## [0.10.1] - 2026-12-23
+
+`gen --to ts` is about twice as fast on a large model, and `gen` and `init`
+are clearer about what went wrong. Generated code is unchanged.
+
+### Fixed
+
+- **Proving TypeScript took a time for each exported function that grew with
+  the size of the file.** A function's name in the file is found by its
+  position now. On RaftKit, an example of 253 functions, with every proof
+  checked and no cache on 8 cores, `gen` takes 37 s instead of 71 s, in the
+  same 4.4 GB.
+- **`gen --require-spec` said only that a function has no spec** when specs
+  mention it in their hypotheses alone. It names those specs, and says how to
+  state what the function gives.
+- **With several languages, `gen` blamed the first one** for a function that
+  can't be translated to any. It names the function, and a language only
+  where that language is the reason.
+- **`leanto init --lang ts` in a project without a `package.json`** wrote none,
+  though its next steps named `npm run logic:gen`. It creates one with its
+  scripts.
+
 ## [0.10.0] - 2026-12-23
 
 The proof now reaches the generated text in all six languages: for each
