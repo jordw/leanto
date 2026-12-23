@@ -197,23 +197,25 @@ def differ (names : List String) (out name M : Expr) : Expr :=
     (mkApp2 (mkConst ``instHAppendOfAppend [0]) (toTypeExpr (List String)) (mkApp (mkConst ``List.instAppend [0]) str)) out (mkApp4 (mkConst ``List.map [0, 0]) t str name M)
   mkApp4 (mkConst ``Names.nodup_of) l (toExpr (names.map (·.toList))) (rflOf (toTypeExpr (List String)) l) (rflOf (mkConst ``Bool) (mkConst ``Bool.true))
 
-/-- The kernel's comparison, `<rb>.file_written`; and, for all languages with this configuration, that the program translates. -/
-def proveWritten (base kb rb : Name) (C A U : Expr) : MetaM Unit := do
+/-- The kernel's comparison, `<rb>.file_written`, beside which it checks `others`, which rest on nothing here; and, for all languages
+with this configuration, that the program translates. -/
+def proveWritten (base kb rb : Name) (C A U : Expr) (others : List TheoremVal) : MetaM Unit := do
   let refl := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true)
   let some (.defnInfo pv) := (← getEnv).find? (base ++ `prog) | throwError "no {base ++ `prog}"
   let mut tails := #[pv.value]
   while tails.back!.isAppOfArity ``List.cons 3 do tails := tails.push tails.back!.appArg!
   let args := #[C, A, U]
   let n := tails.size - 1
-  -- (what the names are is worked out again in each, and the kernel keeps what it worked out until the end of one: fewer take less
-  -- time and more memory)
-  let chunk := 40
+  -- (what the names are is worked out again in each: fewer functions make more work in all, and parts that end sooner side by side)
+  let chunk := 20
   let mut pf := mkAppN (mkConst ``written_nil) args
+  let mut parts := []
   for i in ((List.range ((n + chunk - 1) / chunk)).map (· * chunk)).reverse do
     let k := min chunk (n - i)
     let name := rb ++ (`written).appendIndexAfter i
-    Kernel.addThm { name, levelParams := [], type := isTrue (mkAppN (mkConst ``writtenUpTo) (args ++ #[toExpr k, tails[i]!])), value := refl }
+    parts := { name, levelParams := [], type := isTrue (mkAppN (mkConst ``writtenUpTo) (args ++ #[toExpr k, tails[i]!])), value := refl } :: parts
     pf := mkAppN (mkConst ``written_upTo) (args ++ #[toExpr k, tails[i]!, mkConst name, pf])
+  Kernel.addThms (others ++ parts)
   let lem := mkAppN (mkConst ``written_isSome) (args ++ #[mkConst (base ++ `prog)])
   let .forallE _ tD (.forallE _ tH tJ _) _ ← inferType lem | throwError "written_isSome: unexpected type"
   Kernel.addThm { name := rb ++ `file_written, levelParams := [], type := tH, value := pf }
@@ -249,28 +251,33 @@ def prove (L : Of) (T : Terms) (cfg : ToJS.Cfg) (base kb : Name) (st : St) (root
   let U ← decl `files (toTypeExpr (List Unit')) (toExpr T.files)
   let F ← decl `functions (mkApp (mkConst ``List [0]) L.fn) T.functions
   let A ← decl `agrees (mkConst ``Agrees) (T.agrees (known.map (·.2)) F)
-  let hW ← thm `world_ok (isTrue (mkApp (mkConst L.worldOk) W)) refl
-  proveWritten base kb rb C A U
+  let hW := mkConst (rb ++ `world_ok)
+  proveWritten base kb rb C A U [{ name := rb ++ `world_ok, levelParams := [], type := isTrue (mkApp (mkConst L.worldOk) W), value := refl }]
   smallLog s!"{L.code}: the kernel compared the file ({T.fns.list.length} functions) in {(← IO.monoMsNow) - t0} ms"
   -- what every root's theorem uses, once
   let file := [(`C, C), (`P, P), (`files, U), (`W, W), (`fns, F)] ++ known.toList
   let tFns := toTypeExpr (Table String)
   let facts := (`hM, mkApp3 (mkConst ``List.Mem.head [0]) tFns (toExpr T.fns) (toExpr (T.files.drop 1 |>.map (·.fns)))) :: T.facts (known.map (·.2)) hW
   let mut shared := []
-  for (n, v) in facts, type in ← asks L.textOk file (facts.map (·.1)) do shared := (n, ← thm n type v) :: shared
+  let mut batch : List TheoremVal := []
+  for (n, v) in facts, type in ← asks L.textOk file (facts.map (·.1)) do
+    shared := (n, mkConst (rb ++ n)) :: shared
+    batch := { name := rb ++ n, levelParams := [], type, value := v } :: batch
   -- the wrappers, all in one: what the names are is worked out once
   let (are, first, others, ok) := L.wrapped
   let calls := T.calls.map (·.2.2.1)
   let pre := T.callsWith (known.map (·.2)) W
   let mut wraps := []
   if !calls.isEmpty then
-    let mut pf ← thm `wrappers_ok (isTrue (mkAppN (mkConst are) (pre ++ #[F, listE T.callsT calls]))) refl
+    batch := { name := rb ++ `wrappers_ok, levelParams := [], type := isTrue (mkAppN (mkConst are) (pre ++ #[F, listE T.callsT calls])), value := refl } :: batch
+    let mut pf := mkConst (rb ++ `wrappers_ok)
     let mut rest := calls
     for (n, p, _, x) in T.calls do
       let tl := listE T.callsT (rest.drop 1)
       wraps := (n, p, mkAppN (mkConst first) (pre ++ #[F] ++ x ++ #[tl, pf])) :: wraps
       pf := mkAppN (mkConst others) (pre ++ #[F, rest.head!, tl, pf])
       rest := rest.drop 1
+  Kernel.addThms batch
   let vals := mkApp (mkConst ``List [0]) (mkConst L.val)
   let S := mkApp (mkConst L.holds) W
   let noHost := mkLambda `k .default (mkConst ``Nat) (mkLambda `vs .default vals (mkApp (mkConst ``Option.none [0]) (mkConst L.val)))

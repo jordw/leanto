@@ -15,6 +15,8 @@ step "Lean-side tests (tests/lean)"
 # (the longest first)
 { for f in tests/lean/FileMutantsTS*.lean $(ls tests/lean/*.lean | grep -v /FileMutantsTS); do
   echo "$f | cd dev && lake env lean /work/$f"; done; } | side_by_side
+step "proofs that the kernel checks side by side, and what a refused one leaves (tests/fixtures/small/SideBySide.lean)"
+(cd dev && env -u LEANTO_KERNEL lake env lean ../tests/fixtures/small/SideBySide.lean)
 step "relative links in tracked markdown (tests/links/check.py)"
 python tests/links/check.py
 step "the link checker itself, on synthesized anchors (tests/links/test_check.py)"

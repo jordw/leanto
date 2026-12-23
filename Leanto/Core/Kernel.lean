@@ -18,6 +18,28 @@ def addThm (t : TheoremVal) : CoreM Unit := do
   else
     addDecl (.thmDecl t)
 
+/-- Adds proved theorems of which none rests on another: the kernel checks each, as `addThm` has it do, up to `width` of them side by
+side. One is added only when the kernel has accepted it, in this same environment; if it doesn't accept one, `addThm` says why. -/
+def addThms (ts : List TheoremVal) (width : Nat := 8) : CoreM Unit := do
+  if ts.length < 2 || (← IO.getEnv "LEANTO_KERNEL") == some "skip" then ts.forM addThm; return
+  let env := (← getEnv).toKernelEnv
+  let opts := debug.skipKernelTC.set (← getOptions) false
+  let todo ← IO.mkRef ts.zipIdx
+  let next : IO (Option (TheoremVal × Nat)) := todo.modifyGet fun | [] => (none, []) | t :: ts => (some t, ts)
+  let rec work (n : Nat) (done : List Nat) : IO (List Nat) := do
+    let n + 1 := n | return done
+    let some (t, i) ← next | return done
+    match env.addDecl opts (.thmDecl t) with
+    | .ok _ => work n (i :: done)
+    | .error _ => work n done
+  let workers ← (List.range (min width ts.length)).mapM fun _ => IO.asTask (prio := .dedicated) (work ts.length [])
+  let mut accepted : Std.HashSet Nat := {}
+  for w in workers do for n in ← IO.ofExcept w.get do accepted := accepted.insert n
+  for (t, i) in ts.zipIdx do
+    -- (not later, on a thread of its own: an error is thrown here)
+    withOptions (Elab.async.set · false) do
+      if accepted.contains i then withOptions (debug.skipKernelTC.set · true) <| addDecl (.thmDecl t) else addThm t
+
 /-- An axiom that `n` rests on, other than Lean's three. `seen` holds the constants already found to
 rest on none: a gen audits every theorem it adds, and each rests on those before it, so walking them
 all again each time (`collectAxioms`) is quadratic. -/

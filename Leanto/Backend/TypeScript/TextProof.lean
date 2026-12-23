@@ -134,12 +134,14 @@ partial def declareFile (C P : Expr) (kb : Name) (tails : Array Expr) (t : Tree)
   let chunk := 40
   let args := #[C, NE, Ns, FE, mkApp (mkConst ``reserved) FE]
   let mut pf := mkAppN (mkConst ``written_nil) args
+  let mut parts := []
   for i in ((List.range ((n + chunk - 1) / chunk)).map (· * chunk)).reverse do
     let k := min chunk (n - i)
     let name := kb ++ (`written).appendIndexAfter i
     let is := mkAppN (mkConst ``writtenUpTo) (args ++ #[toExpr k, tails[i]!])
-    Kernel.addThm { name, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) is (mkConst ``Bool.true), value := refl }
+    parts := { name, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) is (mkConst ``Bool.true), value := refl } :: parts
     pf := mkAppN (mkConst ``written_upTo) (args ++ #[toExpr k, tails[i]!, mkConst name, pf])
+  Kernel.addThms parts
   let mk := mkAppN (mkConst ``Linked.mk) #[C, P, F.getAppArgs[0]!, F.getAppArgs[1]!, F.getAppArgs[2]!, NE, Ns]
   let .forallE _ tFree (.forallE _ tH _ _) _ ← inferType mk | throwError "Linked.mk: unexpected type"
   Kernel.addThm { name := kb ++ `file_free, levelParams := [], type := tFree, value := refl }
