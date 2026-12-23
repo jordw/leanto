@@ -140,7 +140,6 @@ def field (v : Val) (f : String) : Option Val := match v with
 /-- `T { f: v, ..e }`: the fields of `e`, some with other values. -/
 def update (fs : List (String × Val)) (new : List (String × Val)) : List (String × Val) := fs.map fun (f, v) => (f, (new.lookup f).getD v)
 
-def natOf : Val → Option Nat | .nat n => .some n | .lit i => if 0 ≤ i then .some i.toNat else Option.none | _ => Option.none
 /-- The characters of a list. -/
 def chars : List Val → Option (List Char)
   | [] => .some []

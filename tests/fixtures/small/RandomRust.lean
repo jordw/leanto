@@ -3,7 +3,8 @@ import tests.fixtures.small.Cover
 /-!
 # The model of Rust, against rustc
 
-Functions made at random, of what gen writes, that call rt.rs, each other and functions that the host passes in.
+Functions made at random, of what gen writes, that call rt.rs, each other and functions that the host passes in; and some that are
+chosen, so that every branch of the model is taken (Cover.lean).
 `lean --run RandomRust.lean <n>` writes them as a program that fails if a call of one gives anything but what the model says of
 the function that `readFn` reads its text as.
 -/
@@ -235,6 +236,7 @@ pub struct Rec { a: Nat, s: String }
 pub enum Plain { Red, Green, Blue }
 #[derive(Clone)]
 pub enum Shape { Dot, Circle { r: Nat }, Box { w: Nat, h: Nat } }
+pub struct Mark;
 trait Shown { fn shown(&self) -> String; }
 fn all<'a, T: Shown + 'a>(xs: impl Iterator<Item = &'a T>) -> String { format!("[{}]", xs.map(|x| x.shown()).collect::<Vec<_>>().join(", ")) }
 macro_rules! plainly { ($($t:ty)*) => { $(impl Shown for $t { fn shown(&self) -> String { self.to_string() } })* } }
@@ -260,37 +262,30 @@ fn is<T: Shown>(wrong: &mut u32, name: &str, want: &str, f: impl FnOnce() -> T) 
 }
 "#
 
-/-- The branches of the model that no program here takes yet. A new one isn't to be added: a program that takes it is.
-(`natOf` is called by nothing.) -/
-def notYet : List String := [
-  "set: []",
-  "like: 64",
-  "width: .some 16",
-  "wrapping: .some 16",
-  "method: .some v",
-  "method: .some v (2)",
-  "method: .some (.bool true) (3)",
-  "method: .some v (4)",
-  "method: .some (.bool false) (3)",
-  "field: f.toNat?.bind (vs[·]?)",
-  "natOf: .some n",
-  "natOf: .some i.toNat",
-  "rt: .some (.arr xs) (2)",
-  "rt: .some (.list (.list xs :: ys))",
-  "rt: .some (.arr (ys ++ [.arr xs]))",
-  "rt: .some (.data [\"rt\", \"Node\"] [(\"size\", s), (\"key\", k), (\"val\", v), (\"left\", l), (\"right\", r)])",
-  "static: (signed s.toList).map .int",
-  "static: .some (.arr xs)",
-  "static: .some .leaf",
-  "global: .some (.data p [])",
-  "Pat.run: .some (.some []) (2)",
-  "Pat.run: .some Option.none",
-  "Pat.run: []",
-  "typed: like (.u w 0) v",
-  "typed: .some v",
-  "eval: (evals n M ρ es).bind fun (vs, ρ) => .some (.val (.tuple vs) ρ)",
-  "eval: .some (.val .unit ρ) (2)",
-  "stmts: stmts n M ((x, .unit) :: ρ) ss last"]
+/-- Functions that take the branches of the model that the random ones don't: what each gives, and its body. -/
+def chosen : List (T × List String) := [
+  (.nat, ["let x: u16 = 3;", "let y: u16 = v as u16;", "let z: u16 = a.to_u16_wrapping();", "Nat::from((x.wrapping_mul(y) ^ z ^ 65535u16) as u64)"]),
+  (.nat, ["let k: usize = 1;", "xs[k].clone()"]),
+  (.nat, ["xs[0].clone()"]),
+  (.str, ["s.to_string()"]),
+  (.arr, ["rt::Array::from(xs.to_vec())"]),
+  (.arr, ["rt::Array::from(rt::into_vec(xs))"]),
+  (.nat, ["let m: rt::Map<Nat, String> = rt::Map::new();", "if m.is_empty() { a } else { b }"]),
+  (.str, ["let m: rt::Map<Nat, String> = rt::node(Nat::from(1), a, s, rt::Map::new(), rt::Map::new());",
+    "if m.is_empty() || !m.node().left.is_empty() { \"\".to_owned() } else { m.node().val.clone() + &m.node().key.to_string() + &m.node().size.to_string() }"]),
+  (.nat, ["let l: rt::Map<Nat, bool> = rt::node(Nat::from(1), a, q, rt::Map::new(), rt::Map::new());",
+    "let m: rt::Map<Nat, bool> = rt::node(Nat::from(2), b, true, l, rt::Map::new());", "if m.node().left.node().val { m.node().left.node().key.clone() } else { m.node().key.clone() }"]),
+  (.str, ["let t: (Nat, String) = (a, s);", "t.0.to_string() + &t.1"]),
+  (.list, ["let ls: rt::List<rt::List<Nat>> = rt::cons(l0.clone(), rt::cons(rt::reverse(l0), rt::List::new()));", "if q { ls.head().clone() } else { ls.nth(1).clone() }"]),
+  (.arr, ["let ys: rt::Array<rt::Array<Nat>> = rt::push(xs.clone(), rt::push(rt::push(a, xs), rt::Array::new()));", "if q { ys[0].clone() } else { ys[1].clone() }"]),
+  (.int, ["Int::lit(\"-123456789012345678901234567890\") + &i"]),
+  (.nat, ["let m: Mark = Mark;", "a"]),
+  (.nat, ["match &o {", "    None => a,", "    Some(x) => x.clone(),", "}"]),
+  (.nat, ["match &o {", "    Some(_) => a,", "    None => b,", "}"]),
+  (.nat, ["if let Some(x) = &o {", "    return x.clone();", "}", "a"]),
+  (.nat, ["let x: Nat;", "if q {", "    x = a;", "} else {", "    x = b;", "}", "x"])]
+/-- The branches of the model that nothing can take, and why. -/
+def never : List (String × String) := [("set: []", "`stmts` gives a value only to a variable that there is")]
 
 def main (args : List String) : IO UInt32 := do
   let n := (args.head?.bind String.toNat?).getD 300
@@ -299,13 +294,15 @@ def main (args : List String) : IO UInt32 := do
   let mut taken : Std.HashSet Nat := {}
   let mut calls : Array String := #[]
   IO.println start
-  for i in List.range n do
+  let head (i : Nat) (t : T) := s!"fn f{i}({", ".intercalate (params.map fun (x, t) => s!"mut {x}: {t.rust}")}, {callbacks}) -> {t.rust} \{"
+  for i in List.range (n + chosen.length) do
     let make : G (List String × T × List (List (Val × String) × List Nat)) := do
+      if let some (t, b) := chosen[i - n]? then if n ≤ i then
+        return (["\n".intercalate (head i t :: inner b ++ ["}"])], t, ← (List.range 12).mapM fun _ => return (← params.mapM (value ·.2), [0, 2]))
       let t ← pick types; let s ← pick types
       let loops ← [t, s].zipIdx.mapM fun (t, k) => return (s!"l{i}_{k}", ← loopFn s!"l{i}_{k}" t, t)
       let b ← body { vars := params, loops := loops.map fun (n, _, t) => (n, t) } 3 t true
-      let head := s!"fn f{i}({", ".intercalate (params.map fun (x, t) => s!"mut {x}: {t.rust}")}, {callbacks}) -> {t.rust} \{"
-      return (loops.map (·.2.1) ++ ["\n".intercalate (head :: inner b ++ ["}"])], t, ← (List.range 5).mapM fun _ => return (← params.mapM (value ·.2), [← upto 2, 2 + (← upto 2)]))
+      return (loops.map (·.2.1) ++ ["\n".intercalate (head i t :: inner b ++ ["}"])], t, ← (List.range 5).mapM fun _ => return (← params.mapM (value ·.2), [← upto 2, 2 + (← upto 2)]))
     let ((texts, _, argss), g') := make.run g
     g := g'
     let mut fns := []
@@ -322,11 +319,11 @@ def main (args : List String) : IO UInt32 := do
         taken := taken.insertMany hits
         known := known + 1
         calls := calls.push s!"is(wrong, \"f{i}\", {value.quote w}, || f{i}({", ".intercalate (vs.map (·.2) ++ ks.map (hostText[·]!))}));"
-  -- (the list is of what these programs take: others, of another number or seed, may miss a branch that is rare)
+  -- (fewer programs, or others, may miss a branch that is rare)
   let missed := (Covered.rules.filter (!taken.contains ·.at_)).length
   IO.eprintln s!"the programs take {Covered.rules.length - missed} of the {Covered.rules.length} branches of RustModel.lean"
   if n == 400 && args.length == 1 then
-    let wrong := Small.Cover.wrong "Leanto/Backend/Rust/RustModel.lean" Covered.rules taken notYet
+    let wrong := Small.Cover.wrong "Leanto/Backend/Rust/RustModel.lean" Covered.rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1
   -- a model that says nothing is not one that agrees
@@ -336,5 +333,5 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"fn part{k}(wrong: &mut u32) \{\n{"\n".intercalate ((calls.toList.drop (50 * k)).take 50)}\n}"
   IO.println "fn main() {\nstd::panic::set_hook(Box::new(|_| {}));\nlet mut wrong = 0;"
   for k in List.range (calls.size / 50 + 1) do IO.println s!"part{k}(&mut wrong);"
-  IO.println s!"if wrong > 0 \{ eprintln!(\"\{wrong} wrong\"); std::process::exit(1); }\nprintln!(\"the model gives what rustc's program gives: {known} calls of {n} functions\");\n}"
+  IO.println s!"if wrong > 0 \{ eprintln!(\"\{wrong} wrong\"); std::process::exit(1); }\nprintln!(\"the model gives what rustc's program gives: {known} calls of {n + chosen.length} functions\");\n}"
   return 0
