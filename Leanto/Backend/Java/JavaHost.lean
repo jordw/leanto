@@ -1,6 +1,6 @@
 import Leanto.Backend.Dyn.Classes
 import Leanto.Backend.Java.JavaChecks
-import Leanto.Backend.Java.JavaRuntime
+import Leanto.Backend.Java.JavaRt
 /-!
 # What a call of a method in a Java file gives
 
@@ -28,24 +28,8 @@ theorem isBad_eq {qs : List X} {q} (h : isBad qs q = true) : orAll qs = some q :
 
 /-! ## The records -/
 
-/- source: Leanto/Backend/Java/Rt.java
-  public record Pair<A, B>(A first, B second) {}
-
-  /** An optional value that is there, when the value itself can be `null`. */
-  public record Some<A>(A val) {}
-
-  /** A map that is not empty, a balanced tree; `null` is the empty map. */
-  public record Map<K, V>(BigInteger size, K key, V val, Map<K, V> left, Map<K, V> right) {}
-
-  /** A set: a map's keys, in order. */
-  public record Set<A>(Map<A, Boolean> tree) {}
--/
-/- source: Leanto/Backend/Java/Rt.java
-  /** A list that is not empty; `null` is the empty list. */
-  public record List<A>(A head, List<A> tail) implements Iterable<A> {
--/
-/-- Those of Rt.java. -/
-def rtClasses : List Cls := [plainCls "Rt.List" ["head", "tail"], plainCls "Rt.Pair" ["first", "second"], plainCls "Rt.Some" ["val"], plainCls "Rt.Map" ["size", "key", "val", "left", "right"], plainCls "Rt.Set" ["tree"]]
+/-- Those of Rt.java, read from it. -/
+def rtClasses : List Cls := Rt.classes
 /-- The record that a file has for these fields of the type `d` keeps what it is given, is of the type's interface, and its checks are those
 of the fields' types. -/
 def classOk (W : W) (cs : List Cls) (d : Data) (f : String) (fs : List (String × Ty)) : Bool := match findC cs f with

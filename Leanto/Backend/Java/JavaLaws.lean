@@ -313,8 +313,8 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
   · cases ty_is rfl ht rfl; meth_ints; cases ho; exact ⟨_, hx _ nofun rfl, .int⟩
   · cases ty_is rfl ht rfl; meth_ints; cases ho; exact ⟨_, hx _ nofun rfl, .int⟩
   · cases ty_is rfl ht rfl; fn_nats; cases ho; exact ⟨_, hx _ rfl, by rw [natSub_correct]; exact .nat⟩
-  · cases ty_is rfl ht rfl; fn_nats; cases ho; exact ⟨_, hx _ rfl, by rw [natDiv_correct]; exact .nat⟩
-  · cases ty_is rfl ht rfl; fn_nats; cases ho; exact ⟨_, hx _ rfl, by rw [natMod_correct]; exact .nat⟩
+  · cases ty_is rfl ht rfl; fn_nats; cases ho; exact ⟨_, hx _ (ite_eq_left ⟨Int.natCast_nonneg _, Int.natCast_nonneg _⟩), by rw [natDiv_correct]; exact .nat⟩
+  · cases ty_is rfl ht rfl; fn_nats; cases ho; exact ⟨_, hx _ (ite_eq_left ⟨Int.natCast_nonneg _, Int.natCast_nonneg _⟩), by rw [natMod_correct]; exact .nat⟩
   · cases ty_is rfl ht rfl; fn_ints; cases ho; exact ⟨_, hx _ rfl, .int⟩
   · -- intMod
     cases ty_is rfl ht rfl

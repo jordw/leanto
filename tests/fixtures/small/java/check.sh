@@ -13,7 +13,7 @@ fi
 mkdir -p $out/leanto; cp Leanto/Backend/Java/Rt.java $out/leanto/
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/ops.json $out/ops.json; else dev lake env lean --run ../tests/fixtures/small/Vectors.lean > $out/ops.json; fi; } || { head -c 2000 $out/ops.json; exit 1; }
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/samples.json $out/samples.json; else dev lake env lean --run ../tests/fixtures/small/SampleVectors.lean > $out/samples.json; fi; } || { head -c 2000 $out/samples.json; exit 1; }
-# At once: the generated code, that the model that the proofs are about gives what Java gives (methods made at random), and that
+# At once: the generated code, that the model that the proofs are about gives what Java gives (methods made at random, and Rt.java's), and that
 # leanto reads Java as javac's own parser does
 bash -c "cd $out && javac --release 21 -Xlint:all -Werror -d cls leanto/*.java gen/*.java && javac --release 21 -cp cls -d cls ../../tests/fixtures/small/java/Json.java ../../tests/fixtures/small/java/Check.java && java -cp cls Check ." & a=$!
 { m=.lake/java-model; rm -rf $m; mkdir -p $m/leanto && cp Leanto/Backend/Java/Rt.java $m/leanto/ &&
@@ -22,5 +22,7 @@ bash -c "cd $out && javac --release 21 -Xlint:all -Werror -d cls leanto/*.java g
   { read random 12000 > $r/random.txt & read files 300 "$PWD"/$out/gen/*.java > $r/files.txt && wait $!; } &&
   inside=$(for p in tree code util; do echo "--add-exports jdk.compiler/com.sun.tools.javac.$p=ALL-UNNAMED"; done) &&
   javac $inside -d $r/cls tests/fixtures/small/java/Read.java && java $inside -cp $r/cls Read $r/random.txt 1000 && java $inside -cp $r/cls Read $r/files.txt 400; } & c=$!
-failed=0; for p in $a $b $c; do wait $p || failed=1; done
+{ t=.lake/java-rt; rm -rf $t; mkdir -p $t/leanto && cp Leanto/Backend/Java/Rt.java $t/leanto/ &&
+  dev lake env lean --run ../tests/fixtures/small/RandomRtJava.lean "$PWD/$t" && (cd $t && javac -nowarn -d cls leanto/Rt.java Main.java && java -cp cls Main); } & d=$!
+failed=0; for p in $a $b $c $d; do wait $p || failed=1; done
 [ $failed = 0 ]

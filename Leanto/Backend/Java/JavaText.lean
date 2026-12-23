@@ -4,7 +4,7 @@ import Leanto.Backend.Java.JavaFile
 
 `proveText` reads the text of a generated file and has the kernel compare its methods and records with those that the proofs are
 about (JavaHost.lean). The theorem `f.java.file` is then about the methods and records that the text means (JavaFile.lean), with
-Rt.java's as the model has them.
+Rt.java's as they are in it (JavaReal.lean).
 -/
 namespace Leanto.Backend.Java
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
@@ -117,7 +117,7 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
   let taken (known : Array Expr) := mkApp2 (mkConst ``Tree.taken) F known[1]!
   let thms ← Text.prove
     { code := `java, lang := ``javaLang, val := ``Dyn.Val, holds := ``Tree.holds, world := ``Dyn.W, worldOk := ``Dyn.W.okTypes, fn := mkConst ``Fun
-      textOk := ``Tree.text_ok, wrapped := (``Dyn.Tree.areWrappers, ``Dyn.Tree.areWrappers.head, ``Dyn.Tree.areWrappers.tail, ``Tree.wrapped_ok) }
+      textOk := ``Tree.text_ok, wrapped := (``Dyn.Tree.areWrappers, ``Dyn.Tree.areWrappers.head, ``Dyn.Tree.areWrappers.tail, ``Tree.wrapped_ok), real := some ``Real.real_ok }
     { fns := .of w.fns, world := mkAppN (mkConst ``Dyn.Tree.world) #[sp, words, types, fns, sigs], sigs := .of w.sigs
       known := [(`cx, mkForall `u .default (mkConst ``Unit') (mkForall `f .default str (mkConst ``Dyn.Tree.Cx)), mkAppN (mkConst ``Dyn.Tree.unit) #[sp, words, types, sigs]),
         (`cs, toTypeExpr (List Cls), toExpr found.classes)]
