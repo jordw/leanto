@@ -103,27 +103,46 @@ def beam():
     return ('<svg class="beam" viewBox="0 0 1120 204" role="img" aria-label="Step 1, simplify, is proved for every function. Step 2, translate, is proved once for all functions. Step 3, write the file, is proved for every function." stroke-linecap="round">'
             + posts + solid + '<g stroke="none">' + label(xs[0], xs[1], "Proved for every function", "#1c1108", 6)
             + label(xs[1], xs[2], "Proved once, for all functions", "#1c1108", 6) + label(xs[2], xs[3], "Proved for every function", "#1c1108", 6) + "</g></svg>")
-KEYWORDS = ("theorem partial def structure inductive where match with induction unless do throwError export interface readonly function while if else "
+KEYWORDS = ("const theorem partial def structure inductive where match with induction unless do throwError export interface readonly function while if else "
             "return true false class self raise while is None not or and end private loop let mut pub struct fn func type for range public static "
             "record new throw nil null").split()
 def highlight(m):
     # comments and keywords, in the text of a <pre> that is already escaped
-    pat = r"(/--.*?-/|/\*.*?\*/|&quot;&quot;&quot;.*?&quot;&quot;&quot;|--[^\n]*|//[^\n]*|(?m:^[ ]*# [^\n]*))|(?<![\w.@#&])(" + "|".join(sorted(set(KEYWORDS))) + r")(?![\w;:])"
-    text = re.sub(pat, lambda k: f'<span class="{"c" if k.group(1) else "k"}">{k.group(0)}</span>', m.group(2), flags=re.S)
+    pat = r"(/--.*?-/|/\*.*?\*/|&quot;&quot;&quot;.*?&quot;&quot;&quot;|--[^\n]*|//[^\n]*|(?m:^[ ]*# [^\n]*))|(&quot;(?:(?!&quot;)[^\n])*&quot;)|(?<![\w.@#&])(" + "|".join(sorted(set(KEYWORDS))) + r")(?![\w;:])"
+    text = re.sub(pat, lambda k: k.group(0) if k.group(2) else f'<span class="{"c" if k.group(1) else "k"}">{k.group(0)}</span>', m.group(2), flags=re.S)
     return m.group(1) + text + m.group(3)
 def nav(current):
     links = [f'<a class="home" href="index.html">{mark}leanto</a>'] + [
         f'<a href="{n}.html"{" aria-current=page" if n == current else ""}>{t}</a>'
         for n, t in PAGES[1:]]
     return '<nav class="sitenav" aria-label="Demos">' + "".join(links) + "</nav>"
-# Under each demo's title: what is proved of it (the claim's first sentence), what isn't, and the Lean it is made from
-SOURCE = {"billing": "apps/billing/Billing", "raft": "Examples/Raft.lean", "paxos": "Examples/Paxos.lean", "orset": "Examples/ORSet.lean",
-          "flags": "Examples/FeatureFlags.lean", "money": "Examples/Money.lean", "validators": "Examples/Validators.lean", "semver": "Examples/Semver.lean"}
-def proof(current):
-    proved, rest = claims[current].split(". ", 1)
-    assert (root / SOURCE[current]).exists(), SOURCE[current]
-    return (f'<p class="proof"><strong>Proved in Lean:</strong> {proved[0].lower() + proved[1:] if current != "validators" else proved}. {rest} '
-            f'<a href="https://github.com/jordw/leanto/blob/main/{SOURCE[current]}">Lean source</a></p>')
+# Under each demo's title: a function that the page runs, in Lean and as leanto wrote it, and a rule proved of it.
+# Lean file, function, its TypeScript (file, start, end), the rule in words, its file and statement. (start::end, as in source)
+TS = ".lake/pagesgen/ts/Examples/"
+CODE = {
+    "billing": ("apps/billing/Billing/Invoice.lean", "^@.leanto. def refund ::refunded := inv", (".lake/pagesgen/billing/ts/Billing.ts", "^export function refundCore::^}"),
+        "An invoice never refunds more than was paid.", "apps/billing/Specs/Billing.lean", "^def RefundsOk::→ RefundsOk a'"),
+    "raft": ("Examples/Raft.lean", "^@.leanto. def Node.restart::with currentTerm", (TS + "Raft.ts", "^export function Node_restartCore::^}"),
+        "At most one leader per term, however often nodes crash, as long as they keep their term, vote and log.", "Specs/Raft.lean", "^def electionSafety ::→ i = j"),
+    "paxos": ("Examples/Paxos.lean", "^def onPrepare::^  . none =>", (TS + "Paxos.ts", "^function onPrepare::^}"),
+        "No two nodes ever choose different values.", "Specs/Paxos.lean", "^def agreement ::→ v = w"),
+    "orset": ("Examples/ORSet.lean", "^@.leanto. def State.merge::removed := a.removed", (TS + "ORSet.ts", "^export function State_mergeCore|^export function State_merge::^}"),
+        "Replicas can merge in any order and end up with the same set.", "Specs/ORSet.lean", "^def mergeComm::^def mergeAssoc"),
+    "flags": ("Examples/FeatureFlags.lean", "^@.leanto. def bucket::^  bucket flag userId < percent", (TS + "FeatureFlags.ts", "^export function bucket::^  return bucket.flag, userId. < percent;\\n}"),
+        "Raising the percentage never takes the feature away from anyone.", "Specs/FeatureFlags.lean", "^def monotone ::userId q = true"),
+    "money": ("Examples/Money.lean", "^@.leanto. def format::^  sign", (TS + "Money.ts", "^export function format::^}"),
+        "Every formatted amount parses back to the same number of cents.", "Specs/Money.lean", "^def roundTrip::some x"),
+    "validators": ("Examples/Validators.lean", "^@.leanto. def luhnValid::% 10 == 0", (TS + "Validators.ts", "^export function luhnValid::^}"),
+        "Changing any one digit of a valid number makes it invalid.", "Specs/Validators.lean", "^def luhnDetectsSubstitution::b :: post.. = false"),
+    "semver": ("Examples/Semver.lean", "^@.leanto. def Version.compare::comparePre p q", (TS + "Semver.ts", "^export function Version_compareCore::^}"),
+        "A prerelease always ranks below its release.", "Specs/Semver.lean", "^def prereleaseBelowRelease::= .lt"),
+}
+def code(current):
+    lean, fn, (ts, tsfn), rule, spec, stmt = CODE[current]
+    link = lambda f: f'<a href="https://github.com/jordw/leanto/blob/main/{f}">{f}</a>'
+    return (f'<section class="code" aria-label="The code"><div><div class="bar"><span>Lean</span>{link(lean)}</div><pre>/*SRC:{lean}::{fn}*/</pre></div>'
+            f'<div><div class="bar"><span>TypeScript that leanto wrote, running on this page</span></div><pre>/*SRC:{ts}::{tsfn}*/</pre></div>'
+            f'<div class="rule"><div class="bar"><span><strong>✓ Proved</strong> {rule}</span>{link(spec)}</div><pre>/*SRC:{spec}::{stmt}*/</pre></div></section>')
 
 def source(m):
     # /*SRC:path*/, /*SRC:path:a-b*/ (lines a..b) or /*SRC:path::START::END*/
@@ -150,6 +169,7 @@ for name, _ in PAGES:
     if name in missing: continue
     src = demo / ("index.html" if name == "index" else f"{name}/page.html")
     page = src.read_text()
+    if name in CODE: page = page.replace("<!--CODE-->", code(name))
     page = re.sub(r"/\*SRC:([^:*]+)(?::(\d+-\d+)|::([^*]+?)::([^*]+?))?\*/", source, page)
     assert "/*SRC:" not in page, f"{name}: a /*SRC:...*/ marker was not understood (a pattern cannot contain *)"
     page = page.replace("/*VERSION*/", version).replace("/*LEAN*/", lean)
@@ -171,7 +191,8 @@ for name, _ in PAGES:
             for i, (lang, code) in enumerate(samples)))
         page = re.sub(r"(<pre(?! class=\"plain\")[^>]*>)(.*?)(</pre>)", highlight, page, flags=re.S)
     else:
-        page = page.replace("<!--NAV-->", nav(name)).replace("<!--PROOF-->", proof(name))
+        page = page.replace("<!--NAV-->", nav(name))
+        page = re.sub(r'(<section class="code".*?</section>)', lambda m: re.sub(r"(<pre>)(.*?)(</pre>)", highlight, m.group(1), flags=re.S), page, flags=re.S)
     page = page.replace("/*COMMON*/", common)
     page = page.replace("/*LOADER*/", loader, 1).replace("/*BUNDLE:billing*/", billing, 1).replace("/*BUNDLE*/", bundle, 1)
     if not page.lstrip().lower().startswith("<!doctype"):

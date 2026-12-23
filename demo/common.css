@@ -99,12 +99,19 @@ details[open] > summary { margin-bottom: 12px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* The site at night (demo/home.css has the same colours), the logo in the
-   navigation, and what is proved of each demo. */
+   navigation, and each demo's code under its title. */
 :root[data-theme="dark"] { --bg:#11161d; --panel:#11161d; --ink:#f1ece3; --muted:#a9b2bc; --rule:#2a343f; --accent:#d08a45; --warn:#f0743a; --good:#7fc99a; --soft:#0b0f14 }
 .sitenav { align-items:center; font-size:14px; padding-bottom:14px; border-bottom:1px solid var(--rule) }
 .sitenav .home { display:flex; align-items:center; gap:9px; font-size:22px; letter-spacing:-.03em }
 .sitenav .home svg { width:32px; height:32px }
 .sitenav [aria-current] { box-shadow:0 4px 0 -1px var(--accent) }
-.proof { margin:4px 0 0; max-width:80ch; font-size:14px; color:var(--muted) }
-.proof strong { color:var(--good) }
-.proof a { white-space:nowrap; margin-left:6px }
+.code { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:2px }
+.code>div { background:var(--soft); min-width:0 }
+.code .rule { grid-column:1/-1 }
+.code .bar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 16px; padding:8px 12px; border-bottom:1px solid var(--rule); font-size:13px; color:var(--muted) }
+.code .rule .bar span { color:var(--ink) }
+.code strong { color:var(--good); margin-right:6px }
+.code .bar a { color:var(--muted); font-size:12px }
+.code pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:260px; overflow-y:auto }
+.k { color:var(--accent) } .c { color:#86919d }
+@media (max-width:820px) { .code { grid-template-columns:minmax(0,1fr) } }
