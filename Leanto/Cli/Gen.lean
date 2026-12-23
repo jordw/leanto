@@ -63,7 +63,41 @@ structure Opts where
   deps : List DepInfo := []
   cross : List DepBuild := []
 
-/-- What the files of one language are. -/
+/-- The characters of an identifier. -/
+def identChar (c : Char) : Bool := c.isAlphanum || c == '_'
+
+/-- `text` with each occurrence of `path` that ends an identifier (the next
+character is not an identifier character) replaced by `repl`. -/
+partial def replacePath (text path repl : String) : String :=
+  let p := path.toList
+  let rec go : List Char → List Char → List Char
+    | [], acc => acc.reverse
+    | cs@(c :: rest), acc =>
+      if cs.take p.length == p && !((cs.drop p.length).head?.map identChar).getD false then
+        go (cs.drop p.length) (repl.toList.reverse ++ acc)
+      else go rest (c :: acc)
+  if p.isEmpty then text else String.ofList (go text.toList [])
+
+/-- A file's text, for the proof about it. -/
+structure Printed where
+  text : String
+  /-- The module that it is the file of, by its parts. -/
+  m : List String
+  o : Opts
+  cfg : ToJS.Cfg
+  /-- What the theorems of the core are named after, and which of its checks languages share (`cfgKey`). -/
+  base : Name
+  key : Name
+  st : St
+  roots : List Name
+  pubRoots : List Name
+  /-- The exported functions' public names, by those in the core. -/
+  pub : List (String × String)
+  /-- The files that it calls. -/
+  deps : List Text.Dep
+
+/-- A language: all that `gen` asks of it. A question that has another answer in one language is a field here, not a comparison
+with its `code` in `gen`. -/
 structure Target where
   code : String
   name : String
@@ -79,6 +113,36 @@ structure Target where
   /-- The files for the module with these parts of its name, the runtime's among them, and each
   exported function's public name by its core name (what the printer computed for `--emit-schema`). -/
   files : Opts → List String → St → List Name → MetaM (List (String × String) × List (String × String × List String))
+  /-- Proves the file's text: the functions with a theorem, and what of the file is not as the proofs say. -/
+  prove : Printed → MetaM (List Name × List String)
+  /-- The file may be without a host twin that the host has no need of, which has no theorem then. -/
+  leavesOutTwins : Bool := false
+  /-- For the files that call this one: the names that it has the core's functions under, and what no variable of it is called.
+  The last argument is the exported functions' public names. -/
+  names : Opts → List String → St → List Name → List String → MetaM (List (String × String) × List String)
+  /-- How the file of the module `m` names that of `dm`: `refer o m dm`. -/
+  refer : Opts → List String → List String → String
+  /-- What is before a name of the dependency, where a file calls it. -/
+  qualifier : Opts → DepInfo → String
+  /-- The name of a public operation's core in its own file, by its public name and the file's text: the wrapped core when the file
+  defines one, else the public name itself (host and core signatures agree). -/
+  coreName : String → String → String
+  /-- How a dependency's operation can be called in a file before its calls are pointed at the dependency's: the first that is there is it. -/
+  callNames : String → List String := fun plain => [plain]
+  /-- A type's variants have names of their own beside the type's. -/
+  variantsNamed : Bool := false
+  /-- Points a file beside the module's own at the dependencies' (`replacesFor`'s pairs, the file's path and its text). -/
+  repoint : Opts → List String → List (String × String) → String → String → String := fun _ _ _ _ text => text
+  /-- The public name that an exported function's plain name gives: the printer's own transform (what it hands `freeName`, before any
+  renaming that would silently give one Lean name another's public name). -/
+  publicName : String → String
+  /-- The name that a type gives: the printer's own transform (`Schema.typeNames` reads the same functions). -/
+  typeName : Name → String
+  /-- The files that several modules in one directory share, for all of them. -/
+  shared : Name → System.FilePath → List (String × String) → IO (Except String (List (String × String))) := fun _ _ files => return .ok files
+  /-- The language's own options: what the first argument, and those that belong to it, set, and the arguments after them. -/
+  option : List String → Opts → Option (Opts × List String) := fun _ _ => none
+  usage : String := ""
 
 def up (parts : List String) : String := String.join (parts.drop 1 |>.map fun _ => "../")
 def path (parts : List String) : String := "/".intercalate parts
@@ -97,59 +161,43 @@ def relParts (fromParts toParts : List String) : String :=
   let down := (ups ++ toParts.drop common)
   if ups.isEmpty then "./" ++ "/".intercalate down else "/".intercalate down
 
+/-- Whether `s` is somewhere in `text`. -/
+def has (text s : String) : Bool := (text.splitOn s).length > 1
+
 def tsExt (o : Opts) : String := match o.tsImports with | "js" => ".js" | "bare" => "" | _ => ".ts"
 /-- How the TypeScript file of the module `m` names the runtime. -/
 def tsRt (o : Opts) (m : List String) : String := (if m.length > 1 then up m else "./") ++ "rt" ++ tsExt o
 /-- How the TypeScript file of the module `m` names that of `dm`. -/
 def tsImport (o : Opts) (m dm : List String) : String := relParts m.dropLast (dm.dropLast ++ [dm.getLastD "x" ++ tsExt o])
-/-- The TypeScript files that the module `m`'s imports, for the proof about its text: `i` is the language's place in the builds. -/
-partial def tsDeps (o : Opts) (i : Nat) (m : List String) (bs : List DepBuild) : List TypeScript.Dep := bs.filterMap fun b => do
-  let dm := b.module.components.map toString
-  let (_, text) ← (← b.results[i]?).2.1.head?
-  let (ns, cs, _) := (b.names.lookup "ts").getD ([], [], [])
-  return .mk (tsImport o m dm) text ns cs (tsDeps o i dm b.subs)
-
 /-- The modules that a crate's file names, by their paths. -/
 def rsPath (m : List String) : List String := "crate" :: m.map (fun s => Rust.safe (Ruby.snake s))
-partial def rsDeps (i : Nat) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
-  let (_, text) ← (← b.results[i]?).2.1.head?
-  let (ns, cs, used) := (b.names.lookup "rs").getD ([], [], [])
-  return .mk (Rust.joined (rsPath (b.module.components.map toString))) text ns cs used (rsDeps i b.subs)
-
 /-- The package that the file of the module `m` is. -/
 def goPackage (o : Opts) (m : List String) : String := s!"{o.goModule}/{path (m.map fun s => s.toLower.replace "_" "")}"
-partial def goDeps (o : Opts) (i : Nat) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
-  let (_, text) ← (← b.results[i]?).2.1.head?
-  let (ns, cs, used) := (b.names.lookup "go").getD ([], [], [])
-  return .mk (goPackage o (b.module.components.map toString)) text ns cs used (goDeps o i b.subs)
-
 /-- The modules that a Python file names, by their paths. -/
 def pyPath (m : List String) : String := ".".intercalate (m.map fun s => Python.safe (Ruby.snake s))
-partial def pyDeps (i : Nat) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
-  let (_, text) ← (← b.results[i]?).2.1.head?
-  let (ns, cs, used) := (b.names.lookup "py").getD ([], [], [])
-  return .mk (pyPath (b.module.components.map toString)) text ns cs used (pyDeps i b.subs)
-
 /-- The Ruby files that a file loads, by their paths. -/
 def rbPath (m : List String) : String := "/".intercalate (m.map Ruby.snake)
-partial def rbDeps (i : Nat) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
-  let (_, text) ← (← b.results[i]?).2.1.head?
-  let (ns, cs, used) := (b.names.lookup "rb").getD ([], [], [])
-  return .mk (rbPath (b.module.components.map toString)) text ns cs used (rbDeps i b.subs)
+/-- The Ruby module that the file of the module `m` defines, as others name it. -/
+def rbModule (o : Opts) (m : List String) : String := "::" ++ "::".intercalate (o.rbNamespace ++ m.map Ruby.constant) ++ "::"
 
 /-- A Java file's package and its class. -/
 def javaPath (o : Opts) (m : List String) : List String × String :=
   let package := o.javaPackage ++ m.dropLast.map fun s => Java.safe s.toLower
   (if package.isEmpty then ["gen"] else package, Java.typeName (m.getLastD "Generated"))
 def javaClass (o : Opts) (m : List String) : String := let (p, c) := javaPath o m; ".".intercalate (p ++ [c])
-/-- The Java files that a file calls, by their classes. -/
-partial def javaDeps (o : Opts) (i : Nat) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
+/-- The files that the module `m`'s calls, for the proof about its text: `i` is the language's place in the builds. -/
+partial def Target.deps (t : Target) (o : Opts) (i : Nat) (m : List String) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
+  let dm := b.module.components.map toString
   let (_, text) ← (← b.results[i]?).2.1.head?
-  let (ns, cs, used) := (b.names.lookup "java").getD ([], [], [])
-  return .mk (javaClass o (b.module.components.map toString)) text ns cs used (javaDeps o i b.subs)
+  let (ns, cs, used) := (b.names.lookup t.code).getD ([], [], [])
+  return .mk (t.refer o m dm) text ns cs used (t.deps o i dm b.subs)
 
-/-- The languages whose file's text is proved: the kernel compares it with the trees that the proofs are about. -/
-def proved : List String := ["ts", "rs", "go", "py", "rb", "java"]
+/-- The functions' names in the file that a printer's `world` is of, and what else no variable is called. -/
+def namesOf (world : Option Check.World) (used : Check.World → List String) : List (String × String) × List String :=
+  ((world.map (·.fns)).getD [], (world.map used).getD [])
+
+partial def tsDep : Text.Dep → TypeScript.Dep
+  | .mk path text names calls _ deps => .mk path text names calls (deps.map tsDep)
 
 def ts : Target where
   code := "ts"; name := "TypeScript"; imports := `Leanto.Backend.TypeScript.TextProof; lang := ``Leanto.Verification.jsLang; ok := ``Leanto.Verification.ToJS.jsOK; suffix := `typescript
@@ -162,6 +210,17 @@ def ts : Target where
       s!"import * as {alias} from \"{tsImport o m dparts}\";\n"
     let text := String.join depImports ++ text
     return ([(path m ++ ".ts", "// Generated by leanto. Do not edit.\n" ++ text), ("rt.ts", TypeScript.rtText)], pub)
+  prove f := TypeScript.proveText f.text f.cfg f.base f.st f.roots f.pubRoots (key := f.key) (deps := f.deps.map tsDep) (rt := tsRt f.o f.m)
+  names _ _ st roots _ := return (TypeScript.fileNames st roots, [])
+  refer := tsImport
+  qualifier _ dep := cleanModelAlias ((dep.model.components.map toString).getLastD "B") ++ "."
+  coreName pub text := if has text s!"function {pub}Core(" then pub ++ "Core" else pub
+  publicName := id
+  typeName := TypeScript.dataTypeName
+  usage := "[--ts-imports ts|js|bare]"
+  option
+    | "--ts-imports" :: v :: r, o => if ["ts", "js", "bare"].contains v then some ({ o with tsImports := v }, r) else none
+    | _, _ => none
 
 def go : Target where
   code := "go"; name := "Go"; imports := `Leanto.Backend.Go.GoText; forms := false; lang := ``Leanto.Backend.Go.goLang; ok := ``Leanto.Backend.Go.goOK; suffix := `golang; cfg := Go.cfgOf; cfgKey := `go
@@ -180,6 +239,21 @@ def go : Target where
     return ([(path (m ++ [p]) ++ ".go", text), ("rt/rt.go", include_str "../Backend/Go/rt/rt.go"),
       ("rt/num.go", include_str "../Backend/Go/rt/num.go"), ("rt/chars.go", include_str "../Backend/Go/rt/chars.go")] ++
       if o.noGoMod then [] else [("go.mod", s!"module {o.goModule}\n\ngo 1.23\n")], pub)
+  prove f := Go.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (runtime := f.o.goModule ++ "/rt")
+  leavesOutTwins := true
+  names _ _ st roots _ := return namesOf (← Go.worldOf st roots) (·.used)
+  refer o _ dm := goPackage o dm
+  qualifier _ dep := Ruby.snake ((dep.model.components.map toString).getLastD "B") ++ "api."
+  coreName pub text := if has text s!"func {pub}Core(" then pub ++ "Core" else pub
+  callNames plain := [Go.uncap (Go.camel plain), plain]
+  variantsNamed := true
+  publicName := Go.exported
+  typeName c := Go.exported c.getString!
+  usage := "[--module <path>] [--no-go-mod]"
+  option
+    | "--module" :: m :: r, o => some ({ o with goModule := m }, r)
+    | "--no-go-mod" :: r, o => some ({ o with noGoMod := true }, r)
+    | _, _ => none
 
 def rb : Target where
   code := "rb"; name := "Ruby"; imports := `Leanto.Backend.Ruby.RbText; lang := ``Leanto.Backend.Ruby.rbLang; ok := ``Leanto.Backend.Ruby.rbOK; suffix := `ruby
@@ -195,6 +269,24 @@ def rb : Target where
     return ([(p ++ ".rb", text), ("rt.rb", include_str "../Backend/Ruby/rt.rb"),
       ("sig/" ++ p ++ ".rbs", ← Ruby.moduleSig st roots mod pub), ("sig/rt.rbs", include_str "../Backend/Ruby/rt.rbs")],
       pub.map fun (f, n) => (f.name, n, List.replicate f.sig.1.length "value"))
+  prove f := Ruby.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (at_ := rbPath f.m)
+  names _ _ st roots pub := return namesOf (← Ruby.worldOf st roots) (Ruby.usedIn · (pub.map ("", ·)))
+  refer _ _ dm := rbPath dm
+  qualifier o dep := rbModule o (dep.module.components.map toString)
+  coreName pub text := if has text s!"def unchecked_{pub}(" then "unchecked_" ++ pub else pub
+  -- RBS names every type by its full path under this model's own
+  -- namespace (`::…::A::Api::Decision`): a dependency's type is that
+  -- path with its own namespace instead. A signature file holds types
+  -- only, so the whole path is the token.
+  repoint o m reps path text := if path.endsWith ".rbs" then
+      reps.foldl (fun acc (w, r) => if r.startsWith "::" then replacePath acc (rbModule o m ++ w) r else acc) text
+    else text
+  publicName := Ruby.fieldName
+  typeName c := Ruby.typeName c.getString!
+  usage := "[--rb-namespace <A::B>]"
+  option
+    | "--rb-namespace" :: n :: r, o => some ({ o with rbNamespace := n.splitOn "::" }, r)
+    | _, _ => none
 
 def py : Target where
   code := "py"; name := "Python"; imports := `Leanto.Backend.Python.PyText; lang := ``Leanto.Backend.Python.pyLang; ok := ``Leanto.Backend.Python.pyOK; suffix := `python
@@ -216,6 +308,15 @@ def py : Target where
       let pos := ((ls.findIdx? (fun l => l.startsWith "from __future__")).map (· + 1)).getD 0
       "\n".intercalate (ls.take pos ++ depImports ++ ls.drop pos)
     return ([(path m ++ ".py", text), ("rt.py", include_str "../Backend/Python/rt.py"), ("py.typed", "")] ++ packages, pub)
+  prove f := Python.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (at_ := pyPath f.m)
+  names _ _ st roots pub := return namesOf (← Python.worldOf st roots) (Python.usedIn · (pub.map ("", ·)))
+  refer _ _ dm := pyPath dm
+  qualifier _ dep := "_" ++ Ruby.snake ((dep.model.components.map toString).getLastD "B") ++ "."
+  coreName pub text := if has text s!"def _{Ruby.snake pub}_core(" then "_" ++ Ruby.snake pub ++ "_core" else pub
+  callNames plain := ["_" ++ Ruby.snake plain, plain]
+  variantsNamed := true
+  publicName := Python.safe
+  typeName c := Python.typeName c.getString!
 
 def java : Target where
   code := "java"; name := "Java"; imports := `Leanto.Backend.Java.JavaText; lang := ``Leanto.Backend.Java.javaLang; ok := ``Leanto.Backend.Java.javaOK; suffix := `java
@@ -223,6 +324,17 @@ def java : Target where
     let (package, outer) := javaPath o m
     let (text, pub) ← Java.moduleText st roots outer (".".intercalate package)
     return ([(path (package ++ [outer]) ++ ".java", text), ("leanto/Rt.java", include_str "../Backend/Java/Rt.java")], pub)
+  prove f := Java.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (at_ := javaClass f.o f.m)
+  names o m st roots pub := return namesOf (← Java.worldOf st roots (javaPath o m).2) (Java.usedIn · (pub.map ("", ·)))
+  refer o _ dm := javaClass o dm
+  qualifier o dep := javaClass o (dep.module.components.map toString) ++ "."
+  coreName pub text := if has text s!"{pub}Unchecked(" then pub ++ "Unchecked" else pub
+  publicName := Java.safe
+  typeName c := Java.typeName c.getString!
+  usage := "[--package <a.b>]"
+  option
+    | "--package" :: p :: r, o => some ({ o with javaPackage := p.splitOn "." }, r)
+    | _, _ => none
 
 /-- `pub mod a { pub mod b; }` for the source files `src/a/b.rs`. -/
 partial def rustMods (ps : List (List String)) : String :=
@@ -230,9 +342,8 @@ partial def rustMods (ps : List (List String)) : String :=
     let inside := (ps.filter (·.head? == some p)).map (·.drop 1) |>.filter (!·.isEmpty)
     s!"pub mod {p}" ++ if inside.isEmpty then ";" else s!" \{ {rustMods inside} }"
 
-/-- The files that several modules in one directory share, for all of them: the crate names its modules, and keeps its name. -/
-def shared (t : Target) (mod : Name) (out : System.FilePath) (files : List (String × String)) : IO (Except String (List (String × String))) := do
-  if t.code != "rs" then return .ok files
+/-- What several modules in one crate share: it names its modules, and keeps its name. -/
+def crateFiles (mod : Name) (out : System.FilePath) (files : List (String × String)) : IO (Except String (List (String × String))) := do
   let listed := (← Leanto.Cli.readManifest out).toList.filterMap fun (p, os) => if os.any (· != mod.toString) then some p else none
   let parts (p : String) : Option (List String) :=
     if p.startsWith "src/" && p.endsWith ".rs" && !["src/lib.rs", "src/rt.rs", "src/num.rs"].contains p then some (((p.drop 4).dropEnd 3).toString.splitOn "/") else none
@@ -259,6 +370,15 @@ def rust : Target where
       ("src/lib.rs", s!"// Generated by leanto. Do not edit.\nmod num;\npub mod rt;\n{mods}\n"),
       ("src/rt.rs", include_str "../Backend/Rust/rt.rs"), ("src/num.rs", include_str "../Backend/Rust/num.rs"),
       ("Cargo.toml", s!"# Generated by leanto. Do not edit.\n[package]\nname = \"{m.getLastD "generated"}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n[dependencies]\n# the version that the tests run with: the arithmetic is its\nnum-bigint = \"=0.5.1\"\nnum-integer = \"0.1.47\"\nnum-traits = \"0.2.19\"\n")], pub)
+  prove f := Rust.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps)
+  names _ _ st roots _ := return namesOf (← Rust.worldOf st roots) (fun w => Rust.keywords ++ w.fns.map (·.2))
+  refer _ _ dm := Rust.joined (rsPath dm)
+  qualifier _ dep := "::".intercalate (rsPath (dep.module.components.map toString)) ++ "::"
+  coreName pub text := if has text s!"fn {Ruby.snake pub}_core(" then Ruby.snake pub ++ "_core" else pub
+  callNames plain := [Ruby.snake plain, plain]
+  publicName := Rust.safe
+  typeName c := Rust.typeName c.getString!
+  shared := crateFiles
 
 def targets : List Target := [ts, go, rb, py, java, rust]
 
@@ -321,9 +441,6 @@ def computeDeps (mod : Name) (roots : List Name) : MetaM (List DepInfo) := do
     let info : DepInfo := ⟨m, depMod, depOps, depTys⟩
     out := out ++ [info]
   return out
-
-/-- The characters of an identifier. -/
-def identChar (c : Char) : Bool := c.isAlphanum || c == '_'
 
 /-- `cs` up to and including the end of the string, character or template
 literal that `close` ends (`cs` starts just after its opening quote), with
@@ -395,61 +512,11 @@ partial def rewriteIdents (code : String) (reps : Std.HashMap String String) :
         | none => rewriteIdents code reps after (w.getLast?) (w.reverse ++ acc)
       else rewriteIdents code reps rest (some c) (c :: acc)
 
-/-- `text` with each occurrence of `path` that ends an identifier (the next
-character is not an identifier character) replaced by `repl`. -/
-partial def replacePath (text path repl : String) : String :=
-  let p := path.toList
-  let rec go : List Char → List Char → List Char
-    | [], acc => acc.reverse
-    | cs@(c :: rest), acc =>
-      if cs.take p.length == p && !((cs.drop p.length).head?.map identChar).getD false then
-        go (cs.drop p.length) (repl.toList.reverse ++ acc)
-      else go rest (c :: acc)
-  if p.isEmpty then text else String.ofList (go text.toList [])
-
 /-- Apply (identifier, replacement) pairs to generated `code` text, tokens
 only (`rewriteIdents`). -/
 def applyReplaces (code text : String) (reps : List (String × String)) : String :=
   if reps.isEmpty then text
   else String.ofList (rewriteIdents code (Std.HashMap.ofList reps) text.toList none [])
-
-/-- The alias/prefix a dependency's names carry in `code`'s file. -/
-def qualPrefix (code : String) (o : Opts) (dep : DepInfo) : String :=
-  let dm := dep.module.components.map toString
-  let last := (dep.model.components.map toString).getLastD "B"
-  match code with
-  | "ts" => s!"{cleanModelAlias last}."
-  | "py" => s!"_{Ruby.snake last}."
-  | "rb" => "::" ++ "::".intercalate (o.rbNamespace ++ dm.map Ruby.constant) ++ "::"
-  | "go" => s!"{Ruby.snake last}api."
-  | "java" =>
-    let pkg := o.javaPackage ++ dm.dropLast.map fun s => Java.safe s.toLower
-    let pkg := if pkg.isEmpty then ["gen"] else pkg
-    ".".intercalate pkg ++ "." ++ Java.typeName (dm.getLastD "Api") ++ "."
-  | _ => "::".intercalate (rsPath dm) ++ "::"
-
-/-- The core name of a public operation in its own model's file (per
-language): the wrapped core (`totalCore`, `_total_core`, `unchecked_total`,
-`TotalCore`, `totalUnchecked`, `total_core`) when the file defines one, else
-the public name itself (host and core signatures agree). -/
-def coreNameFor (code : String) (pub depText : String) : String :=
-  let has (s : String) : Bool := (depText.splitOn s).length > 1
-  match code with
-  | "ts" => if has s!"function {pub}Core(" then pub ++ "Core" else pub
-  | "py" => if has s!"def _{Ruby.snake pub}_core(" then "_" ++ Ruby.snake pub ++ "_core" else pub
-  | "rb" => if has s!"def unchecked_{pub}(" then "unchecked_" ++ pub else pub
-  | "go" => if has s!"func {pub}Core(" then pub ++ "Core" else pub
-  | "java" => if has s!"{pub}Unchecked(" then pub ++ "Unchecked" else pub
-  | _ => if has s!"fn {Ruby.snake pub}_core(" then Ruby.snake pub ++ "_core" else pub
-
-/-- How a dependency's operation is named at call sites in this model's file
-before cross-model rewriting (per language candidates, first found wins). -/
-def aSideNames (code : String) (plain : String) : List String :=
-  match code with
-  | "py" => ["_" ++ Ruby.snake plain, plain]
-  | "go" => [Go.uncap (Go.camel plain), plain]
-  | "rs" => [Ruby.snake plain, plain]
-  | _ => [plain]
 
 /-- A string field of a JSON object. -/
 def objStr (j : Lean.Json) (k : String) : Option String :=
@@ -461,7 +528,7 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
     List (String × String) := Id.run do
   let mut reps : List (String × String) := []
   for dep in o.deps do
-    let pfx := qualPrefix t.code o dep
+    let pfx := t.qualifier o dep
     let depBuild := o.cross.find? (·.module == dep.module)
     let depText : String := match depBuild.bind fun b => b.results[idx]? with
       | some r => ((r.2.1.head?).map (·.2)).getD ""
@@ -474,25 +541,25 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
       let pub := (depPubs.lookup op.toString).map (·.1)
       match plain, pub with
       | some pl, some pb =>
-        let core := coreNameFor t.code pb depText
-        match (aSideNames t.code pl).find? (fun cand => (mainText.splitOn (cand ++ "(")).length > 1) with
+        let core := t.coreName pb depText
+        match (t.callNames pl).find? (fun cand => has mainText (cand ++ "(")) with
         | some cand => reps := reps ++ [(cand, pfx ++ core)]
         | none => pure ()
       | _, _ => pure ()
     for ty in dep.types do
       match objStr (Leanto.Schema.typeNames [t.code] ty) t.code with
       | some host =>
-        if (mainText.splitOn host).length > 1 then reps := reps ++ [(host, pfx ++ host)]
-        if (mainText.splitOn (host ++ "Core")).length > 1 then reps := reps ++ [(host ++ "Core", pfx ++ host ++ "Core")]
+        if has mainText host then reps := reps ++ [(host, pfx ++ host)]
+        if has mainText (host ++ "Core") then reps := reps ++ [(host ++ "Core", pfx ++ host ++ "Core")]
       | none => pure ()
-    if t.code == "go" || t.code == "py" then
+    if t.variantsNamed then
       for ty in dep.types do
         match st.types.find? (·.lean.isAppOf ty) with
         | some ti =>
           let shapeEnum := ti.ctors.all (fun c => c.2.isEmpty)
           for (cn, _) in ti.ctors do
             match objStr (Leanto.Schema.variantNames [t.code] ty shapeEnum cn) t.code with
-            | some v => if (mainText.splitOn v).length > 1 then reps := reps ++ [(v, pfx ++ v)]
+            | some v => if has mainText v then reps := reps ++ [(v, pfx ++ v)]
             | none => pure ()
         | none => pure ()
   return reps
@@ -505,16 +572,7 @@ def transformFiles (t : Target) (o : Opts) (st : St) (mod : Name) (idx : Nat)
   let mainText := ((files.head?).map (·.2)).getD ""
   let reps := replacesFor t o st idx mainText
   files.zipIdx.map fun ((path, text), i) =>
-    if t.code == "rb" && path.endsWith ".rbs" then
-      -- RBS names every type by its full path under this model's own
-      -- namespace (`::…::A::Api::Decision`): a dependency's type is that
-      -- path with its own namespace instead. A signature file holds types
-      -- only, so the whole path is the token.
-      let own := "::" ++ "::".intercalate (o.rbNamespace ++ (mod.components.map toString).map Ruby.constant) ++ "::"
-      (path, reps.foldl (fun acc (w, r) => if r.startsWith "::" then replacePath acc (own ++ w) r else acc) text)
-    else if i == 0 then
-      (path, applyReplaces t.code text reps)
-    else (path, text)
+    (path, if i == 0 then applyReplaces t.code text reps else t.repoint o (mod.components.map toString) reps path text)
 
 /-- `Module.lean:line` of a declaration. -/
 def place (n : Name) : CoreM String := do
@@ -523,29 +581,6 @@ def place (n : Name) : CoreM String := do
   let file := path (m.components.map (·.toString)) ++ ".lean"
   let some r ← findDeclarationRanges? n | return s!"{file}: "
   return s!"{file}:{r.range.pos.line}:{r.range.pos.column + 1}: "
-
-/-- The spelling a root's plain name takes as its public name in `code`: the
-printer's own transform (the base it hands `freeName`, before any renaming
-that would silently give one Lean name another's public name). -/
-def publicSpelling (code plain : String) : String :=
-  match code with
-  | "ts" => plain
-  | "py" => Python.safe plain
-  | "rb" => Ruby.fieldName plain
-  | "go" => Go.exported plain
-  | "java" => Java.safe plain
-  | _ => Rust.safe plain
-
-/-- The spelling of a type `c` in `code`: the printer's own type transform
-(`Schema.typeNames` reads the same functions). -/
-def typeSpelling (code : String) (c : Name) : String :=
-  match code with
-  | "ts" => TypeScript.dataTypeName c
-  | "rb" => Ruby.typeName c.getString!
-  | "py" => Python.typeName c.getString!
-  | "go" => Go.exported c.getString!
-  | "java" => Java.typeName c.getString!
-  | _ => Rust.typeName c.getString!
 
 /-- Refuse a per-language name collision among the exported functions or
 among the types: two Lean names that differ can spell one public name in a
@@ -558,7 +593,7 @@ def checkNameCollisions (t : Target) (st : St) (roots : List Name)
   let mut seen : List (String × Name) := []
   for r in roots do
     let some plain := st.plain.find? r | continue
-    let sp := publicSpelling t.code plain
+    let sp := t.publicName plain
     match seen.find? (·.1 == sp) with
     | some (_, other) =>
       throwError "{← place other}{other} and {← place r}{r}: exported functions are both called {sp} in {t.name}; rename one of them, so one name cannot reach the wrong function"
@@ -571,7 +606,7 @@ def checkNameCollisions (t : Target) (st : St) (roots : List Name)
     if heads.contains c || twinHeads.contains c || st.omitTypes.contains c ||
         Leanto.Schema.builtin c then continue
     heads := heads ++ [c]
-    let sp := typeSpelling t.code c
+    let sp := t.typeName c
     match seenTypes.find? (·.1 == sp) with
     | some (_, other) =>
       throwError "{← place other}{other} and {← place c}{c}: types are both called {sp} in {t.name}; rename one of them, so one name cannot mean two types"
@@ -644,9 +679,8 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     cores := (t.forms, st, base) :: cores
     checkNameCollisions t st pubRoots twinTypes
     let t2 ← IO.monoMsNow
-    if proved.contains t.code then
-      if let f :: _ := TypeScript.untwinned st (let (ts, ms) := TypeScript.boundary st pubRoots; TypeScript.coreRenames st pubRoots ts ms) then
-        throwError "{f}: its lists can't be converted for the host with a proof (Leanto/Frontend/HostTwin.lean says for which types they can)"
+    if let f :: _ := TypeScript.untwinned st (let (ts, ms) := TypeScript.boundary st pubRoots; TypeScript.coreRenames st pubRoots ts ms) then
+      throwError "{f}: its lists can't be converted for the host with a proof (Leanto/Frontend/HostTwin.lean says for which types they can)"
     let (files, pub) ← t.files o (mod.components.map (·.toString)) st pubRoots
     let files := if o.deps.isEmpty then files else
       transformFiles t o st mod ((ts.findIdx? (·.code == t.code)).getD 0) files
@@ -659,42 +693,22 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
       out := out ++ [(st.fns.size, files, pub)]
       continue
     -- (before the theorems about the tree: they use that the whole program translates, which this check works out as well)
-    if proved.contains t.code then
-      let t4 ← IO.monoMsNow
-      let some (_, text) := files.head? | throwError "no file"
-      let i := (ts.findIdx? (·.code == t.code)).getD 0
-      let m := mod.components.map (·.toString)
-      if let some r := names then
-        let (ns, used) ← if t.code == "ts" then pure (TypeScript.fileNames st pubRoots, [])
-          else if t.code == "go" then do
-            let w := (← Go.worldOf st pubRoots)
-            pure (((w.map (·.fns)).getD []).filter fun (f, _) => !st.omitFns.contains f, (w.map (·.used)).getD [])
-          else if t.code == "py" then do
-            let w := (← Python.worldOf st pubRoots)
-            pure (((w.map (·.fns)).getD []).filter fun (f, _) => !st.omitFns.contains f, (w.map (Python.usedIn · (pub.map fun (_, p, _) => ("", p)))).getD [])
-          else if t.code == "rb" then do
-            let w := (← Ruby.worldOf st pubRoots)
-            pure (((w.map (·.fns)).getD []).filter fun (f, _) => !st.omitFns.contains f, (w.map (Ruby.usedIn · (pub.map fun (_, p, _) => ("", p)))).getD [])
-          else if t.code == "java" then do
-            let w := (← Java.worldOf st pubRoots (javaPath o m).2)
-            pure (((w.map (·.fns)).getD []).filter fun (f, _) => !st.omitFns.contains f, (w.map (Java.usedIn · (pub.map fun (_, p, _) => ("", p)))).getD [])
-          else do
-          let fns := ((← Rust.worldOf st pubRoots).map (·.fns)).getD []
-          pure (fns.filter fun (f, _) => !st.omitFns.contains f, Rust.keywords ++ fns.map (·.2))
-        r.modify ((t.code, ns.filterMap fun (f, n) => (st.plain.toList.find? (·.2 == f)).map fun (l, _) => (l, n),
-          ns.filterMap (fun (f, n) => (st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)), used) :: ·)
-      let names := pub.filterMap fun (l, n, _) => (st.plain.toList.find? (·.1.toString == l)).map fun (_, f) => (f, n)
-      let (thms, not) ← if t.code == "ts" then TypeScript.proveText text (t.cfg st) base st roots pubRoots (key := t.cfgKey) (deps := tsDeps o i m o.cross) (rt := tsRt o m)
-        else if t.code == "go" then Go.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := goDeps o i o.cross) (runtime := o.goModule ++ "/rt")
-        else if t.code == "py" then Python.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := pyDeps i o.cross) (at_ := pyPath m)
-        else if t.code == "rb" then Ruby.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := rbDeps i o.cross) (at_ := rbPath m)
-        else if t.code == "java" then Java.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := javaDeps o i o.cross) (at_ := javaClass o m)
-        else Rust.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := rsDeps i o.cross)
-      smallLog s!"proved {thms.length} of {roots.length} functions to the file's text in {(← IO.monoMsNow) - t4} ms; not covered: {", ".intercalate not}"
-      let not := not ++ (pubRoots.filter fun r => !(pub.any (·.1 == r.toString))).map (s!"{·}, which isn't exported")
-      -- a function that isn't as the proofs say is no code to hand out
-      unless not.isEmpty && (t.code == "go" || thms.length == roots.length) do
-        throwError "the file isn't what was proved: {", ".intercalate not}"
+    let t4 ← IO.monoMsNow
+    let some (_, text) := files.head? | throwError "no file"
+    let i := (ts.findIdx? (·.code == t.code)).getD 0
+    let m := mod.components.map (·.toString)
+    if let some r := names then
+      let (ns, used) ← t.names o m st pubRoots (pub.map (·.2.1))
+      let ns := ns.filter fun (f, _) => !st.omitFns.contains f
+      r.modify ((t.code, ns.filterMap fun (f, n) => (st.plain.toList.find? (·.2 == f)).map fun (l, _) => (l, n),
+        ns.filterMap (fun (f, n) => (st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)), used) :: ·)
+    let public_ := pub.filterMap fun (l, n, _) => (st.plain.toList.find? (·.1.toString == l)).map fun (_, f) => (f, n)
+    let (thms, not) ← t.prove { text, m, o, cfg := t.cfg st, base, key := t.cfgKey, st, roots, pubRoots, pub := public_, deps := t.deps o i m o.cross }
+    smallLog s!"proved {thms.length} of {roots.length} functions to the file's text in {(← IO.monoMsNow) - t4} ms; not covered: {", ".intercalate not}"
+    let not := not ++ (pubRoots.filter fun r => !(pub.any (·.1 == r.toString))).map (s!"{·}, which isn't exported")
+    -- a function that isn't as the proofs say is no code to hand out
+    unless not.isEmpty && (t.leavesOutTwins || thms.length == roots.length) do
+      throwError "the file isn't what was proved: {", ".intercalate not}"
     let thms ← TypeScript.proveLang t.lang t.ok t.suffix (t.cfg st) base st roots (key := t.cfgKey)
     smallLog s!"proved to {t.name} in {(← IO.monoMsNow) - t3} ms"
     progress s!"proved to {t.name} in {secs ((← IO.monoMsNow) - t3)}" 
@@ -1116,7 +1130,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         let c ← Leanto.Cli.checkBlocksIn out files.toArray (owner := mod.toString)
         if c != 0 then return c
         continue
-      let files ← match ← shared t mod out files with
+      let files ← match ← t.shared mod out files with
         | .ok fs => pure fs
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
       proved := proved ++ [s!"leanto: {mod}: {c.roots} of {c.roots} functions proved from Lean to {t.name} ({n} with what they call){unchecked}"]
@@ -1198,28 +1212,23 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       IO.println s!"leanto gen: wrote the generated code for {mod} with contracts from --proofs {", ".intercalate o.contract.proofs} (those specs/proofs were checked); the committed generated code was not compared (leanto models check / gen --check do that) and no machines were run"
     return 0
 
-/-- The options after the targets; a language's own needs that language among `codes`. -/
-partial def opts (codes : List String) : List String → Opts → Option Opts
+/-- The options after the targets: `gen`'s, and those of the languages `ts`. -/
+partial def opts (ts : List Target) : List String → Opts → Option Opts
   | [], o => some o
-  | "--ts-imports" :: v :: r, o =>
-    if codes.contains "ts" && ["ts", "js", "bare"].contains v then opts codes r { o with tsImports := v } else none
-  | "--module" :: m :: r, o => if codes.contains "go" then opts codes r { o with goModule := m } else none
-  | "--no-go-mod" :: r, o => if codes.contains "go" then opts codes r { o with noGoMod := true } else none
-  | "--rb-namespace" :: n :: r, o => if codes.contains "rb" then opts codes r { o with rbNamespace := n.splitOn "::" } else none
-  | "--package" :: p :: r, o => if codes.contains "java" then opts codes r { o with javaPackage := p.splitOn "." } else none
-  | "--emit-schema" :: v :: r, o => if o.emitSchema.isNone then opts codes r { o with emitSchema := some v } else none
+  | "--emit-schema" :: v :: r, o => if o.emitSchema.isNone then opts ts r { o with emitSchema := some v } else none
   | "--proofs" :: r, o => names r fun ms => if o.contract.proofs.isEmpty then some { o with contract.proofs := ms } else none
-  | "--require-spec" :: r, o | "--require-spec=one" :: r, o => opts codes r { o with contract.requireSpec := some .one }
-  | "--require-spec=any" :: r, o => opts codes r { o with contract.requireSpec := some .any }
-  | "--require-spec=all" :: r, o => opts codes r { o with contract.requireSpec := some .all }
-  | "--check" :: r, o => opts codes r { o with contract.checkBlocks := true }
-  | _, _ => none
+  | "--require-spec" :: r, o | "--require-spec=one" :: r, o => opts ts r { o with contract.requireSpec := some .one }
+  | "--require-spec=any" :: r, o => opts ts r { o with contract.requireSpec := some .any }
+  | "--require-spec=all" :: r, o => opts ts r { o with contract.requireSpec := some .all }
+  | "--check" :: r, o => opts ts r { o with contract.checkBlocks := true }
+  | args, o => (ts.findSome? (·.option args o)).bind fun (o, r) => opts ts r o
 where
   names (r : List String) (set : List String → Option Opts) : Option Opts :=
     let (ms, r) := r.span (!·.startsWith "--")
-    if ms.isEmpty then none else (set ms).bind (opts codes r)
+    if ms.isEmpty then none else (set ms).bind (opts ts r)
 
-def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [--to <lang> --out <dir>]... [--emit-schema <file>] [--ts-imports ts|js|bare] (TypeScript) [--module <path>] [--no-go-mod] (Go) [--rb-namespace <A::B>] (Ruby) [--package <a.b>] (Java) [--proofs <Modules...>] [--require-spec[=one|any|all]] [--check]"
+def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [--to <lang> --out <dir>]... [--emit-schema <file>] " ++
+  String.join ((targets.filter (·.usage != "")).map fun t => s!"{t.usage} ({t.name}) ") ++ "[--proofs <Modules...>] [--require-spec[=one|any|all]] [--check]"
 
 def verifyUsage : String := "usage: leanto verify <Module> <the options that it was generated with>: proves the module again, without the cache, and compares the files in --out with what was proved; writes nothing"
 
@@ -1240,9 +1249,10 @@ unsafe def main : List String → IO UInt32
     if pairs.isEmpty then IO.eprintln usage; return 2
     let codes := pairs.map (·.1)
     unless codes.eraseDups.length == codes.length do IO.eprintln "error: a language is named twice"; return 2
-    let some ts := pairs.mapM (fun (code, out) => (targets.find? (·.code == code)).map (·, (out : System.FilePath)))
+    let target (p : String × String) : Option (Target × System.FilePath) := (targets.find? (·.code == p.1)).map fun t => (t, p.2)
+    let some ts := pairs.mapM target
       | IO.eprintln usage; return 2
-    let some o := opts codes rest { verify } | IO.eprintln usage; return 2
+    let some o := opts (ts.map (·.1)) rest { verify } | IO.eprintln usage; return 2
     if verify && o.contract.checkBlocks then IO.eprintln "error: --check is for gen: verify compares the whole files"; return 2
     let c := o.contract
     if c.proofs.isEmpty && (c.requireSpec.isSome || c.checkBlocks) then
