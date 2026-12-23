@@ -199,15 +199,30 @@ file computes the same result as the Lean function, and Lean's kernel checks
 it. If any function can't be translated or proved, gen says where and why, and
 writes nothing.
 
-The proof relies on a model of how each language behaves, and on the small
-runtime that gen writes next to your code. We test both by running generated
-programs and comparing their results with Lean's. The guide lists
-[everything you have to trust](docs/guide.md#what-is-trusted).
-
 None of this says that your function does what you wanted. For that you state
 properties and prove them, like `split_sum` above. If you pass your
 specifications and proofs to gen with `--proofs`, the comment above each
 generated function lists what has been proved about it.
+
+## How it can be proved
+
+Proving things about all of Go or Python would be impractical. leanto doesn't have
+to, because it only ever writes a small part of each language.
+
+Your function is first translated into a small intermediate language: calls,
+branches, loops, records, lists, and about 40 operations on numbers, strings and
+arrays. All six languages share it. In each of them an operation is either a
+built-in operator or a function in the runtime that gen writes next to your
+code, and it is proved, once per language, to give the answer Lean gives.
+
+That leaves two things to prove about your function: that the intermediate
+program computes what the Lean function does, and that the text of the file is
+that program.
+
+What you trust is a description, a few hundred lines of Lean per language, of
+what the code leanto writes means when it runs. We test it by running
+random programs in the real language and comparing the results with Lean's. The
+guide lists [everything you have to trust](docs/guide.md#what-is-trusted).
 
 ## What you can compile
 
