@@ -174,6 +174,8 @@ partial def cases : R (List (List X × Option String × List S)) := do
   line; skip1
   let rec labels : R (List X) := do
     let e ← expr grammar
+    -- (of another value Ruby asks whether the two are equal, and the model doesn't)
+    unless e matches .cls _ | .sym _ | .str _ do fail "expected a class, a symbol or a string"
     if ← isSym "," then skip1; return e :: (← labels) else return [e]
   let ls ← labels
   return (ls, none, ← block) :: (← cases)

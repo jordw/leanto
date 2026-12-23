@@ -180,6 +180,8 @@ def expr (f : At) (others : List At) (of : Option String) : X → X :=
   | .new c es => .new (r c) es
   | .isA e cs y => .isA e (cs.map r) y
   | .id x => if x.startsWith "::" then .id (method others x) else if f.has.fns.any (·.name == x) then .id (pathed f.as x) else .id x
+  -- (a variable's function isn't called so: Ruby looks for a method of that name)
+  | .call (.id x) es => .call (.id (if x.startsWith "Rt." || (x.splitOn "::").length > 1 || f.has.fns.any (pathed f.as ·.name == x) then x else "? " ++ x)) es
   | e => e
 /-- What a file is: its functions and classes, and what isn't as gen writes it. -/
 structure FileOf where
