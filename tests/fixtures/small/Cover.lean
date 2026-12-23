@@ -15,6 +15,10 @@ what has proofs in it (how a language holds values).
 open Lean Elab Command
 namespace Small.Cover
 
+/-- How many functions are made at random for each language, unless a number is given. It isn't what says that a model is tested:
+that every branch is taken does, whatever the number. More, or another seed, look for what no one thought of. -/
+def programs : Nat := 300
+
 initialize hits : IO.Ref (Std.HashSet Nat) ← IO.mkRef {}
 @[never_extract, noinline] unsafe def hitNow {α : Type} (k : Nat) (x : α) : α := unsafeBaseIO do hits.modify (·.insert k); return x
 /-- `x`; when it runs, `k` was taken. -/

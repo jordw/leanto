@@ -17,7 +17,7 @@ bash -c "cd $out && mypy --strict --cache-dir ../mypy-small gen && pyright"
 # leanto reads Python as Python's own parser does
 python tests/fixtures/small/py/check.py & a=$!
 { m=.lake/py-model; mkdir -p $m && cp Leanto/Backend/Python/rt.py $m/ &&
-  { dev lake env lean --run ../tests/fixtures/small/RandomPy.lean 800 > $m/main.py || { head -c 2000 $m/main.py; false; }; } &&
+  { dev lake env lean --run ../tests/fixtures/small/RandomPy.lean > $m/main.py || { head -c 2000 $m/main.py; false; }; } &&
   python -W ignore::SyntaxWarning $m/main.py; } & b=$!
 { r=.lake/py-read; mkdir -p $r && read() { dev lake env lean --run ../tests/fixtures/small/ReadPy.lean "$@"; } &&
   { read random 12000 > $r/random.jsonl & read files 150 "$PWD"/$out/gen/*.py > $r/files.jsonl && wait $!; } &&

@@ -6,7 +6,7 @@ import tests.fixtures.small.Cover
 # The model of Python, against Python
 
 Functions and classes made at random, of what gen writes, that call rt.py, each other and functions that the host passes in.
-`lean --run RandomPy.lean <n>` writes them as a program that fails if a call of one gives anything but what the model says of the
+`lean --run RandomPy.lean [<n> [<seed>]]` writes them as a program that fails if a call of one gives anything but what the model says of the
 function that `readFn` reads its text as.
 -/
 open Leanto.Backend.Python Leanto.Backend.Python.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
@@ -245,6 +245,9 @@ hosts: list[Any] = [lambda n: n * n + 1, lambda n: n // 2, lambda n, m: n < m, l
 def chosen : List (List String) := [
   ["x: int", "if q:", "    x = a", "else:", "    x = b", "return x"],
   ["return callable(f) and not callable(a)"],
+  ["return type(so) is int"],
+  ["return rt.bad_nats((a, s))"],
+  ["return (rt.bad_char(s), rt.bad_nats(a), type(s) is str, rt.bad_list(a, lambda v: type(v) is not int), a in (\"a\", \"b\"))"],
   ["return (rt.bad_types((r, r), Rec), rt.bad_types((a, r), Rec), rt.bad_types(a, Rec))"],
   ["return (rt.bad_array(xs, lambda v: type(v) is not int), rt.bad_array(a, lambda v: type(v) is not int))"]]
 /-- The branches of the shared evaluator that nothing here can take, and why. -/
@@ -276,7 +279,7 @@ def neverRun : List (String × String) := [
 def never : List (String × String) := []
 
 def main (args : List String) : IO UInt32 := do
-  let n := (args.head?.bind String.toNat?).getD 300
+  let n := (args.head?.bind String.toNat?).getD Small.Cover.programs
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut known := 0
   let mut taken : Std.HashSet Nat := {}
@@ -318,7 +321,7 @@ def main (args : List String) : IO UInt32 := do
   -- (fewer programs, or others, may miss a branch that is rare)
   let rules := Leanto.Backend.CoveredRun.rules ++ Covered.rules
   let took := (rules.filter (taken.contains ·.at_)).length
-  if n == 800 && args.length == 1 then
+  if args.isEmpty then
     let wrong := Small.Cover.wrong "Leanto/Backend/Dyn/Model.lean" Leanto.Backend.CoveredRun.rules taken neverRun ++ Small.Cover.wrong "Leanto/Backend/Python/PyModel.lean" Covered.rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1

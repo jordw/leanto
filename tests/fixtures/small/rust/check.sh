@@ -21,6 +21,6 @@ cp tests/fixtures/small/rust/Cargo.toml tests/fixtures/small/rust/Cargo.lock $ou
 # random; a crate of its own, for the two are built differently)
 { bash -c "cd $out && cargo clippy -q --locked --color never --lib -- -D warnings && cargo run -q --release --locked --bin check ."; } & a=$!
 { mkdir -p $out/model/src && cp Leanto/Backend/Rust/{rt,num}.rs $out/model/src/ && cp tests/fixtures/small/rust/Cargo.{toml,lock} $out/model/ &&
-  { dev lake env lean --run ../tests/fixtures/small/RandomRust.lean 400 > $out/model/src/check.rs || { head -c 2000 $out/model/src/check.rs; false; }; } &&
+  { dev lake env lean --run ../tests/fixtures/small/RandomRust.lean > $out/model/src/check.rs || { head -c 2000 $out/model/src/check.rs; false; }; } &&
   bash -c "cd $out/model && cargo run -q --locked --color never --bin check"; } & b=$!
 failed=0; for p in $a $b; do wait $p || failed=1; done; exit $failed

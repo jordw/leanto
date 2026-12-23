@@ -5,7 +5,7 @@ import tests.fixtures.small.Cover
 
 Functions made at random, of what gen writes, that call rt.rs, each other and functions that the host passes in; and some that are
 chosen, so that every branch of the model is taken (Cover.lean).
-`lean --run RandomRust.lean <n>` writes them as a program that fails if a call of one gives anything but what the model says of
+`lean --run RandomRust.lean [<n> [<seed>]]` writes them as a program that fails if a call of one gives anything but what the model says of
 the function that `readFn` reads its text as.
 -/
 open Leanto.Backend.Rust Leanto.Backend.Rust.Model
@@ -288,7 +288,7 @@ def chosen : List (T × List String) := [
 def never : List (String × String) := [("set: []", "`stmts` gives a value only to a variable that there is")]
 
 def main (args : List String) : IO UInt32 := do
-  let n := (args.head?.bind String.toNat?).getD 300
+  let n := (args.head?.bind String.toNat?).getD Small.Cover.programs
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut known := 0
   let mut taken : Std.HashSet Nat := {}
@@ -322,7 +322,7 @@ def main (args : List String) : IO UInt32 := do
   -- (fewer programs, or others, may miss a branch that is rare)
   let missed := (Covered.rules.filter (!taken.contains ·.at_)).length
   IO.eprintln s!"the programs take {Covered.rules.length - missed} of the {Covered.rules.length} branches of RustModel.lean"
-  if n == 400 && args.length == 1 then
+  if args.isEmpty then
     let wrong := Small.Cover.wrong "Leanto/Backend/Rust/RustModel.lean" Covered.rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1

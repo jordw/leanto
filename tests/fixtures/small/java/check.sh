@@ -17,7 +17,7 @@ mkdir -p $out/leanto; cp Leanto/Backend/Java/Rt.java $out/leanto/
 # leanto reads Java as javac's own parser does
 bash -c "cd $out && javac --release 21 -Xlint:all -Werror -d cls leanto/*.java gen/*.java && javac --release 21 -cp cls -d cls ../../tests/fixtures/small/java/Json.java ../../tests/fixtures/small/java/Check.java && java -cp cls Check ." & a=$!
 { m=.lake/java-model; rm -rf $m; mkdir -p $m/leanto && cp Leanto/Backend/Java/Rt.java $m/leanto/ &&
-  dev lake env lean --run ../tests/fixtures/small/RandomJava.lean 300 1 "$PWD/$m" && (cd $m && javac -nowarn -d cls leanto/Rt.java gen/M.java Main.java && java -cp cls Main); } & b=$!
+  dev lake env lean --run ../tests/fixtures/small/RandomJava.lean "$PWD/$m" && (cd $m && javac -nowarn -d cls leanto/Rt.java gen/M.java Main.java && java -cp cls Main); } & b=$!
 { r=.lake/java-read; mkdir -p $r/cls && read() { dev lake env lean --run ../tests/fixtures/small/ReadJava.lean "$@"; } &&
   { read random 12000 > $r/random.txt & read files 300 "$PWD"/$out/gen/*.java > $r/files.txt && wait $!; } &&
   inside=$(for p in tree code util; do echo "--add-exports jdk.compiler/com.sun.tools.javac.$p=ALL-UNNAMED"; done) &&
