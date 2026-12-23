@@ -23,4 +23,8 @@ cp tests/fixtures/small/rust/Cargo.toml tests/fixtures/small/rust/Cargo.lock $ou
 { mkdir -p $out/model/src && cp Leanto/Backend/Rust/{rt,num}.rs $out/model/src/ && cp tests/fixtures/small/rust/Cargo.{toml,lock} $out/model/ &&
   { dev lake env lean --run ../tests/fixtures/small/RandomRust.lean > $out/model/src/check.rs || { head -c 2000 $out/model/src/check.rs; false; }; } &&
   bash -c "cd $out/model && cargo run -q --locked --color never --bin check"; } & b=$!
-failed=0; for p in $a $b; do wait $p || failed=1; done; exit $failed
+# (and that the model of the runtime's own text gives what rustc's programs give, of lists that are held twice or once)
+{ t=$out/rt; mkdir -p $t/src && cp Leanto/Backend/Rust/{rt,num}.rs $t/src/ && cp tests/fixtures/small/rust/Cargo.{toml,lock} $t/ &&
+  { dev lake env lean --run ../tests/fixtures/small/RandomRtRust.lean > $t/src/check.rs || { head -c 2000 $t/src/check.rs; false; }; } &&
+  bash -c "cd $t && cargo run -q --locked --color never --bin check"; } & c=$!
+failed=0; for p in $a $b $c; do wait $p || failed=1; done; exit $failed
