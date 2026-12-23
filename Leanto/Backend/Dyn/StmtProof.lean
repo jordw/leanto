@@ -142,7 +142,7 @@ structure BeforeOk (f : Cx → List JS → Option (List JS)) (W : W) (R : String
 structure HowOk (h : How) (W : W) (R : String → Prop) (K : Calls) (M : Module) : Prop where
   before : BeforeOk h.before W R K
   switch : SwitchOk h.switch W R K M
-  ifs : ∀ {x a b tt σ r}, Evals M σ x (.bool tt) → Gives (stmts · M σ (if tt then a else b)) r → Gives (stmts · M σ (h.ifs x a b)) r := by exact fun h g => ss_one (st_if h (no_named h) g)
+  ifs : ∀ {x a b tt σ r}, Clear R σ → Evals M σ x (.bool tt) → Gives (stmts · M σ (if tt then a else b)) r → Gives (stmts · M σ (h.ifs x a b)) r := by exact fun _ h g => ss_one (st_if h (no_named h) g)
 
 /-! ## Each -/
 
@@ -388,8 +388,8 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
       have hl : (last && b.isEmpty && !a'.isEmpty) = true → last = true ∧ more = [] := fun h => lst hm (Bool.and_eq_true_iff.1 h).1
       have hf : ∃ r, Gives (stmts · M σ (how.ifs x a1 a2)) r ∧ Ok W R T (last && b.isEmpty && !a'.isEmpty) c (sets (if tt then a else a')) (giving · (if tt then a else a')) ρ o1 r := by
         cases tt
-        · obtain ⟨r, g, k⟩ := ih h2 _ _ _ (hs.learn hq) h3; exact ⟨r, hH.ifs hv g, k.learned⟩
-        · obtain ⟨r, g, k⟩ := ih h1 _ _ _ (hs.learn hq) h3; exact ⟨r, hH.ifs hv g, k.learned⟩
+        · obtain ⟨r, g, k⟩ := ih h2 _ _ _ (hs.learn hq) h3; exact ⟨r, hH.ifs hs.state.clear hv g, k.learned⟩
+        · obtain ⟨r, g, k⟩ := ih h1 _ _ _ (hs.learn hq) h3; exact ⟨r, hH.ifs hs.state.clear hv g, k.learned⟩
       split at hm
       · rename_i hlv
         obtain ⟨hl1, he⟩ := Bool.and_eq_true_iff.1 hlv
@@ -408,7 +408,7 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
             | zero => rw [h2'] at h2; cases h2
             | succ m =>
               have := sts_nil hH.before h2; subst this
-              exact (Ctl.next.inj (gives_one_value g (hH.ifs (tt := false) hv ss_nil)))
+              exact (Ctl.next.inj (gives_one_value g (hH.ifs (tt := false) hs.state.clear hv ss_nil)))
           subst this
           rw [show Verification.pop ρ' ρ' = ρ' by simp [Verification.pop]]; exact hs.learn hq
       · exact past_ok hs hsel0 hj hf hl (ih hm)

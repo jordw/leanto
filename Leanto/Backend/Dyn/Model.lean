@@ -109,9 +109,12 @@ def kwargs : List X → Option (List (String × X))
 def renewed (ps : List String) (fs new : List (String × Val)) : Option (List Val) := ps.mapM fun p => (new.lookup p).or (fs.lookup p)
 /-- A class, as a value. -/
 def clsVal (c : String) : Val := .data "class" [(c, .nil)]
+/-- Whether a value is the one that a case is for: a number, a string or a symbol. -/
+def isLabel : Val → Val → Bool
+  | .int a, .int b => decide (a = b) | .str a, .str b => decide (a = b) | .sym a, .sym b => decide (a = b) | _, _ => false
 /-- The case that a `switch` takes. -/
 def isCase (M : Module) (v : Val) : X → Bool
-  | l => match Dy.label l, l with | some u, _ => v == u | none, .cls t => isOf M v t | _, _ => false
+  | l => match Dy.label l, l with | some u, _ => isLabel v u | none, .cls t => isOf M v t | _, _ => false
 def caseOf (M : Module) (v : Val) : List (List X × Option String × List S) → Option (List S) → Option (Option String × List S)
   | [], d => d.map (none, ·)
   | (ls, y, b) :: cs, d => if ls.any (isCase M v) then some (y, b) else caseOf M v cs d

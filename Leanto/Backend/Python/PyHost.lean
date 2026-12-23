@@ -90,7 +90,7 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
   have n2 : ∀ f ∈ builtins ++ M.fns.map Fun.name, M.cls f = none := absent (name := Cls.name) (by rw [taken, ← List.append_assoc] at hn; exact hn)
   have ok : ∀ {t f fs}, Class W t f fs → ∃ c, M.cls f = some c ∧ c.params = fs.map (W.field ·.1) ∧ c.inits = (fs.map (W.field ·.1)).map (fun f => (f, X.id f)) ∧ c.kinds = [] ∧
       c.checks.all (isCheck (badField W) (((fs.map (W.field ·.1)).map (X.mem (.id "self") ·)).zip (fs.map (·.2)))) = true := fun {t f fs} hcl => by
-    obtain ⟨l, d, hd, hm⟩ := class_in hcl
+    obtain ⟨l, d, _, hd, hm⟩ := class_in hcl
     have := hc.1 _ hd
     have := this (f, fs) hm
     simp only [classOk, findC_eq] at this

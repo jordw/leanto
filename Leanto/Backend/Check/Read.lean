@@ -166,6 +166,8 @@ partial def words (L : Lang) (acc : Array Tok) (space first : Bool) (col : Nat) 
       let w := all.takeWhile inWord
       let s := String.ofList w
       if L.ruby && (s == "nil" || s == "is_a") && (all.drop w.length).head? == some '?' then return ← put (.word (s ++ "?")) (w.length + 1)
+      -- (in Ruby `if!` is a name)
+      if L.ruby && ((all.drop w.length).head?.any fun d => d == '!' || d == '?') then throw s!"a word that goes on: {s}"
       return ← put (.word s) w.length
     if L.ruby && c == ':' && (r.head?.any fun d => d.isAlpha || d == '_') then
       unless space || (acc.back?.any fun t => t.w == .sym "(" || t.w == .sym "[") do throw "a : next to a word"

@@ -30,15 +30,15 @@ theorem idsOf_eq : ∀ {is : List (String × X)} {fs}, idsOf is fs = true → is
   | (g, .id x) :: is, f :: fs, h => by
     simp only [idsOf, Bool.and_eq_true] at h
     rw [same_names h.1.1, same_names h.1.2, idsOf_eq h.2]; rfl
-theorem class_in {W : Dyn.W} {t f fs} (h : Class W t f fs) : ∃ l d, (l, d) ∈ W.types.list ∧ (f, fs) ∈ classesOf W d := by
-  have key : ∀ {d}, W.data t = some d → ∃ l, (l, d) ∈ W.types.list := fun {d} hd => by
-    unfold Dyn.W.data at hd; split at hd
-    · exact ⟨_, Table.mem hd⟩
-    · cases hd
+theorem data_in {W : Dyn.W} {t d} (hd : W.data t = some d) : ∃ l, (l, d) ∈ W.types.list := by
+  unfold Dyn.W.data at hd; split at hd
+  · exact ⟨_, Table.mem hd⟩
+  · cases hd
+theorem class_in {W : Dyn.W} {t f fs} (h : Class W t f fs) : ∃ l d, W.data t = some d ∧ (l, d) ∈ W.types.list ∧ (f, fs) ∈ classesOf W d := by
   cases h with
-  | struct hd hs hc => obtain ⟨l, hl⟩ := key hd; exact ⟨l, _, hl, by simp [classesOf, hs, hc]⟩
-  | boxed hd hb hc => obtain ⟨l, hl⟩ := key hd; exact ⟨l, _, hl, by simp [classesOf, hb.1, hb.2, hc]⟩
-  | union hd hs hc => obtain ⟨l, hl⟩ := key hd; exact ⟨l, _, hl, by simp only [classesOf, hs]; exact List.mem_map_of_mem (f := fun p : String × List (String × Ty) => (W.ctor _ p.1, p.2)) (lookup_mem hc)⟩
+  | struct hd hs hc => obtain ⟨l, hl⟩ := data_in hd; exact ⟨l, _, hd, hl, by simp [classesOf, hs, hc]⟩
+  | boxed hd hb hc => obtain ⟨l, hl⟩ := data_in hd; exact ⟨l, _, hd, hl, by simp [classesOf, hb.1, hb.2, hc]⟩
+  | union hd hs hc => obtain ⟨l, hl⟩ := data_in hd; exact ⟨l, _, hd, hl, by simp only [classesOf, hs]; exact List.mem_map_of_mem (f := fun p : String × List (String × Ty) => (W.ctor _ p.1, p.2)) (lookup_mem hc)⟩
 section
 variable [Hold]
 theorem fields_same {W : Dyn.W} : ∀ {fs : List (String × Ty)} {ws vs}, SameL W (fs.map (·.2)) ws vs → ∀ {e t}, (e, t) ∈ ((fs.map (W.field ·.1)).map (X.mem (.id "self") ·)).zip (fs.map (·.2)) →

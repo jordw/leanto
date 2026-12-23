@@ -115,4 +115,19 @@ theorem any_is {α} {f : String → α} {p : α → Bool} {k : String} : ∀ {ns
     rw [List.map_cons, List.any_cons, h n (.head _), any_is fun n hn => h n (.tail _ hn), List.contains_cons, Bool.beq_eq_decide_eq]
 omit [Verification.Lang] [JHost] [Hold] in
 theorem isOf_self {t : String} {fs} (h : (M.cls t).isSome = true) : isOf M (.data t fs) t = true := by simp [isOf]
+theorem mapM_length {α β} {f : α → Option β} : ∀ {xs : List α} {ys}, xs.mapM f = some ys → xs.length = ys.length
+  | [], _, h => by cases h; rfl
+  | x :: xs, _, h => by
+    rw [List.mapM_cons] at h
+    obtain ⟨y, _, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨ys, h2, h⟩ := Option.bind_eq_some_iff.1 h
+    cases h; exact congrArg (· + 1) (mapM_length h2)
+theorem mapM_some {α β} {f : α → Option β} : ∀ {xs : List α} {ys}, xs.mapM f = some ys → ∀ x ∈ xs, ∃ y, f x = some y
+  | x :: xs, _, h, z, hz => by
+    rw [List.mapM_cons] at h
+    obtain ⟨y, h1, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨ys, h2, h⟩ := Option.bind_eq_some_iff.1 h
+    rcases List.mem_cons.1 hz with rfl | hz
+    · exact ⟨y, h1⟩
+    · exact mapM_some h2 z hz
 end Leanto.Backend.Dyn.Tree
