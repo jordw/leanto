@@ -48,8 +48,6 @@ gen = root / ".lake/pagesgen"
 trace, guarded, verdict = map(json.loads, (gen / "quota.jsonl").read_text().splitlines())
 steps = trace["steps"]
 assert len(steps) == len(guarded) and guarded[-1] == guarded[-2]
-# The rollout rule in words: the comment above it in the spec (demo/record has Lean check its proof)
-rule = re.search(r"^/-- ([^\n]*) -/\ndef monotone : Prop", (root / "Specs/FeatureFlags.lean").read_text(), re.M).group(1)
 # The front page's example in each language: from its first function to the end of what leanto wrote
 def sample(path, start, end):
     text = next((gen / "split").glob(path)).read_text()
@@ -153,7 +151,6 @@ for name, _ in PAGES:
         page = page.replace("/*HOME*/", (demo / "home.css").read_text())
         for slot, text in [("LOGO", mark), ("CAMP", camp), ("BEAM", beam()), ("DEMOS", demos)]:
             page = page.replace(f"<!--{slot}-->", text)
-        page = page.replace("<!--RULE-->", html.escape(rule))
         page = page.replace("<!--TRACE-->", "\n".join(
             f"{'request ' + str(i) if i else 'start':<12}{s['state']} credits used" for i, s in enumerate(steps)))
         page = page.replace("<!--GUARD-->", html.escape(verdict.strip()))

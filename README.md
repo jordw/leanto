@@ -14,37 +14,11 @@ An agent can write the Lean code, specifications and proofs. You review
 the rules and their assumptions. When the implementation changes, Lean
 checks the proofs again.
 
-- [Review the rules](#review-the-rules) to see exactly which cases a specification covers.
+- [Prove the rules](#proving-properties) for every input, not only the ones a test tries.
 - [Check sequences of events](#check-sequences-of-events) to find a concrete way a rule can fail.
 - [Compile the verified logic](#compile-the-verified-logic) into a module your application imports.
 
 [Live demos](https://jordw.github.io/leanto/) · [Quick start](#quick-start) · [Use it in your project](#using-it-in-your-own-project) · [Guide](docs/guide.md)
-
-## Review the rules
-
-Suppose an agent changes how you roll out a feature. You want to know
-whether raising the rollout percentage can take the feature away from
-someone who already has it.
-
-The [Lean specifications](Specs/FeatureFlags.lean) state each rule in a line
-or two. Here are two of them.
-
-```lean
-/-- A 0% rollout admits nobody. -/
-def nobodyAtZero : Prop := ∀ flag userId, inRollout flag userId 0 = false
-
-/-- Raising a rollout's percentage only adds users. -/
-def monotone : Prop :=
-  ∀ flag userId p q, p ≤ q → inRollout flag userId p = true → inRollout flag userId q = true
-```
-
-The second rule gives you the guarantee you asked for. It still allows
-the agent to change the hash function and move users between buckets.
-If assignments must survive an upgrade, ask for that guarantee too.
-
-Lean checks the proof against the statement, not against the comment above
-it. `leanto summary` lists every rule with its statement and its proof status,
-as Markdown for a pull request.
 
 ## Check sequences of events
 
@@ -282,6 +256,12 @@ below `p` is also below any larger `q`. The same file proves that 0%
 admits nobody and 100% admits everybody. If someone changes `<` to `≤`,
 the 0% proof fails, because a user in bucket 0 would get the feature, and
 the build stops.
+
+A proof covers what the specification says and nothing more. This one
+still allows a change of hash function that moves users between buckets.
+If assignments must survive an upgrade, specify that too.
+`leanto summary` lists every specification with its statement and its
+proof status, as Markdown for a pull request.
 
 ## What to put in Lean
 

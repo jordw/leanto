@@ -34,7 +34,7 @@
     </div>
   </section>
 
-  <section class="pair" id="review">
+  <section class="pair" id="rollout">
     <div class="intro">
       <h2>Expanding a rollout</h2>
       <p>Raise the rollout from 35% to 50%. More dots light up, and none of the lit ones go out. Everyone who had the feature keeps it.</p>
@@ -48,18 +48,16 @@
     <div class="lab">
       <div class="row"><span class="tag">inRollout</span><strong class="pass">✓ Proved in Lean</strong></div>
       <div class="views">
-        <button aria-pressed="true" id="tab0">English</button>
-        <button aria-pressed="false" id="tab1">Lean</button>
-        <button aria-pressed="false" id="tab2">Proof</button>
-        <button aria-pressed="false" id="tab3">TypeScript</button>
+        <button aria-pressed="true" id="tab0">Lean</button>
+        <button aria-pressed="false" id="tab1">Proof</button>
+        <button aria-pressed="false" id="tab2">TypeScript</button>
       </div>
       <div class="reading">
-        <blockquote id="view0"><!--RULE--></blockquote>
-        <pre id="view1" hidden>/*SRC:Specs/FeatureFlags.lean::^def monotone::inRollout flag userId q = true*/</pre>
-        <pre id="view2" hidden>/*SRC:Proofs/FeatureFlags.lean::^theorem Examples.FeatureFlags.monotone::^  omega*/</pre>
-        <pre id="view3" hidden>/*SRC:.lake/pagesgen/ts/Examples/FeatureFlags.ts::^export function inRollout::^\}*/</pre>
+        <pre id="view0">/*SRC:Specs/FeatureFlags.lean::^def monotone::inRollout flag userId q = true*/</pre>
+        <pre id="view1" hidden>/*SRC:Proofs/FeatureFlags.lean::^theorem Examples.FeatureFlags.monotone::^  omega*/</pre>
+        <pre id="view2" hidden>/*SRC:.lake/pagesgen/ts/Examples/FeatureFlags.ts::^export function inRollout::^\}*/</pre>
       </div>
-      <p class="fine">The English is the comment written above the rule. Lean checks the statement, not the comment. The proof assumes the same bucketing function throughout. Change the hash and a different set of users could get the feature.</p>
+      <p class="fine">The proof assumes the same bucketing function throughout. Change the hash and a different set of users could get the feature.</p>
     </div>
   </section>
 
@@ -140,8 +138,8 @@
   }
   el("pct").oninput = rollout;
   rollout();
-  for (let i=0; i<4; i++) el("tab"+i).onclick = () => {
-    for (let j=0; j<4; j++) {
+  for (let i=0; i<3; i++) el("tab"+i).onclick = () => {
+    for (let j=0; j<3; j++) {
       el("tab"+j).setAttribute("aria-pressed", String(i === j));
       el("view"+j).hidden = i !== j;
     }

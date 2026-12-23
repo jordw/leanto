@@ -37,16 +37,10 @@
     <div class="pair step">
       <div>
         <h3>Prove it for every user</h3>
-        <p>You write the rule in Lean, then prove it. A test tries a few users. The proof covers every flag, every user ID and every percentage.</p>
+        <p>You write the rule in Lean, then prove it. A test tries a few users. The proof covers every flag, every user ID and every percentage. <a href="verification.html#rollout">Try the rollout</a>.</p>
+        <p>A rule can be proved and still <a href="verification.html#discount">allow too much</a>, so read it as closely as you would the code.</p>
       </div>
       <pre>/*SRC:Specs/FeatureFlags.lean::^def monotone::inRollout flag userId q = true*/</pre>
-    </div>
-    <div class="pair step">
-      <div>
-        <h3>Ask a colleague if it’s the right rule</h3>
-        <p>You can prove a rule and still have picked <a href="verification.html#discount">one that allows too much</a>. Each rule has a plain sentence beside it, so people who don’t read Lean can say whether it’s the one they meant.</p>
-      </div>
-      <div class="said"><blockquote><!--RULE--></blockquote><p><span class="pass">✓ Proved</span> · <a href="verification.html#review">Try the rollout</a></p></div>
     </div>
     <div class="pair step">
       <div>
@@ -126,7 +120,7 @@ npm run logic:gen</pre>
 <script>
 (() => {
   const el = id => document.getElementById(id);
-  for (const id of ["quota", "review", "discount"]) {
+  for (const id of ["quota", "rollout", "discount"]) {
     if (window.location.hash === "#" + id) window.location.replace("verification.html#" + id);
   }
   const targets = Array.from(document.querySelectorAll("#languages button"));
