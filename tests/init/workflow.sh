@@ -117,7 +117,9 @@ grep -q 'proved: Logic.Spec.discountNeverRaises (Specs/Logic.lean' "$h/src/logic
 grep -q 'proved: Logic.Spec.subtotalOfAppend (Specs/Logic.lean' "$h/src/logic/Logic.ts" \
   || fail "ts: subtotalOfAppend not listed as proved"
 grep -q 'specs: none' "$h/src/logic/Logic.ts" || fail "ts: no unspecified function says 'specs: none'"
-grep -q 'translation: proved' "$h/src/logic/Logic.ts" || fail "ts: no translation-proof line"
+# (bin/test without --verify leaves out the kernel's check, and the file has to say so)
+says='translation: proved'; [ "${LEANTO_KERNEL:-}" != skip ] || says="translation: NOT checked by Lean's kernel"
+grep -q "$says" "$h/src/logic/Logic.ts" || fail "ts: no line '$says'"
 # the empty proposal set checks, and a second init changes nothing
 (cd "$h" && npm run logic:check) > /dev/null 2>&1 || fail "ts: check with an empty proposal set"
 # the summary command the agents snippet lists, from logic/ as specified there
