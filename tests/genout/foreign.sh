@@ -1,6 +1,6 @@
 #!/bin/bash
 # A user's own file at a generated path in a subdirectory of --out, and the
-# refusal it gets (Leanto/Cli/Main.lean, writeOut; Leanto/Cli/Gen.lean):
+# refusal it gets (Leanto/Cli/Main.lean, writeOut; Leanto/Cli/Gen/Files.lean):
 #   bash tests/genout/foreign.sh <scratch>      (from tests/lanes/checks.sh)
 # tests.fixtures.machine.ContractPositionsLib generates
 # tests/fixtures/machine/contract_positions_lib.py (and rt.py) into --out. Placing your

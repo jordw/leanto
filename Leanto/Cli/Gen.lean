@@ -1,5 +1,4 @@
 import Leanto.Cli.Main
-import Leanto.Cli.SameCode
 import Leanto.Cli.Gen.TypeScript
 import Leanto.Cli.Gen.Go
 import Leanto.Cli.Gen.Ruby
@@ -8,6 +7,7 @@ import Leanto.Cli.Gen.Java
 import Leanto.Cli.Gen.Rust
 import Leanto.Cli.Gen.CrossModel
 import Leanto.Cli.Gen.Cache
+import Leanto.Cli.Gen.Files
 import Leanto.Frontend.HostTwin
 
 /-!
@@ -270,41 +270,6 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
     if let some e := Leanto.Cli.requireSpecError all o hint then IO.eprintln e; return .error 1
     return .ok (out, guarantees)
 
-/-- Error text for users: no internal names (`Nat.brecOn✝`, `casesOn`,
-matcher internals) -- say the construct in the user's terms instead. -/
-def userError (s : String) : String :=
-  s.replace "brecOn✝" "recursion"
-   |>.replace "WellFounded.fix" "recursion"
-   |>.replace "_unsafeDbg_" "the dump"
-   |>.replace "✝" ""
-   |>.replace "casesOn" "match"
-
-/-- A path's one spelling, for comparing two: absolute, each link followed where it stands
-(a dangling one too: its target may be what gen is about to write), `.` dropped and `..`
-taken from the directory reached so far, as the OS does; on a case-insensitive file system
-(macOS by default) in lower case, a guess that errs towards refusing. -/
-partial def samePath (p : String) : IO String := do
-  let cwd ← IO.currentDir
-  let comps (s : String) : List String := (s.splitOn "/").filter (· != "")
-  -- `done`: the resolved directories so far; `todo`: what is left; `hops`: links followed
-  let rec go (done : List String) (todo : List String) (hops : Nat) : IO (List String) := do
-    match todo with
-    | [] => return done
-    | "." :: r => go done r hops
-    | ".." :: r => go done.dropLast r hops
-    | c :: r =>
-      let here : System.FilePath := "/" ++ "/".intercalate (done ++ [c])
-      let link ← try pure ((← here.symlinkMetadata).type == .symlink) catch _ => pure false
-      if !link || hops > 40 then go (done ++ [c]) r hops else
-      let out ← IO.Process.output { cmd := "readlink", args := #[here.toString] }
-      let target := String.ofList (out.stdout.toList.reverse.dropWhile (· == (Char.ofNat 10))).reverse
-      if out.exitCode != 0 || target.isEmpty then go (done ++ [c]) r hops
-      else if target.startsWith "/" then go [] (comps target ++ r) (hops + 1)
-      else go done (comps target ++ r) (hops + 1)
-  let start := if p.startsWith "/" then comps p else comps cwd.toString ++ comps p
-  let s := "/" ++ "/".intercalate (← go [] start 0)
-  return if System.Platform.isOSX then s.toLower else s
-
 /-- The inductive types `t` mentions, transitively through constructors'
 field types (a public type with a private field exposes the private type). -/
 partial def sigTypes (t : Expr) (seen : Array Name := #[]) : MetaM (Array Name) := do
@@ -342,245 +307,123 @@ def checkPublicSigs (env : Environment) (roots : List Name) : IO (Except String 
       | some c => throwError "{r}: its public signature mentions {c}, a private type (@[leanto private] or Lean-private): a public operation cannot expose a private type; make the type public or keep it out of the signature"
       | none => pure ()
 
-/-- Generate `mod` for each target into its directory; what they share is done once. -/
-unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) (args : List String := []) : IO UInt32 := do
-  let some (t, _) := targets.head? | return 2
+/-- What gen works on: the module, loaded, and what of it is generated. -/
+structure Job where
+  targets : List (Target × System.FilePath)
+  mod : Name
+  /-- With the dependencies in it (`deps`, `cross`). -/
+  o : Opts
+  env : Environment
+  roots : List Name
+
+/-- Only the path after `--emit-schema` is left out of the cache's key: whether there is a schema is in it, so an entry without one is
+never served to a gen that emits it, and where the schema goes is no matter to the proof. -/
+def schemaless : List String → List String
+  | "--emit-schema" :: _ :: r => "--emit-schema" :: schemaless r
+  | a :: r => a :: schemaless r
+  | [] => []
+
+/-- Loads the module, and generates the models that it uses, whose files must be there already. -/
+def load (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) : Step (System.FilePath × Job) := do
   let (sysroot, sp) ← Leanto.Host.setup (← Leanto.Cli.rootRef.get)
   initSearchPath sysroot sp
   Leanto.Cli.refreshBuild sysroot #[mod]
   let env ← importModules (#[{ module := mod }] ++
     (targets.map fun (t, _) => ({ module := t.imports } : Import)).toArray) {} (trustLevel := 0) (loadExts := true)
-  -- only this model's own tagged declarations: gen of A does not export
-  -- B's operations just because A imports B (models, item 1)
+  -- only this model's own tagged declarations: gen of A does not export B's operations just because A imports B
   let roots ← rootsOf env mod
-  if roots.isEmpty then
-    IO.eprintln s!"error: {mod}: no function has `@[leanto]`"; return 1
-  match ← checkPublicSigs env roots with
-  | .ok () => pure ()
-  | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
-  -- cross-model (item 7): generate each dependency model here, and check
-  -- that the file in --out is exactly what this run generates for it --
-  -- A's proof still covers B's code, and A's output refers to B's file
-  -- instead of repeating it, which is sound only for that file. A missing
-  -- or differing file is refused, by name, before anything is written.
-  let deps ← match ← run1 env (computeDeps mod roots) with
-    | .ok d => pure d
-    | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
-  let mut depBuilds : List DepBuild := []
-  for dep in deps do
-    match ← buildDep targets o env dep with
-    | .ok b => depBuilds := depBuilds ++ [b]
-    | .error e => IO.eprintln s!"error: {mod}: {dep.module}: {userError e}"; return 1
-  -- every model A's output reaches, directly or through another model: a
-  -- stale file anywhere in the chain would leave A's proof about code that
-  -- is not on disk
-  let mut allBuilds : List DepBuild := []
-  let mut todo := depBuilds
-  while true do
-    match todo with
-    | [] => break
-    | b :: rest =>
-      todo := rest
-      unless allBuilds.any (·.module == b.module) do
-        allBuilds := allBuilds ++ [b]
-        todo := todo ++ b.subs
-  for b in allBuilds do
-    for ((t, out), r) in targets.zip b.results do
-      match r.2.1.head? with
-      | none => pure ()
-      | some (path, text) =>
-        let f := out / path
-        match ← try IO.FS.readFile f catch _ => pure "" with
-        | disk =>
-          if SameCode.key t.code disk != SameCode.key t.code text then
-            let why := Leanto.modelWhy b.module b.model
-            if disk.isEmpty && !(← f.pathExists) then
-              IO.eprintln s!"error: {mod}: depends on {b.module} ({why}), but {f} is missing: generate {b.module} into {out} first (same --out, same options)"
-            else
-              IO.eprintln s!"error: {mod}: depends on {b.module} ({why}), but {f} differs from what this leanto generates for {b.module}: regenerate {b.module} into {out} (same --out, same options)"
-            return 1
-  -- asking for a schema is in the key, where its file's path was: an entry proved without
-  -- one is never served to a gen that emits the schema, and the same schema is written
-  -- wherever this gen names, on a hit too (from the cached public names)
-  -- (only the path after `--emit-schema`: another argument may be the same word)
-  let rec schemaless : List String → List String
-    | "--emit-schema" :: _ :: r => "--emit-schema" :: schemaless r
-    | a :: r => a :: schemaless r
-    | [] => []
-  let key ← cacheKey sysroot env mod (schemaless args) o
+  if roots.isEmpty then refuse mod "no function has `@[leanto]`"
+  orRefuse mod (checkPublicSigs env roots)
+  let deps ← orRefuse mod (run1 env (computeDeps mod roots))
+  let cross ← deps.mapM fun dep => orRefuse mod (at_ := s!"{dep.module}: ") (buildDep targets o env dep)
+  checkDepCode targets mod (closure cross)
+  return (sysroot, { targets, mod, o := { o with deps, cross }, env, roots })
+
+/-- Says which of the functions can't be proved, or `e` if each can by itself. -/
+def blame (j : Job) (t : Target) (e : String) (build : List Name → IO (Except String Unit)) : IO Unit := do
+  let mut bad := 0
+  for r in j.roots do
+    if let .error e ← build [r] then
+      bad := bad + 1
+      let at_ := match ← run1 j.env (place r) with | .ok p => p | .error _ => ""
+      IO.eprintln s!"{at_}error: {r}: {userError e}"
+  if bad == 0 then IO.eprintln s!"error: {j.mod}: {userError e}"
+  else IO.eprintln s!"leanto: {j.mod}: {j.roots.length - bad} of {j.roots.length} functions proved from Lean to {t.name}; nothing written"
+
+/-- The files for each target, proved: now, or before on these exact inputs, whose files are `cached`. -/
+def prove (j : Job) (cache : Option System.FilePath) (cached : Option Cached)
+    (notes : List (Name × List String)) (guarantees : List Leanto.Schema.Guarantee) : Step Cached := do
+  let (env, twinOf, twinTypes) ← orRefuse j.mod (Leanto.Frontend.HostTwin.make j.env j.mod j.roots run1 runCommands)
+  let ts := j.targets.map (·.1)
+  if let some c := cached then
+    if let .ok results ← run1 env (build ts j.o j.mod j.roots notes twinOf twinTypes (prove := false)) then
+      let now : Cached := ⟨results, j.roots.length, guarantees⟩
+      if (Lean.ToJson.toJson now).compress == (Lean.ToJson.toJson c).compress then
+        IO.eprintln "leanto: proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache)"
+        return now
+      IO.eprintln "leanto: the gen cache holds something else than what was proved; proving again"
+  match ← run1 env (build ts j.o j.mod j.roots notes twinOf twinTypes) with
+  | .ok results =>
+    let c : Cached := ⟨results, j.roots.length, guarantees⟩
+    if let some f := cache then writeCached f c
+    return c
+  | .error e =>
+    if let t :: _ := ts then blame j t e fun rs => do
+      return (← run1 env (build [t] j.o j.mod rs notes (twinOf.filter (rs.contains ·.1)) twinTypes)).map fun _ => ()
+    throw 1
+
+/-- `--emit-schema`: its path and its text, from the public names that the printers recorded and the module's own signatures. -/
+def schemaOf (j : Job) (c : Cached) : Step (Option (String × String)) := do
+  let some f := j.o.emitSchema | return none
+  let pubs := (j.targets.map (·.1.code)).zip (c.results.map (·.2.2))
+  -- the schema has no type for a callback
+  let callbacks ← callbackRoots j.env j.roots
+  unless callbacks.isEmpty do
+    IO.println s!"note: {", ".intercalate (callbacks.map (·.toString))}: takes a function as a parameter, so it is left out of the schema"
+  return some (f, ← orRefuse j.mod (run1 j.env (Leanto.Schema.schemaText j.mod (j.roots.filter (!callbacks.contains ·)) pubs c.guarantees)))
+
+/-- What gen says at its end, by its options. -/
+def wrote (mod : Name) (o : Opts) : String :=
+  if o.contract.checkBlocks then
+    s!"leanto gen --check: compared the contract blocks of {mod} with the committed ones; nothing was written and no machines were run"
+  else if o.contract.proofs.isEmpty then
+    s!"leanto gen: wrote the generated code for {mod}; no --proofs was given, so no specs/proofs were checked, no contract comments were written, and no machines were run (do not commit this output as final: finish with a proof-checked gen)"
+  else
+    s!"leanto gen: wrote the generated code for {mod} with contracts from --proofs {", ".intercalate o.contract.proofs} (those specs/proofs were checked); the committed generated code was not compared (leanto models check / gen --check do that) and no machines were run"
+
+/-- Generate `mod` for each target into its directory; what they share is done once. Nothing is written unless every target is proved. -/
+unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) (args : List String := []) : Step Unit := do
+  let (sysroot, j) ← load targets mod o
   let dir ← cacheDir
-  let file := key.map fun k => dir / (k ++ ".json")
-  let hit : Option Cached ← match file with
-    | some f => do
-      if !(← f.pathExists) then pure none else
-      match (Lean.Json.parse (← IO.FS.readFile f)).bind (Lean.FromJson.fromJson? : Lean.Json → Except String Cached) with
-      | .ok c => pure (some c)
-      | .error _ => pure none
-    | none => pure none
-  let (notes, guarantees) ← match ← contracts env mod roots o.contract with
-    | .ok r => pure r
-    | .error c => return c
-  let (twEnv, twinOf, twinTypes) ← match ← Leanto.Frontend.HostTwin.make env mod roots run1 runCommands with
-    | .ok r => pure r
-    | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
-  let hit ← match hit with
-    | none => pure none
-    | some c =>
-      match ← run1 twEnv (build (targets.map (·.1)) { o with deps, cross := depBuilds } mod roots notes twinOf twinTypes (prove := false)) with
-      | .ok results =>
-        let now : Cached := ⟨results, roots.length, guarantees⟩
-        if (Lean.ToJson.toJson now).compress == (Lean.ToJson.toJson c).compress then pure (some now) else
-          IO.eprintln "leanto: the gen cache holds something else than what was proved; proving again"
-          pure none
-      | .error _ => pure none
-  let fresh : Except UInt32 (Cached × Option String) ← match hit with
-    | some c => pure (.ok (c, none))
-    | none => do
-      match ← run1 twEnv (build (targets.map (·.1)) { o with deps, cross := depBuilds } mod roots notes twinOf twinTypes) with
-      | .ok results =>
-        let c : Cached := ⟨results, roots.length, guarantees⟩
-        pure (.ok (c, some "store"))
-      | .error e =>
-        -- which of them it is
-        let mut bad := 0
-        for r in roots do
-          if let .error e ← run1 twEnv (build [t] { o with deps, cross := depBuilds } mod [r] notes (twinOf.filter (·.1 == r)) twinTypes) then
-            bad := bad + 1
-            let at_ := match ← run1 env (place r) with | .ok p => p | .error _ => ""
-            IO.eprintln s!"{at_}error: {r}: {userError e}"
-        if bad == 0 then IO.eprintln s!"error: {mod}: {userError e}"
-        else IO.eprintln s!"leanto: {mod}: {roots.length - bad} of {roots.length} functions proved from Lean to {t.name}; nothing written"
-        pure (.error 1)
-  match fresh with
-  | .error c => return c
-  | .ok (c, store) =>
-    if hit.isSome then
-      IO.eprintln "leanto: proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache)"
-    if let (some "store", some f) := (store, file) then
-      try
-        IO.FS.createDirAll dir
-        -- a temporary file of this process's own, then a rename: gens sharing the directory
-        -- never see half a file
-        let tmp := f.toString ++ s!".{← IO.Process.getPID}.tmp"
-        IO.FS.writeFile tmp (Lean.ToJson.toJson c).compress
-        IO.FS.rename tmp f
-      catch _ => pure ()
-    let results := c.results
-    let unchecked := if ← unchecked then "; NOT checked by Lean's kernel (LEANTO_KERNEL=skip)" else ""
-    -- a dependency's other files (a signature, a package's `__init__.py`): this gen writes them too, or they are as it would
-    for b in allBuilds do
-      for (((t, out), r), (_, mine, _)) in (targets.zip b.results).zip results do
-        for (path, text) in r.2.1.drop 1 do
-          unless mine.any (·.1 == path) do
-            let disk ← try IO.FS.readFile (out / path) catch _ => pure "(missing)"
-            if SameCode.key t.code disk != SameCode.key t.code text then
-              IO.eprintln s!"error: {mod}: depends on {b.module} ({Leanto.modelWhy b.module b.model}), but {out / path} is missing or differs from what this leanto generates for {b.module}: regenerate {b.module} into {out} (same --out, same options)"
-              return 1
-    -- the schema, worked out before anything is written (on a cache hit too, from the
-    -- public names the printers recorded in `results` and the module's own signatures)
-    let schema : Option String ← match o.emitSchema with
-      | none => pure none
-      | some _ =>
-        let pubs := (targets.map (fun (t, _) => t.code)).zip (results.map (·.2.2))
-        -- the schema has no type for a callback
-        let cbRoots ← callbackRoots env roots
-        unless cbRoots.isEmpty do
-          IO.println s!"note: {", ".intercalate (cbRoots.map (·.toString))}: takes a function as a parameter, so it is left out of the schema"
-        match ← run1 env (Leanto.Schema.schemaText mod (roots.filter (!cbRoots.contains ·)) pubs c.guarantees) with
-        | .ok s => pure (some s)
-        | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
-    -- Nothing is written unless every target was proved. Targets that
-    -- share an --out are merged and written once: writing them in turn
-    -- would let each writeOut treat the previous target's files (same
-    -- owner, not in its own file list) as stale and delete them.
-    let mut byOut : Array (System.FilePath × List (String × String)) := #[]
-    let mut proved : List String := []
-    for ((t, out), (n, files, _)) in targets.zip results do
-      if o.contract.checkBlocks then
-        let c ← Leanto.Cli.checkBlocksIn out files.toArray (owner := mod.toString)
-        if c != 0 then return c
-        continue
-      let files ← match ← t.shared mod out files with
-        | .ok fs => pure fs
-        | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
-      proved := proved ++ [s!"leanto: {mod}: {c.roots} of {c.roots} functions proved from Lean to {t.name} ({n} with what they call){unchecked}"]
-      match byOut.findIdx? (·.1 == out) with
-      | some i =>
-        let (o, acc) := byOut[i]!
-        let mut acc := acc
-        for (path, contents) in files do
-          match acc.find? (·.1 == path) with
-          | some (_, kept) =>
-            if kept != contents then
-              IO.eprintln s!"error: {mod}: targets writing to {o} disagree on {path} (the same file with different contents); give them different --out directories"
-              return 1
-          | none => acc := acc ++ [(path, contents)]
-        byOut := byOut.set! i (o, acc)
-      | none => byOut := byOut.push (out, files)
-    -- the schema is written last: a path that is one of the generated files, or a
-    -- manifest, would replace it (the same file by another spelling, a `..` or a link, too)
-    if let some f := o.emitSchema then
-      let s ← samePath f
-      for (out, files) in byOut do
-        for p in files.map (·.1) ++ [Leanto.Cli.manifestName] do
-          if s == (← samePath (out / p).toString) then
-            IO.eprintln s!"error: {mod}: --emit-schema {f} is {out / p}, which gen writes: give the schema a path of its own"
-            return 1
-    if o.verify then
-      let mut bad := 0
-      for (out, files) in byOut do
-        for (path, text) in files do
-          let f := out / path
-          let why ← try pure (if (← IO.FS.readBinFile f) == text.toUTF8 then none else some "isn't what was proved") catch _ => pure (some "can't be read")
-          if let some why := why then bad := bad + 1; IO.eprintln s!"error: {mod}: {f} {why}"
-        -- what an earlier gen of the module left there is no part of what was proved
-        for (p, owners) in ← Leanto.Cli.readManifest out do
-          if owners.contains mod.toString && !files.any (·.1 == p) then
-            bad := bad + 1; IO.eprintln s!"error: {mod}: {out / p} is listed as generated from it, and isn't"
-      if let (some f, some s) := (o.emitSchema, schema) then
-        unless (← try IO.FS.readBinFile f catch _ => pure .empty) == s.toUTF8 do
-          bad := bad + 1; IO.eprintln s!"error: {mod}: the schema {f} isn't the one of what was proved"
-      if bad != 0 then
-        IO.eprintln s!"leanto verify: {mod}: {bad} file(s) differ; nothing was written. Generate again with the same options, or find out who changed them"
-        return 1
-      for line in proved do IO.eprintln line
-      IO.println s!"leanto verify: {mod}: proved again without the cache, by Lean's kernel, and the {(byOut.toList.map (·.2.length)).sum} files on disk are what was proved, to the byte; nothing was written"
-      return 0
-    progress "writing generated code..."
-    for (out, files) in byOut do
-      try
-        Leanto.Cli.writeOut out files.toArray (owner := mod.toString)
-      catch e =>
-        -- a refusal (a file leanto did not write at a generated path, a
-        -- target that is not a regular file) is the user's to act on, not
-        -- an uncaught exception: name it and exit 1, nothing written yet
-        IO.eprintln s!"error: {mod}: {userError e.toString}"; return 1
-    match o.emitSchema, schema with
-    | some f, some s =>
-      -- and once more, by the file system itself, now that every generated file exists:
-      -- a schema path that is one of them is not written
-      if ← (f : System.FilePath).pathExists then
-        let real ← IO.FS.realPath f
-        for (out, files) in byOut do
-          for p in files.map (·.1) do
-            if real == (← try IO.FS.realPath (out / p) catch _ => pure "") then
-              IO.eprintln s!"error: {mod}: --emit-schema {f} is {out / p}, which gen wrote: give the schema a path of its own (the schema was not written)"
-              return 1
-      try
-        let p : System.FilePath := f
-        if let some parent := p.parent then IO.FS.createDirAll parent
-        IO.FS.writeFile p s
-      catch e =>
-        IO.eprintln s!"error: {mod}: cannot write the schema to {f}: {userError e.toString}"; return 1
-    | _, _ => pure ()
+  let cache := (← cacheKey sysroot j.env mod (schemaless args) o).map fun k => dir / (k ++ ".json")
+  let cached ← match cache with | some f => readCached f | none => pure none
+  let (notes, guarantees) ← ExceptT.mk (contracts j.env mod j.roots o.contract)
+  let c ← prove j cache cached notes guarantees
+  let files := c.results.map (·.2.1)
+  checkDepFiles targets mod (closure j.o.cross) files
+  let schema ← schemaOf j c
+  let mut dirs := #[]
+  let mut proved := []
+  if o.contract.checkBlocks then
+    for ((_, out), files) in targets.zip files do
+      let code ← Leanto.Cli.checkBlocksIn out files.toArray (owner := mod.toString)
+      if code != 0 then throw code
+  else
+    dirs ← byDirectory targets mod files
+    let kernel := if ← unchecked then "; NOT checked by Lean's kernel (LEANTO_KERNEL=skip)" else ""
+    proved := (targets.zip c.results).map fun ((t, _), (n, _)) =>
+      s!"leanto: {mod}: {c.roots} of {c.roots} functions proved from Lean to {t.name} ({n} with what they call){kernel}"
+  if let some (f, _) := schema then checkSchemaPath mod f dirs
+  if o.verify then
+    compareFiles mod dirs schema
     for line in proved do IO.eprintln line
-    if o.contract.checkBlocks then
-      IO.println s!"leanto gen --check: compared the contract blocks of {mod} with the committed ones; nothing was written and no machines were run"
-    else if o.contract.proofs.isEmpty then
-      IO.println s!"leanto gen: wrote the generated code for {mod}; no --proofs was given, so no specs/proofs were checked, no contract comments were written, and no machines were run (do not commit this output as final: finish with a proof-checked gen)"
-    else
-      IO.println s!"leanto gen: wrote the generated code for {mod} with contracts from --proofs {", ".intercalate o.contract.proofs} (those specs/proofs were checked); the committed generated code was not compared (leanto models check / gen --check do that) and no machines were run"
-    return 0
+    IO.println s!"leanto verify: {mod}: proved again without the cache, by Lean's kernel, and the {(dirs.toList.map (·.2.length)).sum} files on disk are what was proved, to the byte; nothing was written"
+    return
+  progress "writing generated code..."
+  writeFiles mod dirs
+  if let some (f, text) := schema then writeSchema mod dirs f text
+  for line in proved do IO.eprintln line
+  IO.println (wrote mod o)
 
 /-- The options after the targets: `gen`'s, and those of the languages `ts`. -/
 partial def opts (ts : List Target) : List String → Opts → Option Opts
@@ -627,7 +470,9 @@ unsafe def main : List String → IO UInt32
     let c := o.contract
     if c.proofs.isEmpty && (c.requireSpec.isSome || c.checkBlocks) then
       IO.eprintln "error: --require-spec and --check need --proofs <Modules...>"; return 2
-    gen ts mod.toName o (codes ++ rest)
+    match ← (gen ts mod.toName o (codes ++ rest)).run with
+    | .ok () => return 0
+    | .error code => return code
   | _ => do IO.eprintln usage; return 2
 
 end Leanto.Cli.Gen
