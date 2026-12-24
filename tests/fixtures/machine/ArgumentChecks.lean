@@ -9,6 +9,8 @@ structure Window where
   ok : opens ≤ closes
 
 @[leanto] def pay (r : Reason) (w : Window) : Nat := match r with | .broken => w.closes | .late => 0
+/-- In Ruby this is two methods, and one doesn't check. -/
+@[leanto] def most (xs : List Nat) : Nat := xs.foldl max 0
 theorem pay_late (w) : pay .late w = 0 := rfl
 
 end Fixtures.ArgumentChecks

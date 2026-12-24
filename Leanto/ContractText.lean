@@ -44,6 +44,9 @@ def checksLine (lang : String) : String :=
   | "go" => "checked at the call: nothing; the compiler checks argument types, but not that an enum is one of its constants or that an interface isn't nil"
   | _ => "checked at the call: argument types only"
 
+/-- Of the function that Ruby has beside `pub`, for callers that have checked: it doesn't. -/
+def uncheckedLine (pub : String) : String := s!"checked at the call: nothing; `{pub}` checks the arguments"
+
 /-- The block for a function in language `lang`, one string per line, each starting with two
 spaces except the header; `[]` when there is no contract. -/
 def contractLinesOf (lang : String) (c : FnContract) (cap : Bool := true)

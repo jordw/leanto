@@ -1,5 +1,6 @@
 import Leanto.Backend.Go.GoPrint
 import Leanto.Backend.Ruby.RbOps
+import Leanto.ContractText
 /-!
 # The same trees to Ruby text, and modules
 
@@ -742,12 +743,15 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
           | none => return ([whole n [] body, whole pubN (conv ++ checks) [ret]], whole n [] body)
         else return ([whole n checks body], whole n [] body)
       | some shownAs => return ([whole n [] body, whole shownAs checks [if ps.isEmpty then n ++ "()" else call n ps]], whole n [] body)
-    let doc := comment (← TypeScript.fnDoc st roots f)
+    let says ← TypeScript.fnDoc st roots f
+    let doc := comment says
+    let pubN := ((pubB.lookup f.name) <|> (shared.lookup f.name)).getD ""
+    let docUnchecked := comment (says.map fun l => if l == "  " ++ Contract.checksLine "rb" then "  " ++ Contract.uncheckedLine pubN else l)
     let text := text.run {}
     if let .ok ((_, core), _) := text then look world f.name fn ("\n".intercalate core)
     match text with
     | .ok (([t], _), _) => if isRoot f then shown := shown ++ [doc ++ t] else hidden := hidden ++ [t]
-    | .ok ((ts, _), _) => do shown := shown ++ ts.map (doc ++ ·)
+    | .ok ((ts, _), _) => do shown := shown ++ (ts.take 1).map (docUnchecked ++ ·) ++ (ts.drop 1).map (doc ++ ·)
     | .error e => throwError "{f.name}: {e}"
   let sep (ls : List (List String)) : List String := [""].intercalate ls
   let fnsText := ["class << self"] ++ inner (sep shown ++ (if hidden.isEmpty then [] else ["", "private", ""] ++ sep hidden)) ++ ["end"]

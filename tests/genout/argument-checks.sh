@@ -16,6 +16,12 @@ for l in ts go py rb java rs; do
     go) want="checked at the call: nothing; the compiler checks argument types, but not that an enum";;
     *) want="checked at the call: argument types only";;
   esac
+  if [ $l = rb ]; then
+    # (the method for callers that have checked says that it doesn't, and only that one)
+    grep -B8 "def unchecked_most" "$f" | grep -q "checked at the call: nothing; \`most\` checks the arguments" || fail "rb: unchecked_most says that it checks" "$f"
+    [ "$(grep -c "checked at the call: nothing" "$f")" = 1 ] || fail "rb: another method says that it doesn't check" "$f"
+    sed -i "/checked at the call: nothing/d" "$f"
+  fi
   [ "$(grep -c "  checked at the call: " "$f")" = "$(grep -c "$want" "$f")" ] || fail "$l: it says something else of the arguments" "$f"
   grep -q "$want" "$f" || fail "$l: it doesn't say: $want" "$f"
   grep -q "refined argument types (not checked at the call.*ok : opens ≤ closes" "$f" || fail "$l: it doesn't say that the window's proof isn't checked" "$f"
