@@ -11,7 +11,7 @@ drops it.
 To adopt one: move its definitions into the `Specs/` module it extends,
 delete the proposal file, and point the proof's import at that module.
 
-No proposal is open.
+The open proposals:
 
 | Proposal | Extends | Proof |
 |---|---|---|
