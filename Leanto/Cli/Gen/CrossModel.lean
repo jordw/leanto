@@ -14,7 +14,7 @@ through that file, never through its own. -/
 def computeDeps (mod : Name) (roots : List Name) : MetaM (List DepInfo) := do
   let env ← getEnv
   let own := Leanto.targetModel mod
-  let reached ← Leanto.Schema.reachConsts roots
+  let reached ← Leanto.Schema.reachConsts own roots
   let moduleOf (n : Name) : Name :=
     ((env.getModuleIdxFor? n).bind fun i => env.header.moduleNames[i.toNat]?).getD n
   -- a type is not an operation, tagged `@[leanto]` or not: it comes through
@@ -164,7 +164,8 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
       let pub := (depPubs.lookup op.toString).map (·.1)
       match plain, pub with
       | some pl, some pb =>
-        let core := t.coreName pb depText
+        -- (as its own gen named it; `f` and `fCore` can both be functions of the user's)
+        let core := (((depBuild.bind (·.names.lookup t.code)).map (·.1)).bind (·.lookup op)).getD (t.coreName pb depText)
         match (t.callNames pl).find? (fun cand => has mainText (cand ++ "(")) with
         | some cand => reps := reps ++ [(cand, pfx ++ core)]
         | none => pure ()
@@ -182,7 +183,13 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
           let shapeEnum := ti.ctors.all (fun c => c.2.isEmpty)
           for (cn, _) in ti.ctors do
             match objStr (Leanto.Schema.variantNames [t.code] ty shapeEnum cn) t.code with
-            | some v => if has mainText v then reps := reps ++ [(v, pfx ++ v)]
+            | some v =>
+              if has mainText v then reps := reps ++ [(v, pfx ++ v)]
+              -- (a type with a twin has its constructors twice: `RuleNot` and `RuleCoreNot`)
+              let host := (objStr (Leanto.Schema.typeNames [t.code] ty) t.code).getD ""
+              if !host.isEmpty && v.startsWith host then
+                let core := host ++ "Core" ++ (v.drop host.length).toString
+                if has mainText core then reps := reps ++ [(core, pfx ++ core)]
             | none => pure ()
         | none => pure ()
   return reps

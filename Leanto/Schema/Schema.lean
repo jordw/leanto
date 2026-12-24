@@ -173,15 +173,16 @@ def typeJson (codes : List String) (c : Name) : MetaM Json := do
       ("variants", Json.arr tagged.toArray), ("names", names)]
 
 /-- The constants reachable from `roots`' bodies (through this model's and
-shared helpers' definitions), for the schema's dependencies. -/
-partial def reachConsts (roots : List Name) : MetaM (Array Name) := do
+shared helpers' definitions, but not those of another model's public operations:
+its own file has them), for the schema's dependencies. `own`: the roots' model. -/
+partial def reachConsts (own : Name) (roots : List Name) : MetaM (Array Name) := do
   let env ← getEnv
   let followable (c : Name) : Bool :=
     match env.getModuleIdxFor? c with
     | none => false
     | some i =>
       let m := env.header.moduleNames[i.toNat]!
-      ![`Init, `Std, `Lean, `Leanto].contains m.getRoot == false &&
+      !([`Init, `Std, `Lean, `Leanto].contains m.getRoot) &&
         (match env.find? c with | some (.defnInfo _) => true | _ => false)
   let mut seen : Array Name := roots.toArray
   let mut frontier := roots
@@ -192,7 +193,8 @@ partial def reachConsts (roots : List Name) : MetaM (Array Name) := do
       for c in d.value.getUsedConstants do
         unless seen.contains c do
           seen := seen.push c
-          if followable c then next := c :: next
+          let others := (Leanto.declModel env c).any (· != own) && Leanto.isPublic env c
+          if followable c && !others then next := c :: next
     frontier := next
   return seen
 
@@ -202,7 +204,7 @@ signatures mention -- each with the operations used. -/
 def dependenciesJson (mod : Name) (roots : List Name) : MetaM Json := do
   let env ← getEnv
   let own := Leanto.targetModel mod
-  let reached ← reachConsts roots
+  let reached ← reachConsts own roots
   let mut opDeps : List (Name × Name) := []
   for c in reached do
     match Leanto.declModel env c with

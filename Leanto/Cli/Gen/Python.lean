@@ -34,7 +34,8 @@ def py : Target where
   names _ _ st roots pub := return namesOf (← Python.worldOf st roots) (Python.usedIn · (pub.map ("", ·)))
   refer _ _ dm := pyPath dm
   qualifier _ dep := "_" ++ Ruby.snake ((dep.model.components.map toString).getLastD "B") ++ "."
-  coreName pub text := if has text s!"def _{Ruby.snake pub}_core(" then "_" ++ Ruby.snake pub ++ "_core" else pub
+  coreName pub text := if has text s!"def _{Ruby.snake pub}_core(" then "_" ++ Ruby.snake pub ++ "_core"
+    else if has text s!"def _{Ruby.snake pub}_unchecked(" then "_" ++ Ruby.snake pub ++ "_unchecked" else pub
   callNames plain := ["_" ++ Ruby.snake plain, plain]
   variantsNamed := true
   publicName := Python.safe
