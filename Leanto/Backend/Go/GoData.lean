@@ -137,7 +137,7 @@ theorem field_get {g : String → String} : ∀ {fs : List (String × Ty)} {js v
     simp only [List.lookup] at hf
     split at hf
     · rename_i e; cases hf; have e := eq_of_beq e; subst e
-      exact ⟨_, _, by simp [List.lookup], by simp [List.lookup], h⟩
+      exact ⟨_, _, by simp, by simp, h⟩
     · rename_i e
       have hm := lookup_mem hf
       have e' : (g f == g f') = false := by
@@ -158,7 +158,7 @@ theorem same_opt (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) 
   cases h with
   | none => exact .inl ⟨rfl, rfl⟩
   | some h1 _ h3 h4 => rw [hd] at h1; cases h1; exact .inr ⟨_, _, _, _, _, _, h3, rfl, rfl, h4⟩
-  | bool => have hb := (W.fine hW hd).bool rfl; simp_all [plain]
+  | bool => have hb := (W.fine hW hd).bool rfl; simp_all
   | _ => first | (cases hd; done) | (simp_all [plain]; done)
 theorem same_list (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hk : d.kind = .list) :
     (w = .null ∧ v = .nil) ∨ ∃ n k u j a l r, d.ctors = [n, (k, [("head", u), ("tail", t)])] ∧ w = .obj [("head", j), ("tail", l)] ∧
@@ -167,7 +167,7 @@ theorem same_list (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d)
   cases h with
   | nil => exact .inl ⟨rfl, rfl⟩
   | cons h1 _ h3 h4 h5 => rw [hd] at h1; cases h1; exact .inr ⟨_, _, _, _, _, _, _, h3, rfl, rfl, h4, h5⟩
-  | bool => have hb := (W.fine hW hd).bool rfl; simp_all [plain]
+  | bool => have hb := (W.fine hW hd).bool rfl; simp_all
   | _ => first | (cases hd; done) | (simp_all [plain]; done)
 theorem same_chars (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hk : d.kind = .chars) :
     (w = .null ∧ v = .chars []) ∨ ∃ n k l cs, ∃ a : Nat, d.ctors = [n, (k, [("head", .char), ("tail", t)])] ∧ w = .obj [("head", .num a), ("tail", l)] ∧
@@ -176,7 +176,7 @@ theorem same_chars (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d
   cases h with
   | noChars => exact .inl ⟨rfl, rfl⟩
   | chars h1 _ h3 h4 h5 => rw [hd] at h1; cases h1; exact .inr ⟨_, _, _, _, _, h3, rfl, rfl, h4, h5⟩
-  | bool => have hb := (W.fine hW hd).bool rfl; simp_all [plain]
+  | bool => have hb := (W.fine hW hd).bool rfl; simp_all
   | _ => first | (cases hd; done) | (simp_all [plain]; done)
 theorem same_map (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hk : d.kind = .map) :
     (w = .null ∧ v = .nil) ∨ ∃ n k fs js vs, d.ctors = [n, (k, fs)] ∧ w = .obj ((fs.map (·.1)).zip js) ∧
@@ -185,7 +185,7 @@ theorem same_map (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) 
   cases h with
   | leaf => exact .inl ⟨rfl, rfl⟩
   | node h1 _ h3 h4 => rw [hd] at h1; cases h1; exact .inr ⟨_, _, _, _, _, h3, rfl, rfl, h4⟩
-  | bool => have hb := (W.fine hW hd).bool rfl; simp_all [plain]
+  | bool => have hb := (W.fine hW hd).bool rfl; simp_all
   | _ => first | (cases hd; done) | (simp_all [plain]; done)
 /-- What a value is of a type that holds fields. -/
 theorem same_plain (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hk : plain d) (hc : d.kind ≠ .chars) (hb : t ≠ boolTy) :

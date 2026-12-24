@@ -71,8 +71,10 @@ theorem has_rt (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) (h
 theorem has_conv (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) (hM : World W K M) {f x v w} (hf : f ∈ ["uint8", "uint16", "uint32", "uint64", "rune"])
     (h : Has M s σ x v) (hv : convert f v = some w) : Has M s σ (conv f x) w :=
   fun _ hm => ev_conv (hs.builtin hl hM (List.mem_append_left _ hf) hm) hf (h _ hm) hv
+omit [JHost] in
 theorem has_method {m x xs v vs w} (h : Has M s σ x v) (hs : HasL M s σ xs vs) (hv : method v m vs = some w) : Has M s σ (meth x m xs) w :=
   fun _ hm => ev_method (h _ hm) (hs _ hm) hv
+omit [JHost] in
 theorem has_bin {o a b v w u} (ho : o ≠ "&&" ∧ o ≠ "||") (ha : Has M s σ a v) (hb : Has M s σ b w) (h : binop o v w = some u) : Has M s σ (.bin o a b) u :=
   fun _ hm => ev_bin ho (ha _ hm) (hb _ hm) h
 
@@ -121,45 +123,64 @@ theorem calls_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.
   exact two_does hr hs hl d1 d2 fun x y v v' s' σ' _ _ hx hy sx sy => by
     obtain ⟨z, h1, h2⟩ := ho sx sy hop
     exact ⟨z, has_method hx (.cons hy .nil) h1, h2⟩
+omit [JHost] in
 theorem same_bool {b b'} (h : b = b') : Same W boolTy (.bool b) (.bool b') := h ▸ .bool
 
+omit [JHost] in
 theorem nat_op {m o} {f : Nat → Nat → Nat} (h : ∀ a b, gop o [.gnat (natOf a), .gnat (natOf b)] = some (.gnat (natOf (f a b))))
     (h' : ∀ a b, method (.nat a) m [.nat b] = some (.nat (f a b))) : OpIs m o .nat .nat := by
   intro W j j' w v v' h1 h2 ho
   obtain ⟨a, rfl, rfl⟩ := same_nat h1
   obtain ⟨b, rfl, rfl⟩ := same_nat h2
   rw [h] at ho; cases ho; exact ⟨_, h' a b, .nat⟩
+omit [JHost] in
 theorem nat_cmp {m o} {f : Nat → Nat → Bool} (h : ∀ a b, gop o [.gnat (natOf a), .gnat (natOf b)] = some (.bool (f a b)))
     (h' : ∀ a b, method (.nat a) m [.nat b] = some (.bool (f a b))) : OpIs m o .nat boolTy := by
   intro W j j' w v v' h1 h2 ho
   obtain ⟨a, rfl, rfl⟩ := same_nat h1
   obtain ⟨b, rfl, rfl⟩ := same_nat h2
   rw [h] at ho; cases ho; exact ⟨_, h' a b, .bool⟩
+omit [JHost] in
 theorem int_op {m o} {f : Int → Int → Int} (h : ∀ a b, gop o [.gint (intOwned a), .gint (intOwned b)] = some (.gint (intOwned (f a b))))
     (h' : ∀ a b, method (.int a) m [.int b] = some (.int (f a b))) : OpIs m o .int .int := by
   intro W j j' w v v' h1 h2 ho
   obtain ⟨a, rfl, rfl⟩ := same_int h1
   obtain ⟨b, rfl, rfl⟩ := same_int h2
   rw [h] at ho; cases ho; exact ⟨_, h' a b, .int⟩
+omit [JHost] in
 theorem int_cmp {m o} {f : Int → Int → Bool} (h : ∀ a b, gop o [.gint (intOwned a), .gint (intOwned b)] = some (.bool (f a b)))
     (h' : ∀ a b, method (.int a) m [.int b] = some (.bool (f a b))) : OpIs m o .int boolTy := by
   intro W j j' w v v' h1 h2 ho
   obtain ⟨a, rfl, rfl⟩ := same_int h1
   obtain ⟨b, rfl, rfl⟩ := same_int h2
   rw [h] at ho; cases ho; exact ⟨_, h' a b, .bool⟩
+omit [JHost] in
 theorem is_natAdd : OpIs "Add" .natAdd .nat .nat := nat_op (f := (· + ·)) (fun a b => by simp only [gop, natBin natAdd_correct]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_natSub : OpIs "Sub" .natSub .nat .nat := nat_op (f := (· - ·)) (fun a b => by simp only [gop, natBin natSub_correct]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_natMul : OpIs "Mul" .natMul .nat .nat := nat_op (f := (· * ·)) (fun a b => by simp only [gop, natBin natMul_correct]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_natDiv : OpIs "Div" .natDiv .nat .nat := nat_op (f := (· / ·)) (fun a b => by simp only [gop, natBin natDiv_correct]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_natMod : OpIs "Mod" .natMod .nat .nat := nat_op (f := (· % ·)) (fun a b => by simp only [gop, natBin natMod_correct]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_natLt : OpIs "Lt" .natLt .nat boolTy := nat_cmp (f := fun a b => decide (a < b)) (fun a b => by simp only [gop, natLt_eq]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_natLe : OpIs "Le" .natLe .nat boolTy := nat_cmp (f := fun a b => decide (a ≤ b)) (fun a b => by simp only [gop, natLe_eq]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_intAdd : OpIs "Add" .intAdd .int .int := int_op (f := (· + ·)) (fun a b => by simp only [gop, intBin intAdd_correct]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_intSub : OpIs "Sub" .intSub .int .int := int_op (f := (· - ·)) (fun a b => by simp only [gop, intBin intSub_correct]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_intMul : OpIs "Mul" .intMul .int .int := int_op (f := (· * ·)) (fun a b => by simp only [gop, intBin intMul_correct]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_intDiv : OpIs "Div" .intDiv .int .int := int_op (f := (· / ·)) (fun a b => by simp only [gop, intBin intDiv_correct]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_intMod : OpIs "Mod" .intMod .int .int := int_op (f := (· % ·)) (fun a b => by simp only [gop, intBin intMod_correct]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_intLt : OpIs "Lt" .intLt .int boolTy := int_cmp (f := fun a b => decide (a < b)) (fun a b => by simp only [gop, intLt_eq]) fun a b => by simp [method]
+omit [JHost] in
 theorem is_intLe : OpIs "Le" .intLe .int boolTy := int_cmp (f := fun a b => decide (a ≤ b)) (fun a b => by simp only [gop, intLe_eq]) fun a b => by simp [method]
 
 end Leanto.Backend.Go.Tree

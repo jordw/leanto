@@ -332,7 +332,7 @@ theorem full_set {xs : List Val} {n i : Nat} {x : Val} (hi : i < xs.length) : (t
   rw [tab_put]; refine tab_congr fun j _ => ?_
   by_cases c : j = i
   · subst c; simp [full, hi]
-  · rw [ite_eq_right c]; simp [full, List.getElem?_set, Ne.symm c]
+  · rw [ite_eq_right c]; simp [full, Ne.symm c]
 theorem full_put {xs : List Val} {n : Nat} {x : Val} : (tab n (full xs)).set xs.length (.any x) = tab n (full (xs ++ [x])) := by
   rw [tab_put]; refine tab_congr fun j _ => ?_
   by_cases c : j = xs.length
@@ -377,7 +377,7 @@ theorem copy_all {M : Mod} {xs : List Val} {a cap n m : Nat} (hm : xs.length = m
   obtain ⟨k, rfl⟩ : ∃ k, n = xs.length + k := ⟨n - xs.length, by omega⟩
   simp only [memory, String.reduceEq, ite_false, ite_true]
   rw [ite_eq_left ⟨hn, t⟩, c, ← full_map, ← full_none]
-  simp [List.take_append, List.drop_append]
+  simp [List.drop_append]
 
 /-! ## Making slices -/
 

@@ -129,7 +129,7 @@ theorem loop_again {r} (h : Gives (stmts · M σ b) r) (hr : r = .next σ1 ∨ r
   refine once_gives (n := max n m + 1) (fun n => (up n).lp _ _) ?_
   rw [loop, h]; rcases hr with rfl | rfl <;> exact h'
 /-- A function that goes round. -/
-theorem loop_ok (hM : World W K M) {n body} (h : sts n N T c true body = some b) (h1 : c.unset = []) (h2 : c.facts = []) (h3 : c.nots = []) {ρ w} (hl : DLoop K ρ body w) :
+theorem loop_ok (hM : World W K M) {n body} (h : sts n N T c true body = some b) (_h1 : c.unset = []) (h2 : c.facts = []) (h3 : c.nots = []) {ρ w} (hl : DLoop K ρ body w) :
     ∀ {σ}, At W N c ρ σ → ∃ v, Gives (loop · M σ b) v ∧ Same W T w v := by
   induction hl with
   | done hd =>

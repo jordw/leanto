@@ -223,5 +223,5 @@ theorem Returns.one {M f vs a b} (ha : Returns M f vs a) (hb : Returns M f vs b)
 noncomputable def the (p : Val → Prop) : Option Val := open Classical in if h : ∃ v, p v then some h.choose else none
 theorem the_eq {p : Val → Prop} {v} (h : p v) (one : ∀ a b, p a → p b → a = b) : the p = some v := by
   have h' : ∃ v, p v := ⟨v, h⟩
-  unfold the; rw [dif_pos h']; exact congrArg some (one _ _ h'.choose_spec h)
+  unfold the; rw [dite_eq_left h']; exact congrArg some (one _ _ h'.choose_spec h)
 end Leanto.Backend.Dyn.Rt

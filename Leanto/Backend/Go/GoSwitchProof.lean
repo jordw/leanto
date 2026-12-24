@@ -173,6 +173,7 @@ theorem case_chosen (hW : W.ok = true) (hd : W.data t = some d) {n fl} (hn : n �
     split; rfl
     exact case_chosen hW hd hn hC fun g h' => h g (.tail _ h')
 
+omit [JHost] in
 /-- The arms, each made from its case. -/
 theorem arms_ok {F : String × List JS → Option Arm} (hF : ∀ p a, F p = some a → a.1 = [p.1]) {n dl} : ∀ {cs : List (String × List JS)} {as}, cs.mapM F = some as →
     as.map (·.1) = cs.map (fun p => [p.1]) ∧ (∀ b, cs.lookup n = some b → ∃ a, F (n, b) = some a ∧ chosen n dl as = a.2) ∧ (cs.lookup n = none → chosen n dl as = (dl, false))

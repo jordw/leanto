@@ -81,7 +81,7 @@ theorem chars_of (l : List Char) : Model.chars (l.map fun c => .chr c.toNat) = s
   | nil => rfl
   | cons c l ih =>
     have hc : c.toNat.isValidChar := c.valid
-    rw [List.map_cons, Model.chars, if_pos hc, ih, Char.ofNat_toNat]; rfl
+    rw [List.map_cons, Model.chars, ite_eq_left hc, ih, Char.ofNat_toNat]; rfl
 theorem string (l : L Char) : rt "string" [ofChars l] = some (.str (RustArray.string l)) := by
   rw [string_ok]; simp only [rt, ofChars, ite_true, chars_of]; rfl
 theorem char_of_nat {n : N} (h : n.Ok) : rt "char_of_nat" [ofNat n] = some (.chr (charOfNat n).toNat) := by

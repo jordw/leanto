@@ -29,9 +29,10 @@ variable {W : W} {R : String → Prop} {K : Calls} {c : Cx} {ρ : JEnv} {σ : En
 
 omit [Verification.Lang] [JHost] [Hold] in
 theorem data_w (h : c.w = W) (t : Ty) : c.data t = W.data t := by rw [← h]; cases t <;> rfl
+omit [Lang] [JHost] in
 theorem State.data (hs : State W R c ρ σ) (t : Ty) : c.data t = W.data t := data_w hs.w t
 
-omit [Verification.Lang] [JHost] in
+omit [Verification.Lang] [JHost] [Hold] in
 theorem plain_kind {W : Dyn.W} (hW : W.okTypes = true) (hd : W.data t = some d) (h1 : d.shape ≠ .nul) (h2 : d.shape ≠ .opt) : plain d := by
   have F := W.fine hW hd
   exact ⟨fun e => (F.opt.1 e).1.elim h1 h2, fun e => h1 (F.list e).1, fun e => h1 (F.map e)⟩
@@ -106,6 +107,7 @@ theorem same_kinds (hW : W.okTypes = true) : Kinds W.data (Typed W) where
       · refine ⟨k, .inr rfl, by simp [e, hn], fun k' hk' h => hk'.resolve_left fun e' => e (h.2 e'.symm)⟩
     · obtain ⟨k, fs, _, _, hl, _, _, _, hi⟩ := same_union hW h hd hs
       exact ⟨k, List.mem_map_of_mem (f := (·.1)) (lookup_mem hl), (hi k).2 rfl, fun k' _ h => (hi k').1 h⟩
+omit [Lang] [JHost] in
 theorem State.kinds (hs : State W R c ρ σ) : Kinds c.data (Typed W) := by
   have : c.data = W.data := funext hs.data
   rw [this]; exact same_kinds hs.ok

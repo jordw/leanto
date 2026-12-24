@@ -46,6 +46,7 @@ theorem withFn_none (h : EvalsL M σ xs vs) : withFn xs = none := by
           rw [evals.eq_def] at h; dsimp only at h
           obtain ⟨_, h, _⟩ := Option.bind_eq_some_iff.1 h
           rw [eval] at h <;> first | cases h | (intros; contradiction)
+omit [Dy] in
 theorem gives_eq {α} {f g : Nat → Option α} {r} (h : Gives f r) (e : ∀ n, g n = f n) : Gives g r := by rwa [show g = f from funext e]
 end
 /-- Two arguments of one type. -/
@@ -105,16 +106,19 @@ theorem arr_of (h : arrOf t = some u) : t = .arr u := by unfold arrOf at h; spli
 
 /-! ## Names in a list -/
 
+omit [Lang] [JHost] [Dy] [Hold] in
 theorem contains_one {s n : String} : [n].contains s = decide (s = n) := by
   by_cases h : s = n
   · subst h; simp
   · simp [h]
+omit [Lang] [JHost] [Dy] [Hold] in
 theorem any_is {α} {f : String → α} {p : α → Bool} {k : String} : ∀ {ns : List String}, (∀ n ∈ ns, p (f n) = decide (k = n)) → (ns.map f).any p = ns.contains k
   | [], _ => rfl
   | n :: ns, h => by
     rw [List.map_cons, List.any_cons, h n (.head _), any_is fun n hn => h n (.tail _ hn), List.contains_cons, Bool.beq_eq_decide_eq]
 omit [Verification.Lang] [JHost] [Hold] in
-theorem isOf_self {t : String} {fs} (h : (M.cls t).isSome = true) : isOf M (.data t fs) t = true := by simp [isOf]
+theorem isOf_self {t : String} {fs} (_h : (M.cls t).isSome = true) : isOf M (.data t fs) t = true := by simp [isOf]
+omit [Lang] [JHost] [Dy] [Hold] in
 theorem mapM_length {α β} {f : α → Option β} : ∀ {xs : List α} {ys}, xs.mapM f = some ys → xs.length = ys.length
   | [], _, h => by cases h; rfl
   | x :: xs, _, h => by
@@ -122,6 +126,7 @@ theorem mapM_length {α β} {f : α → Option β} : ∀ {xs : List α} {ys}, xs
     obtain ⟨y, _, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨ys, h2, h⟩ := Option.bind_eq_some_iff.1 h
     cases h; exact congrArg (· + 1) (mapM_length h2)
+omit [Lang] [JHost] [Dy] [Hold] in
 theorem mapM_some {α β} {f : α → Option β} : ∀ {xs : List α} {ys}, xs.mapM f = some ys → ∀ x ∈ xs, ∃ y, f x = some y
   | x :: xs, _, h, z, hz => by
     rw [List.mapM_cons] at h

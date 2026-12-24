@@ -120,6 +120,7 @@ theorem names_ok {free hint} (hf : ∀ l x, free l x ∉ l) : ∀ {l : List (Str
 
 def hintOf (d : Data) (e : JE) (f : String) : String :=
   if d.kind != .opt then f else match e with | .mem _ g => if g == "val" then "value" else g | _ => "value"
+omit [JHost] in
 /-- What the names are, and what is in the state where they stand. -/
 theorem name_eq (hs : State W c ρ σ) {k ns c'} (h : c.name e k = some (ns, d, c')) :
     ∃ t p fs tk, ty c e = some t ∧ W.data t = some d ∧ key e = some p ∧ d.ctors.lookup k = some fs ∧
@@ -203,6 +204,7 @@ theorem unused_rel {ns : List (String × String)} {u : String → Bool} : ∀ l 
       rw [List.filter_cons, ite_eq_right (by simp [hu]), Rel, ← ih]
       simp only [keep, binds, List.map_cons, List.filter_cons, this]; rfl
     · rw [List.filter_cons, ite_eq_left hu]; exact ih.cons
+omit [JHost] in
 /-- The names that `x` doesn't mention may go. -/
 theorem drop_unused {ns : List (String × String)} {x v'} (h : Evals M (binds W v ns ++ σ) x v') :
     Evals M (binds W v (ns.filter fun f => uses f.2 x) ++ σ) x v' := by

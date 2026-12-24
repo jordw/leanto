@@ -15,7 +15,7 @@ def signed : List Char → Option Int
 theorem decimal_repr (n : Nat) : decimal (Nat.repr n).toList = some n := by
   have e : (Nat.repr n).toList = Nat.toDigits 10 n := by simp [Nat.repr]
   have h0 : Nat.toDigits 10 n ≠ [] := by simp
-  rw [e, decimal, if_pos ⟨h0, List.all_eq_true.2 fun c hc => Nat.isDigit_of_mem_toDigits (by decide) (by decide) hc⟩, Nat.ofDigitChars_ten_toDigits]
+  rw [e, decimal, ite_eq_left ⟨h0, List.all_eq_true.2 fun c hc => Nat.isDigit_of_mem_toDigits (by decide) (by decide) hc⟩, Nat.ofDigitChars_ten_toDigits]
 theorem signed_repr (i : Int) : signed (toString i).toList = some i := by
   cases i with
   | ofNat n =>

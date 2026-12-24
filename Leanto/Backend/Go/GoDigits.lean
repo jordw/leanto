@@ -71,7 +71,7 @@ theorem isDigit_minus {d : List Char} (h : d.all Char.isDigit) : ∀ ds, d ≠ '
 theorem setString_digits {d : List Char} (h : d.all Char.isDigit) (h0 : d ≠ []) : setString d = some (value d : Int) := by
   unfold setString signed; split
   · exact (isDigit_minus h _ rfl).elim
-  · rw [decimal, if_pos ⟨h0, h⟩]; rfl
+  · rw [decimal, ite_eq_left ⟨h0, h⟩]; rfl
 theorem conv_ok : ∀ (n : Nat) (d : List Char) (pows : Pows), d.length ≤ n → d.all Char.isDigit → d ≠ [] → pows.Ok →
     ∃ pows', conv n d pows = some ((value d : Int), pows') ∧ pows'.Ok
   | 0, d, _, hn, _, h0, _ => (h0 (List.length_eq_zero_iff.1 (by omega))).elim
@@ -151,7 +151,7 @@ def natFromString (s : List Char) : Option GoNat := (bigOfDigits s).bind fun b =
 theorem natFromString_ok {s : List Char} {n : Nat} (h : decimal s = some n) : ∃ m, natFromString s = some m ∧ m.Ok ∧ m.val = n := by
   obtain ⟨a, b, rfl⟩ := decimal_some h
   refine ⟨natOf (value s), ?_, natOf_spec _⟩
-  rw [natFromString, bigOfDigits_digits b a, Option.bind_some, if_neg (by omega), natOwned_nat]
+  rw [natFromString, bigOfDigits_digits b a, Option.bind_some, ite_eq_right (by omega), natOwned_nat]
 /- source: Leanto/Backend/Go/rt/num.go
 func IntFromString(s string) Int {
 	b, ok := bigOfDigits(s)

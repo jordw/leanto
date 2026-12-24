@@ -33,6 +33,7 @@ structure Env' (W : W) (R : String → Prop) (M : Module) : Prop extends Env0 W 
 
 variable [JHost] {W : W} {R : String → Prop} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv} {σ : Dyn.Env} {t u : Ty} {d : Data} {e : JE} {w j k : J} {v a b : Val} {x y : X} {f : String} {xs : List X} {vs : List Val}
 
+omit [JHost] in
 /-- An object of a union is of its own class alone. -/
 theorem is_ctor (hE : Env0 W R M) (hd : W.data t = some d) (hsh : d.shape = .union) {k k' fs} (hk0 : k ∈ d.ctors.map (·.1)) (hk : k' ∈ d.ctors.map (·.1)) :
     isOf M (.data (W.ctor d k) fs) (W.ctor d k') = decide (k = k') := by
@@ -50,6 +51,7 @@ theorem fn_ev (hE : Env' W R M) (hc : Clear R σ) (hf : f ∈ builtins) (h : Eva
   ev_fn (withFn_none h) h (hc _ (hE.builtin f hf).1) (hE.builtin f hf).2 (hE.noClass f hf) hv
 end
 
+omit [JHost] in
 /-- `None`, `True` and `False` -/
 theorem word_ev (hE : Env' W R M) (hc : Clear R σ) (hf : f ∈ builtins) (hv : Model.global f = some v) : Evals M σ (.id f) v :=
   ev_name (hc _ (hE.builtin f hf).1) hv
@@ -111,7 +113,7 @@ end
 
 /-! ## The operations -/
 
-theorem pos_ev (hr : Good W R K M r) (hs : State W R c ρ σ) {e : JE} {j} (h : positive e = true) (hw : DEv K ρ e j) : ∃ i, j = .big i ∧ 0 < i := by
+theorem pos_ev (_hr : Good W R K M r) (_hs : State W R c ρ σ) {e : JE} {j} (h : positive e = true) (hw : DEv K ρ e j) : ∃ i, j = .big i ∧ 0 < i := by
   unfold positive at h; split at h
   · rename_i i nat
     simp only [decide_eq_true_eq] at h
@@ -523,13 +525,18 @@ theorem unlike_does (hr : Good W R K M r) (hs : State W R c ρ σ) {o : Op} {es 
 
 /-- What isn't a variable: the functions and the values of Python and of rt.py. -/
 def Free (σ : Dyn.Env) : Prop := ∀ f ∈ builtins, σ.lookup f = none
+omit [JHost] in
 theorem free_v (h : Free σ) : Free (("v", v) :: σ) := fun f hf => by
   rw [look_cons_ne (by rintro rfl; revert hf; decide)]; exact h f hf
+omit [JHost] in
 theorem fn_free (hE : Env0 W R M) (hc : Free σ) (hf : f ∈ builtins) (h : EvalsL M σ xs vs) (hv : Model.fn f vs = some v) : Evals M σ (.call (.id f) xs) v :=
   ev_fn (withFn_none h) h (hc f hf) (hE.builtin f hf).2 (hE.noClass f hf) hv
+omit [JHost] in
 theorem isn_ok {ts : List String} (hx : Evals M σ x v) (h : ts.any (isOf M v) = true) : Evals M σ (.un "!" (.isA x ts none)) (.bool false) :=
   ev_un (ev_is hx) (by rw [h]; rfl)
+omit [JHost] in
 theorem or_no (ha : Evals M σ x (.bool false)) (hb : Evals M σ y (.bool false)) : Evals M σ (.bin "||" x y) (.bool false) := ev_or ha (fun _ => hb) (by simp)
+omit [JHost] in
 theorem one_ok (hE : Env0 W R M) (hc : Free σ) {q : X} (h : badOne x t = some q) (hx : Evals M σ x v) (hv : Same W t w v) : Evals M σ q (.bool false) := by
   unfold badOne at h; split at h <;> cases h
   · obtain ⟨n, rfl, rfl⟩ := same_nat hv
@@ -544,10 +551,12 @@ theorem one_ok (hE : Env0 W R M) (hc : Free σ) {q : X} (h : badOne x t = some q
     refine or_no (isn_ok hx rfl) (ev_un (v := .bool true) (ev_and (t := true) (ev_op ⟨by decide, by decide⟩ int_ev hx (by show some (Val.bool _) = _; simp)) (fun _ => ev_op ⟨by decide, by decide⟩ hx (ev_int rfl) ?_) (by simp)) rfl)
     exact congrArg (fun b => some (Val.bool b)) (decide_eq_true (by omega))
   · obtain ⟨b, _, rfl⟩ := same_bool hE.types hv; exact isn_ok hx rfl
+omit [JHost] in
 theorem bad_ok (hE : Env' W R M) (hc : Clear R σ) {q : X} {what} (h : badHost t = some (q, what)) (hv : Same W t w v) : Evals M (("v", v) :: σ) q (.bool false) := by
   obtain ⟨q, h', e⟩ := Option.map_eq_some_iff.1 h
   cases e
   exact one_ok hE.toEnv0 (free_v fun f hf => hc f (hE.builtin f hf).1) h' (ev_var look_cons_eq (same_held hv)) hv
+omit [JHost] in
 theorem host_does (hE : Env' W R M) (hc : Clear R σ) {y k} (hy : σ.lookup y = some (.fn k)) (hx : EvalsL M σ xs vs) (h : M.host k vs = some v) (hv : Same W t w v) :
     Evals M σ (wr.host t (.id y) xs) v := by
   have h1 : Evals M σ (.call (.id y) xs) v := ev_call (withFn_none hx) hx (once h fun n => by unfold callId; rw [hy])
@@ -559,20 +568,25 @@ theorem host_does (hE : Env' W R M) (hc : Clear R σ) {y k} (hy : σ.lookup y = 
 
 /-! ## All of it -/
 
+omit [JHost] in
 theorem num_int {n} (h : Same W t (.num n) v) : v = .int n := by rcases same_num h rfl with rfl | ⟨_, rfl⟩ <;> rfl
+omit [JHost] in
 /-- Two of one type are held as strings, which are one where they are. -/
 theorem strs_are (hW : W.okTypes = true) {a b : String} {v u} (h : Same W t (.str a) v) (h' : Same W t (.str b) u) : ∃ x y : String, v = .str x ∧ u = .str y ∧ (x = y ↔ a = b) := by
   rcases same_strs hW h h' with ⟨rfl, rfl⟩ | ⟨_, rfl, rfl, i⟩
   · exact ⟨_, _, rfl, rfl, .rfl⟩
   · exact ⟨_, _, rfl, rfl, i, congrArg _⟩
+omit [JHost] in
 theorem same_ev {n s : String} {no} (hx : Evals M σ x (.str n)) (hy : Evals M σ y (.str s)) : Evals M σ (.bin (if no then "!=" else "==") x y) (.bool (decide (n = s) ^^ no)) := by
   cases no
   · exact ev_op ⟨by decide, by decide⟩ hx hy (by simp; rfl)
   · exact ev_op ⟨by decide, by decide⟩ hx hy (by simp; rfl)
+omit [JHost] in
 theorem made_ok (hE : Env' W R M) (hc : Clear R σ) {fs js} (h : Class W t f fs) (hx : EvalsL M σ xs vs) (hv : SameL W (fs.map (·.2)) js vs) :
     Evals M σ (.call (.id f) xs) (.data f ((fs.map (W.field ·.1)).zip vs)) := by
   obtain ⟨h1, h2, h3, h4⟩ := hE.classes h hv
   exact ev_call (withFn_none hx) hx (gives_eq h4 fun n => by unfold callId; rw [hc _ h1]; dsimp only; rw [h2, h3]; rfl)
+omit [JHost] in
 theorem part_field (h : c.w = W) (hk : d.kind ≠ .list) : part c d x f = .mem x (W.field f) := by subst h; exact ite_eq_right hk
 theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr W R K M where
   nat _ := rfl
@@ -608,7 +622,7 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
     have e1 : decide (n < m) = !decide (m ≤ n) := by rw [← decide_not]; exact decide_eq_decide.2 (by omega)
     have e2 : decide (n ≤ m) = !decide (m < n) := by rw [← decide_not]; exact decide_eq_decide.2 (by omega)
     cases o <;> cases no <;> refine congrArg (fun b => some (Val.bool b)) ?_ <;>
-      simp only [Cmp.run, e1, e2, Bool.xor_false, Bool.xor_true, Int.ofNat_lt, Int.ofNat_le, Int.ofNat_inj, decide_not]
+      simp only [Cmp.run, e1, e2, Bool.xor_false, Bool.xor_true, Int.ofNat_lt, Int.ofNat_le, Int.ofNat_inj]
   same _ _ hx sa hy sb := by obtain ⟨_, _, rfl, rfl, e⟩ := strs_are hE.types sa sb; rw [← decide_eq_decide.2 e]; exact same_ev hx hy
   not _ := rfl
   is hd hsh hl hk := is_ctor hE.toEnv0 hd hsh (mem_lookup hl) hk
@@ -620,6 +634,7 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
 
 /-! ## A chain of tests -/
 
+omit [JHost] in
 theorem strs_ok : ∀ ns : List String, strs? (ns.map Val.str) = some ns
   | [] => rfl
   | n :: ns => by rw [List.map_cons, strs?, strs_ok ns]; rfl

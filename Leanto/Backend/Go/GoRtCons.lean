@@ -144,7 +144,7 @@ theorem consChar_slow {c : Char} {t : List Char} {x w : V} {H' : Heap} {K : Nat}
 /-! ## In new bytes -/
 
 /-- New cells of which one, `a`, has room for more, in the bytes of another new one. -/
-theorem grow_new {T : Heap} {a R N m : Nat} {k : Kind} {nx : V} {ds : List (Nat × Char)} (n0 : N ≠ 0) (hN : N < 9223372036854775808) (hR : H.length ≤ R) (e : (H ++ T)[a]? = some (xcell k (m : Int) N (.bs R 0 N N) nx true)) (er : (H ++ T)[R]? = some (.room ds)) (hb : Below ds m)
+theorem grow_new {T : Heap} {a R N m : Nat} {k : Kind} {nx : V} {ds : List (Nat × Char)} (_n0 : N ≠ 0) (hN : N < 9223372036854775808) (hR : H.length ≤ R) (e : (H ++ T)[a]? = some (xcell k (m : Int) N (.bs R 0 N N) nx true)) (er : (H ++ T)[R]? = some (.room ds)) (hb : Below ds m)
     (old : ∀ (i : Nat) (v : V), (H ++ T)[i]? = some v → calm v = false → i = a ∨ H[i]? = some v) : Grow H (H ++ T) := by
   refine ⟨fun i v hv => ⟨v, at_app hv, .same⟩, fun w => ⟨at_app w.none, fun i v hv cv => ?_, fun i i' k1 k2 u1 u2 n1 n2 r1 m1 m2 nx1 nx2 b1 b2 h1 h2 x y => ?_⟩⟩
   · rcases old i v hv cv with rfl | h
@@ -258,7 +258,7 @@ theorem ascii_slice {c : Char} (hc : c.toNat < 128) : slice (.s ascii) c.toNat (
         intro hl
         have hx := hl x List.mem_cons_self
         have v : x.isValidChar := .inl (by omega)
-        rw [List.map_cons, size_cons, ih fun y hy => hl y (List.mem_cons_of_mem _ hy), size_one.2 (by rw [show (Char.ofNat x).toNat = x by rw [Char.ofNat, dif_pos v]; rfl]; exact hx), List.length_cons]; omega
+        rw [List.map_cons, size_cons, ih fun y hy => hl y (List.mem_cons_of_mem _ hy), size_one.2 (by rw [show (Char.ofNat x).toNat = x by rw [Char.ofNat, dite_eq_left v]; rfl]; exact hx), List.length_cons]; omega
     rw [← List.map_take, this _ fun x hx => by have := List.mem_range.1 (List.mem_of_mem_take hx); omega]
     simp; omega
   have hl : ascii.length = 128 := by simp [ascii]
@@ -287,9 +287,9 @@ theorem new_room {M : Mod} : builtin M H "new room" [] = some ([.p (H.length + 1
 theorem new_chars {M : Mod} : builtin M H "new Chars" [] = some ([.p H.length], H ++ [.o "Chars" [("s", .s []), ("x", .nil)]]) := by
   simp [builtin, news, List.lookup, zero]
 theorem small_is {T : Heap} {nx b} : field (H ++ .room [] :: .o "room" [("small", .bs H.length 0 32 32), ("used", .i "int64" 0), ("size", .i "int" 0), ("buf", .nil), ("next", nx), ("back", .b b)] :: T) (.p (H.length + 1)) "small" = some (.bs H.length 0 32 32) := by
-  simp [field, load, get1, List.lookup]
+  simp [field, load, List.lookup]
 theorem next_is {T : Heap} {a sm u n bf nx b : V} : field (H ++ a :: .o "room" [("small", sm), ("used", u), ("size", n), ("buf", bf), ("next", nx), ("back", b)] :: T) (.p (H.length + 1)) "next" = some nx := by
-  simp [field, load, get1, List.lookup]
+  simp [field, load, List.lookup]
 theorem all32 {a : Nat} : slice (.bs a 0 32 32) 0 32 = some (.bs a 0 32 32) := by simp [slice]
 theorem len_s {M : Mod} {cs : List Char} : builtin M H "len" [.s cs] = some ([.i "int" (size cs)], H) := by simp [builtin, int]
 theorem len_bs {M : Mod} {a n m : Nat} : builtin M H "len" [.bs a 0 n m] = some ([.i "int" n], H) := by simp [builtin, int]
@@ -377,7 +377,7 @@ theorem new_turn {c : Char} {t : List Char} (hc : t = [] → 128 ≤ c.toNat) (h
     have wl := fun j (hj : 150 ≤ j) => write_last (h := h) (more := more) (alone := alone) (G := H ++ [.room ds, fresh H.length .nil true]) (a := H.length + 1) (R := H.length) (N := 32) (c := c)
       (l := .o "Chars" [("s", .s t), ("x", .nil)]) (sm := .bs H.length 0 32 32) (nx := .nil) (bf0 := .nil) (u0 := 0) (n0 := 0) get1 get0 cl bl (by omega) (by omega) (n + j) (by omega)
     have lp := fun j (hj : 150 ≤ j) => lp (n + j) (by omega)
-    simp only [zr, size_nil, turnB, Int.natCast_zero, Int.cast_ofNat_Int, set0, set1, fresh, xcell, Kind.name, Kind.pre, List.cons_append, List.nil_append] at wl lp
+    simp only [zr, size_nil, turnB, Int.cast_ofNat_Int, set0, set1, fresh, xcell, Kind.name, Kind.pre, List.cons_append, List.nil_append] at wl lp
     start_
     rcases q0 with q0 | q0
     · news_ [q0, w4, hz', big', lp, wl, xcell, Kind.name, Kind.pre, zr]
@@ -396,7 +396,7 @@ theorem new_link {c : Char} {t : List Char} {x : V} (t0 : t ≠ []) (hx : x = .n
   have wl := fun n j (hj : 150 ≤ j) => write_last (h := h) (more := more) (alone := alone) (G := H ++ [.room [], fresh H.length (.p (H.length + 2)) true, .o "Chars" [("s", .s t), ("x", x)]]) (a := H.length + 1) (R := H.length) (N := 32) (c := c) (m := 0) (T := [])
       (l := .o "Chars" [("s", .s t), ("x", x)]) (sm := .bs H.length 0 32 32) (nx := .p (H.length + 2)) (bf0 := .nil) (u0 := 0) (n0 := 0) get1 get0 chars_nil nofun (by omega) (by omega) (n + j) (by omega)
   have nk := new_chars (H := H ++ [.room [], fresh H.length .nil true]) (M := ⟨rt, rtConsts, h, more, alone⟩)
-  simp only [Nat.zero_add, Int.natCast_zero, Int.cast_ofNat_Int, set0, set1, fresh, xcell, Kind.name, Kind.pre, List.cons_append, List.nil_append, List.append_assoc, List.length_append, List.length_cons, List.length_nil, Nat.reduceAdd] at wl nk
+  simp only [Nat.zero_add, Int.cast_ofNat_Int, set0, set1, fresh, xcell, Kind.name, Kind.pre, List.cons_append, List.nil_append, List.append_assoc, List.length_append, List.length_cons, List.length_nil, Nat.reduceAdd] at wl nk
   rcases hx with ⟨rfl, hl⟩ | ⟨a, k, u, n, bf, nx, b, rfl, e, hb⟩
   · have hz' : ¬ (size t : Int) ≤ 64 := by omega
     refine small fun n hn => ?_
@@ -419,15 +419,15 @@ theorem new_link {c : Char} {t : List Char} {x : V} (t0 : t ≠ []) (hx : x = .n
       have mn : ∀ G, memory ⟨rt, rtConsts, h, more, alone⟩ G "min" [.i "int" (4 * (size t : Int)), .lit 4096] = some ([.i "int" (min (4 * size t) 4096 : Nat)], G) := fun G => by simp only [memory, String.reduceEq, ite_false, ite_true, hN]
       generalize min (4 * size t) 4096 = N at h1 h2 mn
       refine ⟨[.room [], xcell (.room (.bs H.length 0 32 32)) ((size [] + c.utf8Size : Nat) : Int) N (.bs (H.length + 2) 0 N N) (.p (H.length + 3)) true, .room [(0, c)], .o "Chars" [("s", .s t), ("x", .p a)]], H.length + 2, N, [], .bs H.length 0 32 32, .p (H.length + 3),
-        by omega, by rw [size_nil]; omega, h2, get1, get2, chars_nil, b0, one_only rfl rfl, ⟨_, rfl, by simp [List.getElem?_append_right]⟩, 400, fun n hn => ?_⟩
+        by omega, by rw [size_nil]; omega, h2, get1, get2, chars_nil, b0, one_only rfl rfl, ⟨_, rfl, by simp⟩, 400, fun n hn => ?_⟩
       obtain ⟨n, rfl⟩ := up hn
       have wl := fun j (hj : 150 ≤ j) => write_last (h := h) (more := more) (alone := alone) (G := H ++ [.room [], fresh H.length (.p (H.length + 3)) true, .room [], .o "Chars" [("s", .s t), ("x", .p a)]]) (a := H.length + 1) (R := H.length + 2) (N := N) (c := c) (m := 0) (T := [])
         (l := .o "Chars" [("s", .s t), ("x", .p a)]) (sm := .bs H.length 0 32 32) (nx := .p (H.length + 3)) (bf0 := .nil) (u0 := 0) (n0 := 0) get1 get2 chars_nil nofun (by omega) h2 (n + j) (by omega)
       have mk := make_is (H := H ++ [.room [], fresh H.length .nil true]) (M := ⟨rt, rtConsts, h, more, alone⟩) (n := (N : Int)) (m := N) rfl
       have nk := new_chars (H := H ++ [.room [], fresh H.length .nil true, .room []]) (M := ⟨rt, rtConsts, h, more, alone⟩)
-      have g3 : ∀ {t u v w : V}, (H ++ [t, u, v, w])[H.length + 3]? = some w := by simp [List.getElem?_append_right]
+      have g3 : ∀ {t u v w : V}, (H ++ [t, u, v, w])[H.length + 3]? = some w := by simp
       have s3 : ∀ {t u v w z : V}, (H ++ [t, u, v, w]).set (H.length + 3) z = H ++ [t, u, v, z] := by simp [List.set_append_right]
-      simp only [size_nil, Nat.zero_add, Int.natCast_zero, set1, set2, fresh, xcell, Kind.name, Kind.pre, List.cons_append, List.nil_append, List.append_assoc, List.length_append, List.length_cons, List.length_nil, Nat.reduceAdd] at wl mk nk
+      simp only [Nat.zero_add, Int.natCast_zero, set1, set2, fresh, xcell, Kind.name, Kind.pre, List.cons_append, List.nil_append, List.append_assoc, List.length_append, List.length_cons, List.length_nil, Nat.reduceAdd] at wl mk nk
       start_
       news_ [t0, f4, w4, hz', mn, mk, nk, wl, g3, s3, xcell, Kind.name, Kind.pre, size_nil]
 /-- A list of one character of a byte needs no room. -/

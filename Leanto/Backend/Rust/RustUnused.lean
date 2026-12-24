@@ -7,7 +7,7 @@ A pattern names only the fields that are used. What code gives doesn't depend on
 -/
 namespace Leanto.Backend.Rust.Model
 open Read
-open Tree (uses usesL usesF usesO usesE usesA usesB usesS uses1)
+open Leanto.Backend.Rust.Tree (uses usesL usesF usesO usesE usesA usesB usesS uses1)
 
 def keep (D : List String) (σ : Env) : Env := σ.filter fun p => !D.contains p.1
 def Rel (D : List String) (σ σ' : Env) : Prop := keep D σ = keep D σ'

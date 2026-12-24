@@ -142,7 +142,7 @@ theorem zip_at {fs : List String} : ∀ {vs : List Val} {k : Nat} {f v}, fs.Nodu
     | nil => cases hv
     | cons u vs =>
       cases k with
-      | zero => cases hf; cases hv; simp [List.lookup]
+      | zero => cases hf; cases hv; simp
       | succ k =>
         have : f ≠ g := fun e => (List.nodup_cons.1 hn).1 (e ▸ List.mem_of_getElem? hf)
         rw [List.zip_cons_cons, List.lookup_cons, beq_eq_false_iff_ne.2 this]; exact ih (List.nodup_cons.1 hn).2 hf hv
@@ -308,7 +308,7 @@ theorem Checked.passes (H : Checked W T M) {t w v} (h : Same W t w v) : Pass T M
     refine ret_true (ev_ands rfl fun x hx => ?_)
     simp only [List.mem_append, Option.mem_toList] at hx
     rcases hx with hx | hx
-    · exact ih 0 _ _ rfl rfl hx (ap _) (ev_field (ev_var rfl rfl) (by simp [field, List.lookup]))
+    · exact ih 0 _ _ rfl rfl hx (ap _) (ev_field (ev_var rfl rfl) (by simp [field]))
     · exact ih 1 _ _ rfl rfl hx (ap _) (ev_field (ev_var rfl rfl) (by simp [field, List.lookup]))
   · intro t d s hd hp hsh hm
     refine pass_of H (by rintro rfl; cases hd) (by rintro rfl; cases hd) rfl fun b hb => ?_

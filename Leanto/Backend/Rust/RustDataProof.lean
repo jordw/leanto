@@ -44,6 +44,7 @@ theorem rt_does (hr : Good W K M r) (hs : State W c ρ σ) {f ts es x ws} (h : (
 
 /-! ## Names of constructors -/
 
+omit [JHost] in
 theorem ev_own {p : List String} (h : isOwn p = true) (hl : ∀ x, p = [x] → x ∈ W.reserved ∧ x ∉ ["true", "false", "None"]) (hs : State W c ρ σ) :
     Evals M σ (.path p) (.data p []) := by
   match p, h with
@@ -60,11 +61,14 @@ theorem ev_own {p : List String} (h : isOwn p = true) (hl : ∀ x, p = [x] → x
     · split
       · rename_i e; rcases h with h | h; exact absurd e.1 h; exact absurd e.2 h.2
       · rfl
+omit [JHost] in
 theorem pair_own {p : List String} (h : isPair p = true) : isOwn p = true ∧ ∀ x, p ≠ [x] := by
   simp only [isPair, Bool.and_eq_true] at h
   refine ⟨h.1, ?_⟩; rintro x rfl; simp at h
+omit [JHost] in
 theorem ev_ctor (hs : State W c ρ σ) {d k} (h : isPair (W.ctor d k) = true) : Evals M σ (.path (W.ctor d k)) (.data (W.ctor d k) []) :=
   ev_own (pair_own h).1 (fun _ e => absurd e ((pair_own h).2 _)) hs
+omit [JHost] in
 theorem ctor_eq (hs : State W c ρ σ) (d k) : c.ctor d k = W.ctor d k := by rw [← hs.w]; rfl
 
 /-! ## The empty value, and which test says that a value is it -/
@@ -105,6 +109,7 @@ theorem tails_look (hW : W.ok = true) (hd : W.data t = some d) (hk : d.kind = .l
   | .idx .., w, h | .cond .., w, h | .call .., w, h | .prim .., w, h | .host .., w, h | .isNull _, w, h | .ncmp .., w, h | .eqs .., w, h | .not _, w, h
   | .and .., w, h | .or .., w, h => ⟨w, h, list_same hW hd hk⟩
 
+omit [JHost] in
 /-- `x`, or its opposite. -/
 theorem orNot_ev {no x b} (h : Evals M σ x (.bool b)) : Evals M σ (orNot no x) (.bool (b != no)) := by
   cases no
@@ -234,6 +239,7 @@ theorem one_of {α β} {g : α → β} : ∀ {l : List α} {a b}, (l.map g).Nodu
     · exact absurd (List.mem_map.2 ⟨b, hb, by rw [← e, ea]⟩) hn.1
     · exact absurd (List.mem_map.2 ⟨a, ha, by rw [e, eb]⟩) hn.1
     · exact one_of hn.2 ha hb e
+omit [JHost] in
 /-- A pattern tells what the constructor is, and names its fields. -/
 theorem pattern_ok (hs : State W c ρ σ) (h : Same W t w v) (hd : W.data t = some d) (ht : tagged d) {k fs} (hk : d.ctors.lookup k = some fs)
     {ns : List (String × String)} (hn : (ns.map (·.1)).Sublist (fs.map (·.1))) :

@@ -37,7 +37,7 @@ of the fields' types. -/
 def classOk (W : W) (cs : List Cls) (d : Data) (f : String) (fs : List (String × Ty)) : Bool := match findC cs f with
   | none => false
   | some c => let ns := fs.map (W.field ·.1)
-    decide (c.params = ns) && idsOf c.inits ns && c.checks.all (isCheck (badArg W false) ((ns.map (X.mem (.id "self") ·)).zip (fs.map (·.2)))) &&
+    decide (c.params = ns) && idsOf c.inits ns && c.checks.all (isCheck (badField W) ((ns.map (X.mem (.id "self") ·)).zip (fs.map (·.2)))) &&
       (if d.shape = .union then decide (c.kinds = [d.base]) && !Names.same f d.base else true)
 /-- A record of Rt.java that the model knows is what it has of it. -/
 def rtOk (cs : List Cls) (n a b : String) : Bool := match findC cs n with
@@ -48,6 +48,7 @@ def classesOk (W : W) (cs : List Cls) : Bool :=
 def taken (fns : List Fun) (cs : List Cls) : List String := builtins ++ (fns.map Fun.name ++ cs.map Cls.name)
 
 variable [JHost] {W : W} {M : Module}
+omit [JHost] in
 theorem arg_ok {R} (hE : Env0 W R M) {deep e t s} {σ : Dyn.Env} {w v} (h : badArg W deep e t s = true) (hc : Free σ) (hx : Evals M σ e v) (hv : Same W t w v) : Gives (stmt · M σ s) (.next σ) := by
   have args : EvalsL M σ [e] [v] := evl_cons hx (not_dots hx) evl_nil
   have no : ∀ {deep box x q}, Evals M σ x v → isBad (bad W 100 eachs deep box x t) q = true → Evals M σ q (.bool false) := fun hx hq =>
@@ -76,12 +77,14 @@ theorem arg_ok {R} (hE : Env0 W R M) {deep e t s} {σ : Dyn.Env} {w v} (h : badA
         obtain ⟨_, _, _, rfl, _⟩ := same_arr hv; exact st_run (fn_free hE hc (by decide) args rfl)
       · cases h
   · cases h
+omit [JHost] in
 theorem clear_free {σ : Dyn.Env} (h : Clear (· ∈ taken M.fns M.classes) σ) : Free σ := fun f hf => h f (List.mem_append_left _ hf)
 /-- What the file says of itself: its names differ, its types are known, and its records are those of the types. -/
 structure Known' (W : Dyn.W) (fns : List Fun) (cs : List Cls) : Prop where
   types : W.okTypes = true
   names : (taken fns cs).Nodup
   classes : classesOk W cs = true
+omit [JHost] in
 theorem Known'.at {fns cs} (h : Known' W fns cs) (fs) : Known' (W.names fs) fns cs := by
   refine ⟨h.types, h.names, ?_⟩
   have e : ∀ n ys deep box x t, bad (W.names fs) n ys deep box x t = bad W n ys deep box x t := by
@@ -94,7 +97,8 @@ theorem Known'.at {fns cs} (h : Known' W fns cs) (fs) : Known' (W.names fs) fns 
       unfold bad; simp only [ih, this]; rfl
   have e' : badArg (W.names fs) = badArg W := by funext deep x t s; unfold badArg; simp only [e]; rfl
   have := h.classes
-  unfold classesOk classOk at this ⊢; rw [e']; exact this
+  unfold classesOk classOk badField at this ⊢; rw [e']; exact this
+omit [JHost] in
 theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.classes) M := by
   have hn := h.names
   have hc := h.classes
@@ -102,7 +106,7 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
   have n1 : ∀ f ∈ builtins, M.fns.find? (·.name == f) = none := absent (by rw [taken, ← List.append_assoc] at hn; exact (List.nodup_append.1 hn).1)
   have n2 : ∀ f ∈ builtins ++ M.fns.map Fun.name, M.cls f = none := absent (name := Cls.name) (by rw [taken, ← List.append_assoc] at hn; exact hn)
   have ok : ∀ {t d f fs}, W.data t = some d → (f, fs) ∈ classesOf W d → ∃ c, M.cls f = some c ∧ c.params = fs.map (W.field ·.1) ∧ c.inits = (fs.map (W.field ·.1)).map (fun f => (f, X.id f)) ∧
-      c.checks.all (isCheck (badArg W false) (((fs.map (W.field ·.1)).map (X.mem (.id "self") ·)).zip (fs.map (·.2)))) = true ∧ (d.shape = .union → c.kinds = [d.base] ∧ f ≠ d.base) := fun {t d f fs} hd hm => by
+      c.checks.all (isCheck (badField W) (((fs.map (W.field ·.1)).map (X.mem (.id "self") ·)).zip (fs.map (·.2)))) = true ∧ (d.shape = .union → c.kinds = [d.base] ∧ f ≠ d.base) := fun {t d f fs} hd hm => by
     obtain ⟨l, hl⟩ := data_in hd
     have := hc.1 _ hl (f, fs) hm
     simp only [classOk, findC_eq] at this
@@ -141,7 +145,7 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
   have i2 : c.inits.map (·.2) = (fs.map (W.field ·.1)).map X.id := by rw [hi, List.map_map]; rfl
   have held : ∀ p v, (p, v) ∈ (fs.map (W.field ·.1)).zip vs → Dyn.held v = some v := fun p v hm => sameL_held hv v (List.of_mem_zip hm).2
   have := make_ok (M := M) (vs := vs) (us := vs) e (by rw [hp]; exact hl) (by rw [hp, i2]; exact ids_give hl fun p v hm => ⟨at_zip hns hm, held p v hm⟩)
-    (checks_pass (bad := badArg W false) (ps := ((fs.map (W.field ·.1)).map (X.mem (.id "self") ·)).zip (fs.map (·.2))) (fun x t q hm hq => ?_) hk)
+    (checks_pass (bad := badField W) (ps := ((fs.map (W.field ·.1)).map (X.mem (.id "self") ·)).zip (fs.map (·.2))) (fun x t q hm hq => ?_) hk)
   · rw [i1] at this; exact this
   · obtain ⟨p, v, w, rfl, h1, h2⟩ := fields_same hv hm
     have fr : Free [("self", Val.data f ((c.inits.map (·.1)).zip vs))] := fun g hg => by rw [look_cons_ne (by rintro rfl; revert hg; decide)]; rfl
@@ -149,12 +153,14 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
 
 /-! ## The theorem -/
 
+omit [JHost] in
 theorem whole_java : Whole where
   cons := fun h => by simpa [isData, isDataF, Hold.cons, Model.cons] using h
   pair := fun {vs} h => by
     unfold Hold.pair javaHold Model.pair at h; dsimp only at h; split at h
     · simpa [isData, isDataF, isDataL] using h
     · exact h
+omit [JHost] in
 theorem bad_arg (h : Known' W M.fns M.classes) : BadOk W M (badArg W true) (fun σ => Free σ) := fun hq hc hx hv => arg_ok (env_ok h).toEnv0 hq hc hx hv
 /-- How Java holds values, where names are as `W` says. -/
 abbrev holds (W : Dyn.W) : Holds Val := Dyn.Tree.holds W
@@ -176,6 +182,6 @@ theorem wrapped_ok [J0 : JHost] {D : Types} {W : Dyn.W} {fns : List Fun} {cs : L
     {ts r vs v f t} (hw : isWrapper (badArg W true) (taken fns cs) fns f t ts = true)
     (H : ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Dyn.call · ⟨fns, cs, h⟩ t us) u) :
     ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Dyn.call · ⟨fns, cs, h⟩ f us) u :=
-  wrapped_of (M := ⟨fns, cs, h⟩) (Ok := fun σ => Free σ) (bad_arg (M := ⟨fns, cs, h⟩) ⟨hW, hN, hD⟩) (fun σ h' => clear_free (M := ⟨fns, cs, h⟩) h')
-    (fun f hf => List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem hf))) (fun h => withFn_none h) hw H
+  wrapped_of (M := ⟨fns, cs, h⟩) (Ok := fun σ => Free σ) (bad_arg (M := ⟨fns, cs, h⟩) ⟨hW, hN, hD⟩) (fun _σ h' => clear_free (M := ⟨fns, cs, h⟩) h')
+    (fun _f hf => List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem hf))) (fun h => withFn_none h) hw H
 end Leanto.Backend.Java.Tree

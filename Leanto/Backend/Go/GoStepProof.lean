@@ -140,7 +140,7 @@ theorem past_under {s : JS} : Under c (c.past s) ρ (sets (s :: rest)) (giving �
       · exact .inr h
 omit [JHost] in
 theorem past_under' {s : JS} : Under c (c.past s) ρ (sets (s :: rest)) (fun _ => false) fun _ => false :=
-  { past_under with unset := fun x hx h => .inl (past_unset hx (.inl (h.elim id nofun))) }
+  { past_under with unset := fun _x hx h => .inl (past_unset hx (.inl (h.elim id nofun))) }
 /-- What is known in `cr` still is, after `b0`, which `s` came to. -/
 structure Rest (c cr : Cx) (ρ : JEnv) (s : JS) (b0 : List JS) (o1 : Verification.Out) (rest : List JS) : Prop where
   less : ∀ ρ', o1 = .next ρ' → Less c cr (sets b0) (giving · b0)

@@ -27,6 +27,7 @@ def HostFns [JHost] [Oracle] (D : Types) (S : Holds Val) (h : Nat → List Val �
 /-- With no host functions there is nothing to ask. -/
 theorem HostFns.none [JHost] (D : Types) (S : Holds Val) (h) : @HostFns _ _ _ ⟨fun _ _ => Option.none⟩ D S h := by
   intro _ _ _ _ _ _ _ _ _ e; cases e
+omit [Lang] in
 theorem uncurry_apply : ∀ {t : Ty} {ts r}, t.apply ts = some r → r.isFn = false → t.uncurry = (ts, r)
   | t, [], r, h, hr => by
     simp only [Ty.apply, Option.some.injEq] at h; subst h

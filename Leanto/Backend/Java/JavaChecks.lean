@@ -89,12 +89,16 @@ theorem tooBig_no {n w : Nat} (hw : w = 8 ∨ w = 16 ∨ w = 32) (h : n < 2 ^ w)
   refine ev_op ⟨by decide, by decide⟩ (ev_op (v := .fix 64 0) ⟨by decide, by decide⟩ hx mask ?_) (int_ev (n := 0) (by decide)) ?_
   · rw [b_long (by decide)]; show some (Val.fix 64 (n &&& _)) = _; rw [none]
   · rw [b_mix' (by decide) (by decide)]; rfl
+omit [JHost] in
 theorem heads_of : ∀ vs : List Val, heads (Dyn.Tree.ofItems vs) = (vs, true)
   | [] => rfl
   | v :: vs => by show heads (Model.cons v (Dyn.Tree.ofItems vs)) = _; rw [Model.cons, heads, heads_of vs]
+omit [JHost] in
 theorem no_any {α} (l : List α) : bools? (l.map fun _ => Val.bool false) = some (l.map fun _ => false) := by
   induction l with | nil => rfl | cons a l ih => simp only [List.map_cons, bools?, ih, Option.map_some]
-theorem no_any' {α} (l : List α) : (l.map fun _ => false).any id = false := by induction l with | nil => rfl | cons a l ih => simpa using ih
+omit [JHost] in
+theorem no_any' {α} (l : List α) : (l.map fun _ => false).any id = false := by induction l with | nil => rfl | cons a l ih => simp
+omit [JHost] in
 theorem free_each {y} (hy : y ∈ eachs) (h : Free σ) : Free ((y, v) :: σ) := fun f hf => by
   have no : ∀ y ∈ eachs, ∀ f ∈ builtins, f ≠ y := by decide
   rw [look_cons_ne (no y hy f hf)]; exact h f hf
@@ -178,7 +182,7 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n ys deep box x t σ w v}, (∀ y ∈ ys
       intro q hq; cases List.mem_singleton.1 hq
       cases ho : (if !deep then none else _ : Option X) with
       | none => exact there nofun
-      | some q => exact lam ho sv rfl (by show (bools? _).bind _ = _; rw [no_any, Option.bind_some]; simp only [whole, no_any']; rfl)
+      | some q => exact lam ho sv rfl (by show (bools? _).bind _ = _; rw [no_any, Option.bind_some]; simp only [no_any']; rfl)
     · split
       · split
         · rename_i e; obtain ⟨b, _, rfl⟩ := same_bool hE.types (e ▸ hv); exact miss nofun
@@ -197,7 +201,7 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n ys deep box x t σ w v}, (∀ y ∈ ys
               intro q hq
               refine lam (Option.mem_toList.1 hq) sv (by show some (heads _).1 = _; rw [heads_of]) ?_
               show (bools? _).bind _ = _
-              rw [no_any, Option.bind_some]; simp only [whole, no_any', heads_of]; rfl
+              rw [no_any, Option.bind_some]; simp only [no_any', heads_of]; rfl
             · nofun
           · nofun
         · -- an option
@@ -243,17 +247,18 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n ys deep box x t σ w v}, (∀ y ∈ ys
              done)
           | skip
         · -- an object that is never `null`
-          rename_i n1 n2 n3 n4
+          rename_i n1 n2 n3 n4 n5 n6
           have : v ≠ .nil := by
             cases hsh : d.shape with
             | bool => exact absurd hsh n1
             | nul => exact absurd hsh n2
-            | opt => obtain ⟨_, _, _, hc', _⟩ := F.bare hsh; exact (n3 _ _ _ _ hsh hc').elim
-            | pair => obtain ⟨_, _, _, hc'⟩ := F.pair hsh; exact (n4 _ _ _ _ _ hsh hc').elim
+            | opt => obtain ⟨_, _, _, hc', _⟩ := F.bare hsh; exact (n5 _ _ _ _ hsh hc').elim
+            | pair => obtain ⟨_, _, _, hc'⟩ := F.pair hsh; exact (n6 _ _ _ _ _ hsh hc').elim
             | enum => obtain ⟨_, _, _, rfl⟩ := same_enum hE.types hv hd hsh; nofun
             | struct => exact absurd hsh n3
             | union => exact absurd hsh n4
           intro q hq; cases List.mem_singleton.1 hq; exact there this
+omit [JHost] in
 theorem cast_object (v : Val) : Model.cast "Object" v = some v := by cases v <;> rfl
 omit [JHost] in
 theorem self_field {fs p c} (h : fs.lookup p = some v) : Evals M [("self", .data c fs)] (.mem (.id "self") p) v := ev_field (ev_var look_cons_eq rfl) h

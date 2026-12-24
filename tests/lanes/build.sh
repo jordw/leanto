@@ -56,6 +56,9 @@ step "lake build (leanto, dev/ and the small core's tests)"
 # lake's own exit status decides: grep -v only trims the ✔ lines, and exits 1
 # when it prints nothing, which must not count as a failure)
 (cd dev && lake build @leanto @leanto-dev 2>&1 | { grep -v '^✔' || true; }; exit "${PIPESTATUS[0]}")
+# a host's build shows leanto's warnings, each time
+step "leanto builds without warnings"
+if lake build 2>&1 | grep -A3 '^warning'; then echo "leanto's own modules have warnings, which a host's build would show" >&2; exit 1; fi
 lake build > /dev/null
 # Lean's answers for the language lanes (each compares its generated code
 # with them), computed once here, and again only when what they read changed:

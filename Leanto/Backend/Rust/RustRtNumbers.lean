@@ -62,9 +62,9 @@ theorem oper_is {o : String} {u w : V} {b : Bool} {r : Ordering} {c : Nat} {f g 
   · rw [op_call (hf h), ef, Option.bind_some, told_eq _ h, h2 h]
   · have h := not_or.1 h; rw [op_call (hg h), eg, Option.bind_some, told_is h, h1 h]
 theorem cmp_eq {a b : N} (ha : a.Ok) (hb : b.Ok) : (natCmp a b == .eq) = decide (a = b) := by
-  rw [natCmp_spec ha hb, natEq_spec ha hb]; rw [Bool.eq_iff_iff]; simp [Nat.compare_eq_eq]
+  rw [natCmp_spec ha hb, natEq_spec ha hb]; rw [Bool.eq_iff_iff]; simp
 theorem icmp_eq {a b : Z} (ha : a.Ok) (hb : b.Ok) : (intCmp a b == .eq) = decide (a = b) := by
-  rw [intCmp_spec, intEq_spec ha hb, Bool.eq_iff_iff]; simp [Int.compare_eq_eq]
+  rw [intCmp_spec, intEq_spec ha hb, Bool.eq_iff_iff]; simp
 theorem lt_nat {a b : N} (ha : a.Ok) (hb : b.Ok) : decide (a.val < b.val) = (natCmp a b == .lt) := by
   rw [natCmp_spec ha hb, Bool.eq_iff_iff]; simp [Nat.compare_eq_lt]
 theorem is_nat {a b : N} (ha : a.Ok) (hb : b.Ok) : decide (a.val = b.val) = (natCmp a b == .eq) := by rw [cmp_eq ha hb, natEq_spec ha hb]

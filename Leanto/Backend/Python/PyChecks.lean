@@ -56,6 +56,7 @@ def bad (W : W) : Nat → Bool → X → Ty → Option X
 
 variable [JHost] {W : W} {R : String → Prop} {M : Module} {σ : Dyn.Env} {t u : Ty} {d : Data} {w j k : J} {v a b : Val} {x y q : X} {f : String} {xs : List X} {vs : List Val}
 
+omit [JHost] in
 theorem ors_no : ∀ {qs : List X} {q}, Evals M σ q (.bool false) → (∀ q ∈ qs, Evals M σ q (.bool false)) → Evals M σ (ors q qs) (.bool false)
   | [], _, h, _ => h
   | q1 :: qs, _, h, hs => ors_no (qs := qs) (or_no h (hs q1 (.head _))) fun q2 hq => hs q2 (.tail _ hq)
@@ -75,9 +76,11 @@ theorem parts_no {f : X → Ty → Option X} (hx : Evals M σ x (.tup vs)) : ∀
       · exact hf hq at_ h1
       · exact rest _ hm
     · exact rest
+omit [JHost] in
 theorem strs_ev : ∀ cs : List (String × List (String × Ty)), EvalsL M σ (cs.map fun (k, _) => X.str (W.word k)) ((cs.map (W.word ·.1)).map Val.str)
   | [] => evl_nil
   | _ :: cs => evl_cons ev_str nofun (strs_ev cs)
+omit [JHost] in
 theorem heads_of : ∀ vs : List Val, heads (Dyn.Tree.ofItems vs) = (vs, true)
   | [] => rfl
   | v :: vs => by show heads (.tup [v, Dyn.Tree.ofItems vs]) = _; rw [heads, heads_of vs]
@@ -157,7 +160,7 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n deep x t q σ w v}, bad W n deep x t =
             refine ev_with hx (us := vs) rfl (maps_all (f := fun _ => .bool false) fun u hu => ?_) ?_
             · obtain ⟨_, s⟩ := alls_mem sv u hu; exact ih hq (free_v hc) (ev_var look_cons_eq (same_held s)) s
             · show (bools? _).bind _ = _
-              rw [no_any, Option.bind_some]; simp only [whole, no_any', Bool.or_false]; rfl
+              rw [no_any, Option.bind_some]; simp only [no_any', Bool.or_false]; rfl
     · split at h
       · exact one_ok hE hc h hx hv
       · rename_i d hd
@@ -185,7 +188,7 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n deep x t q σ w v}, bad W n deep x t =
                 refine ev_with hx (us := vs) (by show some (heads _).1 = _; rw [heads_of]) (maps_all (f := fun _ => .bool false) fun u hu => ?_) ?_
                 · obtain ⟨_, s⟩ := alls_mem sv u hu; exact ih hq (free_v hc) (ev_var look_cons_eq (same_held s)) s
                 · show (bools? _).bind _ = _
-                  rw [no_any, Option.bind_some]; simp only [whole, no_any', heads_of]; rfl
+                  rw [no_any, Option.bind_some]; simp only [no_any', heads_of]; rfl
               · cases h
                 refine opt fun hn => isn_ok hx ?_
                 cases vs with

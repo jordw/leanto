@@ -1211,7 +1211,6 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   -- a twin whose function Go does not wrap (a list of characters is `rt.Chars` on both sides)
   let types' := ("Bool", ({ kind := .bool, shape := .bool, base := "bool", args := "", ctors := boolDef.ctors } : Data)) :: data
   let goText (t : Ty) : String := match (Ctx.go { types := types', sigs := cfg.S, fns } t).run {} with | .ok (s, _) => s | .error _ => "?"
-  let ctorName (d : Data) (k : String) : String := d.base ++ exported k
   -- (an option's name is that of what it holds)
   let world : Check.World := { types := types'.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d), sigs := cfg.S, fns, field := exported,
                                used := reserved ++ typeNames ++ fns.map (·.2) ++ checkers.map (·.2), checkers

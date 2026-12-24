@@ -41,7 +41,9 @@ structure State (W : W) (c : Cx) (ρ : JEnv) (σ : Model.Env) : Prop where
 
 variable [JHost] {W : W} {K : Calls} {c : Cx} {ρ : JEnv} {σ : Model.Env} {t : Ty} {d : Data} {e : JE} {w : J} {v : Val}
 
+omit [JHost] in
 theorem State.data (hs : State W c ρ σ) (t : Ty) : c.data t = W.data t := by rw [← hs.w]; cases t <;> rfl
+omit [JHost] in
 /-- No option is the value itself. -/
 theorem State.noOpt (hs : State W c ρ σ) : ∀ t d, c.data t = some d → d.shape ≠ .opt := by
   intro t d hd e
@@ -49,13 +51,14 @@ theorem State.noOpt (hs : State W c ρ σ) : ∀ t d, c.data t = some d → d.sh
   have F := W.fine hs.ok hd
   unfold Tree.W.data at hd; split at hd <;> try cases hd
   have h := hs.ok
-  simp only [Tree.W.ok, Bool.and_eq_true] at h
+  simp only [Tree.W.ok] at h
   have h := List.all_eq_true.1 (by first | exact h.2 | exact h) _ (Table.mem hd)
   simp only [Tree.W.okData, Bool.and_eq_true] at h
   have hk : plain d := by simp [plain]; have := F.shape; simp_all [plain]
   revert h; rw [e]; cases hk' : d.kind <;> simp_all [plain]
 
 
+omit [JHost] in
 /-- What has a tag is of a type that has them. -/
 theorem tag_tagged (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) {o s} (hw : w = .obj o) (ho : o.lookup "tag" = some s) :
     plain d ∧ d.shape = .union := by
@@ -90,9 +93,11 @@ theorem tag_tagged (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d
   · exact e
 /-- What the proofs of Known.lean ask of values. -/
 def Typed (W : Tree.W) (t : Ty) (w : J) : Prop := ∃ v, Same W t w v
+omit [JHost] in
 theorem State.kinds (hs : State W c ρ σ) : Kinds c.data (Typed W) where
   tag := fun ⟨_, h⟩ hd hw ho => .inl <| tag_tagged hs.ok h (by rwa [hs.data] at hd) hw ho
   one := fun ⟨_, h⟩ hd ht => is_one hs.ok h (by rwa [hs.data] at hd) ht
+omit [JHost] in
 theorem State.knows (hs : State W c ρ σ) : Knows (Typed W) c ρ where
   facts := fun p t k ns hm w d hw hd ⟨v, hv⟩ => hs.facts p t k ns hm w v d hw (by rwa [hs.data] at hd) hv
   nots := fun p t k hm w d hw hd ⟨v, hv⟩ => hs.nots p t k hm w v d hw (by rwa [hs.data] at hd) hv

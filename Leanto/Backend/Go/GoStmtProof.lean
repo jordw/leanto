@@ -206,6 +206,7 @@ end
 
 /-! ## Where a statement needs others before it -/
 
+omit [JHost] in
 /-- What `written` puts together does what is asked. -/
 theorem written_ok {p : G Code} {S : List String} {G : String → Bool} (h : written c p = some ss) (hs : At W N c ρ σ)
     (h' : ∀ ss s', p { taken := c.taken } = some (ss, s') → ∃ σ' r, Step M { taken := c.taken } s' σ σ' ∧ Gives (stmts · M σ' ss) r ∧ Ok W T last c S G ρ σ' o r) :
@@ -411,7 +412,7 @@ theorem sts_ok (hM : World W K M) : ∀ n, GoOk W N K M T (sts n N T)
         · exact .past (.ifS hv)
       split at h
       · rename_i hl
-        simp only [hl, if_true] at h ⊢
+        simp only [hl, ite_true] at h ⊢
         cases tt with
         | true => exact absurd e (no_next (by simpa using hD) hl)
         | false =>
@@ -421,7 +422,7 @@ theorem sts_ok (hM : World W K M) : ∀ n, GoOk W N K M T (sts n N T)
           rw [this]
           exact assuming_ok hq hr hgo h fun p hp => by simp at hp; subst hp; exact hv
       · rename_i hl
-        simp only [hl, Bool.false_eq_true, if_false] at h ⊢
+        simp only [hl, Bool.false_eq_true, ite_false] at h ⊢
         exact hgo _ _ _ _ _ h
     · rename_i q a a' b _
       obtain ⟨a2, h1, h⟩ := of_written h

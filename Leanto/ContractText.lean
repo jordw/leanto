@@ -43,9 +43,9 @@ def checksLine : String := "checked at the call: argument types only"
 /-- Of the function that Ruby has beside `pub`, for callers that have checked: it doesn't. -/
 def uncheckedLine (pub : String) : String := s!"checked at the call: nothing; `{pub}` checks the arguments"
 
-/-- The block for a function in language `lang`, one string per line, each starting with two
+/-- The block for a function, one string per line, each starting with two
 spaces except the header; `[]` when there is no contract. -/
-def contractLinesOf (lang : String) (c : FnContract) (cap : Bool := true)
+def contractLinesOf (c : FnContract) (cap : Bool := true)
     (translation : String := translation ++ "; the proofs are about the Lean definition") : List String := Id.run do
   let mut out := [contractHeader]
   if c.checked.isEmpty then

@@ -119,7 +119,7 @@ theorem rt_strLt {ws vs} (h : SameL W [.str, .str] ws vs) (ho : rsop .strLt ws =
   obtain ⟨b, rfl, rfl⟩ := same_str h2
   simp only [rsop, Option.some.injEq] at ho; subst ho
   refine ⟨_, by simp only [Model.rt, ite_true]; rfl, ?_⟩
-  rw [Go.runeLt_eq, show decide (a.toList < b.toList) = decide (a < b) from decide_eq_decide.mpr String.lt_iff.symm]; exact .bool
+  rw [Go.runeLt_eq, show decide (a.toList < b.toList) = decide (a < b) from decide_eq_decide.mpr String.toList_lt_toList_iff]; exact .bool
 theorem rt_chars (hc : c.w = W) (hW : W.ok = true) (hu : elemOf c t = some .char) {ws vs} (h : SameL W [.str] ws vs) (ho : rsop .strChars ws = some w) :
     ∃ v, Model.rt "chars" vs = some v ∧ Same W t w v := by
   obtain ⟨_, _, _, _, rfl, rfl, h1, h⟩ := one_args h
@@ -231,6 +231,7 @@ theorem u_does (hr : Good W K M r) (hs : State W c ρ σ) {k e x} (h : r c (.u k
   obtain ⟨v, hv, hw⟩ := hr _ _ _ _ _ _ hs h _ he
   obtain ⟨n, hn, rfl, rfl⟩ := same_u hw
   exact ⟨n, hn, rfl, hv⟩
+omit [JHost] in
 theorem width_is {k} (h : ToJS.width k = true) : k = 8 ∨ k = 16 ∨ k = 32 ∨ k = 64 := by simp [ToJS.width] at h; omega
 theorem lit_num {k i nat} (hk : ToJS.width k = true) (h : DEv K ρ (.prim (.uOfNat k) [.big i nat]) w) : w = .num (i.toNat % 2 ^ k) := by
   obtain ⟨_, hd, ho⟩ := prim_inv h
@@ -260,6 +261,7 @@ theorem u_ops (hr : Good W K M r) (hs : State W c ρ σ) {k a b m x o} {f : Nat 
   obtain ⟨a1, a2, a3⟩ := ho i j hi hj
   rw [a1] at hop; cases hop
   exact ⟨_, ev_method e1 (evl_one e2) a3, .u a2⟩
+omit [JHost] in
 theorem mod_lt' {a k : Nat} : a % 2 ^ k < 2 ^ k := Nat.mod_lt _ (Nat.two_pow_pos _)
 theorem uAdd_does (hr : Good W K M r) (hs : State W c ρ σ) {k a b x} (hk : ToJS.width k = true)
     (h : (do some (.method (← exWide r c k a) "wrapping_add" [← r c (.u k) b])) = some x) : Does W K M ρ σ (.u k) (.prim (.uAdd k) [a, b]) x :=
@@ -282,14 +284,17 @@ theorem uXor_does (hr : Good W K M r) (hs : State W c ρ σ) {k a b x}
   obtain ⟨j, hj, rfl, e2⟩ := u_does hr hs h2 d2
   cases hop
   exact ⟨_, ev_bin (by simp) e1 e2 (by simp [binop, like]), .u (Nat.xor_lt_two_pow hi hj)⟩
+omit [JHost] in
 theorem mask {k n : Nat} (hk : ToJS.width k = true) : n &&& (k - 1) = n % k := by
   rcases width_is hk with rfl | rfl | rfl | rfl
   · exact Nat.and_two_pow_sub_one_eq_mod n 3
   · exact Nat.and_two_pow_sub_one_eq_mod n 4
   · exact Nat.and_two_pow_sub_one_eq_mod n 5
   · exact Nat.and_two_pow_sub_one_eq_mod n 6
+omit [JHost] in
 theorem small_width {k n : Nat} (hk : ToJS.width k = true) (h : n < k) : n < 2 ^ 64 ∧ n < 2 ^ k := by
   rcases width_is hk with rfl | rfl | rfl | rfl <;> omega
+omit [JHost] in
 theorem like_u {k n m : Nat} (hk : k ≠ 0) (h : n < 2 ^ k) : like (.u k m) (.lit n) = some (.u k n) := by
   simp only [like, hk, ite_false]; rw [ite_eq_left]; rfl
   refine ⟨by omega, ?_⟩; exact_mod_cast h
@@ -322,6 +327,7 @@ theorem uShr_does (hr : Good W K M r) (hs : State W c ρ σ) {k a b x} (hk : ToJ
     refine ⟨_, ev_bin (by simp) e1 e3 ?_, .u (shr_lt _ hi)⟩
     simp [binop, like, hl]
 
+omit [JHost] in
 theorem cast_ev {k n : Nat} {x v} (hk : ToJS.width k = true) (hv : v = .chr n ∨ ∃ k', v = .u k' n) (h : Evals M σ x v) :
     Evals M σ (.cast x ("u" ++ toString k)) (.u k (n % 2 ^ k)) := by
   refine ev_cast h ?_
@@ -382,9 +388,10 @@ theorem uOfNat_does (hr : Good W K M r) (hs : State W c ρ σ) {k a x} (hk : ToJ
     · rw [show "to_u" ++ toString 16 ++ "_wrapping" = "to_u16_wrapping" by decide]; simp [method, wrapping]
     · rw [show "to_u" ++ toString 32 ++ "_wrapping" = "to_u32_wrapping" by decide]; simp [method, wrapping]
     · rw [show "to_u" ++ toString 64 ++ "_wrapping" = "to_u64_wrapping" by decide]; simp [method, wrapping]
-theorem toNat_ev {k n : Nat} {x} (hn : n < 2 ^ 64) (h : Evals M σ x (.u k n)) : Evals M σ (call ["Nat", "from"] [x]) (.nat n) :=
+omit [JHost] in
+theorem toNat_ev {k n : Nat} {x} (_hn : n < 2 ^ 64) (h : Evals M σ x (.u k n)) : Evals M σ (call ["Nat", "from"] [x]) (.nat n) :=
   ev_static (evl_one h) (by simp [static])
-theorem uToNat_does (hr : Good W K M r) (hs : State W c ρ σ) {k a x} (hk : ToJS.width k = true)
+theorem uToNat_does (hr : Good W K M r) (hs : State W c ρ σ) {k a x} (_hk : ToJS.width k = true)
     (h : (do let x ← r c (.u k) a; some (call ["Nat", "from"] [if k == 64 then x else .cast x "u64"])) = some x) :
     Does W K M ρ σ .nat (.prim (.uToNat k) [a]) x := by
   intro w hw
@@ -474,7 +481,7 @@ theorem strEq_does (hr : Good W K M r) (hs : State W c ρ σ) {no a b x} (h : st
   obtain ⟨_, hd, hop⟩ := prim_inv hw
   obtain ⟨_, _, rfl, d1, d2⟩ := des2 hd
   unfold strEq at h; split at h
-  · simp only [ite_true, Bool.false_eq_true, ite_false, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+  · simp only [ite_true, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨x, h1, rfl⟩ := h
     obtain ⟨v, e1, hw'⟩ := hr _ _ _ _ _ _ hs h1 _ d1
     obtain ⟨m, rfl, rfl⟩ := same_str hw'
@@ -482,7 +489,7 @@ theorem strEq_does (hr : Good W K M r) (hs : State W c ρ σ) {no a b x} (h : st
     refine ⟨_, rfl, orNot_ev (ev_method e1 evl_nil ?_)⟩
     have : m.isEmpty = decide (m = "") := by rw [Bool.eq_iff_iff]; simp
     simp [method, this]
-  · simp only [ite_true, Bool.false_eq_true, ite_false, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+  · simp only [Bool.false_eq_true, ite_false, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨x, h1, y, h2, rfl⟩ := h
     obtain ⟨v, e1, hw'⟩ := hr _ _ _ _ _ _ hs h1 _ d1
     obtain ⟨m, rfl, rfl⟩ := same_str hw'
@@ -494,6 +501,7 @@ theorem strEq_does (hr : Good W K M r) (hs : State W c ρ σ) {no a b x} (h : st
 
 /-! ### Arrays -/
 
+omit [JHost] in
 theorem arr_type {a u} (h : arrOf a = some u) : a = .arr u := by unfold arrOf at h; split at h <;> cases h; rfl
 theorem arrEmpty_does {u v} : Does W K M ρ σ (.arr u) (.prim (.arrEmpty v) []) (call ["rt", "Array", "new"] []) := by
   intro w hw
@@ -561,6 +569,7 @@ theorem fn_does (hr : Good W K M r) (hs : State W c ρ σ) {f ts es o x} (h : (d
   intro w hw
   obtain ⟨_, hd, hop⟩ := prim_inv hw
   exact rt_does hr hs h hd fun vs hv => hf hv hop
+omit [JHost] in
 theorem arr_of_some {t} (h : (arrOf t).isSome = true) : ∃ u, t = .arr u := by
   obtain ⟨u, h⟩ := Option.isSome_iff_exists.1 h; exact ⟨u, arr_type h⟩
 theorem op_as {o es s t' t x} {a b : JE} (he : es = [a, b]) (hr : Good W K M r) (hs : State W c ρ σ) (ht : t' = .nat ∨ t' = .int) (hs' : s ≠ "&&" ∧ s ≠ "||")

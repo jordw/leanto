@@ -31,6 +31,7 @@ structure Env' (W : W) (R : String → Prop) (M : Module) : Prop extends Env0 W 
 
 variable [JHost] {W : W} {R : String → Prop} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv} {σ : Dyn.Env} {t u : Ty} {d : Data} {e : JE} {w j k : J} {v a b : Val} {x y : X} {f : String} {xs : List X} {vs : List Val}
 
+omit [JHost] in
 /-- An object of a union is of its own class alone. -/
 theorem is_ctor (hE : Env0 W R M) (hd : W.data t = some d) (hsh : d.shape = .union) {k k' fs} (hk0 : k ∈ d.ctors.map (·.1)) (hk : k' ∈ d.ctors.map (·.1)) :
     isOf M (.data (W.ctor d k) fs) (W.ctor d k') = decide (k = k') := by
@@ -48,6 +49,7 @@ theorem fn_ev (hE : Env' W R M) (hc : Clear R σ) (hf : f ∈ builtins) (h : Eva
   ev_fn (withFn_none h) h (hc _ (hE.builtin f hf).1) (hE.builtin f hf).2 (hE.noClass f hf) hv
 end
 
+omit [JHost] in
 /-- `nil`, `true` and `false` -/
 theorem word_ev (hE : Env' W R M) (hc : Clear R σ) (hf : f ∈ builtins) (hv : Model.global f = some v) : Evals M σ (.id f) v :=
   ev_name (hc _ (hE.builtin f hf).1) hv
@@ -108,7 +110,7 @@ end
 
 /-! ## The operations -/
 
-theorem pos_ev (hr : Good W R K M r) (hs : State W R c ρ σ) {e : JE} {j} (h : positive e = true) (hw : DEv K ρ e j) : ∃ i, j = .big i ∧ 0 < i := by
+theorem pos_ev (_hr : Good W R K M r) (_hs : State W R c ρ σ) {e : JE} {j} (h : positive e = true) (hw : DEv K ρ e j) : ∃ i, j = .big i ∧ 0 < i := by
   unfold positive at h; split at h
   · rename_i i nat
     simp only [decide_eq_true_eq] at h
@@ -518,11 +520,15 @@ theorem unlike_does (hr : Good W R K M r) (hs : State W R c ρ σ) {o : Op} {es 
 
 /-- What isn't a variable: the values that have a name, and the functions of rt.rb. -/
 def Free (σ : Dyn.Env) : Prop := ∀ f ∈ builtins, σ.lookup f = none
+omit [JHost] in
 theorem free_v (h : Free σ) : Free (("v", v) :: σ) := fun f hf => by
   rw [look_cons_ne (by rintro rfl; revert hf; decide)]; exact h f hf
+omit [JHost] in
 theorem fn_free (hE : Env0 W R M) (hc : Free σ) (hf : f ∈ builtins) (h : EvalsL M σ xs vs) (hv : Model.fn (isOf M) f vs = some v) : Evals M σ (.call (.id f) xs) v :=
   ev_fn (withFn_none h) h (hc f hf) (hE.builtin f hf).2 (hE.noClass f hf) hv
+omit [JHost] in
 theorem pass_ok {b} (h : b = true) : pass b v = some v := ite_eq_left h
+omit [JHost] in
 /-- A check gives what it is given. -/
 theorem one_ok (hE : Env0 W R M) (hc : Free σ) {q : X} {p} (h : checkOne p x t = some q) (hx : Evals M σ x v) (hv : Same W t w v) : Evals M σ q v := by
   have args : EvalsL M σ [x, .str p] [v, .str p] := evl_cons hx (not_dots hx) (evl_cons ev_str nofun evl_nil)
@@ -534,6 +540,7 @@ theorem one_ok (hE : Env0 W R M) (hc : Free σ) {q : X} {p} (h : checkOne p x t 
   · obtain ⟨n, hn, rfl, rfl⟩ := same_u hv
     exact fn_free hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons int_ev nofun (evl_cons ev_str nofun evl_nil))) (pass_ok (decide_eq_true ⟨Int.natCast_nonneg n, Int.natCast_nonneg _, hn⟩))
   · obtain ⟨b, _, rfl⟩ := same_bool hE.types hv; exact fn_free hE hc (by decide) args rfl
+omit [JHost] in
 theorem host_does (hE : Env' W R M) (hc : Clear R σ) {y k} (hy : σ.lookup y = some (.fn k)) (hx : EvalsL M σ xs vs) (h : M.host k vs = some v) (hv : Same W t w v) :
     Evals M σ (wr.host t (.id y) xs) v := by
   have h1 : Evals M σ (.call (.mem (.id y) "call") xs) v := ev_method (by decide) (ev_var hy rfl) hx h
@@ -585,21 +592,28 @@ theorem renewed_ok {nv nw fs0} : ∀ {ts : List (String × Ty)} {js vs}, SameL W
 
 /-! ## All of it -/
 
+omit [JHost] in
 theorem num_int {n} (h : Same W t (.num n) v) : v = .int n := by rcases same_num h rfl with rfl | ⟨_, rfl⟩ <;> rfl
+omit [JHost] in
 /-- Two of one type are held as strings, or as symbols, which are one where they are. -/
 theorem strs_are (hW : W.okTypes = true) {a b : String} {v u} (h : Same W t (.str a) v) (h' : Same W t (.str b) u) :
     ∃ x y : String, (v = .str x ∧ u = .str y ∨ v = .sym x ∧ u = .sym y) ∧ (x = y ↔ a = b) := by
   rcases same_strs hW h h' with ⟨rfl, rfl⟩ | ⟨_, rfl, rfl, i⟩
   · exact ⟨_, _, .inl ⟨rfl, rfl⟩, .rfl⟩
   · exact ⟨_, _, .inr ⟨rfl, rfl⟩, i, congrArg _⟩
+omit [JHost] in
 theorem made_ok (hE : Env' W R M) {fs js} (h : Class W t f fs) (hx : EvalsL M σ xs vs) (hv : SameL W (fs.map (·.2)) js vs) :
     Evals M σ (.new f xs) (.data f ((fs.map (W.field ·.1)).zip vs)) := ev_new hx (hE.classes h hv)
+omit [JHost] in
 theorem part_field (h : c.w = W) (hk : d.kind ≠ .list) : part c d x f = .mem x (W.field f) := by subst h; exact congrArg _ (ite_eq_right hk)
+omit [JHost] in
 theorem part_list (hk : d.kind = .list) : part c d x f = .mem x f := congrArg _ (ite_eq_left hk)
+omit [JHost] in
 theorem zip_kw (g : String → String) : ∀ (fs : List String) (xs : List X), (fs.zip xs).map (fun p => X.kw (g p.1) p.2) = ((fs.map g).zip xs).map fun p => .kw p.1 p.2
   | [], _ => rfl
   | _ :: _, [] => rfl
   | f :: fs, x :: xs => by simp only [List.zip_cons_cons, List.map_cons, zip_kw g fs xs]
+omit [JHost] in
 theorem each_length : ∀ {xs vs}, Each M σ xs vs → xs.length = vs.length
   | _, _, .nil => rfl
   | _, _, .cons _ h => congrArg (· + 1) (each_length h)
@@ -659,7 +673,7 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
     have e1 : decide (n < m) = !decide (m ≤ n) := by rw [← decide_not]; exact decide_eq_decide.2 (by omega)
     have e2 : decide (n ≤ m) = !decide (m < n) := by rw [← decide_not]; exact decide_eq_decide.2 (by omega)
     cases o <;> cases no <;> refine congrArg (fun b => some (Val.bool b)) ?_ <;>
-      simp only [Cmp.run, e1, e2, Bool.xor_false, Bool.xor_true, Int.ofNat_lt, Int.ofNat_le, Int.ofNat_inj, decide_not]
+      simp only [Cmp.run, e1, e2, Bool.xor_false, Bool.xor_true, Int.ofNat_lt, Int.ofNat_le, Int.ofNat_inj]
   same {_ no _ _ _ _ _ _ _} _ _ hx sa hy sb := by
     obtain ⟨_, _, h, e⟩ := strs_are hE.types sa sb
     rw [← decide_eq_decide.2 e]
@@ -674,6 +688,7 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
 
 /-! ## The case that a value takes -/
 
+omit [JHost] in
 theorem ifs_ok {q : X} {a b : List S} {tt σ r} (h : Evals M σ q (.bool tt)) (g : Gives (stmts · M σ (if tt then a else b)) r) (hE : Env' W R M) (hc : Clear R σ) : Gives (stmts · M σ (ifs q a b)) r := by
   unfold ifs; split
   · rename_i e; simp only [Bool.and_eq_true] at e
@@ -686,6 +701,7 @@ theorem ifs_ok {q : X} {a b : List S} {tt σ r} (h : Evals M σ q (.bool tt)) (g
   · exact ss_one (st_if h (no_named h) g)
 omit [JHost] in
 theorem case_cls {n} : isCase M v (.cls n) = isOf M v n := rfl
+omit [JHost] in
 /-- The label of a case is the string that it is for. -/
 theorem label_ok (hs : State W R c ρ σ) {n y} (h : exStr wr c t n = some y) : ∃ v, Dy.label y = some v ∧ Same W t (.str n) v := by
   unfold exStr at h; split at h

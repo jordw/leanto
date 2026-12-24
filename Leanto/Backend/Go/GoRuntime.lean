@@ -67,7 +67,7 @@ theorem char_of_nat {n : GoNat} (h : n.Ok) : rt "CharOfNat" [ofNat n] = some (.c
       · split
         · rename_i h; unfold Nat.isValidChar; omega
         · decide
-    rw [Char.ofNat, dif_pos v]; exact UInt32.toNat_ofNatLT
+    rw [Char.ofNat, dite_eq_left v]; exact UInt32.toNat_ofNatLT
   simp only [rt, ofNat, ite_true]; rw [← goCharOfNat_spec h, e]
 theorem host_char (c : Nat) : rt "HostChar" [.chr c] = (hostChar c).map .chr := by
   rw [hostChar_ok]; simp only [rt]; by_cases h : c.isValidChar <;> simp [h]
@@ -78,7 +78,7 @@ theorem runes_of (l : List Char) : runes (l.map fun c => .chr c.toNat) = some (l
 theorem text_of (l : List Char) : text (l.map (·.toNat)) = some (.str (String.ofList l)) := by
   have h : (l.map (·.toNat)).all (fun n => decide n.isValidChar) = true := by
     simp only [List.all_map, List.all_eq_true, Function.comp_apply, decide_eq_true_eq]; exact fun c _ => c.valid
-  rw [text, if_pos h, List.map_map]
+  rw [text, ite_eq_left h, List.map_map]
   congr 3
   conv => rhs; rw [← List.map_id l]
   exact List.map_congr_left fun c _ => Char.ofNat_toNat c

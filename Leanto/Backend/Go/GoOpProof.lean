@@ -151,7 +151,7 @@ theorem rt_strLt {ws vs} (h : SameL W [.str, .str] ws vs) (ho : gop .strLt ws = 
   obtain ⟨b, rfl, rfl⟩ := same_str h2
   simp only [gop, Option.some.injEq] at ho; subst ho
   refine ⟨.bool (decide (a < b)), by simp [Model.rt], ?_⟩
-  rw [runeLt_eq, show decide (a.toList < b.toList) = decide (a < b) from decide_eq_decide.mpr String.lt_iff.symm]; exact .bool
+  rw [runeLt_eq, show decide (a.toList < b.toList) = decide (a < b) from decide_eq_decide.mpr String.toList_lt_toList_iff]; exact .bool
 /-- The type of a list of characters. -/
 def Chars (W : Tree.W) (t : Ty) : Prop := ∃ d, W.data t = some d ∧ d.kind = .chars
 theorem chars_same (hW : W.ok = true) (ht : Chars W t) {cs} (h : ∀ a ∈ cs, Nat.isValidChar a) : Same W t (jlist (cs.map .num)) (.chars cs) := by

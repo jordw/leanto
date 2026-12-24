@@ -28,6 +28,7 @@ variable {r : Rec} {c : Cx} {ρ : JEnv} {σ : Model.Env}
 
 /-! ## Literals and variables -/
 
+omit [JHost] in
 theorem ev_bool (hs : State W c ρ σ) (b : Bool) : Evals M σ (bool b) (.bool b) := by
   cases b
   · exact ev_name (hs.reserved _ (by simp [Tree.W.reserved])).2 (by simp [global])
@@ -38,6 +39,7 @@ theorem var_does (hs : State W c ρ σ) {x y t t'} (hx : c.vars.lookup x = some 
   obtain ⟨v, hv, hw⟩ := hs.vars x y t w hx hu h
   exact ⟨v, ev_var hv, ht ▸ hw⟩
 
+omit [JHost] in
 theorem ev_lit (i : Int) : Evals M σ (if i < 0 then .un "-" (num i.natAbs) else num i.natAbs) (.lit i) := by
   split
   · exact ev_un ev_int (by simp [unop, arcNew]; omega)
@@ -123,8 +125,10 @@ inductive Num : Bool → J → Val → Prop where
   | natL {n : Nat} : n < 2 ^ 64 → Num true (.rnat (natOf n)) (.lit n)
   | intL {i : Int} : -(2 ^ 63) ≤ i → i < 2 ^ 63 → Num true (.rint (intOf i)) (.lit i)
 
+omit [JHost] in
 theorem same_nat {w v} (h : Same W .nat w v) : ∃ n, w = .rnat (natOf n) ∧ v = .nat n := by
   cases h with | nat => exact ⟨_, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
+omit [JHost] in
 theorem same_int {w v} (h : Same W .int w v) : ∃ i, w = .rint (intOf i) ∧ v = .int i := by
   cases h with | int => exact ⟨_, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
 theorem side_does (hr : Good W K M r) (hs : State W c ρ σ) {t e lit x w} (ht : t = .nat ∨ t = .int) (h : side r c t e lit = some x)
@@ -143,10 +147,13 @@ theorem side_does (hr : Good W K M r) (hs : State W c ρ σ) {t e lit x w} (ht :
     · obtain ⟨n, rfl, rfl⟩ := same_nat hw; exact .nat
     · obtain ⟨n, rfl, rfl⟩ := same_int hw; exact .int
 
+omit [JHost] in
 theorem like_nat {n m : Nat} (h : n < 2 ^ 64) : like (.nat m) (.lit n) = some (.nat n) := by
   simp only [like]; rw [ite_eq_left (by omega)]; rfl
+omit [JHost] in
 theorem like_int {i j : Int} (h : -(2 ^ 63) ≤ i) (h' : i < 2 ^ 63) : like (.int j) (.lit i) = some (.int i) := by
   simp only [like]; rw [ite_eq_left ⟨h, h'⟩]
+omit [JHost] in
 /-- An operator on two numbers, one of which at most is a literal, is that on numbers of their type. -/
 theorem num_bin {l l' a b v v' o} (hl : l = false ∨ l' = false) (ha : Num l (.rnat a) v) (hb : Num l' (.rnat b) v') :
     ∃ m n, a = natOf m ∧ b = natOf n ∧ binop o v v' = binop o (.nat m) (.nat n) := by
@@ -157,6 +164,7 @@ theorem num_bin {l l' a b v v' o} (hl : l = false ∨ l' = false) (ha : Num l (.
   | natL h => cases hb with
     | nat => refine ⟨_, _, rfl, rfl, ?_⟩; unfold binop; rw [like_nat h]; rfl
     | natL h' => rcases hl with h | h <;> cases h
+omit [JHost] in
 theorem int_bin {l l' a b v v' o} (hl : l = false ∨ l' = false) (ha : Num l (.rint a) v) (hb : Num l' (.rint b) v') :
     ∃ m n, a = intOf m ∧ b = intOf n ∧ binop o v v' = binop o (.int m) (.int n) := by
   cases ha with
@@ -205,17 +213,29 @@ macro "op_is" l:term : tactic => `(tactic|
   (refine ⟨fun m n j h => ?_, fun m n j h => ?_, fun _ _ => ⟨rfl, rfl⟩⟩ <;> first
     | (cases h; done)
     | (simp only [rsop, Option.some.injEq, $l:term] at h; subst h; exact ⟨_, rfl, by constructor⟩)))
+omit [JHost] in
 theorem is_natAdd : OpIs "+" .natAdd (Same W .nat) := by op_is (natBin natAdd_spec)
+omit [JHost] in
 theorem is_natSub : OpIs "-" .natSub (Same W .nat) := by op_is (natBin natSub_spec)
+omit [JHost] in
 theorem is_natMul : OpIs "*" .natMul (Same W .nat) := by op_is (natBin natMul_spec)
+omit [JHost] in
 theorem is_natDiv : OpIs "/" .natDiv (Same W .nat) := by op_is (natBin natDiv_spec)
+omit [JHost] in
 theorem is_natMod : OpIs "%" .natMod (Same W .nat) := by op_is (natBin natRem_spec)
+omit [JHost] in
 theorem is_intAdd : OpIs "+" .intAdd (Same W .int) := by op_is (intBin intAdd_spec)
+omit [JHost] in
 theorem is_intSub : OpIs "-" .intSub (Same W .int) := by op_is (intBin intSub_spec)
+omit [JHost] in
 theorem is_intMul : OpIs "*" .intMul (Same W .int) := by op_is (intBin intMul_spec)
+omit [JHost] in
 theorem is_intDiv : OpIs "/" .intDiv (Same W .int) := by op_is (intBin intDiv_spec)
+omit [JHost] in
 theorem is_intMod : OpIs "%" .intMod (Same W .int) := by op_is (intBin intRem_spec)
+omit [JHost] in
 theorem same_bool {b b'} (h : b = b') : Same W boolTy (.bool b) (.bool b') := h ▸ .bool
+omit [JHost] in
 theorem opp_bool {b b'} (h : b' = !b) : Opp (.bool b) (.bool b') := ⟨b, rfl, by rw [h]⟩
 macro "cmp_is" l:term : tactic => `(tactic|
   (refine ⟨fun m n j h => ?_, fun m n j h => ?_, fun _ _ => ⟨rfl, rfl⟩⟩ <;> first
@@ -224,17 +244,29 @@ macro "cmp_is" l:term : tactic => `(tactic|
        refine ⟨_, rfl, ?_⟩
        first | apply same_bool | apply opp_bool
        first | rfl | (rw [Bool.eq_iff_iff]; simp; try omega))))
+omit [JHost] in
 theorem is_natLt : OpIs "<" .natLt (Same W boolTy) := by cmp_is natLt_eq
+omit [JHost] in
 theorem is_natLe : OpIs "<=" .natLe (Same W boolTy) := by cmp_is natLe_eq
+omit [JHost] in
 theorem is_natEq : OpIs "==" .natEq (Same W boolTy) := by cmp_is natEq_eq
+omit [JHost] in
 theorem is_intLt : OpIs "<" .intLt (Same W boolTy) := by cmp_is intLt_eq
+omit [JHost] in
 theorem is_intLe : OpIs "<=" .intLe (Same W boolTy) := by cmp_is intLe_eq
+omit [JHost] in
 theorem is_intEq : OpIs "==" .intEq (Same W boolTy) := by cmp_is intEq_eq
+omit [JHost] in
 theorem no_natLt : OpIs ">=" .natLt Opp := by cmp_is natLt_eq
+omit [JHost] in
 theorem no_natLe : OpIs ">" .natLe Opp := by cmp_is natLe_eq
+omit [JHost] in
 theorem no_natEq : OpIs "!=" .natEq Opp := by cmp_is natEq_eq
+omit [JHost] in
 theorem no_intLt : OpIs ">=" .intLt Opp := by cmp_is intLt_eq
+omit [JHost] in
 theorem no_intLe : OpIs ">" .intLe Opp := by cmp_is intLe_eq
+omit [JHost] in
 theorem no_intEq : OpIs "!=" .intEq Opp := by cmp_is intEq_eq
 
 /-! ## Truth values -/

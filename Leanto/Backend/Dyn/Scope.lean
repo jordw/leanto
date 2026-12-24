@@ -39,6 +39,7 @@ theorem knows_over {P : Ty → J → Prop} (h : Knows P c ρ) (hd : ∀ t, c'.da
     obtain ⟨h1, h2⟩ := hn _ hm
     rw [look_roots hl h2] at a; rw [hd] at b; exact h.nots p t k h1 w d a b e
 
+omit [Lang] [JHost] in
 /-- `x` gets a value, in both. -/
 theorem At.put (hs : At W R N c ρ σ) (hF : Fit R N) (hN : ∃ t', N.lookup x = some (y, t')) (hl : ∀ z, z ≠ x → ρ'.lookup z = ρ.lookup z)
     (h1 : (ρ'.map (·.1)).Nodup) (h2 : ∀ z ∈ ρ'.map (·.1), z = x ∨ z ∈ ρ.map (·.1)) (hw : c'.w = c.w) (hf : c'.facts = (c.forget x).facts) (hn : c'.nots = (c.forget x).nots)
@@ -70,6 +71,7 @@ theorem At.put (hs : At W R N c ρ σ) (hF : Fit R N) (hN : ∃ t', N.lookup x =
     by_cases e : z = x
     · subst e; rw [hx]; rfl
     · rw [hv z e]; exact hs.only z ((h2 z hz).resolve_left e)
+omit [Lang] [JHost] in
 /-- A variable that has no value yet needn't be written. -/
 theorem At.none (h : At W R N c' ρ' ((y, v) :: σ)) (hc : ∀ z, R z → σ.lookup z = Option.none) (hF : Fit R N) (hy : N.lookup x = some (y, t)) (hu : c'.unset.contains x = true) : At W R N c' ρ' σ := by
   have hst := h.state

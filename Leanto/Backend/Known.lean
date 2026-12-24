@@ -416,6 +416,7 @@ structure Knows (T : Ty → J → Prop) (c : Cx β) (ρ : JEnv) : Prop where
 
 section
 variable [Lang] [JHost]
+omit [Lang] [JHost] in
 theorem null_iff {w : J} : w.isNull = true ↔ w = .null := by cases w <;> simp [J.isNull]
 /-- `e`, a test whether constructor `s` made `e0`, gives `b`. -/
 inductive Tests [JHost] (K : Calls) (c : Cx β) (ρ : JEnv) (e0 : JE) (s : String) : Bool → Prop where
@@ -623,6 +624,7 @@ theorem Knows.learn' (hs : Knows T c ρ) (hT : Kinds c.data T) {e b} (h : Means 
       rename_i hl
       exact fun hi => absurd ((hT.test (h2 _ hm') hp ht hw hd hv hl).2 hi) (by simp)
     · exact hs.nots _ _ _ hm _ _ hw hd hv
+omit [Lang] [JHost] in
 /-- No name comes from a test. -/
 theorem learn'_named {b p t k n} (h : (p, t, k, some n) ∈ (c.learn' b e).facts) : (p, t, k, some n) ∈ c.facts := by
   rcases List.mem_append.1 h with h | h

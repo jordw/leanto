@@ -91,6 +91,7 @@ structure GoOk (W : Tree.W) (K : Calls) (M : Module) (f : F) (go : Go) : Prop wh
   does : ∀ {S c0 ρ0 σ0 c ρ σ γ last later ss k b o Q}, At W S c0 ρ0 σ0 c ρ σ γ → (last ≠ .more → k = done) → (∀ x ∈ sets ss, x ∈ S) →
     (∀ c b, k c = some b → Normal b) → go c last later ss k = some b → Free (names γ) (usesB · b) → DSs K ρ ss o →
     Ends W M f S c0 ρ0 σ0 c last ss k Q o → Runs M σ b Q
+omit [JHost] in
 theorem done_normal : ∀ c b, done c = some b → Normal b := fun _ _ h => by cases h; exact normal_empty
 
 /-! ## Knowing more -/
@@ -203,6 +204,7 @@ theorem naming_ok (hA : At W S c0 ρ0 σ0 c ρ σ γ) {e s body p names'} (h : n
     · exact hf y (List.contains_iff_mem.2 hy)
   · exact ⟨fun _ _ h => h, n4, fun _ _ h => h, fun _ _ _ h h' => by rw [show c.vars.lookup _ = _ from h] at h'; cases h'⟩
 
+omit [JHost] in
 theorem naming_normal {e s body p n} (hb : ∀ c b, body c = some b → Normal b) (h : naming c e s body = some (b, p, n)) : Normal b := by
   simp only [naming, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨_, _, _, h, rfl, _, _⟩ := h; exact hb _ _ h
@@ -216,6 +218,7 @@ theorem ghost_ev (h : Ghost W c ρ σ γ) {r : Rec} (hr : Good W K M r) {e x} (h
 
 /-! ## What tests settle -/
 
+omit [JHost] in
 theorem settle_normal {on : Cx → JE → Option RE} {body : Cx → Option B} (hb : ∀ c b, body c = some b → Normal b) : ∀ {es c' seen b}, settle on c c' seen es body = some b → Normal b
   | [], _, _, _, h => hb _ _ (by simpa only [settle] using h)
   | e :: es, c', seen, b, h => by
@@ -232,7 +235,7 @@ theorem settle_normal {on : Cx → JE → Option RE} {body : Cx → Option B} (h
             obtain ⟨⟨b1, p, n⟩, hn, h⟩ := h
             have := naming_normal (fun _ _ h => settle_normal hb h) hn
             dsimp only at h
-            simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
+            simp only [Option.some.injEq] at h
             obtain ⟨_, _, rfl⟩ := h
             split; exact normal_after this; exact this
     · exact settle_normal hb h
@@ -287,7 +290,7 @@ theorem settle_ok {r : Rec} (hr : Good W K M r) {body : Cx → Option B} (hn : �
 /-! ## One statement, and those after it -/
 
 /-- What the statements after `s` have to do, where `o'` came of `s` itself. -/
-def Seq (K : Calls) (ρ : JEnv) (rest : List JS) (g : JEnv → JEnv) (o : Out) : Out → Prop
+def Seq (K : Calls) (_ρ : JEnv) (rest : List JS) (g : JEnv → JEnv) (o : Out) : Out → Prop
   | .ret w => o = .ret w
   | .cont ρ' => o = .cont (g ρ')
   | .next ρ' => DSs K (g ρ') rest o
@@ -297,6 +300,7 @@ theorem sel_ok {s : JS} (hs : compound s = true) (h : DSs K ρ (s :: ss) o) : �
   · exact ⟨_, .ret _, ‹_›, ‹_›, rfl⟩
   · exact ⟨_, .cont _, ‹_›, ‹_›, rfl⟩
   · exact ⟨_, _, ‹_›, ‹_›, ‹_›⟩
+omit [JHost] in
 /-- What is asked of statements is asked of others that give the same variables their values. -/
 theorem Ends.swap (E : Ends W M f S c0 ρ0 σ0 c last ss k Q o) (hu : Under c c') {ss' : List JS} (hg : ∀ z, giving z ss = true → giving z ss' = true) (hn : ss ≠ []) :
     Ends W M f S c0 ρ0 σ0 c' last ss' k Q o := by
@@ -308,6 +312,7 @@ theorem Ends.swap (E : Ends W M f S c0 ρ0 σ0 c last ss k Q o) (hu : Under c c'
     · obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1 h; rw [hu.vars _ _ hp]; rfl
     · have := he.still x t hl
       rw [Bool.eq_false_iff] at this ⊢; exact fun h => this (hg x h)
+omit [JHost] in
 /-- What is asked of `s :: rest` is asked of `rest`. -/
 theorem Ends.rest {s : JS} (E : Ends W M f S c0 ρ0 σ0 c last (s :: ss) k Q o) (hu : Under c c')
     (hg : ss = [] → ∀ z, giving1 z s = true → (c.vars.lookup z).isSome → c'.unset.contains z = false)
@@ -329,6 +334,7 @@ theorem Ends.rest {s : JS} (E : Ends W M f S c0 ρ0 σ0 c last (s :: ss) k Q o) 
     · cases ss with
       | nil => exact hn rfl x t ht
       | cons s' ss => rw [giving, he.still x t ht, Bool.and_false]; nofun
+omit [JHost] in
 /-- What is asked where more is known. -/
 theorem Ends.more (E : Ends W M f S c0 ρ0 σ0 c last ss k Q o) (hu : Under c c') (hv : c'.vars = c.vars) : Ends W M f S c0 ρ0 σ0 c' last ss k Q o := by
   cases o with
@@ -347,7 +353,7 @@ theorem no_more {rest : List JS} {go : Go} {bm} (hG : GoOk W K M f go) (hk : las
 the scope. -/
 theorem scope_ends {s : JS} {rest : List JS} {go : Go} {bm bd ci o' Qi} (hG : GoOk W K M f go) (hA : At W S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more → k = done)
     (hS : ∀ x ∈ sets (s :: rest), x ∈ S) (hkn : ∀ c b, k c = some b → Normal b) (hm : go (c.past s) last later rest k = some bm) (hf : Free (names γ) (usesB · bm))
-    (hgive : ∀ z, giving1 z s = true → giving z bd = true) (hci : Under c ci) (hcv : ci.vars = c.vars)
+    (hgive : ∀ z, giving1 z s = true → giving z bd = true) (_hci : Under c ci) (hcv : ci.vars = c.vars)
     (hs : Seq K ρ rest (Verification.pop ρ) o o') (E : Ends W M f S c0 ρ0 σ0 c last (s :: rest) k Q o) 
     (q1 : ∀ v, Q (.ret v) → Qi (.ret v))
     (q2 : ∀ σ1, ∃ σ2, (σ2 = σ1 ∨ σ2 = Model.pop σ σ1) ∧ (Q (.cont σ2) → Qi (.cont σ1)) ∧ ∀ v, Go' M bm Q (.val v σ2) → Qi (.val v σ1)) :

@@ -185,7 +185,7 @@ theorem field_get {g : String → String} : ∀ {fs : List (String × Ty)} {js v
     simp only [List.lookup] at hf
     split at hf
     · rename_i e; cases hf; have e := eq_of_beq e; subst e
-      exact ⟨_, _, by simp [List.lookup], by simp [List.lookup], h⟩
+      exact ⟨_, _, by simp, by simp, h⟩
     · rename_i e
       have hm := lookup_mem hf
       have e' : (g f == g f') = false := by

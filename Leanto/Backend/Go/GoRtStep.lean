@@ -8,8 +8,8 @@ namespace Leanto.Backend.Go.Rt
 open Check.Read (X)
 
 theorem get0 {H T : Heap} {v} : (H ++ v :: T)[H.length]? = some v := by simp
-theorem get1 {H T : Heap} {u v} : (H ++ u :: v :: T)[H.length + 1]? = some v := by simp [List.getElem?_append_right]
-theorem get2 {H T : Heap} {t u v} : (H ++ t :: u :: v :: T)[H.length + 2]? = some v := by simp [List.getElem?_append_right]
+theorem get1 {H T : Heap} {u v} : (H ++ u :: v :: T)[H.length + 1]? = some v := by simp
+theorem get2 {H T : Heap} {t u v} : (H ++ t :: u :: v :: T)[H.length + 2]? = some v := by simp
 theorem set0 {H T : Heap} {v w} : (H ++ v :: T).set H.length w = H ++ w :: T := by simp
 theorem set1 {H T : Heap} {u v w} : (H ++ u :: v :: T).set (H.length + 1) w = H ++ u :: w :: T := by simp [List.set_append_right]
 theorem set2 {H T : Heap} {t u v w} : (H ++ t :: u :: v :: T).set (H.length + 2) w = H ++ t :: u :: w :: T := by simp [List.set_append_right]

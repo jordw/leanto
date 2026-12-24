@@ -295,7 +295,7 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
     -- fix line names its Spec.lean and Proof.lean
     let hint := "/".intercalate ((Leanto.targetModel mod).components.map toString)
     if let some e := Leanto.Cli.requireSpecError all o hint then IO.eprintln e; return .error 1
-    return .ok (fun lang => all.toList.map fun c => (c.fn.toName, Leanto.Contract.contractLinesOf lang c (translation := says)), guarantees)
+    return .ok (fun _ => all.toList.map fun c => (c.fn.toName, Leanto.Contract.contractLinesOf c (translation := says)), guarantees)
 
 /-- The inductive types `t` mentions, transitively through constructors'
 field types (a public type with a private field exposes the private type). -/

@@ -162,7 +162,7 @@ section
 variable (L : Laws wr W R K M) (hH : HowOk how W R K M)
 include L hH
 /-- A function that goes round. -/
-theorem loop_ok (hF : Fit R N) {n body} (h : sts wr how n N T true c body = some b) (h1 : c.unset = []) (h2 : c.facts = []) (h3 : c.nots = []) {ρ w} (hl : DLoop K ρ body w) :
+theorem loop_ok (hF : Fit R N) {n body} (h : sts wr how n N T true c body = some b) (_h1 : c.unset = []) (h2 : c.facts = []) (h3 : c.nots = []) {ρ w} (hl : DLoop K ρ body w) :
     ∀ {σ}, At W R N c ρ σ → ∃ v, Gives (loop · M σ b) v ∧ Same W T w v := by
   induction hl with
   | done hd =>
@@ -209,7 +209,7 @@ end
 
 /-- `W` where the functions have the names `fs`: each file has its own. -/
 def _root_.Leanto.Backend.Dyn.W.names (W : Dyn.W) (fs : Table String) : Dyn.W := { W with fns := fs }
-omit [Verification.Lang] [JHost] in
+omit [Dy] [Verification.Lang] [JHost] in
 /-- How a value is held isn't a matter of the functions' names. -/
 theorem _root_.Leanto.Backend.Dyn.Same.at {W : Dyn.W} (fs) {t w v} (h : Same W t w v) : Same (W.names fs) t w v := by
   refine Same.rec (motive_1 := fun t w v _ => Same (W.names fs) t w v) (motive_2 := fun ts ws vs _ => SameL (W.names fs) ts ws vs)
@@ -232,7 +232,7 @@ theorem _root_.Leanto.Backend.Dyn.Same.at {W : Dyn.W} (fs) {t w v} (h : Same W t
   · intro _ _ _ _ _ _ a b c _ d; exact .union a b c d
   · exact .nil
   · intro _ _ _ _ _ _ _ _ a b; exact .cons a b
-omit [Verification.Lang] [JHost] in
+omit [Verification.Lang] [JHost] [Dy] in
 theorem _root_.Leanto.Backend.Dyn.SameL.at {W : Dyn.W} (fs) : ∀ {ts ws vs}, SameL W ts ws vs → SameL (W.names fs) ts ws vs
   | [], _, _, h => by cases h; exact .nil
   | _ :: _, _, _, h => by cases h with | cons a b => exact .cons (Same.at fs a) (b.at fs)
@@ -276,7 +276,6 @@ theorem calls_ok {P : JProg} {Fs} (hF : File wr how W R Fs P M) (L : ∀ fs K, C
 
 section
 omit [Verification.Lang] [JHost] [Hold]
-variable [Dy]
 /-- A check of one of `ps`: `bad e t` says which statements only refuse an `e` that is no `t`. -/
 def isCheck (bad : X → Ty → S → Bool) (ps : List (X × Ty)) (s : S) : Bool := ps.any fun (e, t) => bad e t s
 theorem checks_pass {bad ps M σ} (hb : ∀ e t s, (e, t) ∈ ps → bad e t s = true → Gives (stmt · M σ s) (.next σ)) : ∀ {ss : List S}, ss.all (isCheck bad ps) = true → Gives (stmts · M σ ss) (.next σ)
@@ -296,6 +295,7 @@ theorem make_ok {M : Module} {t : String} {c : Cls} {vs us : List Val} (hc : M.c
   have hn := hn i (by omega); have hm := hm i (by omega); dsimp only at hn hm ⊢
   rw [make, hc, Option.bind_some, ite_eq_right (by simp [hl]), hn, Option.bind_some]
   dsimp only; rw [hm]
+omit [Dy] in
 /-- The names of a function's parameters have what it was given. -/
 theorem at_zip : ∀ {ps : List String} {vs : List Val}, ps.Nodup → ∀ {p v}, (p, v) ∈ ps.zip vs → (ps.zip vs).lookup p = some v
   | q :: ps, u :: vs, hn, p, v, h => by

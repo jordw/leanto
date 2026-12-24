@@ -17,6 +17,7 @@ variable [JHost] {W : W} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv}
 
 /-! ## Structures -/
 
+omit [JHost] in
 theorem evals_length {n} : ∀ {xs vs}, evals n M σ xs = some vs → xs.length = vs.length := by
   induction n with
   | zero => intro xs vs h; simp [evals] at h
@@ -29,12 +30,15 @@ theorem evals_length {n} : ∀ {xs vs}, evals n M σ xs = some vs → xs.length 
       obtain ⟨v, _, h2⟩ := Option.bind_eq_some_iff.1 h
       obtain ⟨us, h3, rfl⟩ := Option.map_eq_some_iff.1 h2
       simp [ih h3]
+omit [JHost] in
 theorem HasL.length {xs vs} (h : HasL M s σ xs vs) : xs.length = vs.length := by
   obtain ⟨n, h⟩ := h _ (.refl σ); exact evals_length (h n (Nat.le_refl _))
+omit [JHost] in
 theorem slice_name {t : String} (h : ['[', ']'].isPrefixOf t.toList = false) : t.startsWith "[]" = false := by
   rw [Bool.eq_false_iff] at h ⊢
   intro e; apply h
   simpa using e
+omit [JHost] in
 theorem make_own {t : String} (h : isOwn t = true) (fs : List (String × Val)) : make t fs = some (.data t fs) := by
   simp only [isOwn, Bool.and_eq_true, Bool.not_eq_true'] at h
   obtain ⟨h1, h2⟩ := h
@@ -55,17 +59,19 @@ theorem fields_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c
   refine h _ vs _ _ ?_ ?_ sx
   · rw [List.map_snd_zip (by simp; omega)]; exact hx
   · rw [List.map_fst_zip (by simp; omega), hs.field]
+omit [JHost] in
 theorem has_obj {n fs vs} (hn : isOwn n = true) (h : HasL M s σ (fs.map (·.2)) vs) (hh : vs.mapM held = some vs) :
     Has M s σ (.obj n fs) (.data n ((fs.map (·.1)).zip vs)) := fun _ hm => ev_obj (h _ hm) hh (make_own hn _)
 theorem struct_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {ts : List (String × Ty)} {es ws n} {Q : Val → Prop}
     (hd : DEvs K ρ es ws) (hn : isOwn n = true) (h : ∀ vs, SameL W (ts.map (·.2)) ws vs → Q (.data n ((ts.map (W.field ·.1)).zip vs))) :
     Gets M (do let xs ← exFields r c sure ts es; pure (.obj n xs)) s σ Q :=
-  fields_does hr hs hl hd fun fs vs s' σ' a1 a2 a3 => .pure (has_obj hn a1 a3.held) (a2 ▸ h vs a3)
+  fields_does hr hs hl hd fun _fs vs _s' _σ' a1 a2 a3 => .pure (has_obj hn a1 a3.held) (a2 ▸ h vs a3)
 
 /-! ## Lists written as a head and a tail -/
 
 /-- Every value of type `t` that isn't empty has a head and a tail, itself of type `t`. -/
 def Listy (W : Tree.W) (t : Ty) : Prop := ∀ o, Typed W t (.obj o) → ∃ h l, o = [("head", h), ("tail", l)] ∧ Typed W t l
+omit [JHost] in
 theorem listy (hW : W.ok = true) (hd : W.data t = some d) (hk : d.kind = .list ∨ d.kind = .chars) : Listy W t := by
   rintro o ⟨v, hv⟩
   rcases hk with hk | hk
@@ -75,7 +81,9 @@ theorem listy (hW : W.ok = true) (hd : W.data t = some d) (hk : d.kind = .list �
   · rcases same_chars hW hv hd hk with ⟨e, _⟩ | ⟨_, _, _, _, _, _, e, _, _, h⟩
     · cases e
     · cases e; exact ⟨_, _, rfl, _, h⟩
+omit [JHost] in
 theorem part_obj {f o} : part f (.obj o) = o.lookup f := rfl
+omit [JHost] in
 theorem rebuilt_eq {es p} (h : rebuilt es = some p) : ∃ y q k, es = [.mem p "head", y] ∧ key p = some k ∧ key q = some k ∧
     (y = .mem q "tail" ∨ ∃ ys, y = .obj ["head", "tail"] ys ∧ rebuilt ys = some (.mem q "tail")) := by
   have inner : ∀ {e z}, rebuiltE e = some z → ∃ ys, e = .obj ["head", "tail"] ys ∧ rebuilt ys = some z := fun {e z} h => by
@@ -145,6 +153,7 @@ theorem spelled_ok : ∀ {e : JE} {es w}, spelled e = some es → DEv K ρ e w �
   | .str _, _, _, h, _ | .bool _, _, _, h, _ | .arr _, _, _, h, _ | .spread .., _, _, h, _ | .mem .., _, _, h, _ | .idx .., _, _, h, _ | .isNull _, _, _, h, _
   | .eqs .., _, _, h, _ | .ncmp .., _, _, h, _ | .not _, _, _, h, _ | .and .., _, _, h, _ | .or .., _, _, h, _ | .cond .., _, _, h, _ | .call .., _, _, h, _
   | .prim .., _, _, h, _ | .host .., _, _, h, _ => by simp [spelled] at h
+omit [JHost] in
 theorem chars_list (hd : W.data t = some d) (hk : d.kind = .chars) {n k} (hc : d.ctors = [n, (k, [("head", .char), ("tail", t)])]) : ∀ {es : List JE} {ws vs},
     SameL W (es.map fun _ => .char) ws vs → ∃ cs, runes vs = some cs ∧ Same W t (charList ws) (.chars cs)
   | [], _, _, .nil => ⟨[], rfl, .noChars hd hk⟩

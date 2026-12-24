@@ -138,7 +138,7 @@ theorem set_ok {top : Nat} (ht : top < 2 ^ 64) {i : N} (hi : i.Ok) (x : α) {xs 
   unfold set; rw [index_ok ht hi]
   by_cases h : i.val < xs.length
   · rw [Nat.min_eq_left (by omega)]
-  · rw [if_neg h, if_neg (by omega)]
+  · rw [ite_eq_right h, ite_eq_right (by omega)]
 /- source: Leanto/Backend/Rust/rt.rs
 pub fn push<T: Clone>(x: T, mut xs: Array<T>) -> Array<T> {
     Arc::make_mut(&mut xs.0).push(x);

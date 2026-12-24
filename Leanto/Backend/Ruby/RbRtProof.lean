@@ -303,8 +303,8 @@ theorem list_of_loop (K : Kinds is) {k : Nat} {p : Val} : ∀ (vs us : List Val)
     have a := is_calls (h := h) (K.cons [("head", v), ("tail", ofItems vs)]) p (n + vs.length + 36) (by omega)
     rw [show n + ((v :: vs).length + 40) = n + vs.length + 40 + 1 by simp; omega, loop, ← e (n + vs.length + 40) (by omega)]
     rw [rtMod, clsVal] at a
-    simp [vars, run, step, eval, evals, apply, andThen, ok, rtMod, List.lookup, Model.global, binop, Model.binop,
-  field, method, Model.unop, Dyn.isNil, Model.index, new_cons, setIn, pushIn, no_refuse, clsVal, Model.cls?, at_is, h1, h2, h3, h4, a, e1]
+    simp [run, step, eval, evals, apply, andThen, ok, rtMod, List.lookup,
+  field, Model.unop, Dyn.isNil, clsVal, at_is, h1, h2, h3, h4, a, e1]
 theorem list_of_check (K : Kinds is) {k : Nat} {vs us : List Val} (hu : vs.mapM (fun v => h k [v]) = some us) (p : Val) : Returns (rtMod is h) "list_of" [ofItems vs, p, .fn k] (ofItems vs) := ⟨vs.length + 60, fun n hn => by
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' (Nat.le_trans (Nat.le_add_left 60 _) hn)
   obtain ⟨ρ', e, l⟩ := list_of_loop (h := h) K (p := p) vs us [("l", ofItems vs), ("x", ofItems vs), ("place", p), ("&", .fn k)] (by simp [List.lookup]) (by simp [List.lookup]) (by simp [List.lookup]) (by simp [List.lookup]) hu

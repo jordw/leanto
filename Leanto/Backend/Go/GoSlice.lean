@@ -196,7 +196,7 @@ def int (top : Nat) (n : GoNat) : Option Nat := if n.big ≠ none ∨ top < n.sm
 theorem int_ok {top : Nat} (ht : top < 2 ^ 63) {n : GoNat} (hn : n.Ok) : int top n = if n.val ≤ top then some n.val else none := by
   unfold int
   cases hb : n.big with
-  | none => rw [val_none_nat hb]; by_cases h : n.small ≤ top <;> simp [h, Nat.not_lt, Nat.not_le] <;> omega
+  | none => rw [val_none_nat hb]; by_cases h : n.small ≤ top <;> simp [h, Nat.not_lt] <;> omega
   | some k => have := big_val_ge hn hb; simp only [GoNat.val, hb, Option.getD_some]; simp; omega
 theorem index_ok {top : Nat} (ht : top < 2 ^ 63) {n : GoNat} (hn : n.Ok) {xs : List α} (hx : xs.length ≤ top) :
     ((int top n).bind fun i => xs[i]?) = xs[n.val]? := by
@@ -217,8 +217,8 @@ theorem setAt_ok {top : Nat} (ht : top < 2 ^ 63) {i : GoNat} (hi : i.Ok) (x : α
     setAt top xs i x = if i.val < xs.length then some (xs.set i.val x) else none := by
   simp only [setAt, List.nil_append, int_ok ht hi]
   by_cases h : i.val ≤ top
-  · rw [if_pos h]; rfl
-  · rw [if_neg h, if_neg (by omega)]; rfl
+  · rw [ite_eq_left h]; rfl
+  · rw [ite_eq_right h, ite_eq_right (by omega)]; rfl
 /- source: Leanto/Backend/Go/rt/rt.go
 func clampIndex(n Nat, length int) int {
 	if v, ok := n.Uint64(); ok && v < uint64(length) {

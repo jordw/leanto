@@ -25,24 +25,28 @@ theorem arith_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.
   exact two_does hr hs hl d1 d2 fun x y v v' s' σ' _ _ hx hy sx sy => by
     obtain ⟨z, h1, h2⟩ := ho sx sy hop
     exact ⟨z, has_bin hm hx hy h1, h2⟩
+omit [JHost] in
 theorem is_natEq : BinIs "==" .natEq .nat boolTy := by
   intro W j j' w v v' h1 h2 ho
   obtain ⟨a, rfl, rfl⟩ := same_nat h1
   obtain ⟨b, rfl, rfl⟩ := same_nat h2
   simp only [gop, natEq_eq] at ho; cases ho
   exact ⟨.bool (decide (a = b)), by simp [binop, like, plainEq], .bool⟩
+omit [JHost] in
 theorem is_intEq : BinIs "==" .intEq .int boolTy := by
   intro W j j' w v v' h1 h2 ho
   obtain ⟨a, rfl, rfl⟩ := same_int h1
   obtain ⟨b, rfl, rfl⟩ := same_int h2
   simp only [gop, intEq_eq] at ho; cases ho
   exact ⟨.bool (decide (a = b)), by simp [binop, like, plainEq], .bool⟩
+omit [JHost] in
 theorem is_strEq : BinIs "==" .strEq .str boolTy := by
   intro W j j' w v v' h1 h2 ho
   obtain ⟨a, rfl, rfl⟩ := same_str h1
   obtain ⟨b, rfl, rfl⟩ := same_str h2
   simp only [gop] at ho; cases ho
   exact ⟨.bool (decide (a = b)), by simp [binop, like, plainEq], .bool⟩
+omit [JHost] in
 theorem is_append : BinIs "+" .strAppend .str .str := by
   intro W j j' w v v' h1 h2 ho
   obtain ⟨a, rfl, rfl⟩ := same_str h1
@@ -52,8 +56,11 @@ theorem is_append : BinIs "+" .strAppend .str .str := by
 
 /-! ## Machine numbers -/
 
+omit [JHost] in
 theorem mod_lt' {a k : Nat} : a % 2 ^ k < 2 ^ k := Nat.mod_lt _ (Nat.two_pow_pos _)
+omit [JHost] in
 theorem width_is {k} (h : ToJS.width k = true) : k = 8 ∨ k = 16 ∨ k = 32 ∨ k = 64 := by simp [ToJS.width] at h; omega
+omit [JHost] in
 theorem width_name {k} (h : ToJS.width k = true) : Model.width (uint k) = some k ∧ uint k ∈ ["uint8", "uint16", "uint32", "uint64", "rune"] := by
   rcases width_is h with rfl | rfl | rfl | rfl <;> decide
 theorem has_same (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) (hM : World W K M) {k n x b} (h : Has M s σ x (.u k n)) :
@@ -77,14 +84,17 @@ theorem sub_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (
     (hw : DEv K ρ (.prim (.uSub k) [a, b]) w) : Gets M (exWrap r c sure k "-" a b) s σ (Same W (.u k) w) :=
   wrap_does (f := fun i j => (((i : Int) - j) % 2 ^ k).toNat) hM hr hs hl (by simp)
     (fun i j _ hj => ⟨rfl, by rw [sub_mod hj, Int.toNat_natCast]; exact mod_lt', by simp [binop, like]⟩) hw
+omit [JHost] in
 theorem mask {k n : Nat} (hk : ToJS.width k = true) : n &&& (k - 1) = n % k := by
   rcases width_is hk with rfl | rfl | rfl | rfl
   · exact Nat.and_two_pow_sub_one_eq_mod n 3
   · exact Nat.and_two_pow_sub_one_eq_mod n 4
   · exact Nat.and_two_pow_sub_one_eq_mod n 5
   · exact Nat.and_two_pow_sub_one_eq_mod n 6
+omit [JHost] in
 theorem small_width {k n : Nat} (hk : ToJS.width k = true) (h : n < k) : n < 2 ^ k := by
   rcases width_is hk with rfl | rfl | rfl | rfl <;> omega
+omit [JHost] in
 theorem like_u {k n m : Nat} (h : n < 2 ^ k) : like (.u k m) (.lit n) = some (.u k n) := by
   simp only [like]; rw [ite_eq_left]; rfl
   refine ⟨by omega, ?_⟩; exact_mod_cast h
@@ -201,7 +211,9 @@ theorem ofChar_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ
 
 /-! ## Arrays -/
 
+omit [JHost] in
 theorem arr_type {a u} (h : arrOf a = some u) : a = .arr u := by unfold arrOf at h; split at h <;> cases h; rfl
+omit [JHost] in
 theorem arr_of_some {t} (h : (arrOf t).isSome = true) : ∃ u, t = .arr u := by
   obtain ⟨u, h⟩ := Option.isSome_iff_exists.1 h; exact ⟨u, arr_type h⟩
 theorem on_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {e} (hw : DEv K ρ e w) :
@@ -243,20 +255,23 @@ theorem get_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.ta
 
 /-! ## All of them -/
 
+omit [JHost] in
 theorem chars_type (hs : State W c ρ σ) {t} (h : (kindOf c t == some .chars) = true) : Chars W t := by
   unfold kindOf at h
   rw [hs.data] at h
   cases hd : W.data t with
   | none => rw [hd] at h; cases h
   | some d => rw [hd] at h; exact ⟨d, hd, by simpa using h⟩
+omit [JHost] in
 theorem list_type (hs : State W c ρ σ) {t u} (h : elemOf c t = some u) :
     (Chars W t ∧ u = .char) ∨ (¬ (kindOf c t == some .chars) = true ∧ ∃ d n k, W.data t = some d ∧ d.kind = .list ∧ d.ctors = [n, (k, [("head", u), ("tail", t)])]) := by
   obtain ⟨d, n, k, hd, hc, hk | ⟨hk, hu⟩⟩ := elem_of hs.w hs.ok h
   · refine .inr ⟨?_, d, n, k, hd, hk, hc⟩
     unfold kindOf; rw [hs.data, hd]; simp [hk]
   · exact .inl ⟨⟨d, hd, hk⟩, hu⟩
+omit [JHost] in
 /-- `rt.CharsOf(x...)` -/
-theorem has_charsOf (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {x vs cs} (h : Has M s σ x (.arr vs)) (hv : runes vs = some cs) :
+theorem has_charsOf (_hs : State W c ρ σ) (_hl : ∀ y ∈ c.taken, y ∈ s.taken) {x vs cs} (h : Has M s σ x (.arr vs)) (hv : runes vs = some cs) :
     Has M s σ (rt "CharsOf" [.dots x]) (.chars cs) := fun _ hm => ev_dots (h _ hm) hv
 
 theorem op_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {o es}

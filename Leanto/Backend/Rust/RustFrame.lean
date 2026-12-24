@@ -6,7 +6,7 @@ Those that it doesn't mention keep their values (`steady`). So names that nothin
 -/
 namespace Leanto.Backend.Rust.Model
 open Read
-open Tree (uses usesL usesF usesO usesE usesA usesB usesS uses1)
+open Leanto.Backend.Rust.Tree (uses usesL usesF usesO usesE usesA usesB usesS uses1)
 
 variable {D : List String} {σ σ1 σ2 ρ : Env}
 

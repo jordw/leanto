@@ -17,26 +17,35 @@ variable [JHost] {W : W} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv}
 
 /-! ## Names -/
 
+omit [JHost] in
 theorem State.field (hs : State W c ρ σ) : c.field = W.field := by rw [← hs.w]; rfl
+omit [JHost] in
 theorem State.ctor (hs : State W c ρ σ) (d k) : c.ctor d k = W.ctor d k := by rw [← hs.w]; rfl
+omit [JHost] in
 theorem list_names (hW : W.ok = true) : W.field "head" = "Head" ∧ W.field "tail" = "Tail" := by
   simp only [Tree.W.ok, Bool.and_eq_true, beq_iff_eq] at hW; exact hW.1
+omit [JHost] in
 /-- What holds in every state that is known as `c` says holds after more statements too. -/
 theorem has_state (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {x} (h : ∀ σ', State W c ρ σ' → (∀ y ∈ c.taken, σ'.lookup y = σ.lookup y) → Evals M σ' x v) :
     Has M s σ x v := fun _ hm => h _ (hs.more (hm.less hl)) fun _ hy => hm.lookup (hl _ hy)
+omit [JHost] in
 /-- A name of no variable. -/
 theorem has_name (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {y} (hy : y ∈ W.reserved) (hv : global y = some v) : Has M s σ (.id y) v :=
   has_state hs hl fun _ hs' _ => ev_name (hs'.unbound hy) hv
+omit [JHost] in
 theorem lits {y} (h : y ∈ ["true", "false", "nil", "_"]) : y ∈ W.reserved := by
   simp only [Tree.W.reserved, List.mem_append]; exact .inl (.inl (.inl h))
+omit [JHost] in
 theorem has_bool (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) (b : Bool) : Has M s σ (.id (if b then "true" else "false")) (.bool b) := by
   cases b
   · exact has_name hs hl (lits (by simp)) (by simp [global])
   · exact has_name hs hl (lits (by simp)) (by simp [global])
+omit [JHost] in
 theorem has_not {no x b} (h : Has M s σ x (.bool b)) : Has M s σ (orNot no x) (.bool (b != no)) := by
   cases no
   · simpa [orNot] using h
   · rw [Bool.bne_true]; exact fun σ' hm => ev_un (by simp) (h σ' hm) (by simp [unop])
+omit [JHost] in
 theorem pick {α} {f : α → String} {a b : α} (e : f a = f b) : ∀ {l : List α}, (l.map f).Nodup → a ∈ l → b ∈ l → a = b
   | [], _, h, _ => nomatch h
   | p :: l, hn, ha, hb => by
@@ -46,14 +55,17 @@ theorem pick {α} {f : α → String} {a b : α} (e : f a = f b) : ∀ {l : List
     · exact absurd (List.mem_map.2 ⟨b, h', by rw [← e, h]⟩) hn.1
     · exact absurd (List.mem_map.2 ⟨a, h, by rw [e, h']⟩) hn.1
     · exact pick e hn.2 h h'
+omit [JHost] in
 theorem ctor_inj (hW : W.ok = true) (hd : W.data t = some d) {k k'} (h : k ∈ d.ctors.map (·.1)) (h' : k' ∈ d.ctors.map (·.1)) (e : W.ctor d k = W.ctor d k') : k = k' := by
   obtain ⟨a, ha, rfl⟩ := List.mem_map.1 h
   obtain ⟨b, hb, rfl⟩ := List.mem_map.1 h'
   rw [pick (f := fun p : String × List (String × Ty) => W.ctor d p.1) e (W.fine hW hd).variants ha hb]
+omit [JHost] in
 theorem plain_of (hW : W.ok = true) (hd : W.data t = some d) (h : d.shape ≠ .nul) : plain d := by
   have := (W.fine hW hd).shape
   refine ⟨fun e => h (this.2 (.inl e)), fun e => h (this.2 (.inr (.inl e))), fun e => h (this.2 (.inr (.inr (.inl e))))⟩
 
+omit [JHost] in
 theorem known_named {k y} (hk : c.known t d e = some (k, some y)) : ∃ p, (p, t, k, some y) ∈ c.facts := by
   simp only [Cx.known, Option.bind_eq_bind, Option.bind_eq_some_iff] at hk
   obtain ⟨p, _, hk⟩ := hk
@@ -106,6 +118,7 @@ theorem operand_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ 
           exact .inr ⟨v', d, rfl, h5, hd, h2⟩
     · exact easy _ rfl
   · exact easy _ rfl
+omit [JHost] in
 /-- Go's field of a value is the field. -/
 theorem follow (hW : W.ok = true) (h : Follows W t (.obj o) v) (hd : W.data t = some d) (h1 : d.kind ≠ .opt) (h2 : d.kind ≠ .chars) (h3 : d.shape ≠ .union)
     {f k fs} (hm : (k, fs) ∈ d.ctors) (hf : fs.lookup f = some u) (ho : o.lookup f = some w) : ∃ z, Model.field v (W.field f) = some z ∧ Same W u w z := by
@@ -155,6 +168,7 @@ theorem follow (hW : W.ok = true) (h : Follows W t (.obj o) v) (hd : W.data t = 
     refine ⟨z, ?_, a3⟩
     rcases e' with rfl | rfl <;> exact a2
   · exact absurd e h3
+omit [JHost] in
 theorem has_field {x f z} (h : Has M s σ x v) (hv : Model.field v f = some z) : Has M s σ (.mem x f) z := fun _ hm => ev_field (h _ hm) hv
 theorem mem_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {f} (hu : ty c (.mem e f) = some u) (hw : DEv K ρ (.mem e f) w) :
     Gets M (exMem r c sure e f) s σ (Same W u w) := by
@@ -240,11 +254,12 @@ theorem mem_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.ta
       obtain ⟨z, h1, h2⟩ := follow hs.ok sx hd hk1' hk2' hsh hm1 hf1 ho
       exact .pure (has_field hx h1) h2
 
+omit [JHost] in
 theorem pair_field {vs : List Val} {i z} (h : vs[i]? = some z) (hi : i < 2) :
     field (.data "rt.Pair" (["A", "B"].zip vs)) (if i == 0 then "A" else "B") = some z := by
   match i, vs with
   | 0, [] | 1, [] | 1, [_] => simp at h
-  | 0, a :: _ => simp at h; subst h; simp [Model.field, List.lookup]
+  | 0, a :: _ => simp at h; subst h; simp [Model.field]
   | 1, a :: b :: _ => simp at h; subst h; simp [Model.field, List.lookup]
   | i + 2, _ => omega
 theorem idx_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {i} (hu : ty c (.idx e i) = some u) (hw : DEv K ρ (.idx e i) w) :
@@ -311,6 +326,7 @@ theorem tag_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.ta
     rw [Bool.eq_iff_iff]; simp only [beq_iff_eq, decide_eq_true_eq]
     exact ⟨fun e => ctor_inj hs.ok hd h1 hk e, fun e => by rw [e]⟩
 
+omit [JHost] in
 theorem ctor_name (hW : W.ok = true) (hd : W.data t = some d) (hs : d.shape = .enum) {k} (hk : k ∈ d.ctors.map (·.1)) :
     W.ctor d k ∈ W.reserved ∧ global (W.ctor d k) = some (.data (W.ctor d k) []) := by
   constructor
@@ -321,6 +337,7 @@ theorem ctor_name (hW : W.ok = true) (hd : W.data t = some d) (hs : d.shape = .e
   · have := (W.fine hW hd).own (plain_of hW hd (by rw [hs]; nofun)) (.inl hs) k hk
     simp [isOwn] at this
     simp [global, this]
+omit [JHost] in
 theorem str_does (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {k} : Gets M (exStr c t k) s σ (Same W t (.str k)) := by
   unfold exStr; split
   · exact .pure (fun _ _ => ev_str) .str
@@ -334,6 +351,7 @@ theorem str_does (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) 
       rw [hs.ctor]
       exact .pure (has_name hs hl h3 h4) (.enum hd (plain_of hs.ok hd (by rw [h.1]; nofun)) h.1 hk)
     · exact .none
+omit [JHost] in
 theorem strs_eq (hW : W.ok = true) {a b : String} {v v'} (h : Same W t (.str a) v) (h' : Same W t (.str b) v') (no : Bool) :
     binop (if no then "!=" else "==") v v' = some (.bool (decide (a = b) != no)) := by
   generalize hj : J.str a = j at h
@@ -403,9 +421,13 @@ inductive Side (l : Bool) (n : Nat) : Bool → Ty → Val → Prop where
   | lit {k : Nat} : l = true → n < 2 ^ k → Side l n false (.u k) (.lit n)
   | wide {t : Ty} : Side l n true t (.u 64 n)
   | wideL {t : Ty} : l = true → n < 2 ^ 64 → Side l n true t (.lit n)
+omit [JHost] in
 theorem like_u' {k n m : Nat} (h : n < 2 ^ k) : like (.u k m) (.lit n) = some (.u k n) := like_u h
+omit [JHost] in
 theorem like_same {k n m : Nat} : like (.u k m) (.u k n) = some (.u k n) := rfl
+omit [JHost] in
 theorem like_lit {k n m : Nat} : like (.lit m) (.u k n) = some (.u k n) := rfl
+omit [JHost] in
 theorem side_bin {l l' m n wide t v v'} (o : Cmp) (no : Bool) (hl : l = false ∨ l' = false) (h : Side l m wide t v) (h' : Side l' n wide t v') :
     binop (sign o no) v v' = some (.bool (o.run m n != no)) := by
   have u : ∀ k, binop (sign o no) (.u k m) (.u k n) = some (.bool (o.run m n != no)) := by
@@ -430,6 +452,7 @@ theorem side_bin {l l' m n wide t v v'} (o : Cmp) (no : Bool) (hl : l = false �
   | wideL e h => cases h' with
     | wide => exact l1 _ h
     | wideL e' _ => rcases hl with h | h <;> simp_all
+omit [JHost] in
 theorem same_num {n : Nat} (h : Same W t (.num n) v) : (t = .char ∧ n.isValidChar ∧ v = .chr n) ∨ ∃ k, t = .u k ∧ n < 2 ^ k ∧ v = .u k n := by
   cases h with
   | chr h => exact .inl ⟨rfl, h, rfl⟩

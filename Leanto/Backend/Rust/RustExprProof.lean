@@ -108,7 +108,7 @@ theorem news_does (hr : Good W K M r) (hs : State W c ρ σ) {fs : List String} 
       obtain ⟨vs, h1, h2, h3⟩ := news_does hr hs he hn.2 hxs
       refine ⟨v :: vs, evl_cons e1 h1, by simp [h2], fun f' u' hm => ?_⟩
       rcases List.mem_cons.1 hm with e' | hm
-      · cases e'; exact .inr ⟨w, v, hw, by simp [List.lookup], s1⟩
+      · cases e'; exact .inr ⟨w, v, hw, by simp, s1⟩
       · have := h3 f' u' hm
         simp only [Both, List.map_cons, List.zip_cons_cons, List.lookup, hne f' u' hm] at this ⊢; exact this
 omit [JHost] in
@@ -149,6 +149,7 @@ theorem news_all {l : List (String × JE)} : ∀ {ts : List (String × Ty)}, (ne
     | some e =>
       have : news l ((f, u) :: ts) = (f, u, e) :: news l ts := by simp [news, hl]
       rw [this]; simp only [List.length_cons, List.map_cons]; exact ⟨by omega, fun h => by rw [h2 (by omega)]⟩
+omit [JHost] in
 theorem ev_update {p fs b vs old} (h : EvalsL M σ (fs.map (·.2)) vs) (hb : Evals M σ b (.data p old)) :
     Evals M σ (.struct p fs (some b)) (.data p (update old ((fs.map (·.1)).zip vs))) := by
   refine ev_step (andL h (k := fun n (vs, σ) => next (eval n M σ b) fun v ρ => match v with

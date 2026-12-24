@@ -244,9 +244,6 @@ def prove (L : Of) (T : Terms) (cfg : ToJS.Cfg) (base kb : Name) (st : St) (root
   let decl (n : Name) (type value : Expr) : MetaM Expr := do
     addDecl <| .defnDecl { name := rb ++ n, levelParams := [], type, value, hints := .abbrev, safety := .safe }
     return mkConst (rb ++ n)
-  let thm (n : Name) (type value : Expr) : MetaM Expr := do
-    Kernel.addThm { name := rb ++ n, levelParams := [], type, value }
-    return mkConst (rb ++ n)
   let C := mkConst (kb ++ `cfg); let P := mkConst (base ++ `prog); let D := mkConst (kb ++ `types)
   withOptions (Elab.async.set · false) do
   let W ← decl `world (mkConst L.world) T.world

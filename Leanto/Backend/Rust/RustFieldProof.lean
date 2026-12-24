@@ -130,7 +130,7 @@ theorem mem_does (hr : Good W K M r) (hs : State W c ρ σ) {f u x} (hu : ty c (
         have hp := (pattern_ok hs hw hd tg hl (ns := [(f, "x")]) (by simpa using ⟨_, lookup_mem hf1⟩)).1 hi
         obtain ⟨j', h1, h2⟩ := field_at hs.ok hw hd tg hl hi hf1
         simp only [part, ho] at h1; cases h1
-        refine ⟨W.at v f, ev_match hv (new := binds W v [(f, "x")]) (e := .path ["x"]) (by simp [armOf, anyPat, hp]) (ev_var (by simp [binds, List.lookup])), h2⟩
+        refine ⟨W.at v f, ev_match hv (new := binds W v [(f, "x")]) (e := .path ["x"]) (by simp [armOf, anyPat, hp]) (ev_var (by simp [binds])), h2⟩
     · rename_i hsh
       simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
       obtain ⟨x, hx, rfl⟩ := h
@@ -199,6 +199,7 @@ theorem tag_does (hr : Good W K M r) (hs : State W c ρ σ) {s no x b} (h : exTa
     · exact ev_is hv (r := none) (by simp [anyPat, h2 (fun h => absurd (hi.2 h) (by simp))])
     · exact ev_is hv (r := some (binds W v [])) (by simp [anyPat, h1 (hi.1 rfl)])
 
+omit [JHost] in
 theorem enum_does (hs : State W c ρ σ) (hd : W.data t = some d) {s x} (h : c.enum d s = some x) :
     plain d ∧ d.shape = .enum ∧ s ∈ d.ctors.map (·.1) ∧ Evals M σ x (.data (W.ctor d s) []) := by
   have F := W.fine hs.ok hd
@@ -218,6 +219,7 @@ theorem str_does (hs : State W c ρ σ) {s x} (h : exStr c t s = some x) : Does 
     obtain ⟨d, hd, h⟩ := h
     obtain ⟨hp, h1, h2, h3⟩ := enum_does (M := M) hs hd h
     exact ⟨_, h3, .enum hd hp h1 h2⟩
+omit [JHost] in
 theorem ctor_inj (hW : W.ok = true) (hd : W.data t = some d) {k k'} (h : k ∈ d.ctors.map (·.1)) (h' : k' ∈ d.ctors.map (·.1)) (e : W.ctor d k = W.ctor d k') : k = k' := by
   simp only [Tree.W.ctor] at e
   have e := List.append_cancel_left e; simp only [List.cons.injEq, and_true] at e
@@ -246,6 +248,7 @@ theorem is_does (hr : Good W K M r) (hs : State W c ρ σ) {s no x b} (h : exIs 
 
 /-! ## Values made of others -/
 
+omit [JHost] in
 theorem all_length {r : Ty → JE → Option RE} : ∀ {ts es xs}, all r ts es = some xs → xs.length = ts.length
   | [], [], _, h => by cases h; rfl
   | t :: ts, e :: es, _, h => by
@@ -263,6 +266,7 @@ theorem fields_does (hr : Good W K M r) (hs : State W c ρ σ) {ts : List (Strin
   refine ⟨vs, ?_, ?_, h2⟩
   · rw [List.map_snd_zip (by simp at hl ⊢; omega)]; exact h1
   · rw [List.map_fst_zip (by simp at hl ⊢; omega), hf]
+omit [JHost] in
 /-- A structure, or a constructor with its fields. -/
 theorem made_ev (hs : State W c ρ σ) {p} {fs : List (String × RE)} {vs} (h : EvalsL M σ (fs.map (·.2)) vs)
     (hp : fs = [] → isOwn p = true ∧ ∀ x, p = [x] → x ∈ W.reserved ∧ x ∉ ["true", "false", "None"]) :

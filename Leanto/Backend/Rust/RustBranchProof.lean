@@ -54,6 +54,7 @@ theorem test_like {names p x q a a'} {s : St} (h : testOf names p x q a a' = som
   unfold testOf at h; split at h
   · cases h; exact ⟨_, rfl, rfl⟩
   · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.1 h; exact ⟨_, rfl, rfl⟩
+omit [JHost] in
 /-- What `testOf` writes does what the branch taken does. -/
 theorem testOf_ok {names' p q a a' u} {e : RE} {D : List String} {x : RE} (h : testOf names' p x q a a' = some (.run e)) (hf : Free D (uses · e))
     (hx : Free D (uses · x) → Evals M σ x v) (hq : ∀ x', q = some x' → Free D (uses · x') → Evals M σ x' (.bool u)) (hp : u = false → Pat.run v p = some none)
@@ -97,7 +98,7 @@ theorem IfAt.sets' : ∀ x ∈ sets1 (.ifS q a bb), x ∈ S := fun x hx => h.hse
 theorem IfAt.setsR : ∀ x ∈ Tree.sets rest, x ∈ S := fun x hx => h.hsets x (by rw [Tree.sets]; exact List.mem_append_right _ hx)
 theorem IfAt.scope (hG : GoOk W K M f go) {bm} (hm : go (c.past (.ifS q a bb)) last later rest k = some bm) (hf : Free (names γ) (usesB · bm)) :
     Ends W M f (sets1 (.ifS q a bb)) c ρ σ c (last.no !rest.isEmpty) (if tt then a else bb) done (Branch M bm Q σ) o' :=
-  scope_ends hG h.at' h.hlast h.hsets h.hnorm hm hf (fun _ => if_gives) .refl rfl h.seq h.ends (fun _ h => h) fun σ1 => ⟨_, .inr rfl, fun h => h, fun _ h => h⟩
+  scope_ends hG h.at' h.hlast h.hsets h.hnorm hm hf (fun _ => if_gives) .refl rfl h.seq h.ends (fun _ h => h) fun _σ1 => ⟨_, .inr rfl, fun h => h, fun _ h => h⟩
 theorem IfAt.alone (hl : leaves a = true) (ht : tt = true) (q1 : ∀ v, Q (.ret v) → Qi (.ret v)) (q2 : ∀ σ1, Q (.cont (Model.pop σ σ1)) → Qi (.cont σ1)) {ci bd} :
     Ends W M f (sets1 (.ifS q a bb)) c ρ σ ci .more bd done Qi o' :=
   leave_ends h.at' h.sets' h.seq (fun _ => no_next h.body (by rw [ht]; exact hl)) h.ends q1 q2
@@ -154,6 +155,7 @@ theorem tested (hr : Good W K M r) (hA : At W S c0 ρ0 σ0 c ρ σ γ) {q e n ye
   obtain ⟨t, hty, hx⟩ := hx
   obtain ⟨v, hv, sv⟩ := hr _ _ _ _ _ _ hA.state hx _ hw
   exact ⟨w, v, t, hw, hty, sv, fun hf => evals_there hf ghost_rel hv, fun d hd => ht t d v hty hd sv⟩
+omit [JHost] in
 theorem name_data (hs : State W c ρ σ) {e n body p} (h : naming c e n body = some p) (ht : ty c e = some t) : ∃ d, W.data t = some d := by
   simp only [naming, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
   obtain ⟨⟨ns, d, c1⟩, hn, _⟩ := h
@@ -220,7 +222,7 @@ theorem ifNo_ok (hr : Good W K M r) (hG : GoOk W K M f go) {q a bb tt e n} (I : 
   have hB : At W (sets1 (.ifS q a bb)) c ρ σ c ρ σ γ := .start hA.ghost
   obtain ⟨w, v, t, hw, hty, sv, hv, hd⟩ := tested hr hA I.test ht hx
   split at h <;> rename_i al <;> simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
-  · simp only [al, ite_true] at ha
+  · simp only [al] at ha
     simp only [Bool.and_eq_true, List.isEmpty_iff] at al
     obtain ⟨⟨b', p, nm⟩, hb, q', hq', rfl⟩ := h
     obtain ⟨d, hdt⟩ := name_data hA.state hb hty

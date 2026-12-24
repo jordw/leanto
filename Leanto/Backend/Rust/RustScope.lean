@@ -220,7 +220,7 @@ theorem Since.own (h : Since W S c0 ρ0 σ0 ρ σ) (hx : x ∈ ρ0.map (·.1) �
   · intro z hz hS; rw [hl z fun e => by subst e; exact hS (hx hz)]; exact h.same z hz hS
   · intro z y t w a b d; rw [hl z fun e => by subst e; rw [hx'] at a; cases a] at d; exact h.vals z y t w a b d
 /-- A variable has a new value. -/
-theorem Since.set (h : Since W S c0 ρ0 σ0 ρ σ) (hu : Under c0 c) (hs : Ghost W c ρ σ γ) (h0 : ∀ x y t, c0.vars.lookup x = some (y, t) → y ∈ c0.taken)
+theorem Since.set (h : Since W S c0 ρ0 σ0 ρ σ) (hu : Under c0 c) (hs : Ghost W c ρ σ γ) (_h0 : ∀ x y t, c0.vars.lookup x = some (y, t) → y ∈ c0.taken)
     (hx : c.vars.lookup x = some (y, t)) (hS : x ∈ S) (hv : Same W t w v) : Since W S c0 ρ0 σ0 (ρ.set x w) (Model.set σ y v) := by
   have hb := hs.state.bound _ _ _ hx; rw [hs.look hx] at hb
   refine ⟨by rw [jset_names]; exact h.ext, by rw [jset_names]; exact h.once, ?_, by rw [names_set]; exact h.ext', ?_, ?_⟩

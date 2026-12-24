@@ -109,6 +109,7 @@ theorem At.learn (hs : At W N c ρ σ) {b} (h : DEv K ρ e (.bool b)) : At W N (
   exact ⟨learn_ok hs.state h, ⟨by rw [h1]; exact hs.fit.names, hs.fit.apart, by rw [h2]; exact hs.fit.taken, fun p t k y hm => hs.fit.facts p t k y (h3 _ _ _ _ hm)⟩,
     by rw [h1]; exact hs.bound⟩
 
+omit [JHost] in
 theorem is_ctor (hW : W.ok = true) (hv : Same W t w v) (hd : W.data t = some d) (hu : d.shape = .union) (hi : Is d k w) : isOf v [W.ctor d k] = some true := by
   obtain ⟨k', fs, js, vs, _, _, _, rfl, h3⟩ := is_union hW hv hd (plain_of hW hd (by rw [hu]; nofun)) hu
   have := (h3 k).1 hi; subst this

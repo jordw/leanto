@@ -111,7 +111,7 @@ theorem sameL_of {g : String → String} : ∀ {fs : List (String × Ty)} {js : 
     simp only [List.map_cons, List.nodup_cons] at hn hg
     refine .cons ?_ (sameL_of (g := g) hn.2 hg.2 (by simpa using h1) (by simpa using h2) fun f' u' hm => ?_)
     · obtain ⟨j', v', a, b, e⟩ := h f u (.head _)
-      simp [List.lookup] at a b; subst a b; exact e
+      simp at a b; subst a b; exact e
     · obtain ⟨j', v', a, b, e⟩ := h f' u' (.tail _ hm)
       have e1 : (f' == f) = false := by
         simp only [beq_eq_false_iff_ne]; rintro rfl; exact hn.1 (List.mem_map.2 ⟨_, hm, rfl⟩)
@@ -123,6 +123,7 @@ end
 
 /-! ## The copy -/
 
+omit [JHost] in
 theorem same_struct (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hs : d.shape = .struct) {k ts} (hc : d.ctors = [(k, ts)]) :
     ∃ js vs, SameL W (ts.map (·.2)) js vs ∧ w = .obj ((ts.map (·.1)).zip js) ∧ v = .data d.base ((ts.map (W.field ·.1)).zip vs) := by
   rcases same_plain hW h hd (plain_of hW hd (by rw [hs]; nofun)) (not_chars hW hd (by rw [hs]; nofun)) (not_bool hW hd (by rw [hs]; nofun)) with

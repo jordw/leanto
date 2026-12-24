@@ -350,6 +350,7 @@ theorem sub_does {ρ σ s b o T Γ F last} (sel : SelX C P M ρ σ s b) (ok : ok
 
 /-! ## Runs -/
 
+omit [JHost] in
 theorem name_eq {f n} (h : N.lookup f = some n) : Cx.name ⟨N⟩ f = n := by simp only [Cx.name, Names.look_eq, h, Option.getD_some]
 /-- A call of what is named `n` gives `v`: of the module's function, or of another file's. -/
 def Reaches (M : Module) (R : List String) (n : String) (vs : List Val) (v : Val) : Prop :=
@@ -372,6 +373,7 @@ theorem call_same (W : Written N P M R) {f fn ws vs w} (hn : (N.lookup f).isSome
   · obtain ⟨v, s', h⟩ := h7 hl hr s
     exact ⟨v, s', .inr ⟨g, m, F, h1, h2, h3, h4, h5, h6, h⟩⟩
 
+omit [JHost] in
 theorem call_expr {C : Cx} (hN : C.names = N) {f es σ vs w v} (K : Clean R σ) (hv : EvalsAll M σ (exprs C es) vs)
     (s : Same w v) (hc : Reaches M R (Cx.name ⟨N⟩ f) vs v) : Expr1 C M σ (.call f es) w := by
   have e : Cx.name ⟨N⟩ f = C.name f := by unfold Cx.name; rw [hN]

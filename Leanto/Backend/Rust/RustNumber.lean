@@ -76,7 +76,7 @@ termination_by d.length
 decreasing_by
   all_goals
     have : 0 < 2 ^ half d.length 0 := Nat.two_pow_pos _
-    simp only [at_, k, List.length_take, List.length_drop, Nat.shiftLeft_eq, DIRECT] at *
+    simp only [k, List.length_take, List.length_drop, Nat.shiftLeft_eq, DIRECT] at *
     omega
 def parseDecimal (d : List Char) : Option Nat := go (grow d.length [10 ^ DIRECT]) d
 
@@ -153,8 +153,8 @@ theorem natParse_ok {d : List Char} {n : Nat} (h : decimal d = some n) : ∃ m, 
   unfold natParse parseU64
   rw [h]; simp only [Option.bind_some]
   by_cases hn : n < 2 ^ 64
-  · rw [if_pos hn]; exact ⟨_, rfl, hn, rfl⟩
-  · rw [if_neg hn]
+  · rw [ite_eq_left hn]; exact ⟨_, rfl, hn, rfl⟩
+  · rw [ite_eq_right hn]
     have e : value d = n := by unfold decimal at h; split at h <;> simp_all
     simp only [parseDecimal_ok, e]
     refine ⟨N.ofBig n, by split <;> rfl, N.ofBig_spec n⟩
@@ -191,8 +191,8 @@ theorem intParse_ok {s : List Char} {i : Int} (h : signed s = some i) : ∃ m, i
   unfold intParse parseI64
   rw [h]; simp only [Option.bind_some]
   by_cases hi : I64 i
-  · rw [if_pos hi]; exact ⟨_, rfl, hi, rfl⟩
-  · rw [if_neg hi]
+  · rw [ite_eq_left hi]; exact ⟨_, rfl, hi, rfl⟩
+  · rw [ite_eq_right hi]
     refine ⟨Z.ofBig i, ?_, Z.ofBig_spec i⟩
     simp only [parseDecimal_ok]
     unfold signed at h; split at h

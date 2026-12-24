@@ -86,6 +86,7 @@ theorem not_lambda (h : Evals M σ x v) : lambda x = none := by
     all_goals (intros; contradiction)
   · rfl
 end
+omit [Lang] [JHost] [Dy] in
 theorem helds : ∀ {ts : List Ty} {js vs}, SameL W ts js vs → ∀ v ∈ vs, held v = some v
   | _, _, _, .cons h _, _, .head _ => same_held h
   | _, _, _, .cons _ hs, _, .tail _ h => helds hs _ h
@@ -130,7 +131,7 @@ theorem orNot_does {b no} (h : Evals M σ x (.bool b)) : Evals M σ (orNot no x)
   · simpa [orNot] using not_does L h
 theorem num_does (hr : Good W R K M r) (hs : State W R c ρ σ) {e' p} (h : exNum wr r c e e' = some p) {n} (hw : DEv K ρ e (.num n)) : ∃ v, Evals M σ p.2 v ∧ Same W p.1 (.num n) v := by
   unfold exNum at h; split at h
-  · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  · simp only [Option.bind_eq_some_iff] at h
     obtain ⟨t, _, h⟩ := h
     cases hw
     split at h
@@ -147,7 +148,7 @@ theorem cmp_does (hr : Good W R K M r) (hs : State W R c ρ σ) {o no a b m n} (
   obtain ⟨v, hv, sv⟩ := num_does L hr hs hp ha
   obtain ⟨u, hu, su⟩ := num_does L hr hs hq hb
   exact L.cmp hs.clear h hv sv hu su
-omit L in
+omit L [Dy] [Lang] [JHost] in
 theorem str_ty (hs : State W R c ρ σ) {s} (h : exStr wr c t s = some x) : t = .str ∨ ∃ d, W.data t = some d ∧ d.shape = .enum := by
   unfold exStr at h; split at h
   · exact .inl rfl
@@ -175,7 +176,7 @@ theorem is_does (hr : Good W R K M r) (hs : State W R c ρ σ) {s no s'} (h : ex
   obtain ⟨_, v, hv, sv⟩ := on_does hr hs hp hw
   obtain ⟨u, hu, su⟩ := str_does L hs hy
   exact L.same hs.clear (str_ty hs hy) hv sv hu su
-omit L in
+omit L [Lang] [JHost] [Hold] [Dy] in
 theorem mem_lookup {α} {l : List (String × α)} {k a} (h : l.lookup k = some a) : k ∈ l.map (·.1) := List.mem_map_of_mem (f := (·.1)) (lookup_mem h)
 theorem tag_does (hr : Good W R K M r) (hs : State W R c ρ σ) {s no s'} (h : exTag r c e s no = some x) (hw : DEv K ρ (.mem e "tag") (.str s')) : Evals M σ x (.bool (decide (s' = s) ^^ no)) := by
   simp only [exTag, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
@@ -251,7 +252,7 @@ theorem obj_does (hr : Good W R K M r) (hs : State W R c ρ σ) {fs es ws} (h : 
 
 /-! ## Parts -/
 
-omit L in
+omit L [Lang] [JHost] [Dy] in
 theorem class_fields {k fs} (hW : W.okTypes = true) (hd : W.data t = some d) (hm : (k, fs) ∈ d.ctors) {js vs} (sv : SameL W (fs.map (·.2)) js vs) {f u w}
     (hf : fs.lookup f = some u) (hw : ((fs.map (·.1)).zip js).lookup f = some w) : ∃ v, ((fs.map (W.field ·.1)).zip vs).lookup (W.field f) = some v ∧ Same W u w v := by
   have F := W.fine hW hd
@@ -381,7 +382,7 @@ theorem call_does (hr : Good W R K M r) (hs : State W R c ρ σ) {f es ws} (h : 
   have e2 : c.sigs = W.sigs := by rw [← hs.w]; rfl
   obtain ⟨h1, h2, v, h3, h4⟩ := L.call hk (e1 ▸ hg) (e2 ▸ hsig) sv
   exact ⟨v, call_gives (hs.clear _ h1) h2 hf hv.list h3, h4⟩
-omit L in
+omit L [Lang] [JHost] [Dy] in
 theorem same_fn {k τ} (h : Same W t (.fn k τ) v) : τ = t ∧ v = .fn k ∨ ∃ d, W.data t = some d ∧ d.shape = .opt := by
   cases h with
   | fn => exact .inl ⟨rfl, rfl⟩
@@ -426,7 +427,7 @@ theorem not_ok (hr : Good W R K M r) (hs : State W R c ρ σ) {b} (h : exNot wr 
       obtain ⟨y, hy, rfl⟩ := h; exact plain hy
   · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨y, hy, rfl⟩ := h; exact plain hy
-omit L [Verification.Lang] in
+omit L [Verification.Lang] [JHost] [Hold] [Dy] in
 theorem ty_bool {c : Cx} (h : ty c e = some t) (h' : ty c e = some boolTy) : t = boolTy := by rw [h] at h'; cases h'; rfl
 theorem form_does (hr : Good W R K M r) (hs : State W R c ρ σ) (h : exForm wr r c t e = some x) (ht : loose e = true ∨ ty c e = some t) (hw : DEv K ρ e w) : ∃ v, Evals M σ x v ∧ Same W t w v := by
   have tight : loose e = false → ty c e = some t := fun h => ht.resolve_left (by simp [h])

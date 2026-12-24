@@ -243,9 +243,9 @@ theorem conv_is {H : Heap} {p : Nat} {d : List Char} (hp : H[p]? = some (.map []
     ∃ H' a, Keep p H H' ∧ H.length ≤ a ∧ H'[a]? = some (.big (value d) false) ∧ ∃ K, ∀ n, K ≤ n → call n (rtMod h more alone) H "conv" [.p p, .s d] = some ([.p a, .b true], H') :=
   let ⟨H', a, _, _, _, k, l, e, _, _, c⟩ := split_conv d.length (Nat.le_refl _) hp (by intro k v e; cases e) hd h0 hz
   ⟨H', a, k, l, e, c⟩
-theorem keep_new {p : Nat} {H H' : Heap} {v} (k : Keep H.length (H ++ [v]) H') : ∀ i, i < H.length → H'[i]? = H[i]? := fun i hi => by
+theorem keep_new {H H' : Heap} {v} (k : Keep H.length (H ++ [v]) H') : ∀ i, i < H.length → H'[i]? = H[i]? := fun i hi => by
   rw [k.2.1 i (by simp; omega) (by omega), List.getElem?_append_left hi]
-theorem ext_of {H H' : Heap} (l : H.length ≤ H'.length) (k : ∀ i, i < H.length → H'[i]? = H[i]?) (q : ∀ (i : Nat) (v : V), H'[i]? = some v → calm v = false → H[i]? = some v) : Ext H H' := by
+theorem ext_of {H H' : Heap} (_l : H.length ≤ H'.length) (k : ∀ i, i < H.length → H'[i]? = H[i]?) (q : ∀ (i : Nat) (v : V), H'[i]? = some v → calm v = false → H[i]? = some v) : Ext H H' := by
   refine ⟨H'.drop H.length, List.ext_getElem? fun i => ?_, List.all_eq_true.2 fun v hv => ?_⟩
   · by_cases c : i < H.length
     · rw [k i c, List.getElem?_append_left c]
@@ -279,7 +279,7 @@ theorem digits_is {H : Heap} {d : List Char} (hd : ∀ c ∈ d, c.isDigit) (h0 :
     rw [call_is at_bigOfDigits rfl]
     digs [builtin, hs, c, e]
   · obtain ⟨H', a, k, l, e, K, r⟩ := conv_is (h := h) (more := more) (alone := alone) (H := H ++ [V.map []]) (p := H.length) (d := d) get0 hd h0 hz
-    refine ⟨H', a, ext_of (by have := k.1; simp at this; omega) (keep_new (p := 0) k) (fun i v e c => calm_app rfl i v (k.2.2 i v e c) c), by simp at l; omega, e, K + 60, fun n hn => ?_⟩
+    refine ⟨H', a, ext_of (by have := k.1; simp at this; omega) (keep_new k) (fun i v e c => calm_app rfl i v (k.2.2 i v e c) c), by simp at l; omega, e, K + 60, fun n hn => ?_⟩
     obtain ⟨n, rfl, hm⟩ := fuel hn
     have r : ∀ j, call (n + j) ⟨rt, rtConsts, h, more, alone⟩ (H ++ [V.map []]) "conv" [.p H.length, .s d] = some ([.p a, .b true], H') := fun j => r _ (hm j)
     have mk : make "map" [] H = some (.p H.length, H ++ [V.map []]) := by rfl

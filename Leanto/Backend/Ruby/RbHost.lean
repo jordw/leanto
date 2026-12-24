@@ -38,7 +38,7 @@ def rtClasses : List Cls := Rt.classes
 /-- Each field is what the class is given for it, checked or not. -/
 def initsOk (W : W) : List (String × X) → List (String × Ty) → Bool
   | [], [] => true
-  | (g, e) :: is, (f, t) :: fs => Names.same g (W.field f) && (sameX e (.id (W.field f)) || isChk W false (.id (W.field f)) t e) && initsOk W is fs
+  | (g, e) :: is, (f, t) :: fs => Names.same g (W.field f) && (sameX e (.id (W.field f)) || isChk W false (.id (W.field f)) t e || isChk W true (.id (W.field f)) t e) && initsOk W is fs
   | _, _ => false
 /-- The class that a file has for these fields of the type `d` keeps what it is given, is of the type's module, and can be copied. -/
 def classOk (W : W) (cs : List Cls) (d : Data) (f : String) (fs : List (String × Ty)) : Bool := match findC cs f with
@@ -54,12 +54,14 @@ def classesOk (W : W) (cs : List Cls) : Bool := (W.types.list.all fun (_, d) => 
 def taken (fns : List Fun) (cs : List Cls) : List String := builtins ++ (fns.map Fun.name ++ cs.map Cls.name)
 
 variable [JHost] {W : W} {M : Module}
+omit [JHost] in
 theorem clear_free {σ : Dyn.Env} (h : Clear (· ∈ taken M.fns M.classes) σ) : Free σ := fun f hf => h f (List.mem_append_left _ hf)
 /-- What the file says of itself: its names differ, its types are known, and its classes are those of the types. -/
 structure Known' (W : Dyn.W) (fns : List Fun) (cs : List Cls) : Prop where
   types : W.okTypes = true
   names : (taken fns cs).Nodup
   classes : classesOk W cs = true
+omit [JHost] in
 theorem Known'.at {fns cs} (h : Known' W fns cs) (fs) : Known' (W.names fs) fns cs := by
   refine ⟨h.types, h.names, ?_⟩
   have e : ∀ p n deep x t, chk (W.names fs) p n deep x t = chk W p n deep x t := by
@@ -79,6 +81,7 @@ theorem Known'.at {fns cs} (h : Known' W fns cs) (fs) : Known' (W.names fs) fns 
       | cons t ts => unfold initsOk isChk; simp only [ih, e]; rfl
   have := h.classes
   unfold classesOk classOk at this ⊢; simp only [e']; exact this
+omit [JHost] in
 /-- Each field gets the value that is given for it. -/
 theorem inits_ok (hE : Env0 W (· ∈ taken M.fns M.classes) M) {σ : Dyn.Env} (hc : Free σ) : ∀ {is : List (String × X)} {fs : List (String × Ty)} {js vs}, initsOk W is fs = true → SameL W (fs.map (·.2)) js vs →
     (∀ p v, (p, v) ∈ (fs.map (W.field ·.1)).zip vs → σ.lookup p = some v ∧ held v = some v) → is.map (·.1) = fs.map (W.field ·.1) ∧ EvalsL M σ (is.map (·.2)) vs
@@ -95,6 +98,7 @@ theorem inits_ok (hE : Env0 W (· ∈ taken M.fns M.classes) M) {σ : Dyn.Env} (
       · obtain ⟨p, b⟩ := isChk_eq b; exact chk_ok hE b hc hx h1
       · obtain ⟨p, b⟩ := isChk_eq b; exact chk_ok hE b hc hx h1
     exact ⟨by simp only [List.map_cons, i1, same_names a], evl_cons this (not_dots this) i2⟩
+omit [JHost] in
 theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.classes) M := by
   have hn := h.names
   have hc := h.classes
@@ -149,9 +153,11 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
 
 /-! ## The theorem -/
 
+omit [JHost] in
 theorem whole_rb : Whole where
   cons := fun h => by simpa [isData, isDataF, Hold.cons, Model.cons] using h
   pair := fun h => h
+omit [JHost] in
 theorem bad_arg (h : Known' W M.fns M.classes) : BadOk W M (badArg W) (fun σ => Free σ) := fun hq hc hx hv => by
   unfold badArg at hq; split at hq
   · obtain ⟨p, hq⟩ := isChk_eq hq; exact st_run (chk_ok (env_ok h).toEnv0 hq hc hx hv)
@@ -180,6 +186,6 @@ theorem wrapped_ok [J0 : JHost] {D : Types} {W : Dyn.W} {fns : List Fun} {cs : L
     {ts r vs v f t} (hw : isWrapper (badArg W) (taken fns cs) fns f t ts = true)
     (H : ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Dyn.call · ⟨fns, cs, h⟩ t us) u) :
     ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Dyn.call · ⟨fns, cs, h⟩ f us) u :=
-  wrapped_of (M := ⟨fns, cs, h⟩) (Ok := fun σ => Free σ) (bad_arg (M := ⟨fns, cs, h⟩) ⟨hW, hN, hD⟩) (fun σ h' => clear_free (M := ⟨fns, cs, h⟩) h')
-    (fun f hf => List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem hf))) (fun h => withFn_none h) hw H
+  wrapped_of (M := ⟨fns, cs, h⟩) (Ok := fun σ => Free σ) (bad_arg (M := ⟨fns, cs, h⟩) ⟨hW, hN, hD⟩) (fun _σ h' => clear_free (M := ⟨fns, cs, h⟩) h')
+    (fun _f hf => List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem hf))) (fun h => withFn_none h) hw H
 end Leanto.Backend.Ruby.Tree

@@ -82,6 +82,7 @@ theorem more_ev (hl : ∀ x u, ρ.lookup x = some u → ρ'.lookup x = some u) {
 theorem more_evs (hl : ∀ x u, ρ.lookup x = some u → ρ'.lookup x = some u) {es us} : DEvs K ρ es us → DEvs K ρ' es us
   | .nil => .nil | .cons a b => .cons (more_ev hl a) (more_evs hl b)
 end
+omit _l _h in
 theorem Ins.more (h : Ins n w m ρ ρ') (hn : ρ.lookup n = none) : ∀ x u, ρ.lookup x = some u → ρ'.lookup x = some u := fun x u e => by
   rw [h.look (by rintro rfl; rw [hn] at e; cases e)]; exact e
 theorem through (h : ρ'.lookup n = some w) (hk : look ρ k = some w) {e e' u} (hd : DEv K ρ e u) (he : renameE k n e = if key e = some k then .var n else e') (h' : DEv K ρ' e' u) :

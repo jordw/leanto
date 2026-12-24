@@ -261,14 +261,14 @@ theorem natSub_is {H : Heap} {a b : GoNat} (ha : a.Ok) (hb : b.Ok) : Gives (rtMo
         simp only [natV_is, natV_big] at c ⊢
         nums [at_natLt, c, p, p']
       | some y =>
-        simp only [GoNat.Ok, GoNat.val, Option.getD_none, Option.getD_some] at ha hb l'
+        simp only [GoNat.Ok, GoNat.val, Option.getD_some] at ha hb l'
         refine ⟨H' ++ [.big x true, .big y true, usedN (x - y)], e.trans ⟨_, rfl, rfl⟩, k + 200, fun n hn => ?_⟩; obtain ⟨n, rfl, hm⟩ := fuel hn
         have p : (0 : Int) ≤ x - y := by omega
         have p' : y ≤ x := by omega
         have q : natSub ⟨s, some x⟩ ⟨t, some y⟩ = natOwned (x - y) := by simp [natSub, l, bigSub, GoNat.view, GoNat.val]
         replace c := c n hm
         rw [call_is at_natSub rfl, q]
-        simp only [natV_is, natV_big] at c ⊢
+        simp only [natV_big] at c ⊢
         nums [at_natLt, c, p, p']
   · refine ⟨H', e, k + 50, fun n hn => ?_⟩; obtain ⟨n, rfl, hm⟩ := fuel hn
     have q : natSub a b = ⟨0, none⟩ := by simp only [natSub, l, ite_false]

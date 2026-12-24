@@ -42,7 +42,6 @@ def agreesO (x y : Option X) : Bool :=
   match y with
   | none => x.isNone
   | some y => match x with | some x => agrees x y | none => false
-termination_by structural y
 end
 mutual
 def agrees1 (x y : S) : Bool :=

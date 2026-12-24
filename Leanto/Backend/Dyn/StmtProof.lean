@@ -161,7 +161,7 @@ theorem gives_one_value {α} {f : Nat → Option α} {a b : α} (h : Gives f a) 
 theorem right_nil : Right W R N K M T last c [] [] := fun _ _ _ hs hd => by
   cases hd; exact ⟨_, ss_nil, .next ⟨⟨[], rfl⟩, hs.once, fun _ _ _ => rfl, hs.state.clear, fun x y t w _ a b d => hs.state.vars x y t w a (b.elim id (by simp [giving])) d⟩⟩
 /-- `s`, in a scope of its own in the proved tree, and `rest`. -/
-theorem sub_ok {s : JS} {b0 : List JS} {o1} {cr : Cx} (hs : At W R N c ρ σ) (hb : DSel K ρ s b0) (hj : Joins K ρ rest o1 o)
+theorem sub_ok {s : JS} {b0 : List JS} {o1} {cr : Cx} (_hs : At W R N c ρ σ) (hb : DSel K ρ s b0) (hj : Joins K ρ rest o1 o)
     (hf : ∃ r, Gives (stmts · M σ a) r ∧ Ok W R T la c (sets b0) (giving · b0) ρ o1 r)
     (hl : la = true → last = true ∧ more = [])
     (hv : cr.vars = c.vars) (hu : ∀ x, c.unset.contains x = false → cr.unset.contains x = false)
@@ -199,6 +199,7 @@ theorem past_ok {s : JS} {b0 : List JS} {o1} (hs : At W R N c ρ σ) (hb : DSel 
   cases hc : (c.past s).unset.contains x with
   | false => rfl
   | true => rw [List.contains_iff_mem.2 (List.mem_filter.1 (List.contains_iff_mem.1 hc)).1] at h; cases h
+omit [Lang] [JHost] [Dy] in
 /-- What is known more where a statement chooses is of no matter where it ends. -/
 theorem Ok.learned {e : JE} {tt S G r} (h : Ok W R T la (c.learn tt e) S G ρ o r) : Ok W R T la c S G ρ o r := by
   obtain ⟨a, _, b⟩ := learn_rest (e := e) (c := c) (b := tt)
@@ -229,6 +230,7 @@ theorem put_ok (hs : At W R N c ρ σ) {s : JS} (hF : Fit R N) (hN : ∃ t', N.l
 
 /-! ## All -/
 
+omit [Dy] in
 theorem defaults_ok {k s} (hk : DEv K ρ k (.str s)) : ∀ (cs : List (String × List JS)) {c : Cx}, At W R N c ρ σ → cs.lookup s = none →
     let c' := cs.foldl (fun c (m, _) => c.learn false (.eqs k m)) c
     At W R N c' ρ σ ∧ ∀ {S G r}, Ok W R T la c' S G ρ o r → Ok W R T la c S G ρ o r
@@ -242,6 +244,7 @@ theorem defaults_ok {k s} (hk : DEv K ρ k (.str s)) : ∀ (cs : List (String ×
       have := DEv.eqs (s := m) hk; rwa [show decide (s = m) = false from by simpa using hne] at this
     obtain ⟨a, b⟩ := defaults_ok hk cs (hs.learn h1) h
     exact ⟨a, fun h => (b h).learned⟩
+omit [Lang] [JHost] [Hold] [Dy] in
 theorem arms_ok {k : JE} {f : Cx → List JS → Option (List S)} {s : String} {d : List S} : ∀ {cs : List (String × List JS)} {as : List Arm},
     cs.mapM (fun (m, b) => do some (([m], ← f (c.learn true (.eqs k m)) b) : Arm)) = some as →
     as.map (·.1) = cs.map (fun p => [p.1]) ∧ (∀ b0, cs.lookup s = some b0 → f (c.learn true (.eqs k s)) b0 = some (chosen s d as)) ∧ (cs.lookup s = none → chosen s d as = d)
@@ -260,6 +263,7 @@ theorem arms_ok {k : JE} {f : Cx → List JS → Option (List S)} {s : String} {
     · rename_i e; rw [chosen, show [m].contains s = false by simpa [Bool.beq_eq_decide_eq] using e]; exact i2 _ h
     · cases h
     · rename_i e; rw [chosen, show [m].contains s = false by simpa [Bool.beq_eq_decide_eq] using e]; exact i3 h
+omit [Dy] in
 theorem sts_nil (hH : BeforeOk how.before W R K) {n} (h : sts wr how n N T last c [] = some ss) : ss = [] := by
   cases n with
   | zero => cases h
@@ -427,7 +431,7 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
       have hsel0 := hsel
       cases hsel with | @switch _ _ s _ _ hk =>
       obtain ⟨i1, i2, i3⟩ := arms_ok (f := fun c b' => sts wr how n N T (last && b.isEmpty) c b') (s := s) (d := dl) h2
-      have single : Single arms := ⟨by rw [i1]; exact (List.pairwise_map.1 hn).map _ fun a b h e => h (List.cons.inj e).1 |> fun h => by simpa using h, fun a ha => by
+      have single : Single arms := ⟨by rw [i1]; exact (List.pairwise_map.1 hn).map _ fun a b h e => h (List.cons.inj e).1 |> fun h => by simp at h, fun a ha => by
         have := List.mem_map_of_mem (f := (·.1)) ha; rw [i1] at this
         obtain ⟨p, _, e⟩ := List.mem_map.1 this; exact ⟨p.1, e.symm⟩⟩
       have e : chosen s dl (merge (arms.filter fun a => !oneSs a.2 dl)) = chosen s dl arms := by

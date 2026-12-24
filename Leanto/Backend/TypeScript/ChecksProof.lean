@@ -124,6 +124,7 @@ theorem fields_pass {n ρ} (B : Below D T M n) (hρ : Apart T ρ) {e : X} {gs} (
     · exact B (hn _ (.head _)) r s ha hρ (ev_mem he (by have := hl (f, _) (.head _); simp only [member, this, Res.of]; exact gives_ok))
     · exact ih rs ss (fun v hv => hn v (.tail _ hv)) has (fun p hp => hl p (.tail _ hp)) q hq
 
+omit [JHost] in
 theorem asks_ctors {e : X} : ∀ {cs : List (String × List (String × Ty))} {qs}, askCtors T e cs = some qs → ∀ {k : Nat} {c fs}, cs[k]? = some (c, fs) →
     ∃ as, asks T e fs = some as ∧ qs[k]? = some (ands (.bin "===" (.mem e "tag") (.str c)) as) := by
   intro cs
@@ -137,12 +138,14 @@ theorem asks_ctors {e : X} : ∀ {cs : List (String × List (String × Ty))} {qs
     cases k with
     | zero => cases hk; exact ⟨as, ha, rfl⟩
     | succ k => exact ih hr hk
+omit [JHost] in
 theorem ctors_length {e : X} : ∀ {cs : List (String × List (String × Ty))} {qs}, askCtors T e cs = some qs → qs.length = cs.length := by
   intro cs
   induction cs with
   | nil => intro _ h; cases h; rfl
   | cons c cs ih => intro qs h; simp only [askCtors] at h; split at h <;> cases h; rename_i _ hr; simp [ih hr]
 
+omit [JHost] in
 theorem zip_look {gs : List String} {us : List Val} (hn : gs.Nodup) : ∀ p ∈ gs.zip us, (gs.zip us).lookup p.1 = some p.2 := by
   induction gs generalizing us with
   | nil => simp
@@ -155,6 +158,7 @@ theorem zip_look {gs : List String} {us : List Val} (hn : gs.Nodup) : ∀ p ∈ 
       · simp
       · have : p.1 ≠ g := fun e => (List.nodup_cons.1 hn).1 (e ▸ (List.of_mem_zip (a := p.1) (b := p.2) hp).1)
         rw [List.zip_cons_cons, List.lookup_cons, beq_eq_false_iff_ne.2 this]; exact ih (List.nodup_cons.1 hn).2 p hp
+omit [JHost] in
 theorem sameF_zip {gs : List String} {js gv} (h : SameF (gs.zip js) gv) (hl : js.length = gs.length) : ∃ us, SameAll js us ∧ gv = gs.zip us := by
   induction gs generalizing js gv with
   | nil => cases js with | nil => cases h; exact ⟨[], .nil, rfl⟩ | cons => cases hl
@@ -162,17 +166,21 @@ theorem sameF_zip {gs : List String} {js gv} (h : SameF (gs.zip js) gv) (hl : js
     | nil => cases hl
     | cons j js => cases h with | cons s h => obtain ⟨us, h1, h2⟩ := ih h (by simpa using hl); exact ⟨_ :: us, .cons s h1, by rw [h2]; rfl⟩
 
+omit [JHost] in
 theorem apart_one (H : Checked D T M) (u : Val) : Apart T [("_v", u)] := by
   refine ⟨rfl, rfl, fun p hp => ?_⟩
   obtain ⟨_, _, _, _, _, _, _, h, _⟩ := H.own p hp
   simp [List.lookup, beq_eq_false_iff_ne.2 h]
+omit [JHost] in
 theorem apart_two (H : Checked D T M) (i u : Val) : Apart T [("_i", i), ("_v", u)] := by
   refine ⟨rfl, rfl, fun p hp => ?_⟩
   obtain ⟨_, _, _, _, _, _, _, h, h'⟩ := H.own p hp
   simp [List.lookup, beq_eq_false_iff_ne.2 h, beq_eq_false_iff_ne.2 h']
 
+omit [JHost] in
 theorem size_mem {v : V} {vs : List V} {k} (h : v ∈ vs) : sizeOf v < sizeOf (V.con k vs) := by
   have := List.sizeOf_lt_of_mem h; simp only [V.con.sizeOf_spec]; omega
+omit [JHost] in
 theorem size_arr {v : V} {vs : List V} (h : v ∈ vs) : sizeOf v < sizeOf (V.arr vs) := by
   have := List.sizeOf_lt_of_mem h; simp only [V.arr.sizeOf_spec]; omega
 

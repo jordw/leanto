@@ -40,12 +40,14 @@ def classesOk (W : W) (cs : List Cls) : Bool :=
 def taken (fns : List Fun) (cs : List Cls) : List String := builtins ++ (fns.map Fun.name ++ cs.map Cls.name)
 
 variable [JHost] {W : W} {M : Module}
+omit [JHost] in
 theorem clear_free {σ : Dyn.Env} (h : Clear (· ∈ taken M.fns M.classes) σ) : Free σ := fun f hf => h f (List.mem_append_left _ hf)
 /-- What the file says of itself: its names differ, its types are known, and its classes are those of the types. -/
 structure Known' (W : Dyn.W) (fns : List Fun) (cs : List Cls) : Prop where
   types : W.okTypes = true
   names : (taken fns cs).Nodup
   classes : classesOk W cs = true
+omit [JHost] in
 theorem Known'.at {fns cs} (h : Known' W fns cs) (fs) : Known' (W.names fs) fns cs := by
   refine ⟨h.types, h.names, ?_⟩
   have e : ∀ n deep x t, bad (W.names fs) n deep x t = bad W n deep x t := by
@@ -59,6 +61,7 @@ theorem Known'.at {fns cs} (h : Known' W fns cs) (fs) : Known' (W.names fs) fns 
   have e' : badField (W.names fs) = badField W := by funext x t s; unfold badField; simp only [e]
   have := h.classes
   unfold classesOk classOk at this ⊢; rw [e']; exact this
+omit [JHost] in
 theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.classes) M := by
   have hn := h.names
   have hc := h.classes
@@ -120,9 +123,11 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
 
 /-! ## The theorem -/
 
+omit [JHost] in
 theorem whole_py : Whole where
   cons := fun h => by simpa [isData, isDataL, Hold.cons] using h
   pair := fun h => h
+omit [JHost] in
 theorem bad_arg (h : Known' W M.fns M.classes) : BadOk W M (badArg W) (fun σ => Free σ) := fun hq hc hx hv => by
   unfold badArg at hq; split at hq <;> try cases hq
   exact check_if (bad_no (env_ok h).toEnv0 (isBad_eq hq) hc hx hv)
@@ -146,6 +151,6 @@ theorem wrapped_ok [J0 : JHost] {D : Types} {W : Dyn.W} {fns : List Fun} {cs : L
     {ts r vs v f t} (hw : isWrapper (badArg W) (taken fns cs) fns f t ts = true)
     (H : ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Dyn.call · ⟨fns, cs, h⟩ t us) u) :
     ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Dyn.call · ⟨fns, cs, h⟩ f us) u :=
-  wrapped_of (M := ⟨fns, cs, h⟩) (Ok := fun σ => Free σ) (bad_arg (M := ⟨fns, cs, h⟩) ⟨hW, hN, hD⟩) (fun σ h' => clear_free (M := ⟨fns, cs, h⟩) h')
-    (fun f hf => List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem hf))) (fun h => withFn_none h) hw H
+  wrapped_of (M := ⟨fns, cs, h⟩) (Ok := fun σ => Free σ) (bad_arg (M := ⟨fns, cs, h⟩) ⟨hW, hN, hD⟩) (fun _σ h' => clear_free (M := ⟨fns, cs, h⟩) h')
+    (fun _f hf => List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem hf))) (fun h => withFn_none h) hw H
 end Leanto.Backend.Python.Tree

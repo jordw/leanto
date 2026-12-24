@@ -287,7 +287,7 @@ theorem consNew_ok (short) {H c l} (h : C.Ok H l) :
   · split
     · obtain ⟨a, b, d⟩ := ok_ext.1 h
       exact new _ _ d (by simp [val_ext])
-    · exact new _ _ trivial (by simp [C.val, val_ext])
+    · exact new _ _ trivial (by simp [C.val])
     · split
       · rename_i e; exact new [] none trivial (by rw [empty e]; rfl)
       · rename_i e
@@ -411,7 +411,7 @@ theorem val_nil {H l} (h : C.Ok H l) : l.text H = [] ↔ l.val H = [] := by
 theorem reverse_form {H l} (h : C.Ok H l) (ne : l.val H ≠ []) :
     reverse H l = .plain (l.val H).reverse ∨ reverse H l = .ext (.own (l.val H)) true none := by
   have ht : l.text H ≠ [] := fun e => ne ((val_nil h).1 e)
-  unfold reverse; rw [if_neg ht]
+  unfold reverse; rw [ite_eq_right ht]
   split
   · exact .inr (by simp only [C.val])
   · exact .inr (by rw [strOf_ok])
@@ -419,7 +419,7 @@ theorem reverse_form {H l} (h : C.Ok H l) (ne : l.val H ≠ []) :
   · exact .inr (by simp [C.val])
 theorem reverse_ok {H l} (h : C.Ok H l) : (reverse H l).Ok H ∧ (reverse H l).val H = (l.val H).reverse := by
   by_cases ne : l.val H = []
-  · have : reverse H l = l := by unfold reverse; rw [if_pos ((val_nil h).2 ne)]
+  · have : reverse H l = l := by unfold reverse; rw [ite_eq_left ((val_nil h).2 ne)]
     rw [this, ne]; exact ⟨h, rfl⟩
   · rcases reverse_form h ne with e | e <;> rw [e]
     · exact ⟨ok_plain, by simp only [C.val]⟩
@@ -428,11 +428,11 @@ theorem reverseOnto_ok {H l rest} (h : C.Ok H l) (hr : C.Ok H rest) :
     (reverseOnto H l rest).Ok H ∧ (reverseOnto H l rest).val H = (l.val H).reverse ++ rest.val H := by
   unfold reverseOnto
   by_cases ne : l.val H = []
-  · rw [if_pos ((val_nil h).2 ne), ne]; exact ⟨hr, rfl⟩
-  · rw [if_neg fun e => ne ((val_nil h).1 e)]
+  · rw [ite_eq_left ((val_nil h).2 ne), ne]; exact ⟨hr, rfl⟩
+  · rw [ite_eq_right fun e => ne ((val_nil h).1 e)]
     by_cases nr : rest.val H = []
-    · rw [if_pos ((val_nil hr).2 nr), nr, List.append_nil]; exact reverse_ok h
-    · rw [if_neg fun e => nr ((val_nil hr).1 e)]
+    · rw [ite_eq_left ((val_nil hr).2 nr), nr, List.append_nil]; exact reverse_ok h
+    · rw [ite_eq_right fun e => nr ((val_nil hr).1 e)]
       rcases reverse_form h ne with e | e <;> simp only [e]
       · exact ⟨ok_ext.2 ⟨by simpa [Src.Ok, C.text] using ne, fun _ => ⟨_, rfl⟩, hr, nr⟩, by simp [C.val, Src.text, C.text]⟩
       · exact ⟨ok_ext.2 ⟨by simpa [Src.Ok, C.text, Src.text] using ne, nofun, hr, nr⟩, by simp [C.val, Src.text, C.text]⟩

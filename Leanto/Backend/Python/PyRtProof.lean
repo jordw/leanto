@@ -260,10 +260,10 @@ theorem types_in (t : String) (v : Val) : (match typeOf v with | .str s => decid
   | data u fs =>
     simp only [typeOf, Model.typeIs]
     by_cases e : ["int", "bool", "str", "tuple"].contains u = true
-    · rw [if_pos e]; by_cases h : u = t
+    · rw [ite_eq_left e]; by_cases h : u = t
       · subst h; simp only [e]; simp
       · simp [h]
-    · rw [if_neg e]; by_cases h : u = t
+    · rw [ite_eq_right e]; by_cases h : u = t
       · subst h; simp only [Bool.not_eq_true] at e; simp only [e]; simp
       · simp [h]
   | _ => first | rfl | (simp only [typeOf, Model.typeIs]; rw [Bool.eq_iff_iff]; simp only [decide_eq_true_eq, beq_iff_eq]; exact eq_comm)
@@ -420,7 +420,7 @@ theorem bad_list {k : Nat} {v w : Val} {vs us : List Val} (hp : Model.parts "rt.
   simp only [cells, List.head?, Option.elim] at e
   rw [rtMod, call, at_bad_list]
   simp only [vars, run, step, List.length_cons, List.length_nil, ite_true, List.zip_cons_cons, List.zip_nil_right, e]
-  cases hc : (bs.any id || !(Model.heads v).2) <;> simp [andThen, run, step, eval, ok, global, h4.2.2]⟩
+  cases hc : (bs.any id || !(Model.heads v).2) <;> simp [andThen, eval, ok, global, h4.2.2]⟩
 
 /-! ## Numbers as text -/
 

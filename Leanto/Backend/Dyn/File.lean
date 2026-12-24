@@ -71,7 +71,7 @@ variable [Verification.Lang] [Dy] [Hold]
 /-- A check of one type lets the values that have it pass. -/
 def BadOk (W : Dyn.W) (M : Module) (bad : X → Ty → S → Bool) (Ok : Dyn.Env → Prop) : Prop :=
   ∀ {e t s σ w v}, bad e t s = true → Ok σ → Evals M σ e v → Same W t w v → Gives (stmt · M σ s) (.next σ)
-omit [Verification.Lang] in
+omit [Verification.Lang] [Dy] in
 theorem at_same {W : Dyn.W} : ∀ {ps : List String} {ts ws vs}, SameL W ts ws vs → ∀ {e t}, (e, t) ∈ (ps.map X.id).zip ts → ∃ p v w, e = .id p ∧ (p, v) ∈ ps.zip vs ∧ Same W t w v
   | [], _, _, _, _, _, _, h => by simp at h
   | p :: ps, _, _, _, .nil, _, _, h => by simp at h

@@ -24,6 +24,7 @@ theorem rt_some (h : Same W t w v) : Model.rt "Some" [v] = some (.ptr v) := by
 
 theorem same_ref (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {e'} (he : DEv K ρ e' w) (hv : ∀ v, Same W t w v → Same W t u' v) :
     Gets M (r c sure t e') s σ (Same W t u') := (hr _ _ _ _ _ _ _ _ hs hl he).imp hv
+omit [JHost] in
 theorem copy_of {fs es} (h : copyOf fs es = some e) : ∃ f, .mem e f ∈ es := by
   unfold copyOf at h
   obtain ⟨a, ha, h⟩ := List.exists_of_findSome?_eq_some h
@@ -188,6 +189,7 @@ theorem tuple_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ)
 
 /-! ## Numbers that are written out -/
 
+omit [JHost] in
 theorem has_int {i : Int} : Has M s σ (int i) (.lit i) := by
   unfold int; split
   · have : unop "-" (.lit (i.natAbs : Nat)) = some (.lit i) := by
@@ -203,7 +205,7 @@ theorem nat_does (hM : World W K M) (hs : State W c ρ σ) (hl : ∀ y ∈ c.tak
     simp only [Model.rt, ite_true]; exact ite_eq_left ⟨hi, by omega⟩
   · refine has_rt hs hl hM (by decide) (by decide) (.cons (fun _ _ => ev_str) .nil) ?_
     obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le hi
-    simp only [Model.rt, ite_true, show ("NatFromString" = "NatOf") = False by simp, ite_false]
+    simp only [Model.rt, ite_true]
     rw [show toString (n : Int) = Nat.repr n from rfl, decimal_repr]; rfl
 theorem int_does (hM : World W K M) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {i : Int} :
     Has M s σ (if -(2 ^ 63) ≤ i ∧ i < 2 ^ 63 then rt "IntOf" [int i] else rt "IntFromString" [.str (toString i)]) (.int i) := by
@@ -383,7 +385,7 @@ section
 omit [JHost]
 theorem Quiet.all {f : Ty → JE → G X} (h : ∀ t e, Quiet (f t e)) : ∀ {ts es}, Quiet (all f ts es)
   | [], [] => .pure _
-  | t :: ts, e :: es => .bind (h t e) fun _ => .bind (Quiet.all h) fun _ => .pure _
+  | t :: _ts, e :: _es => .bind (h t e) fun _ => .bind (Quiet.all h) fun _ => .pure _
   | [], _ :: _ | _ :: _, [] => .none
 /-- Goes through what a tree's writer does, with what is known of its parts. -/
 macro "quiet" "[" ls:term,* "]" : tactic => `(tactic| repeat' first

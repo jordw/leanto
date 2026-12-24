@@ -36,10 +36,13 @@ structure State (W : W) (c : Cx) (ρ : JEnv) (σ : Model.Env) : Prop where
 
 variable [JHost] {W : W} {K : Calls} {M : Module} {c : Cx} {ρ : JEnv} {σ : Model.Env} {t : Ty} {d : Data} {e : JE} {w : J} {v : Val}
 
+omit [JHost] in
 theorem State.data (hs : State W c ρ σ) (t : Ty) : c.data t = W.data t := by rw [← hs.w]; cases t <;> rfl
+omit [JHost] in
 theorem State.unbound (hs : State W c ρ σ) {y} (hy : y ∈ W.reserved) : σ.lookup y = none := by
   rw [List.lookup_eq_none_iff]; intro p hp
   exact bne_iff_ne.2 fun e => hs.names p.1 (List.mem_map_of_mem hp) (e ▸ hy)
+omit [JHost] in
 /-- No option is the value itself. -/
 theorem State.noOpt (hs : State W c ρ σ) : ∀ t d, c.data t = some d → d.shape ≠ .opt := by
   intro t d hd e
@@ -50,10 +53,11 @@ theorem State.noOpt (hs : State W c ρ σ) : ∀ t d, c.data t = some d → d.sh
   simp only [Tree.W.ok, Bool.and_eq_true] at h
   have h := List.all_eq_true.1 (by first | exact h.2 | exact h) _ (Table.mem hd)
   simp only [Tree.W.okData, Bool.and_eq_true] at h
-  have hk : plain d := by simp [plain]; have := F.shape; simp_all [plain]
+  have hk : plain d := by simp [plain]; have := F.shape; simp_all
   revert h; rw [e]; cases hk' : d.kind <;> simp_all [plain]
 
 
+omit [JHost] in
 /-- What has a tag is of a type that has them. -/
 theorem tag_tagged (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) {o s} (hw : w = .obj o) (ho : o.lookup "tag" = some s) :
     plain d ∧ d.shape = .union := by
@@ -94,9 +98,11 @@ theorem tag_tagged (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d
 
 /-- What the proofs of Known.lean ask of values. -/
 def Typed (W : Tree.W) (t : Ty) (w : J) : Prop := ∃ v, Same W t w v
+omit [JHost] in
 theorem State.kinds (hs : State W c ρ σ) : Kinds c.data (Typed W) where
   tag := fun ⟨_, h⟩ hd hw ho => .inl <| tag_tagged hs.ok h (by rwa [hs.data] at hd) hw ho
   one := fun ⟨_, h⟩ hd ht => is_one hs.ok h (by rwa [hs.data] at hd) ht
+omit [JHost] in
 theorem State.knows (hs : State W c ρ σ) : Knows (Typed W) c ρ where
   facts := fun p t k y hm w d hw hd ⟨v, hv⟩ => hs.facts p t k y hm w v d hw (by rwa [hs.data] at hd) hv
   nots := fun p t k hm w d hw hd ⟨v, hv⟩ => hs.nots p t k hm w v d hw (by rwa [hs.data] at hd) hv
@@ -145,7 +151,9 @@ theorem learn_ok : ∀ {e : JE} {c : Cx} {b}, State W c ρ σ → DEv K ρ e (.b
 
 /-- `σ'` is `σ` with more variables, whose names aren't in `l`. -/
 def More (l : List String) (σ σ' : Model.Env) : Prop := ∃ new : Model.Env, σ' = new ++ σ ∧ ∀ y ∈ new.map (·.1), y ∉ l
+omit [JHost] in
 theorem More.refl {l} (σ : Model.Env) : More l σ σ := ⟨[], rfl, by simp⟩
+omit [JHost] in
 theorem More.trans {l l' σ σ' σ''} (h : More l σ σ') (h' : More l' σ' σ'') (hl : ∀ y ∈ l, y ∈ l') : More l σ σ'' := by
   obtain ⟨a, rfl, ha⟩ := h; obtain ⟨b, rfl, hb⟩ := h'
   refine ⟨b ++ a, by simp, fun y hy => ?_⟩
@@ -153,6 +161,7 @@ theorem More.trans {l l' σ σ' σ''} (h : More l σ σ') (h' : More l' σ' σ''
   rcases List.mem_append.1 hy with hy | hy
   · exact fun h => hb y hy (hl y h)
   · exact ha y hy
+omit [JHost] in
 theorem More.less {l l' σ σ'} (h : More l' σ σ') (hl : ∀ y ∈ l, y ∈ l') : More l σ σ' :=
   h.imp fun _ h => ⟨h.1, fun y hy hm => h.2 y hy (hl y hm)⟩
 omit [JHost] in
@@ -162,6 +171,7 @@ theorem More.lookup {l σ σ'} (h : More l σ σ') {y} (hy : y ∈ l) : σ'.look
     rw [List.lookup_eq_none_iff]; intro p hp
     exact bne_iff_ne.2 fun e => hn p.1 (List.mem_map_of_mem hp) (e ▸ hy)
   rw [List.lookup_append, this]; rfl
+omit [JHost] in
 /-- More variables change nothing that is known. -/
 theorem State.more (hs : State W c ρ σ) {σ'} (h : More c.taken σ σ') : State W c ρ σ' :=
   { hs with
@@ -236,27 +246,35 @@ def Quiet {α} (p : G α) : Prop := ∀ s x s', p s = some (x, s') → s' = s
 
 section
 variable {α β : Type} {s s' : Out}
+omit [JHost] in
 theorem bind_eq {p : G α} {q : α → G β} {y} : (p >>= q) s = some (y, s') ↔ ∃ x s₁, p s = some (x, s₁) ∧ q x s₁ = some (y, s') := by
   show Option.bind (p s) (fun a => q a.1 a.2) = _ ↔ _
   rw [Option.bind_eq_some_iff]
   constructor
   · rintro ⟨⟨a, s₁⟩, h, h'⟩; exact ⟨a, s₁, h, h'⟩
   · rintro ⟨a, s₁, h, h'⟩; exact ⟨(a, s₁), h, h'⟩
+omit [JHost] in
 theorem pure_eq {x y : α} : (pure x : G α) s = some (y, s') ↔ y = x ∧ s' = s := by
   show some (x, s) = some (y, s') ↔ _
   simp only [Option.some.injEq, Prod.mk.injEq]
   exact ⟨fun h => ⟨h.1.symm, h.2.symm⟩, fun h => ⟨h.1.symm, h.2.symm⟩⟩
+omit [JHost] in
 theorem of_eq {o : Option α} {y : α} : of o s = some (y, s') ↔ o = some y ∧ s' = s := by
   cases o with
   | none => simp [of]
   | some a =>
     simp only [of, Option.map_some, Option.some.injEq, Prod.mk.injEq]
     exact ⟨fun h => ⟨h.1, h.2.symm⟩, fun h => ⟨h.1, h.2.symm⟩⟩
+omit [JHost] in
 theorem none_eq {y : α} : (G.none : G α) s = some (y, s') ↔ False := by simp [G.none]
 
+omit [JHost] in
 theorem Quiet.pure (x : α) : Quiet (Pure.pure x : G α) := fun _ _ _ h => (pure_eq.1 h).2
+omit [JHost] in
 theorem Quiet.of (o : Option α) : Quiet (Tree.of o) := fun _ _ _ h => (of_eq.1 h).2
+omit [JHost] in
 theorem Quiet.none : Quiet (G.none : G α) := fun _ _ _ h => (none_eq.1 h).elim
+omit [JHost] in
 theorem Quiet.bind {p : G α} {q : α → G β} (h : Quiet p) (h' : ∀ x, Quiet (q x)) : Quiet (p >>= q) := fun s y s' e => by
   obtain ⟨x, s₁, h1, h2⟩ := bind_eq.1 e
   rw [h' x _ _ _ h2, h _ _ _ h1]
@@ -264,8 +282,10 @@ end
 
 /-! ## Expressions, one after another -/
 
+omit [JHost] in
 theorem Gets.pure {s x v} {Q : Val → Prop} (h : Has M s σ x v) (hq : Q v) : Gets M (Pure.pure x) s σ Q := by
   intro x' s' e; obtain ⟨rfl, rfl⟩ := pure_eq.1 e; exact ⟨σ, v, .refl _ _, h, hq⟩
+omit [JHost] in
 theorem Gets.bind {p : G X} {q : X → G X} {s} {P Q : Val → Prop} (h : Gets M p s σ P)
     (h' : ∀ x v s₁ σ₁, Step M s s₁ σ σ₁ → Has M s₁ σ₁ x v → P v → Gets M (q x) s₁ σ₁ Q) : Gets M (p >>= q) s σ Q := by
   intro y s' e
@@ -273,6 +293,7 @@ theorem Gets.bind {p : G X} {q : X → G X} {s} {P Q : Val → Prop} (h : Gets M
   obtain ⟨σ₁, v, a, b, d⟩ := h _ _ h1
   obtain ⟨σ₂, u, a', b', d'⟩ := h' x v s₁ σ₁ a b d _ _ h2
   exact ⟨σ₂, u, a.trans a', b', d'⟩
+omit [JHost] in
 theorem GetsL.bind {p : G (List X)} {q : List X → G X} {s} {P : List Val → Prop} {Q : Val → Prop} (h : GetsL M p s σ P)
     (h' : ∀ xs vs s₁ σ₁, Step M s s₁ σ σ₁ → HasL M s₁ σ₁ xs vs → P vs → Gets M (q xs) s₁ σ₁ Q) : Gets M (p >>= q) s σ Q := by
   intro y s' e
@@ -286,11 +307,14 @@ theorem Gets.of {α} {o : Option α} {q : α → G X} {s} {Q : Val → Prop} (h 
   obtain ⟨x, s₁, h1, h2⟩ := bind_eq.1 e
   obtain ⟨h3, rfl⟩ := of_eq.1 h1
   exact h x h3 _ _ h2
+omit [JHost] in
 theorem Gets.none {s} {Q : Val → Prop} : Gets M G.none s σ Q := fun _ _ e => (none_eq.1 e).elim
+omit [JHost] in
 theorem Gets.imp {p s} {P Q : Val → Prop} (h : Gets M p s σ P) (hi : ∀ v, P v → Q v) : Gets M p s σ Q := fun x s' e => by
   obtain ⟨σ', v, a, b, d⟩ := h x s' e; exact ⟨σ', v, a, b, hi v d⟩
 
 variable {r : Rec} {s : Out}
+omit [JHost] in
 /-- Where a step has been, all that `Good` asks still holds. -/
 theorem State.step {s₁ σ₁} (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) (h : Step M s s₁ σ σ₁) :
     State W c ρ σ₁ ∧ ∀ y ∈ c.taken, y ∈ s₁.taken := ⟨hs.more (h.more.less hl), fun y hy => h.taken y (hl y hy)⟩

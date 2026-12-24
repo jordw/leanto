@@ -561,7 +561,7 @@ theorem pair_step {s : String} {ρ : Env} {m hi lo : Nat} (N : Nat) (h1 : ρ.loo
   rw [loop, t0]; simp only [andThen]
   rw [units_body, run]; simp only [t1, andThen]
   rw [run, step]; simp only [t2, andThen]
-  rw [show N + 27 = N + 7 + 20 from rfl, b]; simp only [andThen]
+  rw [show N + 27 = N + 7 + 20 from rfl, b]; simp only
   rw [run, t3]; simp only [andThen]
   rw [run]
 theorem badString_loop {s : String} (fs : (enc s.toList).length < 2147483648) : ∀ (cs : List Char) (P : Units) (ρ : Env), enc s.toList = P ++ enc cs → ρ.lookup "x" = some (.str s) → ρ.lookup "i" = some (.fix 32 P.length) →

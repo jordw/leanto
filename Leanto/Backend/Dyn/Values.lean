@@ -88,6 +88,7 @@ theorem same_word {s} (h : Same W t w v) (e : w = .str s) : v = .str s ∨ ∃ b
 
 /-- The list of `vs`, and then `r`. -/
 def ofItems (vs : List Val) (r : Val := .nil) : Val := vs.foldr Hold.cons r
+omit [Hold] in
 /-- What a list's type is. -/
 theorem elem_of (hc : c.w = W) (hW : W.okTypes = true) {u} (h : elemOf c t = some u) :
     ∃ d n k, W.data t = some d ∧ d.ctors = [n, (k, [("head", u), ("tail", t)])] ∧ d.kind = .list := by
@@ -114,6 +115,7 @@ theorem list_each (hW : W.okTypes = true) {n k u} (hd : W.data t = some d) (hk :
     · rw [hc] at hc'; simp at hc'; obtain ⟨_, _, rfl⟩ := hc'
       obtain ⟨js, vs, e1, rfl, b⟩ := ih _ (by subst hs; simp; omega) h2 rfl
       exact ⟨_, a :: vs, by simp [J.list?, e1], rfl, .cons h1 b⟩
+omit [Hold] in
 theorem nums_of : ∀ cs : List Nat, J.nums? (cs.map .num) = some cs
   | [] => rfl
   | c :: cs => by simp [J.nums?, nums_of cs]
@@ -170,6 +172,7 @@ theorem copied {g : String → String} {ps : String → X} {nx nw} : ∀ {ts : L
       · simp only [List.map_cons, e1, Option.getD_some]; exact .cons e3 a
       · simp only [override, List.map_cons, List.zip_cons_cons, e2, Option.getD_some] at c ⊢; rw [c]
 end
+omit [Hold] in
 theorem nodup_inj {α β} {g : α → β} : ∀ {l : List α} {a b}, (l.map g).Nodup → a ∈ l → b ∈ l → g a = g b → a = b
   | x :: l, a, b, hn, ha, hb, h => by
     simp only [List.map_cons, List.nodup_cons, List.mem_map, not_exists, not_and] at hn

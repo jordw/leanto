@@ -78,6 +78,7 @@ variable [JHost] {W : W} {K : Calls} {M : Module} {c : Cx} {ρ : JEnv} {σ : Mod
 /-- What a function's body gives, as `call` runs it. -/
 def runFn (n : Nat) (M : Module) (lp : Bool) (σ : Model.Env) (b : B) : Option Val :=
   if lp then loop n M σ b else match Model.block n M σ b with | some (.val v _) | some (.ret v) => some v | _ => none
+omit [JHost] in
 theorem ghost_state (hs : State W c ρ σ) : Ghost W c ρ σ [] := ⟨hs, nofun⟩
 
 /-- A loop. -/
@@ -161,6 +162,7 @@ theorem Same.at {W : Tree.W} (fs) {t w v} (h : Same W t w v) : Same (W.names fs)
   · intro _ _ _ _ _ _ a b c d _ e; exact .union a b c d e
   · exact .nil
   · intro _ _ _ _ _ _ _ _ a b; exact .cons a b
+omit [JHost] in
 theorem SameL.at {W : Tree.W} (fs) : ∀ {ts ws vs}, SameL W ts ws vs → SameL (W.names fs) ts ws vs
   | [], _, _, h => by cases h; exact .nil
   | _ :: _, _, _, h => by cases h with | cons a b => exact .cons (a.at fs) (SameL.at fs b)

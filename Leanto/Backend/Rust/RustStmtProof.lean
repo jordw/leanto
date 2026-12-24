@@ -35,6 +35,7 @@ theorem not_has (h : c.has x = false) : c.vars.lookup x = none ∧ c.unset.conta
 omit [JHost] in
 theorem At.fresh (hA : At W S c0 ρ0 σ0 c ρ σ γ) (h : c.has x = false) : x ∉ ρ.map (·.1) := fun hm => by
   rw [hA.state.only x hm] at h; cases h
+omit [JHost] in
 /-- The proved tree has a new variable. -/
 theorem At.new (hA : At W S c0 ρ0 σ0 c ρ σ γ) (h : c.has x = false) : (((x, w) :: ρ).map (·.1)).Nodup ∧ (∃ E, ((x, w) :: ρ).map (·.1) = E ++ ρ.map (·.1)) ∧
     (x ∈ ρ0.map (·.1) → x ∈ S) :=
@@ -99,6 +100,7 @@ omit [JHost] in
 theorem At.drop {ρb : JEnv} (hA : At W S c0 ρ0 σ0 c ρ σ γ) (h : ∃ E, ρ.map (·.1) = E ++ ρb.map (·.1)) (h0 : ∃ E, ρb.map (·.1) = E ++ ρ0.map (·.1)) :
     At W S c0 ρ0 σ0 c (Verification.pop ρb ρ) σ γ := ⟨⟨hA.state.drop h, hA.ghost.clear⟩, hA.since.drop h h0, hA.under, hA.used⟩
 
+omit [JHost] in
 /-- What is asked at the end is the same where a variable more is declared. -/
 theorem Ends.wider (E : Ends W M f S c0 ρ0 σ0 c last ss k Q o) (hu : Under c c') : Ends W M f S c0 ρ0 σ0 c' last ss k Q o := by
   cases o with
@@ -120,6 +122,7 @@ theorem giving_last {s : JS} : ∀ {a : List JS}, giving x (a ++ [s]) = true →
     rcases giving_tail (ss := a ++ [s]) (by simpa using h) with ⟨h, _⟩ | h
     · simp at h
     · exact giving_last h
+omit [JHost] in
 theorem pop_names {ρ ρ1 : JEnv} {E} (h : ρ1.map (·.1) = E ++ ρ.map (·.1)) : (Verification.pop ρ ρ1).map (·.1) = ρ.map (·.1) := by
   have := congrArg List.length h; simp only [List.length_append, List.length_map] at this
   simp only [Verification.pop, List.map_drop]; rw [h, show ρ1.length - ρ.length = E.length by omega, List.drop_left]
@@ -136,6 +139,7 @@ theorem dss_ext {ρ ss o} : DSs K ρ ss o → ∀ {ρ'}, o = .next ρ' ∨ o = .
   | .subNext _ hb hs, _, h => by
     obtain ⟨E, h1⟩ := dss_ext hb (.inl rfl)
     obtain ⟨F, h2⟩ := dss_ext hs h; exact ⟨F, by rw [h2, pop_names h1]⟩
+omit [JHost] in
 theorem pop_twice {ρb : JEnv} (h : ∃ E, ρ.map (·.1) = E ++ ρb.map (·.1)) {ρ'} : Verification.pop ρb (Verification.pop ρ ρ') = Verification.pop ρb ρ' := by
   obtain ⟨E, h⟩ := h
   have := congrArg List.length h; simp only [List.length_append, List.length_map] at this

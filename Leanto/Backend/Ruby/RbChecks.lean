@@ -51,13 +51,17 @@ def chk (W : W) (place : String) : Nat → Bool → X → Ty → Option X
 
 variable [JHost] {W : W} {R : String → Prop} {M : Module} {σ : Dyn.Env} {t u : Ty} {d : Data} {w j k : J} {v a b : Val} {x y q : X} {f : String} {xs : List X} {vs : List Val}
 
+omit [JHost] in
 theorem syms_ev : ∀ cs : List (String × List (String × Ty)), EvalsL M σ (cs.map fun (k, _) => X.sym (W.word k)) ((cs.map (W.word ·.1)).map Val.sym)
   | [] => evl_nil
   | _ :: cs => evl_cons ev_sym nofun (syms_ev cs)
+omit [JHost] in
 theorem syms_ok : ∀ ns : List String, syms? (ns.map Val.sym) = some ns
   | [] => rfl
   | n :: ns => by rw [List.map_cons, syms?, syms_ok ns]; rfl
+omit [JHost] in
 theorem is_self {c : String} {fs} : isOf M (.data c fs) c = true := by simp [isOf]
+omit [JHost] in
 /-- A check of a class. -/
 theorem is_ok (hE : Env0 W R M) (hc : Free σ) {c p} (hx : Evals M σ x v) (h : isOf M v c = true) : Evals M σ (rt "is" [x, .cls c, .str p]) v :=
   fn_free hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons ev_cls nofun (evl_cons ev_str nofun evl_nil))) (pass_ok h)

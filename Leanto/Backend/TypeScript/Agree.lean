@@ -101,7 +101,7 @@ theorem X.agrees_refl (x : X) : X.agrees x x = true := by
       | (rename_i a g; simp only [X.agrees, X.agreesL_refl, X.agrees_refl a, decide_true, Bool.and_true, beq_self_eq_true]; done)
       | (simp only [X.agreesL_refl, Bool.and_true, X.agrees] at this ⊢; exact this)
   | _ => first
-    | simp only [X.agrees, decide_true, beq_self_eq_true, Bool.and_true, X.agreesF_refl, X.agreesL_refl]; done
+    | simp only [X.agrees, decide_true, beq_self_eq_true, X.agreesF_refl, X.agreesL_refl]; done
     | (simp only [X.agrees, decide_true, Bool.true_and, Bool.and_eq_true]; first
       | exact X.agrees_refl _ | exact ⟨X.agrees_refl _, X.agrees_refl _⟩ | exact ⟨⟨X.agrees_refl _, X.agrees_refl _⟩, X.agrees_refl _⟩)
 theorem X.agreesL_refl (xs : List X) : X.agreesL xs xs = true := by
