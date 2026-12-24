@@ -24,6 +24,8 @@ theorem at_reverseCharsOnto : rt.find? (·.name == "ReverseCharsOnto") = some (g
 theorem at_sliceOfChars : rt.find? (·.name == "SliceOfChars") = some (go_rt_function "SliceOfChars") := by rfl
 theorem at_hostStr : rt.find? (·.name == "HostStr") = some (go_rt_function "HostStr") := by rfl
 theorem at_hostChar : rt.find? (·.name == "HostChar") = some (go_rt_function "HostChar") := by rfl
+theorem at_isStr : rt.find? (·.name == "IsStr") = some (go_rt_function "IsStr") := by rfl
+theorem at_isChar : rt.find? (·.name == "IsChar") = some (go_rt_function "IsChar") := by rfl
 theorem no_text : rt.find? (·.name == "utf8.DecodeLastRuneInString") = none ∧ rt.find? (·.name == "make []byte") = none ∧ rt.find? (·.name == "string") = none ∧ rt.find? (·.name == "utf8.ValidString") = none := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> rfl
 attribute [local irreducible] rt rtConsts words
@@ -299,6 +301,19 @@ theorem hostChar_is {c : Char} : ∀ n, 30 ≤ n → call n (rtMod h more alone)
   by_cases e : (55296 : Int) ≤ c.toNat
   · texts [a, b, e, d e]
   · texts [a, b, e]
+theorem isStr_is {t : List Char} : ∀ n, 30 ≤ n → call n (rtMod h more alone) H "IsStr" [.s t] = some ([.b true], H) := by
+  intro n hn; obtain ⟨n, rfl⟩ := up hn
+  rw [call_is at_isStr rfl]; texts [builtin]
+theorem isChar_is {c : Char} : ∀ n, 30 ≤ n → call n (rtMod h more alone) H "IsChar" [.i "rune" c.toNat] = some ([.b true], H) := by
+  intro n hn; obtain ⟨n, rfl⟩ := up hn
+  have v : c.toNat.isValidChar := c.valid
+  have a : (0 : Int) ≤ c.toNat := by omega
+  have b : (c.toNat : Int) ≤ 1114111 := by unfold Nat.isValidChar at v; omega
+  have d : ¬ (c.toNat : Int) < 55296 → (57343 : Int) < c.toNat := by unfold Nat.isValidChar at v; omega
+  rw [call_is at_isChar rfl]
+  by_cases e : (c.toNat : Int) < 55296
+  · texts [a, b, e]
+  · texts [a, b, e, d e]
 
 /-! ## The whole text -/
 

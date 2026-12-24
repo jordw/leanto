@@ -26,7 +26,7 @@ def table : List (String × List T × T) :=
    ("Int.Lt", [.int, .int], .bool), ("Int.Le", [.int, .int], .bool), ("Int.ToNat", [.int], .nat),
    ("Chars.IsEmpty", [.chars], .bool), ("Chars.Head", [.chars], .rune), ("Chars.Tail", [.chars], .chars),
    ("IntOf", [.int64], .int), ("NatFromString", [.str], .nat), ("IntFromString", [.str], .int), ("CharOfNat", [.nat], .rune),
-   ("StrChars", [.str], .chars), ("HostStr", [.str], .str), ("HostChar", [.rune], .rune), ("StrLt", [.str, .str], .bool),
+   ("StrChars", [.str], .chars), ("HostStr", [.str], .str), ("HostChar", [.rune], .rune), ("IsStr", [.str], .bool), ("IsChar", [.rune], .bool), ("StrLt", [.str, .str], .bool),
    ("StrOfChars", [.chars], .str), ("ReverseChars", [.chars], .chars), ("ReverseCharsOnto", [.chars, .chars], .chars), ("SliceOfChars", [.chars], .runes),
    ("CharsOf", [.runes], .chars), ("ConsChar", [.rune, .chars], .chars),
    ("Len", [.slice], .nat), ("ToList", [.slice], .list), ("OfList", [.list], .slice), ("Reverse", [.list], .list), ("ReverseOnto", [.list, .list], .list),
@@ -143,6 +143,8 @@ theorem rt_le (f : String) (vs : List Val) : Le (Model.rt f vs) (real.rt f vs) :
     · subst_vars; cases e; exact fn_is rfl e0 fun _ _ => Rt.strChars_ret
     split at e
     · subst_vars; cases e; exact fn_is rfl e0 fun _ _ => Rt.hostStr_ret
+    split at e
+    · subst_vars; cases e; exact fn_is rfl e0 fun _ _ => Rt.isStr_ret
     · exact rt_one e0 e
   · split at e
     · subst_vars; cases e; exact fn_is rfl e0 fun _ _ => Rt.charOfNat_ret
@@ -156,6 +158,8 @@ theorem rt_le (f : String) (vs : List Val) : Le (Model.rt f vs) (real.rt f vs) :
     · split at e
       · subst_vars; cases e; exact fn_is rfl e0 fun _ _ => Rt.hostChar_ret
       · cases e
+    split at e
+    · rename_i h; obtain ⟨rfl, _⟩ := h; cases e; exact fn_is rfl e0 fun _ _ => Rt.isChar_ret
     · exact rt_one e0 e
   · split at e
     · subst_vars; exact fn_is rfl e0 fun q _ => Rt.strOfChars_ret e (q _ (.head _))

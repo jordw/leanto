@@ -1,4 +1,5 @@
 import Leanto.Backend.TypeScript.TreeProof
+import Leanto.Backend.TypeScript.ChecksProof
 /-!
 # A file, function by function
 
@@ -242,15 +243,44 @@ theorem text_ok [J0 : JHost] [Oracle] {C : ToJS.Cfg} {P : Prog} {N F} {h : Nat �
 
 /-! ## What the host calls
 
-An exported function that takes or gives lists is written twice more: as the host's twin, which Lean has too
-(Leanto/Frontend/HostTwin.lean), and under its own name as a call of the twin. -/
+What the host calls, under an exported function's own name, asks whether each argument is of its type (Checks.lean) and calls the
+function that the proofs are about, `<f>Core`; or, of a function that takes or gives lists, the host's twin, which Lean has too
+(Leanto/Frontend/HostTwin.lean). -/
 
-/-- `f` takes `k` arguments and is `return t(…)` of them. -/
-def isWrapper (F : File) (k : Nat) (f t : String) : Bool :=
+/-- `f` takes arguments of the types `ts`, asks whether they are, and is `return t(…)` of them. -/
+def isWrapper (F : File) (T : Checkers) (ts : List Ty) (f t : String) : Bool :=
   match findN F.own f with
-  | some g => Nat.beq g.params.length k && !Names.has g.params t && (findN F.own t).isSome &&
-      S.sameL g.body [.ret (.call (.id t) (g.params.map .id))] && Func.ok (F.at fun _ _ => none) g
+  | some g => Nat.beq g.params.length ts.length && !Names.has g.params t && (findN F.own t).isSome && g.params.all (fun x => !Names.has (reserved F) x) &&
+      guarded T (fun s => S.sameL [s] [.ret (.call (.id t) (g.params.map .id))]) (g.params.zip ts) g.body && Func.ok (F.at fun _ _ => none) g
   | none => false
+/-- Each function of `T` is one of the file's, and asks for its type. -/
+def checkerOk (D : Types) (T : Checkers) (F : File) (p : Ty × String) : Bool :=
+  match findN F.own p.2, checkBody D T p.1 with
+  | some g, some b => (match g.params with | [x] => Names.same x "v" | _ => false) && S.sameL b g.body && Func.ok (F.at fun _ _ => none) g && !Names.has ["v", "i"] p.2
+  | _, _ => false
+def checkersOK (D : Types) (T : Checkers) (F : File) : Bool := T.all (checkerOk D T F)
+theorem checked_of {D : Types} {T : Checkers} {F : File} {h} (hD : D.all (fun (_, d) => ToJS.okShape D d) = true) (hF : F.free = true) (hT : checkersOK D T F = true) :
+    Checked D T (F.at h) := by
+  refine ⟨rfl, fun hl => List.all_eq_true.1 hD _ (lookup_mem' hl), ?_, fun p hp => ?_⟩
+  · have := List.all_eq_true.1 (Bool.and_eq_true_iff.1 hF).1 "Array" (by decide)
+    simpa only [Bool.and_eq_true, Option.isNone_iff_eq_none] using this
+  · have := List.all_eq_true.1 hT p hp
+    unfold checkerOk at this
+    split at this
+    · rename_i g b hg hb
+      simp only [Bool.and_eq_true, Bool.not_eq_true', Names.has_eq, List.contains_eq_mem, List.mem_cons, List.not_mem_nil, or_false, decide_eq_false_iff_not, not_or] at this
+      obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4, h5⟩ := this
+      refine ⟨g, b, by rw [← findN_eq]; exact hg, ?_, hb, (S.sameL_eq _ _ h2).symm, h3, h4, h5⟩
+      split at h1
+      · rename_i e; rw [Names.same_eq] at h1; rw [e, eq_of_beq h1]
+      · cases h1
+    · cases this
+where lookup_mem' {l : String} {d : TyDef} : ∀ {D : Types}, D.lookup l = some d → (l, d) ∈ D
+  | (m, e) :: D, h => by
+    simp only [List.lookup] at h
+    split at h
+    · rename_i he; cases h; rw [eq_of_beq he]; exact .head _
+    · exact .tail _ (lookup_mem' h)
 
 theorem zip_lookup : ∀ {ps : List String} {us : List Val}, distinct ps = true → ∀ p ∈ ps.zip us, (ps.zip us).lookup p.1 = some p.2
   | [], _, _, _, h => by simp at h
@@ -266,35 +296,47 @@ theorem evs_ids {M : Module} {ρ : Env} : ∀ {ps : List String} {us : List Val}
   | [], [], _, _ => evs_nil
   | x :: ps, u :: us, hl, h => evs_cons (ev_id (h (x, u) (.head _))) (evs_ids (by simpa using hl) fun p hp => h p (.tail _ hp))
 
-theorem wrapper_calls {F : File} {k f t h us u} (hw : isWrapper F k f t = true) (hk : us.length = k) (hc : Calls (F.at h) t us u) :
-    Calls (F.at h) f us u := by
+theorem wrapper_calls [JHost] {D : Types} {T : Checkers} {F : File} {ts f t h vs us u} (K : Checked D T (F.at h)) (hw : isWrapper F T ts f t = true)
+    (hu : HeldAll D ts vs us) (hc : Calls (F.at h) t us u) : Calls (F.at h) f us u := by
+  obtain ⟨js, hr, hs⟩ := hu
+  have hk : us.length = ts.length := by rw [← hs.length, ← hr.length.2, hr.length.1]
   unfold isWrapper at hw
   simp only [findN_eq, Names.has_eq] at hw
   cases hg : find F.own f with
   | none => rw [hg] at hw; cases hw
   | some g =>
     rw [hg] at hw
-    simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at hw
-    obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := hw
-    have hl : g.params.length = us.length := (Nat.eq_of_beq_eq_true h1).trans hk.symm
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not, List.all_eq_true] at hw
+    obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h6⟩, h4⟩, h5⟩ := hw
+    have h1 := Nat.eq_of_beq_eq_true h1
+    have hl : g.params.length = us.length := h1.trans hk.symm
     have hd : distinct g.params = true := by
       simp only [Func.ok, Bool.and_eq_true] at h5; exact h5.1.1.1
     refine calls hg hl h5 ?_
-    rw [S.sameL_eq _ _ h4]
-    refine runs_ret (ev_own ?_ (evs_ids hl (zip_lookup hd)) hc)
-    have : (g.params.zip us).lookup t = none := by
+    have none_at {x} (hx : x ∉ g.params) : (g.params.zip us).lookup x = none := by
       rw [List.lookup_eq_none_iff]; intro p hp
-      exact bne_iff_ne.2 fun (e : t = p.1) => h2 (by rw [e]; exact (List.of_mem_zip (a := p.1) (b := p.2) hp).1)
-    simp only [callee, this]; rw [ite_eq_left h3]
+      exact bne_iff_ne.2 fun (e : x = p.1) => hx (by rw [e]; exact (List.of_mem_zip (a := p.1) (b := p.2) hp).1)
+    have apart : Apart T (g.params.zip us) := by
+      refine ⟨none_at fun h => h6 _ h (by simp [reserved]), none_at fun h => h6 _ h (by simp [reserved, globals]), fun p hp => none_at fun h => h6 _ h ?_⟩
+      obtain ⟨g', _, hg', _⟩ := K.own p hp
+      have hn : g'.name = p.2 := of_decide_eq_true (List.find?_some (p := fun g : Func => decide (g.name = p.2)) hg')
+      refine List.mem_append_left _ (List.mem_append_right _ (hn ▸ List.mem_map_of_mem (List.mem_of_find?_eq_some hg')))
+    refine runs_guarded K apart (fun s h => ?_) h4 (by rw [List.map_snd_zip (by omega)]; exact hr) hs
+      (by rw [List.map_fst_zip (by omega)]; exact zip_lookup hd)
+    have := S.sameL_eq _ _ h
+    rw [this]
+    refine runs_ret (ev_own ?_ (evs_ids hl (zip_lookup hd)) hc)
+    simp only [callee, none_at h2]; rw [ite_eq_left h3]
 
-/-- `isWrapper` of each: how many arguments, the function, and what it calls. -/
-def wrappersOK (F : File) (ws : List (Nat × String × String)) : Bool := ws.all fun (k, f, t) => isWrapper F k f t
-theorem wrapper_at {F ws k f t} {i : Nat} (h : wrappersOK F ws = true) (hi : ws[i]? = some (k, f, t)) : isWrapper F k f t = true :=
+/-- `isWrapper` of each: the types of its arguments, the function, and what it calls. -/
+def wrappersOK (F : File) (T : Checkers) (ws : List (List Ty × String × String)) : Bool := ws.all fun (ts, f, t) => isWrapper F T ts f t
+theorem wrapper_at {F T ws ts f t} {i : Nat} (h : wrappersOK F T ws = true) (hi : ws[i]? = some (ts, f, t)) : isWrapper F T ts f t = true :=
   List.all_eq_true.1 h _ (List.mem_of_getElem? hi)
-/-- `text_ok` of the twin `n`, for the function `w` that calls it. -/
-theorem wrapped_ok [JHost] {D ts vs} {F : File} {h r v n w} (H : ∀ us, HeldAll D ts vs us → ∃ u, Held D r v u ∧ Calls (F.at h) n us u)
-    (hw : isWrapper F ts.length w n = true) : ∀ us, HeldAll D ts vs us → ∃ u, Held D r v u ∧ Calls (F.at h) w us u := fun us hu =>
+/-- `text_ok` of `n`, for the function `w` that calls it. -/
+theorem wrapped_ok [JHost] {D : Types} {T : Checkers} {ts vs} {F : File} {h r v n w} (hD : D.all (fun (_, d) => ToJS.okShape D d) = true) (hF : F.free = true)
+    (hT : checkersOK D T F = true) (H : ∀ us, HeldAll D ts vs us → ∃ u, Held D r v u ∧ Calls (F.at h) n us u)
+    (hw : isWrapper F T ts w n = true) : ∀ us, HeldAll D ts vs us → ∃ u, Held D r v u ∧ Calls (F.at h) w us u := fun us hu =>
   let ⟨u, a, b⟩ := H us hu
-  ⟨u, a, wrapper_calls hw (by obtain ⟨_, r, s⟩ := hu; rw [← s.length, ← r.length.2, r.length.1]) b⟩
+  ⟨u, a, wrapper_calls (checked_of hD hF hT) hw hu b⟩
 
 end Leanto.Backend.TypeScript

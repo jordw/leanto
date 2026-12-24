@@ -109,8 +109,9 @@ structure Found where
   /-- the file, and those that it imports -/
   units : List Unit'
   spelling : Spelling
-  /-- the twins, by the functions that call them -/
-  calls : List (String × String)
+  /-- the functions that the host calls, what each calls, and the types of the arguments -/
+  calls : List (String × String × List Ty)
+  checkers : Tree.Checkers
   /-- what isn't written as the proofs say -/
   not : List String
 
@@ -138,12 +139,11 @@ def lookAt (runtime text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) 
   let sp := spellingOf w js units
   let types := Table.of w.types; let sigs := Table.of w.sigs
   let units := units.map fun u => { u with no := .of ((Tree.world sp types u.fns sigs).reserved.eraseDups.map (·, ())) }
-  let calls := st.twins.filterMap fun (f, t) => match pub.lookup f, w.fns.lookup t with
-    | some p, some n => if Tree.isWrapper all p n then some (p, n) else none
-    | _, _ => none
-  let known := w.fns.map (·.2) ++ calls.map (·.1)
   let W := Tree.world sp types (.of w.fns) sigs
-  { own := all, world := w, units, spelling := sp, calls
+  let checkers := if Tree.checkersOK W w.checkers all then w.checkers else []
+  let calls := w.wraps.filter fun (p, n, ts) => Tree.isWrapper checkers all p n ts
+  let known := w.fns.map (·.2) ++ calls.map (·.1) ++ checkers.map (·.2)
+  { own := all, world := w, units, spelling := sp, calls, checkers
     not := main.not ++ theirs.flatMap (·.2.not) ++ ((P.filter fun p => !fnWritten cfg (Tree.fnAgrees (Tree.unit sp types sigs) all) units p).map (·.1)) ++
       -- a function that the file has no name for, though one of it calls it: of an exported one alone it is asked here
       ((pub.filter fun (f, _) => (w.fns.lookup f).isNone).map (·.1)) ++
@@ -171,14 +171,15 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
     { code := `golang, lang := ``goLang, val := ``Model.Val, holds := ``Tree.holds, world := ``Tree.W, worldOk := ``Tree.W.ok, fn := mkConst ``Fun
       textOk := ``Tree.text_ok, wrapped := (``Tree.areWrappers, ``Tree.areWrappers.head, ``Tree.areWrappers.tail, ``Tree.wrapped_ok), real := some ``Real.real_ok }
     { fns := .of w.fns, world := mkAppN (mkConst ``Tree.world) #[sp, types, fns, sigs], sigs := .of w.sigs
-      known := [(`cx, mkForall `u .default (mkConst ``Unit') (mkForall `f .default str (mkConst ``Tree.Cx)), mkAppN (mkConst ``Tree.unit) #[sp, types, sigs])]
-      agrees := fun cx F => mkApp2 (mkConst ``Tree.fnAgrees) cx[0]! F
+      known := [(`T, toTypeExpr Tree.Checkers, toExpr found.checkers), (`cx, mkForall `u .default (mkConst ``Unit') (mkForall `f .default str (mkConst ``Tree.Cx)), mkAppN (mkConst ``Tree.unit) #[sp, types, sigs])]
+      agrees := fun known F => mkApp2 (mkConst ``Tree.fnAgrees) known[1]! F
       files := found.units, functions := toExpr found.own
-      calls := found.calls.map fun (p, n) => (n, p, toExpr (p, n), #[mkStrLit p, mkStrLit n]), callsT := toTypeExpr (String × String)
+      calls := found.calls.map fun (p, n, ts) => (n, p, toExpr (p, n, ts), #[mkStrLit p, mkStrLit n, toExpr ts]), callsT := toTypeExpr (String × String × List Ty)
+      callsWith := fun known W => #[W, known[0]!], callsAsk := [`hW, `hN, `T], callsKnow := [`T]
       facts := fun _ hW => [(`hB, mkAppN (mkConst ``Tree.unit_bases) #[sp, types, fns, sigs, hW, toExpr found.units, yes]), (`hC, mkAppN (mkConst ``Tree.unit_sigs) #[sp, types, fns, sigs]),
         (`hN, differ (Tree.builtins ++ found.own.map (·.name)) (mkConst ``Tree.builtins) (mkConst ``Fun.name) (toExpr found.own))] }
     cfg base (base ++ key) st roots
   -- (a twin that the host has no need of isn't in the file)
-  return (thms, Text.missing `golang w.fns st pub thms)
+  return (thms, Text.missing `golang w.fns st pub thms (found.calls.map fun (p, n, _) => (p, n)))
 
 end Leanto.Backend.Go

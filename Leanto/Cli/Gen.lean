@@ -141,7 +141,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     checkNameCollisions t st pubRoots twinTypes
     let st := { st with notes := notes t.code, coreTypes := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2)).getD []).eraseDups.filter st.omitTypes.contains }
     let t2 ← IO.monoMsNow
-    if let f :: _ := TypeScript.untwinned st (let (ts, ms) := TypeScript.boundary st pubRoots; TypeScript.coreRenames st pubRoots ts ms) then
+    if let f :: _ := TypeScript.untwinned st (TypeScript.converted st pubRoots) then
       throwError "{f}: its lists can't be converted for the host with a proof (Leanto/Frontend/HostTwin.lean says for which types they can)"
     let i := (ts.findIdx? (·.code == t.code)).getD 0
     let m := mod.components.map (·.toString)

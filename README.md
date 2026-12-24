@@ -44,7 +44,7 @@ languages you ask for:
 <summary>TypeScript</summary>
 
 ```ts
-/** Split `cents` between `people`. Each pays an equal part of what is left. */
+/** `split`, without the checks of its arguments. */
 export function splitCore(cents: bigint, people: bigint): rt.List<bigint> {
   if (people === 0n) {
     return null;
@@ -53,7 +53,16 @@ export function splitCore(cents: bigint, people: bigint): rt.List<bigint> {
   return { head: share, tail: splitCore(rt.natSub(cents, share), rt.natSub(people, 1n)) };
 }
 
-export function split(cents: bigint, people: bigint): readonly bigint[] { return splitHost(cents, people); }
+/** Split `cents` between `people`. Each pays an equal part of what is left. */
+export function split(cents: bigint, people: bigint): readonly bigint[] {
+  if (!rt.isNat(cents)) {
+    return rt.refused("split: cents", "a bigint, not negative", cents);
+  }
+  if (!rt.isNat(people)) {
+    return rt.refused("split: people", "a bigint, not negative", people);
+  }
+  return splitHost(cents, people);
+}
 
 function splitHost(x0: bigint, x1: bigint): readonly bigint[] {
   return rt.arrOfList(splitCore(x0, x1));
@@ -118,7 +127,7 @@ def split_host(x0, x1) = Rt.array(unchecked_split(x0, x1))
 <summary>Go</summary>
 
 ```go
-// Split `cents` between `people`. Each pays an equal part of what is left.
+// SplitCore is Split, on rt's lists.
 func SplitCore(cents rt.Nat, people rt.Nat) *rt.List[rt.Nat] {
 	if people == rt.NatOf(0) {
 		return nil
@@ -127,6 +136,7 @@ func SplitCore(cents rt.Nat, people rt.Nat) *rt.List[rt.Nat] {
 	return rt.Cons(share, SplitCore(cents.Sub(share), people.Sub(rt.NatOf(1))))
 }
 
+// Split `cents` between `people`. Each pays an equal part of what is left.
 func Split(cents rt.Nat, people rt.Nat) []rt.Nat {
 	return splitHost(cents, people)
 }

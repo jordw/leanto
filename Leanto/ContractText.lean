@@ -36,13 +36,9 @@ def specLine (c : FnContract) (s : SpecRef) : String :=
     let via := match s.via with | some v => s!"; through {v}" | none => ""
     s!"{s.status.label}{unres}: {s.name} ({s.file}{via}{kits}{axs})"
 
-/-- What a generated function checks of its arguments, in language `lang`: Python, Ruby and Java test each one. Rust's
-compiler lets no other value in; TypeScript's and Go's do, and nothing in the function looks. -/
-def checksLine (lang : String) : String :=
-  match lang with
-  | "ts" => "checked at the call: nothing; an argument that isn't of its declared type can give a wrong answer"
-  | "go" => "checked at the call: nothing; the compiler checks argument types, but not that an enum is one of its constants or that an interface isn't nil"
-  | _ => "checked at the call: argument types only"
+/-- What a generated function checks of its arguments, in every language: TypeScript, Python, Ruby and Java test each one; Rust's
+compiler lets no other value in, and Go's does, but for those that the function tests. -/
+def checksLine : String := "checked at the call: argument types only"
 
 /-- Of the function that Ruby has beside `pub`, for callers that have checked: it doesn't. -/
 def uncheckedLine (pub : String) : String := s!"checked at the call: nothing; `{pub}` checks the arguments"
@@ -53,7 +49,7 @@ def contractLinesOf (lang : String) (c : FnContract) (cap : Bool := true)
     (translation : String := translation ++ "; the proofs are about the Lean definition") : List String := Id.run do
   let mut out := [contractHeader]
   if c.checked.isEmpty then
-    out := out ++ ["  " ++ checksLine lang]
+    out := out ++ ["  " ++ checksLine]
   else
     for a in c.checked do
       let ls := a.langs.toList

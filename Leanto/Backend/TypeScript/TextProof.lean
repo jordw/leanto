@@ -74,8 +74,9 @@ partial def readTree (C : ToJS.Cfg) (P : Prog) (lean : List (Name × String)) (t
 /-- What a file was found to be, against the program that it is the code of. -/
 structure Found where
   tree : Tree
-  /-- the twins, by the functions that call them: how many arguments, the function, its twin -/
-  calls : List (Nat × String × String)
+  /-- what the host calls: the types of the arguments, the function, and what it calls -/
+  calls : List (List Ty × String × String)
+  checkers : Checkers
   /-- what isn't written as the proofs say -/
   not : List String
 def Found.file (f : Found) : File := f.tree.file
@@ -87,15 +88,15 @@ def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (roots : List Name) (dep
   let (tree, unread) := readTree cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) st.plain.toList text all deps
   let N := tree.names
   let F := tree.file
-  let calls := st.twins.filterMap fun (f, t) => match N.lookup t, st.fns.toList.find? (·.name == t) with
-    | some n, some g => if isWrapper F g.sig.1.length f n then some (g.sig.1.length, f, n) else none
-    | _, _ => none
+  let T := checkers st roots
+  let T := if checkersOK cfg.D T F then T else []
+  let calls := (wrappers st roots).filterMap fun (t, ts, f) => if isWrapper F T ts f t then some (ts, f, t) else none
   let renamed := all.filterMap fun (f, n) => if f == n then none else some f
-  let known := all.map (·.2) ++ renamed
+  let known := all.map (·.2) ++ renamed ++ T.map (·.2)
   let imports := importsOf text
   let own := tree.own.map (·.name)
   let twice (xs : List String) := xs.zipIdx.filterMap fun (x, i) => if (xs.take i).contains x then some s!"{x}, again" else none
-  { tree, calls
+  { tree, calls, checkers := T
     not := unread ++ (all.filterMap fun (f, _) => if (N.lookup f).isSome then none else some f) ++
       (renamed.filter fun f => !calls.any (·.2.1 == f)).map (s!"{·}, as the host calls it") ++
       -- a function that is none of the program's
@@ -157,7 +158,7 @@ partial def declareFile (C P : Expr) (kb : Name) (tails : Array Expr) (t : Tree)
 def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (key : Name := .anonymous) (deps : List Dep := []) (rt : String := "./rt.ts") : MetaM (List Name × List String) := do
   let t0 ← IO.monoMsNow
   let kb := base ++ key
-  let { tree, calls, not } := readFile text cfg st pubRoots deps rt
+  let { tree, calls, checkers, not } := readFile text cfg st pubRoots deps rt
   let N := tree.names
   smallLog s!"typescript: read and compared in {(← IO.monoMsNow) - t0} ms"
   if N.isEmpty then return ([], not)
@@ -172,8 +173,11 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
   let FE := mkConst (kb ++ `file); let NE := mkConst (kb ++ `names)
   let hL ← withOptions (Elab.async.set · false) do
     let (_, _, Ns, hL) ← declareFile C P kb tails tree
-    addDecl <| .defnDecl { name := kb ++ `calls, levelParams := [], type := toTypeExpr (List (Nat × String × String)), value := toExpr calls, hints := .abbrev, safety := .safe }
-    Kernel.addThm { name := kb ++ `file_calls, levelParams := [], type := isTrue (mkApp2 (mkConst ``wrappersOK) FE (mkConst (kb ++ `calls))), value := refl }
+    addDecl <| .defnDecl { name := kb ++ `calls, levelParams := [], type := toTypeExpr (List (List Ty × String × String)), value := toExpr calls, hints := .abbrev, safety := .safe }
+    addDecl <| .defnDecl { name := kb ++ `checkers, levelParams := [], type := toTypeExpr Checkers, value := toExpr checkers, hints := .abbrev, safety := .safe }
+    let T := mkConst (kb ++ `checkers)
+    Kernel.addThm { name := kb ++ `file_calls, levelParams := [], type := isTrue (mkApp3 (mkConst ``wrappersOK) FE T (mkConst (kb ++ `calls))), value := refl }
+    Kernel.addThm { name := kb ++ `file_checks, levelParams := [], type := isTrue (mkApp3 (mkConst ``checkersOK) (mkConst (kb ++ `types)) T FE), value := refl }
     -- that the whole program translates is part of what the kernel has just worked out
     unless (← getEnv).contains (kb ++ `hasJS) do
       let lem := mkAppN (mkConst ``written_isSome) #[C, NE, Ns, FE, mkApp (mkConst ``reserved) FE, P]
@@ -197,12 +201,13 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
       let hn := lookupAt differ (mkConst ``String) NE i x.f.name (mkStrLit n)
       let pf := mkAppN (mkConst ``text_ok) #[held x.types, x.o, C, P, NE, FE, x.host, mkConst ((Name.num (kb ++ `types) 0).str "ok"), x.fits, mkConst (kb ++ `hasJS), hL,
         mkStrLit x.f.name, mkStrLit n, toExpr x.f.params, qE x.f.code, toExpr x.f.sig.1, toExpr x.f.sig.2, x.vs, x.v, hn, refl, x.hf, x.hS, x.hv]
-      -- of a twin it is said under the name that the host calls
+      -- it is said under the name that the host calls
       let some i := calls.findIdx? (·.2.2 == n) | return some pf
       let some (k, w, _) := calls[i]? | return some pf
-      let hi := mkApp2 (mkConst ``Eq.refl [1]) (toTypeExpr (Option (Nat × String × String))) (toExpr (some (k, w, n)))
-      let hw := mkAppN (mkConst ``wrapper_at) #[FE, mkConst (kb ++ `calls), toExpr k, mkStrLit w, mkStrLit n, toExpr i, mkConst (kb ++ `file_calls), hi]
-      return some <| mkAppN (mkConst ``wrapped_ok) #[held x.types, D, toExpr x.f.sig.1, x.vs, FE, x.host, toExpr x.f.sig.2, x.v, mkStrLit n, mkStrLit w, pf, hw]
+      let hi := mkApp2 (mkConst ``Eq.refl [1]) (toTypeExpr (Option (List Ty × String × String))) (toExpr (some (k, w, n)))
+      let hw := mkAppN (mkConst ``wrapper_at) #[FE, mkConst (kb ++ `checkers), mkConst (kb ++ `calls), toExpr k, mkStrLit w, mkStrLit n, toExpr i, mkConst (kb ++ `file_calls), hi]
+      return some <| mkAppN (mkConst ``wrapped_ok) #[held x.types, D, mkConst (kb ++ `checkers), toExpr x.f.sig.1, x.vs, FE, x.host, toExpr x.f.sig.2, x.v, mkStrLit n, mkStrLit w,
+        mkConst (kb ++ `shapes), mkConst (kb ++ `file_free), mkConst (kb ++ `file_checks), pf, hw]
   return (thms, not)
 where
   /-- How values are held, given the types of the host's functions: what those return is `HostFns`'s to say. -/

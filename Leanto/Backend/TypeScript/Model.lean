@@ -101,7 +101,8 @@ def static (m f : String) (vs : List Val) : Res Val :=
   | [.num a, .num b] => if m = "Math" ∧ f = "imul" then .ok (.num (toI32 (a * b))) else .none
   -- (`.far` may be infinity)
   | [.far] => .none
-  | [v] => if m = "Number" ∧ f = "isInteger" then .ok (.bool (match v with | .num _ => true | _ => false)) else match v with
+  | [v] => if m = "Number" ∧ f = "isInteger" then .ok (.bool (match v with | .num _ => true | _ => false))
+    else if m = "Array" ∧ f = "isArray" then .ok (.bool (match v with | .arr _ => true | _ => false)) else match v with
     | .num n => if m = "String" ∧ f = "fromCodePoint" ∧ 0 ≤ n ∧ n ≤ 0x10ffff then .ok (.str (TSString.encCP n.toNat)) else .none
     | .str u => if m = "Array" ∧ f = "from" then .ok (.arr ((TSString.decodeCP u).map fun n => .str (TSString.encCP n))) else .none
     | _ => .none

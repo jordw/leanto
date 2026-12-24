@@ -1,4 +1,5 @@
 import Leanto.Backend.TypeScript.TSTree
+import Leanto.Backend.TypeScript.Checks
 import Leanto.Backend.TypeScript.Model
 import Leanto.Frontend.TwinRun
 import Leanto.Verification.ToJSProof
@@ -184,8 +185,8 @@ function. The conversion is Lean (Leanto/Frontend/HostTwin.lean), and proved as 
 calls is a call of the twin. -/
 
 /-- Why the host can't be given the function `f`, if it can't: its lists have no twin. -/
-def untwinned (st : St) (renames : List (String × String)) : List String :=
-  (renames.map (·.1)).filter fun f => !st.omitFns.contains f && (st.twins.lookup f).isNone
+def untwinned (st : St) (converted : List String) : List String :=
+  converted.filter fun f => !st.omitFns.contains f && (st.twins.lookup f).isNone
 
 def shortOfB (l : String) : String :=
   let n := (((l.splitOn "<").headD l).splitOn ".").getLast?.getD l
@@ -300,10 +301,16 @@ def untwinnedMirrors (st : St) (mirrors : List String) : List String :=
     | none => true
 
 def isExported (st : St) (roots : List Name) (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
-/-- The exported functions that get a wrapper, with the names of the functions they wrap. -/
-def coreRenames (st : St) (roots : List Name) (allTysB : List Ty) (mirrorsB : List String) : List (String × String) :=
-  let wrappedB : List String := (st.fns.toList.filter fun f =>
-    isExported st roots f && (f.sig.1 ++ [f.sig.2]).any (needsConvB st allTysB mirrorsB)).map (·.name)
+/-- The exported functions whose signatures hold lists. -/
+def converted (st : St) (roots : List Name) : List String :=
+  let expSigTys : List Ty := st.fns.toList.filter (isExported st roots) |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
+  let allTysB := walkTysB st expSigTys
+  let mirrorsB := mirrorLabelsB st allTysB expSigTys
+  (st.fns.toList.filter fun f => isExported st roots f && (f.sig.1 ++ [f.sig.2]).any (needsConvB st allTysB mirrorsB)).map (·.name)
+/-- The exported functions that get a wrapper, which checks its arguments, with the names of the functions they wrap. -/
+def coreRenames (st : St) (roots : List Name) : List (String × String) :=
+  let conv := converted st roots
+  let wrappedB : List String := (st.fns.toList.filter fun f => isExported st roots f && (!f.sig.1.isEmpty || conv.contains f.name)).map (·.name)
   wrappedB.foldl (fun acc w =>
     let taken := acc.map (·.2) ++ (st.fns.toList.map (·.name)).filter (· != w)
     let go (cand : String) : String := (List.range 10).foldl (fun c _ => if taken.contains c then c ++ "Core" else c) cand
@@ -321,9 +328,45 @@ def coreTypes (st : St) (roots : List Name) : List Name :=
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)) ++ st.twinTypes ++ st.coreTypes
 /-- The names that the module's file has its functions under, but for the wrappers. -/
 def fileNames (st : St) (roots : List Name) : List (String × String) :=
-  let (allTysB, mirrorsB) := boundary st roots
-  let renames := coreRenames st roots allTysB mirrorsB
+  let renames := coreRenames st roots
   (st.fns.toList.map (·.name)).filter (!st.omitFns.contains ·) |>.map fun f => (f, (renames.lookup f).getD f)
+
+/-- For each wrapper: the function that it calls, the types of its arguments, and its own name. -/
+def wrappers (st : St) (roots : List Name) : List (String × List Ty × String) :=
+  (coreRenames st roots).filterMap fun (f, core) => do
+    if st.omitFns.contains f then none else
+    match (st.twins.lookup f).bind fun tw => st.fns.toList.find? (·.name == tw) with
+    | some tw => some (tw.name, tw.sig.1, f)
+    | none => (st.fns.toList.find? (·.name == f)).map fun g => (core, g.sig.1, f)
+
+/-- `Array<Shop.Rule>`: `ArrayRule` -/
+def checkedName (k : String) : String :=
+  let parts := (String.ofList (k.toList.map fun c => if inWord c || c == '.' then c else ' ')).splitOn " " |>.filter (!·.isEmpty)
+  String.join (parts.map fun p => let p := (p.splitOn ".").getLastD p; String.ofList (match p.toList with | c :: r => c.toUpper :: r | [] => []))
+/-- The functions that ask whether a value is of a type: one for each type that the wrappers' arguments have in them, but for those
+that rt.ts asks about. -/
+def checkers (st : St) (roots : List Name) : Checkers :=
+  let ws := wrappers st roots
+  let tys := (walkTysB st (ws.flatMap (·.2.1))).filter fun t => (rtCheck t).isNone && !t.isFn
+  let taken := ["v", "i", "rt"] ++ globals ++ reservedWords ++ st.fns.toList.flatMap (fun f => f.name :: f.params) ++ (coreRenames st roots).map (·.2)
+  tys.foldl (init := []) fun (T : List (Ty × String)) t =>
+    let base := "is" ++ checkedName t.key
+    let used (n : String) := taken.contains n || T.any fun p => p.2 == n
+    T ++ [(t, ((base :: (List.range (T.length + taken.length)).map fun i => s!"{base}{i + 2}").find? (!used ·)).getD base)]
+/-- What a type's values are, in words. -/
+def inWords (st : St) : Nat → Ty → String
+  | 0, _ => "a value of its type"
+  | n + 1, t => match t with
+    | .nat => "a bigint, not negative" | .int => "a bigint" | .str => "a string without half surrogate pairs" | .char => "a character's number"
+    | .u 64 => "a bigint of 64 bits, not negative" | .u w => s!"a number from 0 to {2 ^ w - 1}" | .fn .. => "a function"
+    | .arr a => s!"an array, each element {inWords st n a}"
+    | .data l => if l == "Bool" then "a boolean" else match st.types.find? (·.label == l) with
+      | none => l
+      | some ti => match shapeOf ti, ti.ctors with
+        | .enum, cs => s!"one of {", ".intercalate (cs.map (quote ·.1))}"
+        | .opt, [_, (_, [(_, a)])] => s!"{inWords st n a}, or null"
+        | .pair, [(_, fs)] => s!"an array of {fs.length}: {"; ".intercalate (fs.map fun (_, a) => inWords st n a)}"
+        | _, _ => let c := headOfB l; s!"{if ["A", "E", "I", "O", "U"].contains (c.take 1).toString then "an" else "a"} {c}"
 
 /-- The TypeScript of a translated program, and each exported function's public name (here
 the core name itself: the wrapper, when there is one, is printed under it). `Gen`'s schema
@@ -338,7 +381,9 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
   -- a type with a host twin prints as `<Name>Core`, its twin under its name
   let mirrorNamesB := mirrorNamesB ++ (st.twinTypes ++ st.coreTypes).eraseDups.filter (!mirrorNamesB.contains ·)
-  let coreRenamesB := coreRenames st roots allTysB mirrorsB
+  let coreRenamesB := coreRenames st roots
+  let wrappersB := wrappers st roots
+  let checkersB := checkers st roots
   let wrappedB := coreRenamesB.map (·.1)
   let coreNameOf (n : String) : String := (coreRenamesB.lookup n).getD (n ++ "Core")
   let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
@@ -388,14 +433,22 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
     if wrappedB.contains f.name then
       let text ← ofExcept (funcText s!"{exp}function {coreNameOf f.name}({psC}): {retC}" g)
       look text
-      out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
-      -- the host's twin (proved, over arrays) does the converting. (Without one, only the core's is written: gen refuses it.)
-      if let some tw := st.twins.lookup f.name then
-        out := out ++ s!"{exp}function {f.name}({psH}): {retH} \{ return {tw}({", ".intercalate fn.params}); }\n\n"
+      out := out ++ above (starDoc [s!"`{f.name}`, without the checks of its arguments."]) ++ text ++ "\n\n"
+      -- of lists, the host's twin (proved, over arrays) does the converting. (Without one gen refuses the function.)
+      if let some (target, ts, _) := wrappersB.find? (·.2.2 == f.name) then
+        let checks ← (fn.params.zip ts).mapM fun (p, t) => do
+          let some q := ask checkersB t (.id p) | throwError "{f.name}: leanto can't check the argument {p}, a {t.key}"
+          return S.ifS (.not q) [.ret (.call (.mem (.id "rt") "refused") [.str s!"{f.name}: {p}", .str (inWords st 4 t), .id p])] none
+        let text ← ofExcept (funcText s!"{exp}function {f.name}({psH}): {retH}" ⟨f.name, fn.params, checks ++ [.ret (.call (.id target) (fn.params.map .id))]⟩)
+        out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
     else
       let text ← ofExcept (funcText s!"{exp}function {f.name}({psC}): {retC}" g)
       look text
       out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
+  for (t, n) in checkersB do
+    let some b := checkBody cfg.D checkersB t | throwError "leanto can't check that something is a {t.key}"
+    let text ← ofExcept (funcText s!"function {n}(v: any): boolean" ⟨n, ["v"], b⟩)
+    out := out ++ above (starDoc [s!"Whether `v` is {inWords st 4 t}."]) ++ text ++ "\n\n"
   return ((if (out.splitOn "rt.").length > 1 then s!"import * as rt from \"{runtime}\";\n\n" else "") ++ out,
     (st.fns.toList.filter isExp).map fun f => (f.name, f.name, List.replicate f.sig.1.length "value"))
 

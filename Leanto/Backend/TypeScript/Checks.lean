@@ -1,0 +1,93 @@
+import Leanto.Backend.TypeScript.TSTree
+import Leanto.Verification.JS
+/-!
+# The checks of what a caller passes: how they are written
+
+For each type that an exported function takes, a file has a function that says whether a value is one: `isRule(v)`. It asks about the
+parts with the functions of their types, and of a recursive type with itself. `checkBody` is what it is written as; ChecksProof.lean
+shows that a value which holds one of Lean's is let through.
+-/
+namespace Leanto.Backend.TypeScript
+open Leanto.Core Leanto.Verification
+attribute [local instance high] Names.dec
+
+def Ty.same : Ty → Ty → Bool
+  | .nat, .nat | .int, .int | .str, .str | .char, .char => true
+  | .u a, .u b => Nat.beq a b
+  | .arr a, .arr b => Ty.same a b
+  | .data a, .data b => Names.same a b
+  | .fn a b, .fn c d => Ty.same a c && Ty.same b d
+  | _, _ => false
+theorem Ty.same_eq {a b : Ty} (h : Ty.same a b = true) : a = b := by
+  induction a generalizing b with
+  | nat | int | str | char => cases b <;> first | rfl | cases h
+  | u a => cases b <;> first | rw [Nat.eq_of_beq_eq_true h] | cases h
+  | arr a ih => cases b <;> first | rw [ih h] | cases h
+  | data a => cases b <;> first | (simp only [Ty.same, Names.same_eq, beq_iff_eq] at h; rw [h]) | cases h
+  | fn a c ih ih' => cases b <;> first | (simp only [Ty.same, Bool.and_eq_true] at h; rw [ih h.1, ih' h.2]) | cases h
+
+/-! ## What is written -/
+
+/-- The function that asks whether something is of a type. -/
+abbrev Checkers := List (Ty × String)
+/-- The function of rt.ts that asks it. -/
+def rtCheck : Ty → Option String
+  | .nat => some "isNat" | .int => some "isInt" | .str => some "isStr" | .char => some "isChar"
+  | .u 8 => some "isU8" | .u 16 => some "isU16" | .u 32 => some "isU32" | .u 64 => some "isU64"
+  | .data l => if l = "Bool" then some "isBool" else none
+  | _ => none
+/-- Whether `e` is a `t`. -/
+def ask (T : Checkers) (t : Ty) (e : X) : Option X :=
+  match rtCheck t with
+  | some c => some (.call (.mem (.id "rt") c) [e])
+  | none => match t with
+    | .fn .. => some (.bin "===" (.typeof e) (.str "function"))
+    | t => (T.find? fun p => Ty.same p.1 t).map fun p => .call (.id p.2) [e]
+def ands (a : X) (xs : List X) : X := xs.foldl (.bin "&&") a
+def ors : List X → X
+  | [] => .bool false
+  | a :: xs => xs.foldl (.bin "||") a
+def asks (T : Checkers) (v : X) : List (String × Ty) → Option (List X)
+  | [] => some []
+  | (f, t) :: fs => match ask T t (.mem v f), asks T v fs with | some a, some as => some (a :: as) | _, _ => none
+/-- Which constructor it is, and that it has that one's fields. -/
+def askCtors (T : Checkers) (v : X) : List (String × List (String × Ty)) → Option (List X)
+  | [] => some []
+  | (c, fs) :: cs => match asks T v fs, askCtors T v cs with | some as, some r => some (ands (.bin "===" (.mem v "tag") (.str c)) as :: r) | _, _ => none
+def vX : X := .id "v"
+def isObj : X := .bin "===" (.typeof vX) (.str "object")
+def isArr : X := .call (.mem (.id "Array") "isArray") [vX]
+def notNull : X := .bin "!==" vX .null
+def eqNull : X := .bin "===" vX .null
+/-- `[l]`: a list's rest is of the list's type. -/
+def isRest (l : String) : Ty → Bool | .data m => Names.same m l | _ => false
+/-- The code that asks whether `v` is a `t`. Of a list it goes round a loop, for a call for each element would be too deep. -/
+def checkBody (D : Types) (T : Checkers) (t : Ty) : Option (List S) :=
+  let no : S := .ret (.bool false)
+  match t with
+  | .arr a => (ask T a (.idx vX (.id "i"))).map fun q =>
+    [.ifS (.not isArr) [no] none, .letE "i" (.num 0 false),
+      .whileS (.bin "<" (.id "i") (.mem vX "length")) [.ifS (.not q) [no] none, .set "i" (.bin "+" (.id "i") (.num 1 false))], .ret (.bool true)]
+  | .data l => match Names.look l D with
+    | some ⟨.enum, cs⟩ => some [.ret (ors (cs.map fun (c, _) => .bin "===" vX (.str c)))]
+    | some ⟨.opt, [_, (_, [(_, a)])]⟩ => (ask T a vX).map fun q => [.ret (.bin "||" eqNull q)]
+    | some ⟨.pair, [(_, [(_, a), (_, b)])]⟩ => match ask T a (.idx vX (.num 0 false)), ask T b (.idx vX (.num 1 false)) with
+      | some p, some q => some [.ret (ands isArr [.bin "===" (.mem vX "length") (.num 2 false), p, q])]
+      | _, _ => none
+    | some ⟨.struct, [(_, fs)]⟩ => (asks T vX fs).map fun qs => [.ret (ands isObj (notNull :: qs))]
+    | some ⟨.union, cs⟩ => (askCtors T vX cs).map fun qs => [.ret (ands isObj [notNull, ors qs])]
+    | some ⟨.nul, [_, (_, fs)]⟩ => match fs with
+      | [(h, a), (r, b)] => if isRest l b then
+          (ask T a (.mem vX h)).map fun q => [.whileS notNull [.ifS (.not (.bin "&&" isObj q)) [no] none, .set "v" (.mem vX r)], .ret (.bool true)]
+        else (asks T vX fs).map fun qs => [.ret (.bin "||" eqNull (ands isObj qs))]
+      | _ => (asks T vX fs).map fun qs => [.ret (.bin "||" eqNull (ands isObj qs))]
+    | _ => none
+  | _ => none
+/-- `if (!isT(x)) { return …; }`, for each argument, and then `last`. -/
+def guarded (T : Checkers) (last : S → Bool) : List (String × Ty) → List S → Bool
+  | [], b => match b with | [s] => last s | _ => false
+  | (x, t) :: ps, b => match b with
+    | .ifS (.not q) [.ret _] none :: ss => (match ask T t (.id x) with | some p => X.same p q | none => false) && guarded T last ps ss
+    | _ => false
+
+end Leanto.Backend.TypeScript

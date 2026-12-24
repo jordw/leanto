@@ -283,6 +283,8 @@ theorem runes_inj {cs ds : List Char} (e : cs.map (·.toNat) = ds.map (·.toNat)
 theorem strChars_ret {s : String} : Yields "StrChars" [.str] .chars [.str s] (.chars (s.toList.map (·.toNat))) := ret1 fun _ r => by cases r with | str => rw [String.toList_ofList]; exact of_at strChars_is (.chars .plain)
 theorem hostStr_ret {s : String} : Yields "HostStr" [.str] .str [.str s] (.str s) := ret1 fun _ r => by cases r with | str => exact of_at hostStr_is .str
 theorem hostChar_ret {n : Nat} : Yields "HostChar" [.rune] .rune [.chr n] (.chr n) := ret1 fun _ r => by cases r with | rune => exact of_at hostChar_is .rune
+theorem isStr_ret {s : String} : Yields "IsStr" [.str] .bool [.str s] (.bool true) := ret1 fun _ r => by cases r with | str => exact of_at isStr_is .bool
+theorem isChar_ret {n : Nat} : Yields "IsChar" [.rune] .bool [.chr n] (.bool true) := ret1 fun _ r => by cases r with | rune => exact of_at isChar_is .bool
 theorem isEmpty_ret {cs : List Nat} : Yields "Chars.IsEmpty" [.chars] .bool [.chars cs] (.bool cs.isEmpty) := ret1 fun _ r => by
   cases r with | @chars ds _ l => refine of_at (isEmpty_is l) ?_; rw [show (ds.map (·.toNat)).isEmpty = decide (ds = []) by cases ds <;> rfl]; exact .bool
 theorem head_ret {c : Nat} {cs : List Nat} (hz : 4 * (c :: cs).length < 1152921504606846976) : Yields "Chars.Head" [.chars] .rune [.chars (c :: cs)] (.chr c) := ret1 fun _ r => by

@@ -146,30 +146,56 @@ export function arrayOfList<A, B>(xs: List<A>, f: (a: A) => B): B[] {
   return out;
 }
 
-// What a host function returns is checked where it is called: a value of the wrong type is an error, not an answer.
-function hostFail(want: string, v: unknown): never {
-  throw new TypeError(`a callback's result: expected ${want}, got ${typeof v}: ${String(v).slice(0, 80)}`);
-}
-export function hostNat(v: bigint): bigint { return typeof v === "bigint" && v >= 0n ? v : hostFail("a bigint, not negative", v); }
-export function hostInt(v: bigint): bigint { return typeof v === "bigint" ? v : hostFail("a bigint", v); }
-export function hostBool(v: boolean): boolean { return typeof v === "boolean" ? v : hostFail("a boolean", v); }
-export function hostStr(v: string): string {
-  if (typeof v !== "string") return hostFail("a string", v);
+// Whether something is what its type says. What a caller passes is checked where it comes in, and what a host function returns
+// where it is called: a value of the wrong type is an error, not an answer.
+export function isNat(v: unknown): boolean { return typeof v === "bigint" && v >= 0n; }
+export function isInt(v: unknown): boolean { return typeof v === "bigint"; }
+export function isBool(v: unknown): boolean { return typeof v === "boolean"; }
+export function isStr(v: unknown): boolean {
+  if (typeof v !== "string") return false;
   let i = 0;
   while (i < v.length) {
     const c = v.codePointAt(i)!;
-    if (c >= 0xd800 && c <= 0xdfff) return hostFail("a string without half surrogate pairs", v);
+    if (c >= 0xd800 && c <= 0xdfff) return false;
     i = i + (c > 0xffff ? 2 : 1);
   }
-  return v;
+  return true;
 }
-export function hostChar(v: number): number {
-  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 0x10ffff && (v < 0xd800 || v > 0xdfff) ? v : hostFail("a character's number", v);
+export function isChar(v: unknown): boolean {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 0x10ffff && (v < 0xd800 || v > 0xdfff);
 }
-function hostU(max: number, v: number): number {
-  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max ? v : hostFail("a number from 0 to " + String(max), v);
+function isU(max: number, v: unknown): boolean { return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max; }
+export function isU8(v: unknown): boolean { return isU(0xff, v); }
+export function isU16(v: unknown): boolean { return isU(0xffff, v); }
+export function isU32(v: unknown): boolean { return isU(0xffffffff, v); }
+export function isU64(v: unknown): boolean { return typeof v === "bigint" && v >= 0n && v < 0x10000000000000000n; }
+
+export function refused(place: string, want: string, v: unknown): never {
+  let got: string = typeof v;
+  if (v === null) {
+    got = "null";
+  } else if (typeof v === "string") {
+    got = `string: ${JSON.stringify(v.slice(0, 80))}`;
+  } else if (typeof v === "object") {
+    got = Array.isArray(v) ? "an array" : "an object";
+    try {
+      const text = JSON.stringify(v, (_, x) => typeof x === "bigint" ? `${x}n` : x === undefined ? "undefined" : x);
+      got += `: ${text.length > 80 ? `${text.slice(0, 80)}…` : text}`;
+    } catch {
+      // (it has no JSON)
+    }
+  } else if (v !== undefined) {
+    got += `: ${String(v).slice(0, 80)}`;
+  }
+  throw new TypeError(`${place}: expected ${want}, got ${got}`);
 }
-export function hostU8(v: number): number { return hostU(0xff, v); }
-export function hostU16(v: number): number { return hostU(0xffff, v); }
-export function hostU32(v: number): number { return hostU(0xffffffff, v); }
-export function hostU64(v: bigint): bigint { return typeof v === "bigint" && v >= 0n && v < 0x10000000000000000n ? v : hostFail("a bigint of 64 bits, not negative", v); }
+function hostFail(want: string, v: unknown): never { return refused("a callback's result", want, v); }
+export function hostNat(v: bigint): bigint { return isNat(v) ? v : hostFail("a bigint, not negative", v); }
+export function hostInt(v: bigint): bigint { return isInt(v) ? v : hostFail("a bigint", v); }
+export function hostBool(v: boolean): boolean { return isBool(v) ? v : hostFail("a boolean", v); }
+export function hostStr(v: string): string { return isStr(v) ? v : hostFail("a string without half surrogate pairs", v); }
+export function hostChar(v: number): number { return isChar(v) ? v : hostFail("a character's number", v); }
+export function hostU8(v: number): number { return isU8(v) ? v : hostFail("a number from 0 to 255", v); }
+export function hostU16(v: number): number { return isU16(v) ? v : hostFail("a number from 0 to 65535", v); }
+export function hostU32(v: number): number { return isU32(v) ? v : hostFail("a number from 0 to 4294967295", v); }
+export function hostU64(v: bigint): bigint { return isU64(v) ? v : hostFail("a bigint of 64 bits, not negative", v); }

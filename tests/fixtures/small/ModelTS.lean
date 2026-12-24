@@ -173,6 +173,7 @@ def chosen : List String := [
   "return typeof h;",
   "let x: bigint; const t: string = typeof x; x = a; return t;",
   "return Number.isInteger(c) !== Number.isInteger(s);",
+  "return Array.isArray(xs) !== Array.isArray(a);",
   "const ys = [c] as number[]; ys.push(1); return ys;",
   "const ys = [c]; ys.push(2); let x: number; x = ys.length; ys[0] = x; return ys;",
   "return twice(b) - a;",

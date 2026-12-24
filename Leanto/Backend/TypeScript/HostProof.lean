@@ -13,43 +13,45 @@ attribute [local instance] jsLang
 variable {h : Nat → List Val → Option Val}
 
 /-- `typeof x === "number"` -/
+theorem type_is {M ρ e v} {t : String} (hx : Evals M ρ e v) (ht : v.type = t) (h : t.toList.map (·.toNat) = TSString.enc t.toList) :
+    Evals M ρ (.bin "===" (.typeof e) (.str t)) (.bool true) :=
+  ev_op (ev_typeof hx) ev_str (by rw [ht, h]; simp [binop, strictEq, Res.bind]) (by decide) (by decide)
 theorem is_type {M ρ x v} {t : String} (hx : List.lookup x ρ = some v) (ht : v.type = t) (h : t.toList.map (·.toNat) = TSString.enc t.toList) :
-    Evals M ρ (.bin "===" (.typeof (.id x)) (.str t)) (.bool true) :=
-  ev_op (ev_typeof (ev_id hx)) ev_str (by rw [ht, h]; simp [binop, strictEq, Res.bind]) (by decide) (by decide)
+    Evals M ρ (.bin "===" (.typeof (.id x)) (.str t)) (.bool true) := type_is (ev_id hx) ht h
 theorem is_num {M ρ x} {n : Nat} (hx : List.lookup x ρ = some (.num n)) : Evals M ρ (.bin "===" (.typeof (.id x)) (.str "number")) (.bool true) :=
   is_type hx rfl (by decide)
 theorem big_ge (n : Nat) : binop ">=" (.big n) (.big (0 : Nat)) = .ok (.bool true) := by simp [binop]
-theorem hostNat_rt (n : Nat) : Calls (rtModule h) "hostNat" [.big n] (.big n) := by
+theorem isNat_rt (n : Nat) : Calls (rtModule h) "isNat" [.big n] (.bool true) := by
   enter
-  exact runs_ret (ev_condT (ev_andT (is_type rfl rfl (by decide)) (ev_op (ev_id rfl) ev_big (big_ge n) (by decide) (by decide))) (ev_id rfl))
-theorem hostInt_rt (i : Int) : Calls (rtModule h) "hostInt" [.big i] (.big i) := by
-  enter; exact runs_ret (ev_condT (is_type rfl rfl (by decide)) (ev_id rfl))
-theorem hostBool_rt (b : Bool) : Calls (rtModule h) "hostBool" [.bool b] (.bool b) := by
-  enter; exact runs_ret (ev_condT (is_type rfl rfl (by decide)) (ev_id rfl))
+  exact runs_ret (ev_andT (is_type rfl rfl (by decide)) (ev_op (ev_id rfl) ev_big (big_ge n) (by decide) (by decide)))
+theorem isInt_rt (i : Int) : Calls (rtModule h) "isInt" [.big i] (.bool true) := by
+  enter; exact runs_ret (is_type rfl rfl (by decide))
+theorem isBool_rt (b : Bool) : Calls (rtModule h) "isBool" [.bool b] (.bool true) := by
+  enter; exact runs_ret (is_type rfl rfl (by decide))
 /-- (`big_lt` is of any two numbers: with 2 ^ 64 in the place of one, a checker that isn't Lean's kernel counted up to it.) -/
-theorem hostU64_rt (n : Nat) (hn : n < 2 ^ 64) : Calls (rtModule h) "hostU64" [.big n] (.big n) := by
+theorem isU64_rt (n : Nat) (hn : n < 2 ^ 64) : Calls (rtModule h) "isU64" [.big n] (.bool true) := by
   enter
-  exact runs_ret (ev_condT (ev_andT (ev_andT (is_type rfl rfl (by decide)) (ev_op (ev_id rfl) ev_big (big_ge n) (by decide) (by decide)))
-    (ev_op (ev_id rfl) ev_big (by rw [big_lt, decide_eq_true (by omega)]) (by decide) (by decide))) (ev_id rfl))
+  exact runs_ret (ev_andT (ev_andT (is_type rfl rfl (by decide)) (ev_op (ev_id rfl) ev_big (big_ge n) (by decide) (by decide)))
+    (ev_op (ev_id rfl) ev_big (by rw [big_lt, decide_eq_true (by omega)]) (by decide) (by decide)))
 
 theorem num_le (a b : Nat) : binop "<=" (.num a) (.num b) = .ok (.bool (decide (a ≤ b))) := by simp [binop]
 
-theorem hostU_rt (max n : Nat) (hn : n ≤ max) : Calls (rtModule h) "hostU" [.num max, .num n] (.num n) := by
+theorem isU_rt (max n : Nat) (hn : n ≤ max) : Calls (rtModule h) "isU" [.num max, .num n] (.bool true) := by
   enter
-  refine runs_ret (ev_condT (ev_andT (ev_andT (ev_andT (is_num rfl) (ev_static rfl (evs_cons (ev_id rfl) evs_nil) (gives_eq rfl))) ?_) ?_) (ev_id rfl))
+  refine runs_ret (ev_andT (ev_andT (ev_andT (is_num rfl) (ev_static rfl (evs_cons (ev_id rfl) evs_nil) (gives_eq rfl))) ?_) ?_)
   · exact ev_op (ev_id rfl) (ev_num rfl) (by rw [num_ge]; rfl) (by decide) (by decide)
   · exact ev_op (ev_id rfl) (ev_id rfl) (by rw [num_le, decide_eq_true hn]) (by decide) (by decide)
-theorem hostU8_rt (n : Nat) (hn : n < 2 ^ 8) : Calls (rtModule h) "hostU8" [.num n] (.num n) := by
-  enter; exact runs_ret (ev_own rfl (evs_cons (ev_num rfl) (evs_cons (ev_id rfl) evs_nil)) (hostU_rt 255 n (by omega)))
-theorem hostU16_rt (n : Nat) (hn : n < 2 ^ 16) : Calls (rtModule h) "hostU16" [.num n] (.num n) := by
-  enter; exact runs_ret (ev_own rfl (evs_cons (ev_num rfl) (evs_cons (ev_id rfl) evs_nil)) (hostU_rt 65535 n (by omega)))
-theorem hostU32_rt (n : Nat) (hn : n < 2 ^ 32) : Calls (rtModule h) "hostU32" [.num n] (.num n) := by
-  enter; exact runs_ret (ev_own rfl (evs_cons (ev_num rfl) (evs_cons (ev_id rfl) evs_nil)) (hostU_rt 4294967295 n (by omega)))
+theorem isU8_rt (n : Nat) (hn : n < 2 ^ 8) : Calls (rtModule h) "isU8" [.num n] (.bool true) := by
+  enter; exact runs_ret (ev_own rfl (evs_cons (ev_num rfl) (evs_cons (ev_id rfl) evs_nil)) (isU_rt 255 n (by omega)))
+theorem isU16_rt (n : Nat) (hn : n < 2 ^ 16) : Calls (rtModule h) "isU16" [.num n] (.bool true) := by
+  enter; exact runs_ret (ev_own rfl (evs_cons (ev_num rfl) (evs_cons (ev_id rfl) evs_nil)) (isU_rt 65535 n (by omega)))
+theorem isU32_rt (n : Nat) (hn : n < 2 ^ 32) : Calls (rtModule h) "isU32" [.num n] (.bool true) := by
+  enter; exact runs_ret (ev_own rfl (evs_cons (ev_num rfl) (evs_cons (ev_id rfl) evs_nil)) (isU_rt 4294967295 n (by omega)))
 
-theorem hostChar_rt (n : Nat) (hn : n.isValidChar) : Calls (rtModule h) "hostChar" [.num n] (.num n) := by
+theorem isChar_rt (n : Nat) (hn : n.isValidChar) : Calls (rtModule h) "isChar" [.num n] (.bool true) := by
   have hn : n < 55296 ∨ 57343 < n ∧ n < 1114112 := hn
   enter
-  refine runs_ret (ev_condT (ev_andT (ev_andT (ev_andT (ev_andT (is_num rfl) (ev_static rfl (evs_cons (ev_id rfl) evs_nil) (gives_eq rfl))) ?_) ?_) ?_) (ev_id rfl))
+  refine runs_ret (ev_andT (ev_andT (ev_andT (ev_andT (is_num rfl) (ev_static rfl (evs_cons (ev_id rfl) evs_nil) (gives_eq rfl))) ?_) ?_) ?_)
   · exact ev_op (ev_id rfl) (ev_num rfl) (by rw [num_ge]; rfl) (by decide) (by decide)
   · exact ev_op (ev_id rfl) (ev_num rfl) (by rw [num_le, decide_eq_true (by omega)]) (by decide) (by decide)
   · by_cases h1 : n < 55296
@@ -60,7 +62,7 @@ theorem hostChar_rt (n : Nat) (hn : n.isValidChar) : Calls (rtModule h) "hostCha
 theorem same_type {u} : binop "!==" (.str ((Val.type (.str u)).toList.map (·.toNat))) (.str (TSString.enc (Val.type (.str u)).toList)) = .ok (.bool false) := by
   rw [show (Val.type (.str u)).toList.map (·.toNat) = TSString.enc (Val.type (.str u)).toList from (by decide : "string".toList.map (·.toNat) = TSString.enc "string".toList)]
   simp [binop, strictEq, Res.bind]
-theorem hostStr_rt (l : List Char) : Calls (rtModule h) "hostStr" [.str (TSString.enc l)] (.str (TSString.enc l)) := by
+theorem isStr_rt (l : List Char) : Calls (rtModule h) "isStr" [.str (TSString.enc l)] (.bool true) := by
   enter
   refine runs_ifF (ev_op (ev_typeof (ev_id rfl)) ev_str (r := .bool false) same_type (by decide) (by decide)) (runs_let (ev_num rfl) ?_)
   by_cases hl : (TSString.enc l).length ≤ maxLen
@@ -68,13 +70,13 @@ theorem hostStr_rt (l : List Char) : Calls (rtModule h) "hostStr" [.str (TSStrin
     exact runs_while_long fun _ => ev_op_long (by decide) (by decide) (ev_id rfl) fun _ =>
       ev_mem (ev_id rfl) (by simp only [member, length, ite_true, hl, ite_false]; exact .inr rfl)
   suffices ∀ (b a : List Char), l = a ++ b → Runs (rtModule h) [("i", .num (TSString.enc a).length), ("v", .str (TSString.enc l))] _
-      (.ret (.str (TSString.enc l))) from this l [] rfl
+      (.ret (.bool true)) from this l [] rfl
   intro b
   induction b with
   | nil =>
     intro a e
     rw [List.append_nil] at e; subst e
-    exact runs_done (ev_op (ev_id rfl) (ev_len rfl) (by rw [num_lt, decide_eq_false (Nat.lt_irrefl _)]) (by decide) (by decide)) (runs_ret (ev_id rfl))
+    exact runs_done (ev_op (ev_id rfl) (ev_len rfl) (by rw [num_lt, decide_eq_false (Nat.lt_irrefl _)]) (by decide) (by decide)) (runs_ret ev_bool)
   | cons c b ih =>
     intro a e
     have hu : TSString.enc l = TSString.enc a ++ (TSString.encCP c.val.toNat ++ TSString.enc b) := by rw [e, enc_append, TSString.enc_cons]
@@ -94,6 +96,18 @@ theorem hostStr_rt (l : List Char) : Calls (rtModule h) "hostStr" [.str (TSStrin
     · have := ih (a ++ [c]) (by simp [e])
       rw [enc_append, List.length_append, TSString.enc_cons, List.length_append, hc] at this
       exact this
+
+/-- What a check lets through is what it gives back. -/
+macro "host_is " t:term : tactic => `(tactic| (enter; exact runs_ret (ev_condT (ev_own rfl (evs_cons (ev_id rfl) evs_nil) $t) (ev_id rfl))))
+theorem hostNat_rt (n : Nat) : Calls (rtModule h) "hostNat" [.big n] (.big n) := by host_is (isNat_rt n)
+theorem hostInt_rt (i : Int) : Calls (rtModule h) "hostInt" [.big i] (.big i) := by host_is (isInt_rt i)
+theorem hostBool_rt (b : Bool) : Calls (rtModule h) "hostBool" [.bool b] (.bool b) := by host_is (isBool_rt b)
+theorem hostStr_rt (l : List Char) : Calls (rtModule h) "hostStr" [.str (TSString.enc l)] (.str (TSString.enc l)) := by host_is (isStr_rt l)
+theorem hostChar_rt (n : Nat) (hn : n.isValidChar) : Calls (rtModule h) "hostChar" [.num n] (.num n) := by host_is (isChar_rt n hn)
+theorem hostU8_rt (n : Nat) (hn : n < 2 ^ 8) : Calls (rtModule h) "hostU8" [.num n] (.num n) := by host_is (isU8_rt n hn)
+theorem hostU16_rt (n : Nat) (hn : n < 2 ^ 16) : Calls (rtModule h) "hostU16" [.num n] (.num n) := by host_is (isU16_rt n hn)
+theorem hostU32_rt (n : Nat) (hn : n < 2 ^ 32) : Calls (rtModule h) "hostU32" [.num n] (.num n) := by host_is (isU32_rt n hn)
+theorem hostU64_rt (n : Nat) (hn : n < 2 ^ 64) : Calls (rtModule h) "hostU64" [.big n] (.big n) := by host_is (isU64_rt n hn)
 
 /-- A check gives back what is of its type. -/
 theorem host_same [JHost] {D r c v w u} (hc : hostCheck r = some c) (hr : Rep D r v w) (s : Same w u) : Calls (rtModule h) c [u] u := by

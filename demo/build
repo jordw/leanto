@@ -63,8 +63,8 @@ def sample(path, start, end):
     m = re.search(rf"^[ ]*{start}.*?{end}", text, re.S | re.M)
     assert m, f"split/{path}: no {start!r} … {end!r}"
     return textwrap.dedent(m.group(0)).strip("\n")
-samples = [("TypeScript", sample("ts/**/SplitBill.ts", r"/\*\* Split", r"\Z")), ("Python", sample("py/**/split_bill.py", "def _split_core", r"\Z")),
-           ("Ruby", sample("rb/**/split_bill.rb", "# Split", r"def split_host[^\n]*")), ("Go", sample("go/**/splitbill.go", "// Split", r"\Z")),
+samples = [("TypeScript", sample("ts/**/SplitBill.ts", r"/\*\* `split`", r"\Z")), ("Python", sample("py/**/split_bill.py", "def _split_core", r"\Z")),
+           ("Ruby", sample("rb/**/split_bill.rb", "# Split", r"def split_host[^\n]*")), ("Go", sample("go/**/splitbill.go", "// SplitCore", r"\Z")),
            ("Java", sample("java/**/SplitBill.java", r"/\*\* Split", r"\n(?=\}\s*\Z)")), ("Rust", sample("rs/**/split_bill.rs", "/// Split", r"\Z"))]
 claims = {
     "billing": "Refunds stay within payments. The app still has to authenticate the customer and serialize concurrent requests.",
@@ -137,7 +137,7 @@ CODE = {
         "No two nodes ever choose different values.", "Specs/Paxos.lean", "^def agreement ::→ v = w"),
     "orset": ("Examples/ORSet.lean", "^@.leanto. def State.merge::removed := a.removed", (TS + "ORSet.ts", "^export function State_mergeCore|^export function State_merge::^}"),
         "Replicas can merge in any order and end up with the same set.", "Specs/ORSet.lean", "^def mergeComm::^def mergeAssoc"),
-    "flags": ("Examples/FeatureFlags.lean", "^@.leanto. def bucket::^  bucket flag userId < percent", (TS + "FeatureFlags.ts", "^export function bucket::^  return bucket.flag, userId. < percent;\\n}"),
+    "flags": ("Examples/FeatureFlags.lean", "^@.leanto. def bucket::^  bucket flag userId < percent", (TS + "FeatureFlags.ts", "^export function bucketCore::^  return bucketCore.flag, userId. < percent;\\n}"),
         "Raising the percentage never takes the feature away from anyone.", "Specs/FeatureFlags.lean", "^def monotone ::userId q = true"),
     "money": ("Examples/Money.lean", "^@.leanto. def format::^  sign", (TS + "Money.ts", "^export function format::^}"),
         "Every formatted amount parses back to the same number of cents.", "Specs/Money.lean", "^def roundTrip::some x"),

@@ -618,11 +618,22 @@ catch. In Go and Rust it ends the whole process, and neither `recover` nor
 `catch_unwind` stops that, so limit what a user can pass to such a function.
 It also takes for granted that arguments are of the declared types, that a
 function you pass in returns what the Lean one does, and that nothing has
-replaced the language's own functions. An exported function checks most
-arguments (TypeScript's doesn't, and Go's doesn't look for an enum that is none
-of its constants or an interface that is nil); that such a check refuses everything it
-should is tested, not proved. In Go, code of yours that changes a slice after
-passing it in, or after getting it back, isn't covered.
+replaced the language's own functions.
+
+An exported function checks its arguments, and refuses one that isn't of its
+type: with an error in TypeScript, Python, Ruby and Java, and a panic in Go,
+where the compiler leaves only a few values to look for (an enum that is none of
+its constants, an interface that is nil, a string that isn't UTF-8, a rune that
+is no character). Rust's compiler leaves none. That a right argument gets
+through is proved; that every wrong one is refused is tested. Not looked at: the
+order and the sizes in a `Map` or `Set` that you built yourself, instead of with
+the runtime's functions, the elements of Go's `rt.Chars`, and a Go function that is nil.
+Looking takes time with the size of the argument, so TypeScript also exports
+each function without its checks, as `<name>Core`, and Go does for those that
+check. It is what another model's code calls, and its lists are linked lists.
+
+In Go, code of yours that changes a slice after passing it in, or after getting
+it back, isn't covered.
 
 The boundary is proved too. An exported function whose signature holds a
 list keeps core types inside (under `<Name>Core` / `<name>Core`), and gen

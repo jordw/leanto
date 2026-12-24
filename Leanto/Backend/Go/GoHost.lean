@@ -1,4 +1,5 @@
 import Leanto.Backend.Go.GoFile
+import Leanto.Backend.Go.GoChecksProof
 import Leanto.Backend.Host
 /-!
 # What a call of a function in a file gives
@@ -172,26 +173,70 @@ theorem text_ok [J0 : JHost] [O : Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' 
 /-! ## What the host calls
 
 An exported function that takes or gives lists is written twice more: as the host's twin, which Lean has too
-(Leanto/Frontend/HostTwin.lean), and under its own name as a call of the twin. -/
+(Leanto/Frontend/HostTwin.lean), and under its own name as checks of its arguments and a call of the twin. One with other arguments to
+check is written once more, as those checks and a call of the function. -/
 
 def areIds : List String → List X → Bool
   | [], [] => true
   | x :: xs, .id y :: es => Names.same y x && areIds xs es
   | _, _ => false
-/-- `f` gives `t(…)` of what it was given. -/
-def isWrapper (fns : List Fun) (f t : String) : Bool :=
+/-- `if !isT(x) { panic(…) }`, for one of `ps`. -/
+def isCheck (T : Checkers) (ps : List (String × Ty)) : S → Bool
+  | .ifS (.un "!" q) [.run _] [] => ps.any fun (p, t) => match ask T t (.id p) with | some q' => sameX q q' | none => false
+  | _ => false
+/-- `f` gives `t(…)` of what it was given, of the types `ts`, after checks of it. -/
+def isWrapper (T : Checkers) (fns : List Fun) (f t : String) (ts : List Ty) : Bool :=
   match findN fns f, findN fns t with
-  | some g, some gt => g.params.length == gt.params.length && decide (g.params.map (·.1)).Nodup && !Names.has (g.params.map (·.1)) t && match g.body with
-    | [.ret (.call (.id t') es)] => Names.same t' t && areIds (g.params.map (·.1)) es
-    | _ => false
+  | some g, some gt =>
+    let ps := g.params.map (·.1)
+    g.params.length == gt.params.length && decide ps.Nodup && !Names.has ps t && ps.all (fun p => !Names.has (builtins ++ T.map (·.2)) p) && match g.body.reverse with
+      | .ret (.call (.id t') es) :: cs => Names.same t' t && areIds ps es && cs.reverse.all (isCheck T (ps.zip ts))
+      | _ => false
   | _, _ => false
-/-- Each of the wrappers `l` is one: its name, and its twin's. -/
-def areWrappers (fns : List Fun) : List (String × String) → Bool
+/-- Each function of `T` is one of the file's, and asks for its type. -/
+def checkersOK (W : Tree.W) (T : Checkers) (fns : List Fun) : Bool := T.all fun p => match findN fns p.2, checkBody W T p.1 with
+  | some g, some b => (match g.params with | [(x, _)] => Names.same x "v" | _ => false) && oneSs g.body b && !Names.same p.2 "v" && !Names.same p.2 "i"
+  | _, _ => false
+def eachWrapper (T : Checkers) (fns : List Fun) : List (String × String × List Ty) → Bool
   | [] => true
-  | (f, t) :: l => isWrapper fns f t && areWrappers fns l
-theorem areWrappers.head {fns f t l} (h : areWrappers fns ((f, t) :: l) = true) : isWrapper fns f t = true := (Bool.and_eq_true _ _ ▸ h : _ ∧ _).1
-theorem areWrappers.tail {fns x l} (h : areWrappers fns (x :: l) = true) : areWrappers fns l = true := by
-  obtain ⟨f, t⟩ := x; exact (Bool.and_eq_true _ _ ▸ h : _ ∧ _).2
+  | (f, t, ts) :: l => isWrapper T fns f t ts && eachWrapper T fns l
+/-- Each of the wrappers `l` is one: its name, that of what it calls, and the types of its arguments. -/
+def areWrappers (W : Tree.W) (T : Checkers) (fns : List Fun) (l : List (String × String × List Ty)) : Bool := checkersOK W T fns && eachWrapper T fns l
+theorem areWrappers.head {W T fns f t ts l} (h : areWrappers W T fns ((f, t, ts) :: l) = true) : checkersOK W T fns = true ∧ isWrapper T fns f t ts = true := by
+  simp only [areWrappers, eachWrapper, Bool.and_eq_true] at h; exact ⟨h.1, h.2.1⟩
+theorem areWrappers.tail {W T fns x l} (h : areWrappers W T fns (x :: l) = true) : areWrappers W T fns l = true := by
+  obtain ⟨f, t, ts⟩ := x; simp only [areWrappers, eachWrapper, Bool.and_eq_true] at h ⊢; exact ⟨h.1, h.2.2⟩
+
+theorem checked_of {W : Tree.W} {T : Checkers} {fns : List Fun} {h} (hW : W.ok = true) (hN : (builtins ++ fns.map Fun.name).Nodup) (hT : checkersOK W T fns = true) : Checked W T ⟨fns, h⟩ := by
+  refine ⟨hW, absent hN, fun p hp => ?_⟩
+  have := List.all_eq_true.1 hT p hp
+  split at this
+  case h_2 => cases this
+  rename_i g b hg hb
+  simp only [findN_eq] at hg
+  simp only [Bool.and_eq_true, Bool.not_eq_true', Names.same_eq, beq_eq_false_iff_ne] at this
+  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := this
+  refine ⟨g, b, hg, ?_, hb, oneSs_eq h2, h3, h4⟩
+  split at h1
+  · rename_i e; rw [e, List.map_cons, eq_of_beq h1]; rfl
+  · cases h1
+theorem checks_pass {W : Tree.W} {T : Checkers} {M : Module} {σ : Model.Env} (H : Checked W T M) (hσ : Apart T σ) {ps : List (String × Ty)} (hp : ∀ p ∈ ps, ∃ w v, σ.lookup p.1 = some v ∧ Same W p.2 w v) {rest r} :
+    ∀ {cs : List S}, cs.all (isCheck T ps) = true → Gives (stmts · M σ rest) r → Gives (stmts · M σ (cs ++ rest)) r
+  | [], _, h => h
+  | c :: cs, hc, h => by
+    simp only [List.all_cons, Bool.and_eq_true] at hc
+    obtain ⟨h1, h2⟩ := hc
+    unfold isCheck at h1
+    split at h1
+    case h_2 => cases h1
+    obtain ⟨⟨p, t⟩, hm, h1⟩ := List.any_eq_true.1 h1
+    dsimp only at h1
+    split at h1
+    case h_2 => cases h1
+    rename_i q' hq
+    have e := sameX_eq h1; subst e
+    obtain ⟨w, v, hl, hs⟩ := hp _ hm
+    exact ss_next (run_ifF (fun _ _ _ h => by cases h) (ev_not (b := true) (H.passes hs hq hσ (ev_var hl hs.held)))) (checks_pass H hσ hp h2 h)
 
 theorem ids_ev {M : Module} {σ : Model.Env} : ∀ {ps : List String} {es vs}, areIds ps es = true → ps.length = vs.length → (∀ p ∈ ps.zip vs, σ.lookup p.1 = some p.2) → (vs.mapM Model.held = some vs) →
     ∃ n, evals n M σ es = some vs
@@ -211,49 +256,64 @@ theorem ids_ev {M : Module} {σ : Model.Env} : ∀ {ps : List String} {es vs}, a
 theorem ids_plain : ∀ {ps : List String} {es}, areIds ps es = true → es.any isDots = false
   | [], [], _ => rfl
   | _ :: _, .id _ :: es, h => by simp only [areIds, Bool.and_eq_true] at h; simp only [List.any_cons, isDots, ids_plain h.2, Bool.or_self]
-/-- What the twin `t` gives, `f` gives. -/
-theorem wrapped_ok [J0 : JHost] {D : Types} {W : Tree.W} {fns : List Fun} {h : Nat → List Val → Option Val} {ts r vs v f t} (hw : isWrapper fns f t = true)
+/-- What `t` gives, `f` gives. -/
+theorem wrapped_ok [J0 : JHost] {D : Types} {W : Tree.W} {T : Checkers} {fns : List Fun} {h : Nat → List Val → Option Val} (hW : W.ok = true) (hN : (builtins ++ fns.map Fun.name).Nodup) {ts r vs v f t}
+    (hw : checkersOK W T fns = true ∧ isWrapper T fns f t ts = true)
     (H : ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ t us) u) :
     ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ f us) u := by
   intro us hu
   obtain ⟨u, hv, hc⟩ := H us hu
   obtain ⟨ws, _, hs⟩ := hu
   refine ⟨u, hv, ?_⟩
+  obtain ⟨hT, hw⟩ := hw
+  have CK := checked_of (h := h) hW hN hT
   unfold isWrapper at hw; simp only [findN_eq] at hw; split at hw
   case h_2 => cases hw
   rename_i g gt hf ht
-  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, Names.has_eq, List.contains_eq_mem, decide_eq_false_iff_not, beq_iff_eq] at hw
-  obtain ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ := hw
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, Names.has_eq, List.contains_eq_mem, decide_eq_false_iff_not, beq_iff_eq, List.all_eq_true (p := fun p => !decide (p ∈ builtins ++ T.map (·.2)))] at hw
+  obtain ⟨⟨⟨⟨h0, h1⟩, h2⟩, h4⟩, h3⟩ := hw
   split at h3
   case h_2 => cases h3
-  rename_i t' es hb
+  rename_i t' es cs hbody
   simp only [Bool.and_eq_true] at h3
-  have e := same_names h3.1; subst e
+  obtain ⟨⟨h3, h5⟩, h6⟩ := h3
+  have e := same_names h3; subst e
+  have hbody : g.body = cs.reverse ++ [.ret (.call (.id t') es)] := by rw [← List.reverse_reverse g.body, hbody, List.reverse_cons]
   obtain ⟨_, _, sw⟩ := hv
-  have held := SameL.held (show SameL W ts ws us from hs)
-  obtain ⟨n, hc⟩ := hc
-  -- the twin takes as many
+  have hs : SameL W ts ws us := hs
+  have held := SameL.held hs
+  -- the other takes as many
   have hl : (g.params.map (·.1)).length = us.length := by
+    obtain ⟨n, hc⟩ := hc
     have hc := hc (n + 1) (by omega)
     simp only [Model.call, ht] at hc
     split at hc
     · cases hc
     · rename_i e; simp only [Decidable.not_not] at e; rw [List.length_map, h0, e]
   have hz : ((g.params.map (·.1)).zip us).map (·.1) = g.params.map (·.1) := zip_names hl
-  obtain ⟨m, hm⟩ := ids_ev (M := ⟨fns, h⟩) (σ := ((g.params.map (·.1)).zip us).reverse) h3.2 hl
-    (fun p hp => lookup_of_mem (by rw [List.map_reverse, hz]; exact (List.reverse_perm _).nodup_iff.2 h1) (List.mem_reverse.2 hp)) held
-  have nt : ((g.params.map (·.1)).zip us).reverse.lookup t' = none :=
-    look_none (by rw [List.map_reverse, List.mem_reverse, hz]; exact h2)
-  have hm := (once_gives (n := m) (fun n => (up (M := ⟨fns, h⟩) n).evs _ _) hm)
-  obtain ⟨m, hm⟩ := hm
-  have a := hm (max m n) (by omega); have b := hc (max m n) (by omega)
-  dsimp only at a b
+  have look : ∀ p ∈ (g.params.map (·.1)).zip us, ((g.params.map (·.1)).zip us).reverse.lookup p.1 = some p.2 := fun p hp =>
+    lookup_of_mem (by rw [List.map_reverse, hz]; exact (List.reverse_perm _).nodup_iff.2 h1) (List.mem_reverse.2 hp)
+  obtain ⟨m, hm⟩ := ids_ev (M := ⟨fns, h⟩) h5 hl look held
+  have hm : EvalsL ⟨fns, h⟩ ((g.params.map (·.1)).zip us).reverse es us := once_gives (n := m) (fun n => (up (M := ⟨fns, h⟩) n).evs _ _) hm
+  have nt : ∀ {y}, y ∉ g.params.map (·.1) → ((g.params.map (·.1)).zip us).reverse.lookup y = none := fun hy =>
+    look_none (by rw [List.map_reverse, List.mem_reverse, hz]; exact hy)
+  have ap : Apart T ((g.params.map (·.1)).zip us).reverse :=
+    ⟨fun b hb => nt fun hy => by have := h4 b hy; exact this (List.mem_append_left _ hb),
+      fun p hp => nt fun hy => by have := h4 _ hy; exact this (List.mem_append_right _ (List.mem_map_of_mem hp))⟩
   have hs' : (fns.find? (·.name == t')).isSome = true := by rw [ht]; rfl
-  have ev : eval (max m n + 1) ⟨fns, h⟩ ((g.params.map (·.1)).zip us).reverse (.call (.id t') es) = some u := by
-    rw [eval_call (ids_plain h3.2), a, Option.bind_some, callId.eq_def]
-    simp only [nt, hs', ite_true, held, Option.bind_some, b]
-  refine once_gives (n := max m n + 4) (fun n => (up n).cl _ _) ?_
+  have ev : Evals ⟨fns, h⟩ ((g.params.map (·.1)).zip us).reverse (.call (.id t') es) u := ev_call hm.dots hm (hc.imp fun n hc k hk => by
+    have := hc k hk; dsimp only at this ⊢; simp only [callId, nt h2, hs', ite_true, held, Option.bind_some, this])
+  have go : Gives (stmts · ⟨fns, h⟩ ((g.params.map (·.1)).zip us).reverse g.body) (.ret u) := by
+    rw [hbody]
+    refine checks_pass CK ap (ps := (g.params.map (·.1)).zip ts) (fun p hp => ?_) h6 (gives_one (run_ret ev (Same.held sw)))
+    obtain ⟨k, hk⟩ := List.getElem?_of_mem hp
+    obtain ⟨hk1, hk2⟩ := List.getElem?_zip_eq_some.1 hk
+    obtain ⟨w, x, _, hx, s⟩ := sameL_get hs hk2
+    exact ⟨w, x, look (p.1, x) (List.mem_of_getElem? (List.getElem?_zip_eq_some.2 ⟨hk1, hx⟩)), s⟩
+  obtain ⟨m, hm⟩ := go
+  refine ⟨m + 1, fun k hk => ?_⟩
+  obtain ⟨k, rfl⟩ : ∃ i, k = i + 1 := ⟨k - 1, by omega⟩
+  have hm := hm k (by omega); dsimp only at hm ⊢
   simp only [Model.call, hf]
-  rw [ite_eq_right (by simpa using hl), hb]
-  simp only [stmts, stmt, ev, Option.bind_some, Same.held sw, Option.map_some]
+  rw [ite_eq_right (by simpa using hl), hm]
 end Leanto.Backend.Go.Tree

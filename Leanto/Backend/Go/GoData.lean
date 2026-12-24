@@ -35,7 +35,7 @@ def W.okData (W : W) (l : String) (d : Data) : Bool :=
 def W.ok (W : W) : Bool := W.field "head" == "Head" && W.field "tail" == "Tail" && W.types.list.all fun (l, d) => W.okData l d
 /-- The names, besides those of the file, that code uses: no variable has one. -/
 def builtins : List String :=
-  ["uint8", "uint16", "uint32", "uint64", "rune"] ++ (["NatOf", "IntOf", "NatFromString", "IntFromString", "Same", "Some", "HostStr", "HostChar", "StrChars",
+  ["uint8", "uint16", "uint32", "uint64", "rune"] ++ (["NatOf", "IntOf", "NatFromString", "IntFromString", "Same", "Some", "HostStr", "HostChar", "IsStr", "IsChar", "StrChars",
     "StrOfChars", "CharOfNat", "Len", "SetAt", "Push", "Append", "Slice", "OfList", "SliceOfChars", "ToList", "CharsOf", "Cons", "ConsChar", "PairOf",
     "Reverse", "ReverseOnto", "ReverseChars", "ReverseCharsOnto", "StrLt"].map ("rt." ++ ·))
 /-- Names that no variable has. -/

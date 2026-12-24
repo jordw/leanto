@@ -230,6 +230,12 @@ func ReverseCharsOnto(l, rest Chars) Chars {
 // SliceOfChars is some characters as a slice.
 func SliceOfChars(l Chars) []rune { return []rune(StrOfChars(l)) }
 
+// IsStr tells whether s is valid UTF-8, as Lean's strings are.
+func IsStr(s string) bool { return utf8.ValidString(s) }
+
+// IsChar tells whether c is a character: not every rune is one.
+func IsChar(c rune) bool { return c >= 0 && c <= 0x10FFFF && (c < 0xD800 || c > 0xDFFF) }
+
 // HostStr is what a host function returned as a string, refused if it is not valid UTF-8.
 func HostStr(s string) string {
 	if !utf8.ValidString(s) {

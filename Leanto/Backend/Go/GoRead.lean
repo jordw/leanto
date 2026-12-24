@@ -146,6 +146,8 @@ partial def stmt : R S := do
     line; eat "}"
     return .switch e (cs.map fun (ls, b) => (ls, none, named b)) (some (named d))
   | .word x =>
+    -- `panic("…")`: what comes of it isn't told
+    if x == "panic" && (← isSym "(" 1) then skip1; return .run (.call (.id "panic") (← parts (expr grammar) ")"))
     if ← isSym ":=" 1 then let x ← ident grammar; skip1; return .decl x "" (some (← expr grammar))
     if ← isSym "=" 1 then
       let x ← ident grammar

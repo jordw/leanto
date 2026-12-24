@@ -230,6 +230,12 @@ func stmt(s ast.Stmt) any {
 		if s.Init == nil && s.Tag != nil {
 			return cases(expr(s.Tag), s.Body, nil)
 		}
+	case *ast.ExprStmt:
+		if c, ok := s.X.(*ast.CallExpr); ok {
+			if f, ok := c.Fun.(*ast.Ident); ok && f.Name == "panic" {
+				return tree{"run", expr(c)}
+			}
+		}
 	case *ast.TypeSwitchStmt:
 		if s.Init != nil {
 			break

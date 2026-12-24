@@ -27,27 +27,32 @@ elab "written_functions" : term => do
   return X.quote.list (mkConst ``Func) (fs.map Func.quote)
 /-- The generated file's functions, … -/
 def own : List Func := written_functions
-def file : File := .mk own ["share", "owes"] []
+def file : File := .mk own ["shareCore", "share", "owesCore", "owes"] []
 /-- … with rt.ts. -/
 def ts : Leanto.Backend.TypeScript.Module := file.at fun _ _ => none
 
 def sigs : ToJS.Sigs := [("share", [.nat, .nat], .nat), ("owes", [.nat, .nat, .nat], .nat)]
 elab "sig_tree" : term => return toExpr (Names.Tree.ofList sigs)
 def cfg : ToJS.Cfg := { D := [], S := sigs, sigT := sig_tree, tyT := .leaf }
-def names := [("share", "share"), ("owes", "owes")]
+/-- `share` checks its arguments, and calls `shareCore`. -/
+def names := [("share", "shareCore"), ("owes", "owesCore")]
 theorem written : Linked cfg owes.small.prog file names :=
   .mk (by rfl) (written_upTo (k := 2) (by rfl) written_nil) .nil
 
+/-- No type of theirs needs a check of its own: rt.ts has those of numbers. -/
+theorem checks : checkersOK cfg.D [] file = true := by rfl
 theorem held {n : Nat} {u : Val} (h : Held cfg.D .nat (.nat n) u) : u = .big n := by
   obtain ⟨_, r, s⟩ := h; cases r; cases s; rfl
 theorem share_ts (total people : Nat) : Calls ts "share" [.big total, .big people] (.big (share total people)) := by
   letI : Oracle := ⟨fun _ _ => none⟩
-  obtain ⟨_, h, c⟩ := text_ok (C := cfg) trivial (HostFns.none _ _) (by rfl) written (f := "share") (n := "share") (vs := [.nat total, .nat people]) rfl (by rfl) rfl rfl (owes.small.share _ total people)
+  obtain ⟨_, h, c⟩ := wrapped_ok (w := "share") (by rfl) (by rfl) checks
+    (text_ok (C := cfg) trivial (HostFns.none _ _) (by rfl) written (f := "share") (n := "shareCore") (vs := [.nat total, .nat people]) rfl (by rfl) rfl rfl (owes.small.share _ total people)) (by rfl)
     _ ⟨_, .cons .nat (.cons .nat .nil), .cons .big (.cons .big .nil)⟩
   cases held h; exact c
 theorem owes_ts (total people i : Nat) : Calls ts "owes" [.big total, .big people, .big i] (.big (owes total people i)) := by
   letI : Oracle := ⟨fun _ _ => none⟩
-  obtain ⟨_, h, c⟩ := text_ok (C := cfg) trivial (HostFns.none _ _) (by rfl) written (f := "owes") (n := "owes") (vs := [.nat total, .nat people, .nat i]) rfl (by rfl) rfl rfl (owes.small.owes _ total people i)
+  obtain ⟨_, h, c⟩ := wrapped_ok (w := "owes") (by rfl) (by rfl) checks
+    (text_ok (C := cfg) trivial (HostFns.none _ _) (by rfl) written (f := "owes") (n := "owesCore") (vs := [.nat total, .nat people, .nat i]) rfl (by rfl) rfl rfl (owes.small.owes _ total people i)) (by rfl)
     _ ⟨_, .cons .nat (.cons .nat (.cons .nat .nil)), .cons .big (.cons .big (.cons .big .nil))⟩
   cases held h; exact c
 

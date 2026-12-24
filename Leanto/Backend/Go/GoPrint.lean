@@ -1,3 +1,4 @@
+import Leanto.Backend.Go.GoChecks
 import Leanto.Backend.TypeScript.TSPrint
 import Leanto.Backend.Go.GoOps
 import Leanto.Backend.Check.World
@@ -1163,7 +1164,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
   -- a type with a host twin prints as `<Name>Core`, its twin under its name
   let mirrorNamesB := mirrorNamesB ++ (st.twinTypes ++ st.coreTypes).eraseDups.filter (!mirrorNamesB.contains ·)
-  let wrappedB : List String := (st.fns.toList.filter fun f =>
+  let convB : List String := (st.fns.toList.filter fun f =>
     isExpB f && (f.sig.1 ++ [f.sig.2]).any (needsConvGo st allTysB mirrorsB)).map (·.name)
   let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
   let cfg := cfgOf st
@@ -1188,12 +1189,22 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   distinct "types" typeNames
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
+  -- what the host's arguments have to be asked about; a function with such an argument gets a wrapper that asks
+  let hostSig (f : Fn) : List Ty := (((st.twins.lookup f.name).bind fun tw => st.fns.toList.find? (·.name == tw)).getD f).sig.1
+  -- (without a twin the wrapper converts its arguments itself, and those aren't asked about: gen refuses such a function, tests print it)
+  let askable (f : Fn) (t : Ty) : Bool := (st.twins.lookup f.name).isSome || !needsConvGo st allTysB mirrorsB t
+  let known : Tree.W := ⟨.of (data.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d)), exported, exported, .of [], .of []⟩
+  let checked := Tree.toCheck known (TypeScript.walkTysB st ((st.fns.toList.filter fun f => isRoot f && !st.omitFns.contains f.name).flatMap fun f => (hostSig f).filter (askable f)))
+  let wrappedB : List String := (st.fns.toList.filter fun f => convB.contains f.name ||
+    isRoot f && (hostSig f).any fun t => askable f t && (Tree.ask (checked.map (·, "")) t Tree.vX).isSome).map (·.name)
   let mut fns : List (String × String) := []
   for f in st.fns do
     let n := if isRoot f && !wrappedB.contains f.name then exported f.name else if wrappedB.contains f.name then exported f.name ++ "Core" else uncap (camel f.name)
     fns := fns ++ [(f.name, freeName (reserved ++ typeNames ++ fns.map (·.2)) n)]
   let pubB := (st.fns.toList.filter fun f => wrappedB.contains f.name).foldl (fun acc f =>
     acc ++ [(f.name, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ acc.map (·.2)) (exported f.name))]) []
+  let checkers : Tree.Checkers := checked.foldl (init := []) fun (T : List (Ty × String)) t =>
+    T ++ [(t, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ pubB.map (·.2) ++ T.map (·.2) ++ ["v", "i"]) ("is" ++ TypeScript.checkedName t.key))]
   let convLinesB := convDeclsGo st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsGo st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
   let mut out := if convLinesB.isEmpty then "" else "\n" ++ "\n".intercalate convLinesB
   -- a twin whose function Go does not wrap (a list of characters is `rt.Chars` on both sides)
@@ -1202,7 +1213,9 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let ctorName (d : Data) (k : String) : String := d.base ++ exported k
   -- (an option's name is that of what it holds)
   let world : Check.World := { types := types'.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d), sigs := cfg.S, fns, field := exported,
-                               used := reserved ++ typeNames ++ fns.map (·.2) }
+                               used := reserved ++ typeNames ++ fns.map (·.2) ++ checkers.map (·.2), checkers
+                               wraps := st.fns.toList.filterMap fun f => do
+                                 return (← pubB.lookup f.name, ← fns.lookup ((st.twins.lookup f.name).getD f.name), hostSig f) }
   let idle := st.twins.filterMap fun (o, tw) => if wrappedB.contains o then none else some tw
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name && !idle.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
@@ -1213,9 +1226,9 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     let mut locals : List (String × String) := []
     for (x, _) in tys do
       unless locals.any (·.1 == x) do
-        locals := locals ++ [(x, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ locals.map (·.2)) x)]
+        locals := locals ++ [(x, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ checkers.map (·.2) ++ locals.map (·.2)) x)]
     let c : Ctx := { types := ("Bool", ⟨.bool, .bool, "bool", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns, tys, locals
-                     taken := typeNames ++ fns.map (·.2) ++ locals.map (·.2) }
+                     taken := typeNames ++ fns.map (·.2) ++ checkers.map (·.2) ++ locals.map (·.2) }
     let text : P String := do
       let body ← stmts c r fn.loop fn.body
       let body := if fn.loop then ["for {"] ++ inner body ++ ["}"] else body
@@ -1224,7 +1237,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     match text.run {} with
     | .ok (t, _) =>
       look world f.name fn (spaced t)
-      out := out ++ "\n" ++ comment (← TypeScript.fnDoc st roots f) ++ t
+      if !wrappedB.contains f.name then out := out ++ "\n" ++ comment (← TypeScript.fnDoc st roots f) ++ t
       if wrappedB.contains f.name then
         let toCoreName (ty : Ty) : String := match ty with
           | .data l => if mirrorsB.contains l then s!"{uncap (shortGoB l)}FromHost" else s!"toCore{TypeScript.convKeyB ty}"
@@ -1243,8 +1256,14 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
           | none => ret
         let pubN := (pubB.lookup f.name).getD coreN
         let psH := (fn.params.zip sigH.1).map fun (p, t) => s!"{(locals.lookup p).getD p} {t}"
-        out := out ++ s!"\nfunc {pubN}({", ".intercalate psH}) {sigH.2} \{\n\treturn {ret}\n}\n"
+        let body := Tree.guarded checkers (.ret (.id ret)) (fun p t => s!"{pubN}: {p}: expected {Tree.inWords known goText 4 t}")
+          (fn.params.map (fun p => (locals.lookup p).getD p) |>.zip (hostSig f) |>.filter (askable f ·.2))
+        out := out ++ "\n" ++ comment [if body.length > 1 then s!"{coreN} is {pubN}, without the checks of its arguments." else s!"{coreN} is {pubN}, on rt's lists."] ++ t
+        out := out ++ "\n" ++ comment (← TypeScript.fnDoc st roots f) ++ s!"func {pubN}({", ".intercalate psH}) {sigH.2} \{\n{Tree.showBody body}}\n"
     | .error e => throwError "{f.name}: {e}"
+  for (t, n) in checkers do
+    let some b := Tree.checkBody known checkers t | throwError "leanto can't check that something is a {t.key}"
+    out := out ++ "\n" ++ comment [s!"{n} tells whether v is {Tree.inWords known goText 4 t}."] ++ s!"func {n}(v {goText t}) bool \{\n{Tree.showBody b (((known.data t).map (·.args)).getD "")}}\n"
   out := String.join (ds.map ("\n" ++ ·.1)) ++ out
   let imp := if (out.splitOn "rt.").length > 1 then s!"\nimport \"{goModule}/rt\"\n" else ""
   let pub := (st.fns.toList.filter isRoot).map fun f => (f.name, ((pubB.lookup f.name) <|> (fns.lookup f.name)).get!, List.replicate f.sig.1.length "value")

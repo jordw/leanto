@@ -73,7 +73,7 @@
       <p>Three things could still give you a wrong answer. <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">The guide</a> has the details.</p>
     </div>
     <ul class="unproved">
-      <li><strong>Bad input.</strong> The proofs assume you pass the right types, and the generated TypeScript doesn’t check. Validate anything from a user or the network first.</li>
+      <li><strong>Bad input.</strong> The proofs are about arguments of the right types. The generated functions refuse any others, which we test but don’t prove. Whether a value makes sense, such as an amount within a limit, is for your code to check.</li>
       <li><strong>A language that doesn’t work the way we think.</strong> Lean can’t run JavaScript, so the proofs use <a href="https://github.com/jordw/leanto/blob/main/Leanto/Backend/TypeScript/HostTS.lean">our description of it</a>. To test each description, we run random programs in the real language and compare the answers.</li>
       <li><strong>A bug in leanto’s own code.</strong> The parser that reads the file back relies on tests, and so do our descriptions of what the small library that ships with your code uses, such as Rust’s big integers.</li>
     </ul>

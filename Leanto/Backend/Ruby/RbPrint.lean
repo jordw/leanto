@@ -746,7 +746,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
     let says ← TypeScript.fnDoc st roots f
     let doc := comment says
     let pubN := ((pubB.lookup f.name) <|> (shared.lookup f.name)).getD ""
-    let docUnchecked := comment (says.map fun l => if l == "  " ++ Contract.checksLine "rb" then "  " ++ Contract.uncheckedLine pubN else l)
+    let docUnchecked := comment (says.map fun l => if l == "  " ++ Contract.checksLine then "  " ++ Contract.uncheckedLine pubN else l)
     let text := text.run {}
     if let .ok ((_, core), _) := text then look world f.name fn ("\n".intercalate core)
     match text with

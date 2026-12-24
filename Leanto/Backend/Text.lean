@@ -183,6 +183,8 @@ structure Terms where
   /-- what `areWrappers` is given before the functions, from `known` and `W`; and what else `wrapped` asks, by name -/
   callsWith : Array Expr → Expr → Array Expr := fun _ _ => #[]
   callsAsk : List Name := []
+  /-- of `known`, what `textOk` has no need of -/
+  callsKnow : List Name := []
   /-- what else `textOk` asks about the file, by the names that it has there; from `known` and that the names are right -/
   facts : Array Expr → Expr → List (Name × Expr)
 
@@ -262,7 +264,8 @@ def prove (L : Of) (T : Terms) (cfg : ToJS.Cfg) (base kb : Name) (st : St) (root
   let facts := (`hM, mkApp3 (mkConst ``List.Mem.head [0]) tFns (toExpr T.fns) (toExpr (T.files.drop 1 |>.map (·.fns)))) :: T.facts (known.map (·.2)) hW
   let mut shared := []
   let mut batch : List TheoremVal := []
-  for (n, v) in facts, type in ← asks L.textOk file (facts.map (·.1)) do
+  let ours := file.filter (!T.callsKnow.contains ·.1)
+  for (n, v) in facts, type in ← asks L.textOk ours (facts.map (·.1)) do
     shared := (n, mkConst (rb ++ n)) :: shared
     batch := { name := rb ++ n, levelParams := [], type, value := v } :: batch
   -- the wrappers, all in one: what the names are is worked out once
@@ -294,7 +297,7 @@ def prove (L : Of) (T : Terms) (cfg : ToJS.Cfg) (base kb : Name) (st : St) (root
       let some n := T.fns.lookup x.f.name | return none
       let some sig := T.sigs.lookup x.f.name | return none
       let hg := found n; let hsig := found sig
-      let pf ← named L.textOk (file ++ shared ++ [(`J0, held x.types), (`O, x.o), (`h, x.host), (`hT, mkConst ((Name.num (kb ++ `types) 0).str "ok")), (`hh, x.fits), (`hJ, mkConst (kb ++ `hasJS)), (`hW, hW),
+      let pf ← named L.textOk (ours ++ shared ++ [(`J0, held x.types), (`O, x.o), (`h, x.host), (`hT, mkConst ((Name.num (kb ++ `types) 0).str "ok")), (`hh, x.fits), (`hJ, mkConst (kb ++ `hasJS)), (`hW, hW),
         (`H, mkConst (rb ++ `file_written)), (`f, mkStrLit x.f.name), (`g, mkStrLit n), (`ps, toExpr x.f.params), (`b, qE x.f.code), (`ts, toExpr x.f.sig.1), (`r, toExpr x.f.sig.2), (`vs, x.vs), (`v, x.v),
         (`hf, x.hf), (`hS, x.hS), (`hg, hg), (`hsig, hsig), (`hv, x.hv)])
       -- of a twin it is said under the name that the host calls

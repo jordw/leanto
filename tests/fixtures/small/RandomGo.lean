@@ -367,6 +367,7 @@ def chosen : List (T × List String) := [
   (.str, ["return rt.Same(rt.HostStr(s)) + rt.Same(s)"]),
   (.chr, ["if q {", "\treturn rt.HostChar(c)", "}", "return rt.Same(c)"]),
   (.chars, ["return rt.Same(cs)"]),
+  (.bool, ["return rt.IsStr(s) == rt.IsChar(c)"]),
   (.arr, ["return rt.Same(xs)"]),
   (.list, ["return rt.Same(l0)"]),
   (.record, ["return rt.Same(r)"]),
