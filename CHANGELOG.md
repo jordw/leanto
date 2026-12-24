@@ -20,6 +20,52 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 Written at release, from `git log` since the last tag.
 
+## [0.11.1] - 2026-12-24
+
+Ruby, Python and Java now check what is in the lists and arrays of your records
+and unions. Regenerate, and review the diff: in these three languages the checks
+and their messages change, and the layout of Ruby's `.rbs` files. The rest of the
+generated code stays as it was.
+
+### Fixed
+
+- **Ruby, Python, Java: a wrong value inside a list or an array of a record or a
+  union is refused**, such as a negative `Nat`, a `nil`, `None` or `null`, or a
+  string among numbers. Only the field itself was looked at, so generated code
+  could go on with such a value. TypeScript refused them already. Code that passed
+  one now gets an error, from the constructor or from the function it is
+  passed to.
+  - This goes through the list each time. For a state with a long list that is
+    passed back in at each step it adds up: a Raft step in Python took 3
+    microseconds, and takes 33 with a log of 1,000 entries and 170 with
+    10,000.
+  - Java still doesn't look at the elements of an array of `α` in a recursive
+    type with the parameter `α`.
+- Java: `==` between two `UInt8` or two `Char` fields is accepted. `gen` refused it
+  with "the file isn't what was proved".
+- TypeScript: a loop that goes round with one of two constructors, such as
+  `run n (if c then .busy k else .idle k)`, is accepted. `gen` refused it with the
+  same message.
+- Python: `mypy --strict` accepts a record with a type parameter `α`, only used at a
+  number type, and a field `Option α`.
+- `gen --require-spec=all` told you to prove a spec that already had its proof
+  but says nothing about the function. It now tells you to strengthen or replace it.
+- A project that requires leanto no longer shows hundreds of linter warnings from
+  leanto's own modules when it builds.
+- Ruby: the `.rbs` signatures of `unchecked_…` functions are indented like the
+  others.
+- Python: errors say "an Action", not "a Action".
+
+### Documentation
+
+- The guide says that Ruby keeps the arrays it is given rather than copying them,
+  so later changes to them aren't covered, and which crates the Rust code needs.
+
+### Internal
+
+- Ruby, Python and Java functions are written from the same tree that the proofs
+  are about, instead of a second time from the program. Their text is the same.
+
 ## [0.11.0] - 2026-12-24
 
 A type of your own can have fields of its own type, exported functions check
