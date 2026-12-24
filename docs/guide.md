@@ -587,7 +587,7 @@ What stays trusted, for each language:
   [Leanto/Backend/](../Leanto/Backend/); the tests run programs made at random
   on the real engine and compare;
 - the reader of the text; the tests compare it with the language's own parser
-  (Rust's only through what those random programs do);
+  (for Rust with `syn`, which Rust's macros use);
 - what the runtime is written in. TypeScript's `rt.ts` needs no more than the
   model above. Python's `rt.py`, Ruby's `rt.rb`, Java's `Rt.java`, Go's
   `rt/*.go` and Rust's `rt.rs` and `num.rs` use more of their language, so each

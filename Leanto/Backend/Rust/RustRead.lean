@@ -148,6 +148,8 @@ def ident : R String := do
   | _ => fail "expected a name"
 partial def segments : R (List String) := do
   let x ← ident
+  -- (`_` is a pattern, and no name of anything)
+  if x == "_" then fail "expected a name"
   if ← isSym "::" then skip1; return x :: (← segments)
   return [x]
 /-- A path; one from the crate's root starts with `crate`. -/

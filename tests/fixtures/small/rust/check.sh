@@ -27,4 +27,10 @@ cp tests/fixtures/small/rust/Cargo.toml tests/fixtures/small/rust/Cargo.lock $ou
 { t=$out/rt; mkdir -p $t/src && cp Leanto/Backend/Rust/{rt,num}.rs $t/src/ && cp tests/fixtures/small/rust/Cargo.{toml,lock} $t/ &&
   { dev lake env lean --run ../tests/fixtures/small/RandomRtRust.lean > $t/src/check.rs || { head -c 2000 $t/src/check.rs; false; }; } &&
   bash -c "cd $t && cargo run -q --locked --color never --bin check"; } & c=$!
-failed=0; for p in $a $b $c; do wait $p || failed=1; done; exit $failed
+# (and that leanto reads what syn, the parser that Rust's macros use, reads: random functions, and the generated files' own)
+{ t=$out/read; mkdir -p $t && cp -r tests/fixtures/small/rust/read/. $t/ &&
+  read_() { dev lake env lean --run ../tests/fixtures/small/ReadRust.lean "$@"; } &&
+  { read_ random 20000 > $t/random.jsonl & r=$!
+    read_ files 150 $(for f in $out/src/*.rs; do case $(basename $f .rs) in num|rt|check|lib) ;; *) echo ../$f ;; esac; done) > $t/files.jsonl && wait $r; } &&
+  bash -c "cd $t && cargo build -q --locked --color never && ./target/debug/reads random.jsonl 700 && ./target/debug/reads files.jsonl 900"; } & d=$!
+failed=0; for p in $a $b $c $d; do wait $p || failed=1; done; exit $failed
