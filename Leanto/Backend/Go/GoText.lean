@@ -45,8 +45,10 @@ partial def parts (text : String) : List Part :=
       else if l == "const (" then
         -- each constant is one more than the one before
         to ")" fun ls =>
-          let xs := (ls.drop 1).dropLast.map fun l => (l.drop 1).toString
-          let ok := (xs.headD "").endsWith " = iota" && ((xs.headD "").splitOn " ").length == 4 && (xs.drop 1).all fun x => nameOf x == x
+          let inside := (ls.drop 1).dropLast
+          let xs := inside.map fun l => (l.drop 1).toString
+          let first := match (xs.headD "").splitOn " " with | [x, t, "=", "iota"] => nameOf x == x && nameOf t == t && !t.isEmpty | _ => false
+          let ok := inside.all (·.startsWith "\t") && first && (xs.drop 1).all fun x => nameOf x == x
           if ok && xs.all (fun x => !(nameOf x).isEmpty) then .names (xs.map nameOf) else .stray l
       -- `func (T) isU() {}`: that a `T` is a `U`, which the compiler checks
       else if l.startsWith "func (" then (if l.endsWith " {}" && (l.splitOn "{").length == 2 && (l.splitOn ") is").length == 2 then [] else [.stray l]) ++ go ls
