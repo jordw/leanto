@@ -513,11 +513,12 @@ def dataOf (m : Names) (t : TyInfo) (s : Shape) (mirrors : List Name := []) : Me
     | [] => ("?", "")
   let kind : Kind := match e.getAppFn.constName? with
     | some ``List => .list | some ``Map => .map | some ``Set => .set | some ``Option => .opt | some ``Prod => .pair | _ => .user
-  if kind == .opt then return ⟨kind, s, "Rt.Some", s!"<{← javaType m true e.appArg! mirrors}>", t.ctors⟩
-  return ⟨kind, s, base, args, t.ctors⟩
+  if kind == .opt then return { kind, shape := s, base := "Rt.Some", args := s!"<{← javaType m true e.appArg! mirrors}>", ctors := t.ctors }
+  return { kind, shape := s, base, args, ctors := t.ctors }
 
 /-- A condition that is true if `x` is not a `t`, how tightly it binds, and what a `t` is, in words; none if every
-Java value is one. `deep`: what is in a list or an array is checked too. `box`: `x` is an object. `k`: lambdas around. -/
+Java value is one. `deep`: what is in a list or an array is checked too, and those fields of an object that no constructor has checked
+(Dyn/Inside.lean). `box`: `x` is an object. `k`: lambdas around. -/
 partial def check (types : List (String × Data)) (deep box : Bool) (k : Nat) (x : String) (t : Ty) : Option (Text × String) := do
   let v := if k == 0 then "each" else s!"each{k + 1}"
   let fn (t : Ty) : Option (String × String) := (check types deep true (k + 1) v t).map fun (b, w) => (s!"{v} -> {b.1}", w)
@@ -550,7 +551,16 @@ partial def check (types : List (String × Data)) (deep box : Bool) (k : Nat) (x
     | _, .pair, [(_, [(_, a), (_, b)])] =>
       let parts := [(a, "first"), (b, "second")].filterMap fun (t, f) => check types deep true k s!"{x}.{f}()" t
       some ((" || ".intercalate (missing.1 :: parts.map fun p => paren 3 p.1), 1), s!"a pair of: {"; ".intercalate (parts.map (·.2))}")
-    | _, _, _ => some (missing, d.base)
+    | _, _, _ =>
+      let fields (x : String) (fs : List (String × Ty)) : List (String × (Text × String)) := if !deep || !(d.shape == Shape.struct || d.shape == Shape.union) then [] else
+        (fs.filter (d.inside.contains ·.1)).filterMap fun (f, t) => (check types deep true k s!"{x}.{safe f}()" t).map (f, ·)
+      let parts : List (String × List (String × (Text × String))) := d.ctors.map fun (c, fs) => (c, if d.shape == Shape.union then fields s!"(({classOf d c}{d.args}) {x})" fs else fields x fs)
+      let qs := parts.flatMap fun (c, ps) => if d.shape != Shape.union then ps.map (paren 2 ·.2.1) else
+        if ps.isEmpty then [] else
+          let all := " || ".intercalate (ps.map (paren 2 ·.2.1))
+          [s!"{x} instanceof {classOf d c}{d.args} && {if ps.length > 1 then s!"({all})" else paren 3 ((ps.map (·.2.1)).headD ("", 0))}"]
+      if qs.isEmpty then some (missing, d.base) else
+        some ((" || ".intercalate (missing.1 :: qs), 1), s!"{d.base}; {"; ".intercalate ((parts.flatMap (·.2)).map fun (f, _, w) => s!"{safe f}: {w}")}")
 
 def refuse (place x : String) (c : Text × String) : List String :=
   lines (s!"if ({c.1.1}) " ++ call "throw Rt.refused" [quote place, quote c.2, x] ++ ";")
@@ -593,7 +603,7 @@ partial def javaHostType (m : Names) (box : Bool) (mirrors : List Name) (t : Exp
     return ← javaType m box t mirrors
 
 /-- The Java declaration of a user's type. -/
-def declType (m : Names) (st : St) (data : List (String × Data)) (c : Name) (mirrors : List Name := []) (host : Bool := false) : MetaM (List String) := do
+def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (mirrors : List Name := []) (host : Bool := false) : MetaM (List String) := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
   let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => do
@@ -602,12 +612,14 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (c : Name) (mi
   let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"
   -- a type with parameters is written once: a field is checked if every use of the type asks the same
   let all := st.types.toList.filter (·.lean.isAppOf c)
+  let open_ ← Dyn.Tree.ofParams c
   let checked (k i : Nat) (f ty : String) : Option (Text × String) :=
+    let deep := deep && !open_ k i
     let cs := all.map fun t => do
       let (_, fs) ← t.ctors[k]?; let (_, t) ← fs[i]?
       -- a field of one of the type's parameters is what the uses say it is
-      let q := check data false false 0 f t
-      if params.contains ty && q.any (·.1.1 != s!"{f} == null") then check data false false 0 s!"(({text data true t}) (Object) {f})" t else q
+      let q := check data deep false 0 f t
+      if params.contains ty && q.any (·.1.1 != s!"{f} == null") then check data deep false 0 s!"(({text data true t}) (Object) {f})" t else q
     match cs with | a :: r => if r.all (· == a) then a else none | [] => none
   let body (k : Nat) (n shown impl vis : String) (cn : Name) : MetaM (List String) := do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
@@ -910,12 +922,13 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   if hidden.any reservedTypes.contains then throwError "a constructor is called as one of {reservedTypes}"
   let m : Names := ⟨outer, hidden⟩
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf m t d.shape mirrorNamesB)
+  let (data, deep) ← Dyn.Tree.lookInside st data
   -- Java reads `\u` in a comment too
   let comment (ls : List String) : List String := TypeScript.starDoc (ls.map (·.replace "\\" "&#92;"))
   let ds ← types.toList.mapM fun c => do
-    let d ← declType m st data c mirrorNamesB
+    let d ← declType m st data (deep c) c mirrorNamesB
     if d.isEmpty then return d
-    let md ← if mirrorNamesB.contains c && !st.twinTypes.contains c then declType m st data c mirrorNamesB true else pure []
+    let md ← if mirrorNamesB.contains c && !st.twinTypes.contains c then declType m st data (deep c) c mirrorNamesB true else pure []
     return comment (← TypeScript.docOf c) ++ d ++ md
   let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let mut fns : List (String × String) := []
@@ -932,7 +945,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   let convLinesB := convDeclsJava st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsJava st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
   let mut out : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
   let mut numbers : List String := []
-  let types' := ("Bool", (⟨.bool, .bool, "boolean", "", boolDef.ctors⟩ : Data)) :: data
+  let types' := ("Bool", ({ kind := .bool, shape := .bool, base := "boolean", args := "", ctors := boolDef.ctors } : Data)) :: data
   let world : Check.World := { types := types', sigs := cfg.S, fns, field := safe }
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
@@ -949,7 +962,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
       | none => lambdaTelescope f.lean fun xs b => do
         let ps ← xs.toList.mapM fun x => do javaHostType m false mirrorNamesB (← inferType x)
         return (ps, ← javaHostType m false mirrorNamesB (← inferType b))
-    let c : Go.Ctx := { types := ("Bool", ⟨.bool, .bool, "boolean", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns := fns ++ pub }
+    let c : Go.Ctx := { types := ("Bool", { kind := .bool, shape := .bool, base := "boolean", args := "", ctors := boolDef.ctors }) :: data, sigs := cfg.S, fns := fns ++ pub }
     let go : P (List (List String) × List String) := do
       nameAll c (fn.params ++ declared fn.body)
       let c ← (fn.params.zip ts).foldlM (fun c (x, t) => return (← declare c x t).1) c

@@ -31,6 +31,15 @@ structure Env' (W : W) (R : String → Prop) (M : Module) : Prop extends Env0 W 
 
 variable [JHost] {W : W} {R : String → Prop} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv} {σ : Dyn.Env} {t u : Ty} {d : Data} {e : JE} {w j k : J} {v a b : Val} {x y : X} {f : String} {xs : List X} {vs : List Val}
 
+/-- An object of a union is of its own class alone. -/
+theorem is_ctor (hE : Env0 W R M) (hd : W.data t = some d) (hsh : d.shape = .union) {k k' fs} (hk0 : k ∈ d.ctors.map (·.1)) (hk : k' ∈ d.ctors.map (·.1)) :
+    isOf M (.data (W.ctor d k) fs) (W.ctor d k') = decide (k = k') := by
+  have e := ctor_names (W.fine hE.types hd) hk0 hk
+  obtain ⟨_, c, hc, h1⟩ := hE.kinds hd hsh hk0
+  have h2 := (hE.kinds hd hsh hk).1
+  simp only [isOf, hc, Option.map_some, Option.getD_some, h1, e]
+  simp [h2]
+
 /-! ## Functions of the runtime -/
 
 section
@@ -42,6 +51,7 @@ end
 /-- `nil`, `true` and `false` -/
 theorem word_ev (hE : Env' W R M) (hc : Clear R σ) (hf : f ∈ builtins) (hv : Model.global f = some v) : Evals M σ (.id f) v :=
   ev_name (hc _ (hE.builtin f hf).1) hv
+omit [JHost] in
 theorem none_ev (hE : Env' W R M) (hc : Clear R σ) : Evals M σ (.id "nil") .nil := word_ev hE hc (by decide) rfl
 
 /-! ## Operators -/
@@ -655,19 +665,7 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
     rw [← decide_eq_decide.2 e]
     rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases no <;> exact ev_op ⟨by decide, by decide⟩ hx hy (by simp; rfl)
   not _ := rfl
-  is {t d k k' fs vs} hd hsh hl hk := by
-    have F := W.fine hE.types hd
-    have hk0 : k ∈ d.ctors.map (·.1) := mem_lookup hl
-    have e : (W.ctor d k == W.ctor d k') = decide (k = k') := by
-      by_cases e : k = k'
-      · simp [e]
-      · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hk0; obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hk
-        simp only [e, decide_false, beq_eq_false_iff_ne]
-        intro h; exact e (congrArg (·.1) (nodup_inj F.classes ha hb h))
-    obtain ⟨_, c, hc, h1⟩ := hE.kinds hd hsh hk0
-    have h2 := (hE.kinds hd hsh hk).1
-    simp only [isOf, hc, Option.map_some, Option.getD_some, h1, e]
-    simp [List.contains_cons, h2]
+  is hd hsh hl hk := is_ctor hE.toEnv0 hd hsh (mem_lookup hl) hk
   call h1 h2 h3 h4 := hC _ _ _ _ _ _ _ h1 h2 h3 h4
   host hc hy hx h hv := host_does hE hc hy hx h hv
   hosts := hH

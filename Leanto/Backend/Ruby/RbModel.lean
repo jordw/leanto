@@ -111,11 +111,13 @@ def fn (is : Val → String → Bool) (f : String) (vs : List Val) : Option Val 
 def builtins : List String := ["true", "false", "nil", "Rt.nat_sub", "Rt.nat_div", "Rt.nat_mod", "Rt.int_div", "Rt.int_mod", "Rt.int_to_nat", "Rt.chars", "Rt.str",
   "Rt.char_of_nat", "Rt.arr_set", "Rt.arr_slice", "Rt.array", "Rt.list", "Rt.reverse", "Rt.reverse_onto", "Rt.nat", "Rt.int", "Rt.bool", "Rt.string", "Rt.char", "Rt.unsigned",
   "Rt.is", "Rt.optional", "Rt.one_of", "Rt.nats", "Rt.all", "Rt.pair", "Rt.array_of", "Rt.list_of"]
-/-- The functions of rt.rb that are given a block, which checks a part, and give what they are given. -/
+/-- What is given a block, which checks a part, and gives what it is given: these functions of rt.rb, and `tap`. -/
 def parts : String → Val → Option (List Val)
   | "Rt.pair", .tup vs => if vs.length = 2 then some [.tup vs] else none
   | "Rt.array_of", .tup vs => some vs
   | "Rt.list_of", v => items v
+  -- (`a.tap { |v| … }`, as RbRead.lean has it)
+  | ".tap", v => some [v]
   | _, _ => none
 
 /-- Ruby. -/

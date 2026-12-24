@@ -1,0 +1,80 @@
+import Leanto.Backend.Dyn.Tree
+import Leanto.Frontend.Translate
+/-!
+# Where what is in a list or an array of an object is checked
+
+A constructor checks its fields: the host calls it. What is in a list or an array it checks too, unless generated code makes objects of
+that type: a loop would go through the whole array each time around. A function that is given such an object looks at those fields itself
+(`Data.inside`). A type that holds lists has a twin for the host, which only the host and the conversions make: it checks all.
+-/
+namespace Leanto.Backend.Dyn.Tree
+open Lean Leanto.Core Leanto.Frontend Leanto.Verification.ToJS
+open Leanto.Backend.Go (Data)
+
+/-- The types whose constructors `e` uses, by their labels. -/
+partial def made : E → List String
+  | .con t _ es => t :: es.flatMap made
+  | .let_ _ a b => made a ++ made b
+  | .field _ _ e => made e
+  | .call _ es | .prim _ es => es.flatMap made
+  | .case _ e as => made e ++ as.flatMap (made ·.2)
+  | .host f es => made f ++ es.flatMap made
+  | _ => []
+
+/-- Whether a value of type `t` has something in it that the check of a field leaves out where it isn't `deep`. -/
+partial def holds? (data : List (String × Data)) (t : Ty) : Bool := match t with
+  | .arr _ => true
+  | .data l => match data.lookup l with
+    | some d => d.kind == .list || !d.inside.isEmpty || ((d.shape == .opt || d.shape == .pair) && d.ctors.any fun (_, fs) => fs.any (holds? data ·.2))
+    | none => false
+  | _ => false
+
+/-- The types whose values a value of type `t` can have in it. -/
+partial def reached (data : List (String × Data)) (seen : List String) (t : Ty) : List String := match t with
+  | .arr t => reached data seen t
+  | .data l => if seen.contains l then seen else match data.lookup l with
+    | some d => d.ctors.foldl (fun seen (_, fs) => fs.foldl (fun seen (_, t) => reached data seen t) seen) (l :: seen)
+    | none => seen
+  | _ => seen
+
+/-- Whether the field `i` of the constructor `k` of the type `c` has a type made of `c`'s parameters, as `Array α` is: where the type is
+written, nothing is known of the elements. -/
+def ofParams (c : Name) : MetaM (Nat → Nat → Bool) := do
+  let some (.inductInfo iv) := (← getEnv).find? c | return fun _ _ => false
+  if iv.numParams == 0 then return fun _ _ => false
+  let all ← iv.ctors.mapM fun cn => do Meta.forallTelescope (← Meta.inferType (← Meta.mkConstWithFreshMVarLevels cn)) fun ys _ => do
+    let ps := ys.toList.take iv.numParams
+    (← dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do
+      let t ← Meta.inferType y
+      return !t.isFVar && ps.any (containsFVar' t)
+  return fun k i => ((all[k]?.bind (·[i]?))).getD false
+where
+  containsFVar' (t p : Expr) : Bool := p.isFVar && t.containsFVar p.fvarId!
+
+/-- `data`, of `st.types` in their order, with the fields that a function looks at; and whether the constructors of a type check all that
+their fields hold. -/
+def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String × Data) × (Name → Bool)) := do
+  let types := (st.types.toList.zip data).map fun (t, (l, d)) => (t.lean.getAppFn.constName?.getD .anonymous, !t.lean.getAppArgs.isEmpty, l, d)
+  let makes := (st.fns.toList.flatMap (made ·.code)).eraseDups
+  let twin (c : Name) : Bool := c.getPrefix matches .str _ "host"
+  -- (the core's form of a type with a twin: no function takes it from the host)
+  let core (c : Name) : Bool := st.twinTypes.contains c || st.coreTypes.contains c
+  let other (c : Name) : Bool := st.omitTypes.contains c
+  -- a function's check of a type made of itself would have no end: its constructors check all
+  let recursive (l : String) (d : Data) : Bool := d.ctors.any fun (_, fs) => fs.any fun (_, t) => (reached data [] t).contains l
+  let looks (c : Name) (l : String) (d : Data) : Bool := d.kind == .user && (d.shape == .struct || d.shape == .union) && !core c && !recursive l d
+  let making (c : Name) : Bool := !twin c && (other c || types.any fun (c', _, l, _) => c' == c && makes.contains l)
+  let open_ ← ((types.filter (·.2.1)).map (·.1)).eraseDups.mapM fun c => return (c, ← ofParams c)
+  -- the constructors of such a type can't look at the elements
+  let generic (data : List (String × Data)) (c : Name) : Bool := match open_.lookup c with
+    | some of => types.any fun (c', _, _, d) => c' == c && d.ctors.zipIdx.any fun ((_, fs), k) => fs.zipIdx.any fun ((_, t), i) => of k i && holds? data t
+    | none => false
+  -- a type with parameters is written once: what its uses don't agree on, its constructors don't check
+  let differ (c : Name) (k i : Nat) (t : Ty) : Bool := types.any fun (c', _, _, d) => c' == c && ((d.ctors[k]?.bind (·.2[i]?)).map (·.2)) != some t
+  let fields (c : Name) (l : String) (d : Data) (which : Nat → Nat → Ty → Bool) : List String := if !looks c l d then [] else
+    (d.ctors.zipIdx.flatMap fun ((_, fs), k) => fs.zipIdx.filterMap fun ((f, t), i) => if which k i t then some f else none).eraseDups
+  let step (data : List (String × Data)) : List (String × Data) := types.map fun (c, params, l, d) =>
+    (l, { d with inside := fields c l d fun k i t => (params && (other c || differ c k i t)) || ((making c || generic data c) && holds? data t) })
+  let data := (List.range (data.length + 1)).foldl (fun data _ => step data) data
+  return (data, fun c => !core c && !((making c || generic data c) && types.any fun (c', _, l, d) => c' == c && looks c l d))
+end Leanto.Backend.Dyn.Tree

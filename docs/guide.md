@@ -109,6 +109,9 @@ a model's Api module (e.g. `Logic.Api`), not the model folder.
 
 `--to` is `ts`, `py`, `rb`, `go`, `java` or `rs`. Repeat `--to … --out …` to
 write several languages in one run: the proofs they share are done once.
+The Rust code needs the crates `num-bigint` (0.5.1), `num-integer` and
+`num-traits`, which its `Cargo.toml` names; the others need nothing but the
+language.
 
 Every exported function is translated and **proved** to return what the Lean
 returns, or refused. Nothing is written unless every function is proved. A
@@ -648,8 +651,16 @@ shared is gone through once for each way to them. So TypeScript also exports
 each function without its checks, as `<name>Core`, and Go does for those that
 check. Use it for state that came from the generated code itself. It is what another model's code calls, and its lists are linked lists.
 
-In Go, code of yours that changes a slice after passing it in, or after getting
-it back, isn't covered.
+In Python, Ruby and Java a record or a variant checks its fields when it is made,
+with what is in their lists. If generated code makes objects of that type too, as
+a loop does, the elements are looked at by the functions that you pass one to.
+So a function that takes a state with a long list and gives the next one goes
+through that list at every call: a Raft step in Python takes 3 µs with an empty
+log, and 170 µs with one of 10,000 entries.
+
+In Go and Ruby, code of yours that changes a slice or an `Array` after passing it
+in, after making a record with it, or after getting it back, isn't covered: it is
+kept as it is, not copied. In Ruby, `freeze` it if other code can reach it.
 
 The boundary is proved too. An exported function whose signature holds a
 list keeps core types inside (under `<Name>Core` / `<name>Core`), and gen

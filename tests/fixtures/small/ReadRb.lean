@@ -64,7 +64,7 @@ def ops := ["||", "&&", "==", "!=", "<", "<=", ">", ">=", "+", "-", "*", "&", "^
 def gap : G String := do return match ← upto 40 with | 0 => "\n" | 1 | 2 => "" | 3 => "  " | 4 => " # a\n" | 5 => " \\\n" | _ => " "
 partial def expr (d : Nat) : G String := do
   let e := expr (d - 1)
-  match ← upto (if d == 0 then 5 else 36) with
+  match ← upto (if d == 0 then 5 else 37) with
   | 0 | 1 | 2 | 3 => pick variables
   | 4 => pick literals
   | 5 | 6 => return s!"({← e})"
@@ -78,7 +78,8 @@ partial def expr (d : Nat) : G String := do
   | 19 => return s!"{← pick constants}.new{← pick ["", "(a)", "(a, b)", "()", " (a)", " a"]}"
   | 20 | 21 => return s!"{← e}{← gap}? {← e} : {← e}"
   | 22 => return s!"{← e}.with({← pick ["a:", "a: ", "b: ", "a : ", ":a => "]}{← e}{← pick ["", ", b:", ", c: 1"]})"
-  | 23 | 24 => return s!"({← e} {← pick ["unless", "if", "unless"]} {← e})"
+  | 23 => return s!"{← e}{← pick [".tap", ".tap", ".tap()", ".then"]}{← pick [" ", " ", "", "\n"]}\{ |{← pick ["v", "v", "a", "v, a", "T"]}| {← e} }"
+  | 24 | 35 => return s!"({← e} {← pick ["unless", "if", "unless"]} {← e})"
   | 25 | 26 => return s!"Rt.{← pick ["nat", "list_of", "pair"]}({← e}, \"a\"){← pick [" ", "", "\n"]}\{ |{← pick ["v", "a", "v, a", "", "T"]}| {← e} }"
   | 27 => return s!"Rt.{← pick ["is", "one_of"]}({← e}, {← pick constants}, \"a\")"
   | 28 => return s!"{← pick variables} {← pick ["-", "*", "&", "["]}{← e}"

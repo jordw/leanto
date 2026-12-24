@@ -20,7 +20,9 @@ def isBad (o : Option X) (q : X) : Bool := match o with | some p => sameX p q | 
 /-- A check of an argument. -/
 def badArg (W : W) (e : X) (t : Ty) : S → Bool | .ifS q _ [] => isBad (bad W 100 true e t) q | _ => false
 /-- That of a field, which may be of one of the class's type parameters. -/
-def badField (W : W) (e : X) (t : Ty) : S → Bool | .ifS q _ [] => isBad (bad W 100 false e t) q || isBad (bad W 100 false (rt "untyped" [e]) t) q | _ => false
+def badField (W : W) (e : X) (t : Ty) : S → Bool
+  | .ifS q _ [] => isBad (bad W 100 false e t) q || isBad (bad W 100 false (rt "untyped" [e]) t) q || isBad (bad W 100 true e t) q || isBad (bad W 100 true (rt "untyped" [e]) t) q
+  | _ => false
 theorem isBad_eq {o : Option X} {q} (h : isBad o q = true) : o = some q := by unfold isBad at h; split at h; rw [sameX_eq h]; cases h
 
 /-! ## The classes -/
@@ -52,7 +54,7 @@ theorem Known'.at {fns cs} (h : Known' W fns cs) (fs) : Known' (W.names fs) fns 
     | zero => intros; rfl
     | succ n ih =>
       intro deep x t
-      have : bad (W.names fs) n deep = bad W n deep := by funext x t; exact ih _ _ _
+      have : ∀ deep, bad (W.names fs) n deep = bad W n deep := fun _ => by funext x t; exact ih _ _ _
       unfold bad; simp only [ih, this]; rfl
   have e' : badField (W.names fs) = badField W := by funext x t s; unfold badField; simp only [e]
   have := h.classes
@@ -80,8 +82,11 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
     have h2 : c.name = f := by simpa using List.find?_some hf
     rw [← h2]; simpa [Names.has_eq] using h1
   have E : Env0 W (· ∈ taken M.fns M.classes) M :=
-    ⟨h.types, fun f hf => ⟨List.mem_append_left _ hf, n1 f hf⟩, fun f hf => n2 f (List.mem_append_left _ hf), base, fun hcl => by obtain ⟨c, e, _⟩ := ok hcl; rw [e]; rfl⟩
-  refine { E with classes := fun {t f fs js vs} hcl hv => ?_, kinds := fun {t d k} hd hs hk c hc' => ?_ }
+    ⟨h.types, fun f hf => ⟨List.mem_append_left _ hf, n1 f hf⟩, fun f hf => n2 f (List.mem_append_left _ hf), base, fun hcl => by obtain ⟨c, e, _⟩ := ok hcl; rw [e]; rfl, fun {t d k} hd hs hk c hc' => by
+      obtain ⟨⟨k', fs⟩, hm, rfl⟩ := List.mem_map.1 hk
+      obtain ⟨c', e, _, _, hk, _⟩ := ok (.union hd hs (lookup_of_mem (W.fine h.types hd).ctors hm))
+      rw [e] at hc'; cases hc'; exact hk⟩
+  refine { E with classes := fun {t f fs js vs} hcl hv => ?_ }
   · obtain ⟨c, e, hp, hi, _, hk⟩ := ok hcl
     have hm : f ∈ M.classes.map Cls.name := by
       have h2 : c.name = f := by simpa using List.find?_some (show M.classes.find? _ = _ from e)
@@ -107,13 +112,11 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
         unfold badField at hq; split at hq <;> try cases hq
         simp only [Bool.or_eq_true] at hq
         refine check_if ?_
-        rcases hq with hq | hq
+        rcases hq with ((hq | hq) | hq) | hq
         · exact bad_no E (isBad_eq hq) fr hx h2
         · exact bad_no E (isBad_eq hq) fr (fn_free E fr (by decide) (evl_cons hx (not_dots hx) evl_nil) rfl) h2
-  · obtain ⟨⟨k', fs⟩, hm, rfl⟩ := List.mem_map.1 hk
-    have hl := lookup_of_mem (W.fine h.types hd).ctors hm
-    obtain ⟨c', e, _, _, hk, _⟩ := ok (.union hd hs hl)
-    rw [e] at hc'; cases hc'; exact hk
+        · exact bad_no E (isBad_eq hq) fr hx h2
+        · exact bad_no E (isBad_eq hq) fr (fn_free E fr (by decide) (evl_cons hx (not_dots hx) evl_nil) rfl) h2
 
 /-! ## The theorem -/
 

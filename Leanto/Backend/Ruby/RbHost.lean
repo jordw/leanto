@@ -18,6 +18,7 @@ attribute [local instance] rbLang rbDy rbHold
 
 /-- What the error of a check says the value was given for. -/
 def placeOf : X → String
+  | .call _ [e, .obj _ _] => placeOf e
   | .call _ es => match es.getLast? with | some (.str p) => p | _ => ""
   | .cond _ _ e => placeOf e
   | _ => ""
@@ -65,7 +66,10 @@ theorem Known'.at {fns cs} (h : Known' W fns cs) (fs) : Known' (W.names fs) fns 
     intro p n
     induction n with
     | zero => intros; rfl
-    | succ n ih => intro deep x t; unfold chk; simp only [ih]; rfl
+    | succ n ih =>
+      intro deep x t
+      have : chk (W.names fs) p n true = chk W p n true := by funext x t; exact ih _ _ _
+      unfold chk; simp only [ih, this]; rfl
   have e' : ∀ is ts, initsOk (W.names fs) is ts = initsOk W is ts := by
     intro is
     induction is with
@@ -86,8 +90,9 @@ theorem inits_ok (hE : Env0 W (· ∈ taken M.fns M.classes) M) {σ : Dyn.Env} (
     obtain ⟨l1, l2⟩ := hv _ _ (.head _)
     have hx := ev_var (M := M) l1 l2
     have : Evals M σ e v := by
-      rcases b with b | b
+      rcases b with (b | b) | b
       · rw [sameX_eq b]; exact hx
+      · obtain ⟨p, b⟩ := isChk_eq b; exact chk_ok hE b hc hx h1
       · obtain ⟨p, b⟩ := isChk_eq b; exact chk_ok hE b hc hx h1
     exact ⟨by simp only [List.map_cons, i1, same_names a], evl_cons this (not_dots this) i2⟩
 theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.classes) M := by

@@ -425,5 +425,7 @@ theorem given_returns (K : Kinds is) {f g : String} {k : Nat} {v : Val} {vs us :
     exact pair_check K ‹_› h1 p
   case h_2 vs' hf => obtain rfl := known (x := "array_of") hf; cases hp; exact array_of_check K hu p
   case h_3 v' hf => obtain rfl := known (x := "list_of") hf; rw [items_is hp]; exact list_of_check K hu p
-  case h_4 => cases hp
+  -- (`tap` isn't rt.rb's)
+  case h_4 hf => exact absurd (congrArg String.toList hf) (by simp)
+  case h_5 => cases hp
 end Leanto.Backend.Ruby.Rt

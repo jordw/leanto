@@ -361,13 +361,13 @@ def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := 
     | some ``List => ("", .list) | some ``Map => ("rt.Node", .map) | some ``Set => ("rt.Set", .set)
     | some ``Option => ("rt.Some", .opt) | some ``Prod => ("", .pair)
     | some c => (typeName c.getString! ++ (if mirrors.contains c then "Core" else ""), .user) | none => ("?", .user)
-  return ⟨kind, s, base, if targs.isEmpty then "" else s!"[{", ".intercalate targs}]", t.ctors⟩
+  return { kind, shape := s, base, args := if targs.isEmpty then "" else s!"[{", ".intercalate targs}]", ctors := t.ctors }
 
 /-- A tuple written out. -/
 def tupled (xs : List String) : String := match xs with | [x] => s!"({x},)" | xs => s!"({", ".intercalate xs})"
 
 /-- A condition that is true if `x` is not a `t`, how tightly it binds, and what a `t` is, in words. `deep`:
-what is in a list or a tuple is checked too. What an object holds was checked when it was made. -/
+what is in a list or a tuple is checked too, and those fields of an object that no constructor has checked (Dyn/Inside.lean). -/
 partial def check (types : List (String × Data)) (deep : Bool) (x : String) (t : Ty) : Option (Text × String) := do
   let fn (t : Ty) : Option (String × String) := (check types deep "v" t).map fun (b, w) => (s!"lambda v: {b.1}", w)
   match t with
@@ -380,7 +380,7 @@ partial def check (types : List (String × Data)) (deep : Bool) (x : String) (t 
   | .arr t =>
     if !deep then some ((s!"type({x}) is not tuple", 4), "a tuple") else
     let simple : Option String := match t with
-      | .data l => (types.lookup l).bind fun (d : Data) => if d.kind == Kind.user && d.shape == Shape.struct then some d.base else none
+      | .data l => (types.lookup l).bind fun (d : Data) => if d.kind == Kind.user && d.shape == Shape.struct && d.inside.isEmpty then some d.base else none
       | _ => none
     if t == .nat then some ((s!"rt.bad_nats({x})", 12), "a tuple of ints, not negative")
     else if let some b := simple then some ((s!"rt.bad_types({x}, {b})", 12), s!"a tuple of {b}")
@@ -399,14 +399,23 @@ partial def check (types : List (String × Data)) (deep : Bool) (x : String) (t 
       some ((" or ".intercalate (s!"type({x}) is not tuple or len({x}) != {fs.length}" :: parts.map fun p => paren 2 p.1), 1),
         s!"a tuple of: {"; ".intercalate (parts.map (·.2))}")
     | _, .enum, cs => some ((s!"{x} not in {tupled (cs.map (quote ·.1))}", 4), s!"one of {", ".intercalate (cs.map (·.1))}")
-    | _, .union, cs => some ((s!"not isinstance({x}, {tupled (cs.map (classOf d ·.1))})", 3), Leanto.withArticle d.base)
-    | _, _, _ => some ((s!"type({x}) is not {d.base}", 4), d.base)
+    | _, shape, cs =>
+      let (b, w) : Text × String := if shape == .union then ((s!"not isinstance({x}, {tupled (cs.map (classOf d ·.1))})", 3), Leanto.withArticle d.base) else ((s!"type({x}) is not {d.base}", 4), d.base)
+      let fields (fs : List (String × Ty)) : List (String × (Text × String)) := if !deep then [] else
+        (fs.filter (d.inside.contains ·.1)).filterMap fun (f, t) => (check types deep s!"{x}.{safe f}" t).map (f, ·)
+      let parts := cs.map fun (k, fs) => (k, fields fs)
+      let qs := parts.flatMap fun (k, ps) => if shape != .union then ps.map (paren 2 ·.2.1) else
+        if ps.isEmpty then [] else
+          let all := " or ".intercalate (ps.map (paren 2 ·.2.1))
+          [s!"type({x}) is {classOf d k} and {if ps.length > 1 then s!"({all})" else paren 3 ((ps.map (·.2.1)).headD ("", 0))}"]
+      if qs.isEmpty then some (b, w) else
+        some ((" or ".intercalate (paren 2 b :: qs), 1), s!"{w}; {"; ".intercalate ((parts.flatMap (·.2)).map fun (f, _, w) => s!"{safe f}: {w}")}")
 
 def refuse (place x : String) (c : Text × String) : List String :=
   [s!"if {c.1.1}:", s!"    raise rt.refused({quote place}, {quote c.2}, {x})"]
 
 /-- The Python declaration of a user's type, and the names it declares. -/
-def declType (st : St) (data : List (String × Data)) (c : Name) (mirrors : List Name := []) : MetaM (List String × List String) := do
+def declType (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (mirrors : List Name := []) : MetaM (List String × List String) := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return ([], [])
   let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => do
@@ -419,7 +428,7 @@ def declType (st : St) (data : List (String × Data)) (c : Name) (mirrors : List
     let cs := all.map fun t => do
       let (_, fs) ← t.ctors[k]?; let (_, t) ← fs[i]?
       -- a field of one of the type's parameters is what the uses say it is
-      check data false (if params.contains ty && (t matches .nat | .u _ | .char) then s!"rt.untyped({f})" else f) t
+      check data deep (if params.contains ty && (t matches .nat | .u _ | .char) then s!"rt.untyped({f})" else f) t
     match cs with | a :: r => if r.all (· == a) then a else none | [] => none
   let body (k : Nat) (n : String) (cn : Name) : MetaM (List String) := do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
@@ -703,8 +712,9 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
   for t in st.types do types ← TypeScript.userTypes t.lean types
   types := types.filter (!st.omitTypes.contains ·)
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
+  let (data, deep) ← Dyn.Tree.lookInside st data
   let ds ← types.toList.mapM fun c => do
-    let (d, ns) ← declType st data c mirrorNamesB
+    let (d, ns) ← declType st data (deep c) c mirrorNamesB
     if d.isEmpty then return (d, ns)
     let md := if mirrorNamesB.contains c && !st.twinTypes.contains c then
       ((st.types.find? (·.lean.isAppOf c)).map fun ti => (mirrorDeclPy st allTysB mirrorsB ti, [shortPyB ti.label])).getD ([], [])
@@ -726,7 +736,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
   let shared := pubPlain.filter fun (f, _) => calls.contains f
   fns := fns.map fun (f, n) => if (shared.lookup f).isSome then (f, freeName (reserved ++ fns.map (·.2)) ("_" ++ n ++ "_unchecked")) else (f, n)
   let convLinesB := convDeclsPy st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsPy st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
-  let types' := ("Bool", (⟨.bool, .bool, "bool", "", boolDef.ctors⟩ : Data)) :: data
+  let types' := ("Bool", ({ kind := .bool, shape := .bool, base := "bool", args := "", ctors := boolDef.ctors } : Data)) :: data
   let world : Check.World := { types := types', sigs := cfg.S, fns, field := safe }
   let mut out : List (List String) := []
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
@@ -738,7 +748,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
     let sigH ← match (st.twins.lookup f.name).bind fun tw => st.fns.toList.find? (·.name == tw) with
       | some tf => sigOf tf.lean (pyType · mirrorNamesB)
       | none => sigOf f.lean (pyHostType · mirrorNamesB)
-    let c : Go.Ctx := { types := ("Bool", ⟨.bool, .bool, "bool", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns := fns ++ pub }
+    let c : Go.Ctx := { types := ("Bool", { kind := .bool, shape := .bool, base := "bool", args := "", ctors := boolDef.ctors }) :: data, sigs := cfg.S, fns := fns ++ pub }
     let doc := match (← TypeScript.fnDoc st roots f).map fun l => (l.replace "\\" "\\\\").replace "\"\"\"" "\\\"\\\"\\\"" with
       | [] => []
       | [l] => [s!"\"\"\"{l}{if l.endsWith "\"" then " " else ""}\"\"\""]

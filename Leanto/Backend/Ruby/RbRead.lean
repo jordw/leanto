@@ -66,6 +66,8 @@ def grammar : Grammar where
         let e ← self 0
         -- `(e unless q)` is `nil` where `q` is so
         if ← isWord "unless" then skip1; return .cond (← self 0) (.id "nil") e
+        -- and `(e if q)` where it isn't
+        if ← isWord "if" then skip1; return .cond (← self 0) e (.id "nil")
         return e
       match ← parts one ")" with | [e] => return e | _ => fail "expected one value"
     | .sym "[" => return .arr (← parts (do if ← isSym "*" then skip1; return .dots (← self 0) else self 0) "]")
@@ -73,6 +75,15 @@ def grammar : Grammar where
     | _ => fail "expected an expression"
   suffix self a := do
     -- (in brackets too, a line's end ends what doesn't have to go on)
+    let block : R (List (String × X)) := do
+      if (← tok).first then fail "expected no new line"
+      eat "{"; eat "|"
+      let .word v ← peek | fail "expected a name"
+      if keywords.contains v || v.front.isUpper then fail "expected a name"
+      skip1; eat "|"
+      let q ← self 0
+      eat "}"
+      return [(v, q)]
     let t ← tok
     if t.first && (← get).deep > 0 && ![")", "]", "}"].any (t.w == .sym ·) then fail "expected no new line"
     match ← peek with
@@ -89,6 +100,9 @@ def grammar : Grammar where
         let .cls c := a | fail "expected a class"
         if (← isSym "(") && (← tok).space then fail "expected no space"
         return some (.new c (← if (← isSym "(") then parts (self 0) ")" else pure []))
+      | .word "tap" =>
+        skip1
+        return some (.call (.id ".tap") [a, .obj "lambda" (← block)])
       | _ => match a with
         | .cls "Rt" => return some (.id ("Rt." ++ (← anyName)))
         | .cls _ => fail "expected new"
@@ -108,14 +122,7 @@ def grammar : Grammar where
       -- a block is a function that is given after the first argument
       if ← isSym "{" then
         let e :: es := es | fail "expected an argument"
-        if (← tok).first then fail "expected no new line"
-        skip1; eat "|"
-        let .word v ← peek | fail "expected a name"
-        if keywords.contains v || v.front.isUpper then fail "expected a name"
-        skip1; eat "|"
-        let q ← self 0
-        eat "}"
-        return some (.call a (e :: .obj "lambda" [(v, q)] :: es))
+        return some (.call a (e :: .obj "lambda" (← block) :: es))
       return some (.call a es)
     | .sym "[" =>
       if (← tok).space then return none

@@ -30,6 +30,15 @@ structure Env' (W : W) (R : String → Prop) (M : Module) : Prop extends Env0 W 
 
 variable [JHost] {W : W} {R : String → Prop} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv} {σ : Dyn.Env} {t u : Ty} {d : Data} {e : JE} {w j k : J} {v a b : Val} {x y : X} {f : String} {xs : List X} {vs : List Val}
 
+/-- An object of a union is of its own class alone. -/
+theorem is_ctor (hE : Env0 W R M) (hd : W.data t = some d) (hsh : d.shape = .union) {k k' fs} (hk0 : k ∈ d.ctors.map (·.1)) (hk : k' ∈ d.ctors.map (·.1)) :
+    isOf M (.data (W.ctor d k) fs) (W.ctor d k') = decide (k = k') := by
+  have e := ctor_names (W.fine hE.types hd) hk0 hk
+  obtain ⟨_, c, hc, h1⟩ := hE.kinds hd hsh hk0
+  have h2 := (hE.kinds hd hsh hk).1
+  simp only [isOf, hc, Option.map_some, Option.getD_some, h1, e]
+  simp [h2]
+
 /-! ## Functions of the runtime -/
 
 section
@@ -41,6 +50,7 @@ end
 /-- `null`, `true` and `false` -/
 theorem word_ev (hE : Env' W R M) (hc : Clear R σ) (hf : f ∈ builtins) (hv : Model.global f = some v) : Evals M σ (.id f) v :=
   ev_name (hc _ (hE.builtin f hf).1) hv
+omit [JHost] in
 theorem none_ev (hE : Env' W R M) (hc : Clear R σ) : Evals M σ (.id "null") .nil := word_ev hE hc (by decide) rfl
 
 /-! ## Operators -/
@@ -669,7 +679,6 @@ theorem strs_are (hW : W.okTypes = true) {a b : String} {v u} (h : Same W t (.st
 theorem made_ok (hE : Env' W R M) {fs js} (h : Class W t f fs) (hx : EvalsL M σ xs vs) (hv : SameL W (fs.map (·.2)) js vs) :
     Evals M σ (.new f xs) (.data f ((fs.map (W.field ·.1)).zip vs)) := ev_new hx (hE.classes h hv)
 theorem dot_field {f : String} {c : Dyn.Tree.Cx} (hx : Evals M σ x (.data cl fs)) (hl : fs.lookup f = some v) (hf : f ≠ "with") : Evals M σ (dot x f) v := dot_ev hf hx nofun hl
-omit [JHost] in
 theorem cast_cls {u : String} {fs} : Model.cast u (.data u fs) = some (.data u fs) := by
   unfold Model.cast; split <;> simp_all
 /-- What `there` is asked of. -/
@@ -684,11 +693,11 @@ theorem box_ok (hW : W.okTypes = true) {p b} (h : prim t = some (p, b)) (hv : Sa
   · obtain ⟨n, _, rfl, rfl⟩ := same_u hv; exact ⟨rfl, rfl⟩
   · obtain ⟨n, _, rfl, rfl⟩ := same_chr hv; exact ⟨rfl, rfl⟩
   · obtain ⟨b, _, rfl⟩ := same_bool hW hv; exact ⟨rfl, rfl⟩
+omit [JHost] in
 theorem opt_box (hW : W.okTypes = true) {u p b d n k f} (hd : W.data t = some d) (hs : d.shape = .opt) (hc : d.ctors = [n, (k, [(f, u)])]) (h : prim u = some (p, b)) (hv : Same W t w v) : Model.cast b v = some v := by
   rcases same_opt hW hv hd hs hc with ⟨_, rfl⟩ | ⟨_, h'⟩
   · unfold prim at h; split at h <;> cases h <;> rfl
   · exact (box_ok hW h h').1
-omit [JHost] in
 theorem num_held {n : Nat} (h : Same W t w v) (e : w = .num n) : n.isValidChar ∧ v = .fix 32 n ∨ v = .fix 64 n := by
   revert e
   refine Same.rec (motive_1 := fun _ w v _ => w = .num n → n.isValidChar ∧ v = .fix 32 n ∨ v = .fix 64 n) (motive_2 := fun _ _ _ _ => True) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ trivial (by intros; trivial) h
@@ -703,6 +712,7 @@ theorem num_fix {n : Nat} (hv : Same W t (.num n) v) : ∃ k, (k = 32 ∧ n < 2 
   rcases num_held hv rfl with ⟨h, rfl⟩ | rfl
   · exact ⟨_, .inl ⟨rfl, char_small h⟩, rfl⟩
   · exact ⟨_, .inr rfl, rfl⟩
+omit [JHost] in
 /-- A number that Java compares as one without a sign. -/
 theorem unsigned_ok {n : Nat} (h : unsigned t x = true) (hx : Evals M σ x v) (hv : Same W t (.num n) v) : ∃ k, (k = 32 ∧ n < 2 ^ 31 ∨ k = 64 ∧ n < 2 ^ 63) ∧ v = .fix k n := by
   unfold unsigned at h; split at h
@@ -847,19 +857,7 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
           cases tt; exact sd h; exact sd h
       · exact ev_cond hq h
   not _ := rfl
-  is {t d k k' fs vs} hd hsh hl hk := by
-    have F := W.fine hE.types hd
-    have hk0 : k ∈ d.ctors.map (·.1) := mem_lookup hl
-    have e : (W.ctor d k == W.ctor d k') = decide (k = k') := by
-      by_cases e : k = k'
-      · simp [e]
-      · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hk0; obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hk
-        simp only [e, decide_false, beq_eq_false_iff_ne]
-        intro h; exact e (congrArg (·.1) (nodup_inj F.classes ha hb h))
-    obtain ⟨_, c, hc, h1⟩ := hE.kinds hd hsh hk0
-    have h2 := (hE.kinds hd hsh hk).1
-    simp only [isOf, hc, Option.map_some, Option.getD_some, h1, e]
-    simp [List.contains_cons, h2]
+  is hd hsh hl hk := is_ctor hE.toEnv0 hd hsh (mem_lookup hl) hk
   call h1 h2 h3 h4 := hC _ _ _ _ _ _ _ h1 h2 h3 h4
   host hc hy hx h hv := host_does hE hc hy hx h hv
   hosts := hH

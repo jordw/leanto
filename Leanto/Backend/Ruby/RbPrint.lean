@@ -1,5 +1,6 @@
 import Leanto.Backend.Go.GoPrint
 import Leanto.Backend.Ruby.RbTree
+import Leanto.Backend.Dyn.Inside
 import Leanto.ContractText
 /-!
 # The proved tree as Ruby text, and modules
@@ -76,7 +77,7 @@ def call (head : String) (args : List String) : String :=
 partial def held (c : Go.Ctx) (t : Ty) : Ty :=
   match t with
   | .data l => match c.types.lookup l with
-    | some ⟨_, .opt, _, _, [_, (_, [(_, t)])]⟩ => held c t
+    | some { shape := .opt, ctors := [_, (_, [(_, t)])], .. } => held c t
     | _ => t
   | t => t
 
@@ -213,13 +214,13 @@ def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := 
     | some ``List => ("Rt::Cons", .list) | some ``Map => ("Rt::Node", .map) | some ``Set => ("Rt::Set", .set)
     | some ``Option => ("Rt::Some", .opt) | some ``Prod => ("", .pair)
     | some c => (typeName c.getString! ++ (if mirrors.contains c then "Core" else ""), .user) | none => ("?", .user)
-  return ⟨kind, s, base, "", t.ctors⟩
+  return { kind, shape := s, base, args := "", ctors := t.ctors }
 
 def distinct (what : String) (xs : List String) : MetaM Unit := do
   for x in xs do if xs.count x > 1 then throwError "{what}: two things are called {x} in the generated code"
 
 /-- An expression that is the value of `x`, or raises if that is not a `t`; `place` is its name in the error.
-`deep`: what is in a list or an array is checked too. What an object holds was checked when it was made. -/
+`deep`: what is in a list or an array is checked too, and those fields of an object that no constructor has checked (Dyn/Inside.lean). -/
 partial def check (types : List (String × Data)) (deep : Bool) (place x : String) (t : Ty) : String := Id.run do
   let w := quote place
   match t with
@@ -230,7 +231,7 @@ partial def check (types : List (String × Data)) (deep : Bool) (place x : Strin
     -- one call for a whole array, where there is one
     if deep && t == .nat then s!"Rt.nats({x}, {w})" else
     if deep then if let some d := (match t with | .data l => types.lookup l | _ => none) then
-      if d.kind == .user && (d.shape == .struct || d.shape == .union) then return s!"Rt.all({x}, {d.base}, {w})"
+      if d.kind == .user && (d.shape == .struct || d.shape == .union) && d.inside.isEmpty then return s!"Rt.all({x}, {d.base}, {w})"
     if deep then s!"Rt.array_of({x}, {w}) \{ |v| {check types deep place "v" t} }" else s!"Rt.is({x}, ::Array, {w})"
   | .data l =>
     if l == "Bool" then s!"Rt.bool({x}, {w})" else
@@ -244,10 +245,17 @@ partial def check (types : List (String × Data)) (deep : Bool) (place x : Strin
       | _, .pair, [(_, fs)] =>
         s!"Rt.pair({x}, {w}) \{ |v| [{", ".intercalate (fs.zipIdx.map fun ((_, t), i) => check types deep place s!"v[{i}]" t)}] }"
       | _, .enum, _ => s!"Rt.one_of({x}, {d.base}::VALUES, {w})"
-      | _, _, _ => s!"Rt.is({x}, {d.base}, {w})"
+      | _, _, _ =>
+        let is := s!"Rt.is({x}, {d.base}, {w})"
+        let several (qs : List String) : String := match qs with | [q] => q | qs => s!"[{", ".intercalate qs}]"
+        let fields (fs : List (String × Ty)) : List String := (fs.filter (d.inside.contains ·.1)).map fun (f, t) => check types deep place s!"v.{fieldName f}" t
+        let qs := if !deep then [] else if d.shape == .union then
+            (d.ctors.filter (·.2.any (d.inside.contains ·.1))).map fun (k, fs) => s!"({several (fields fs)} if v.is_a?({classOf d k}))"
+          else d.ctors.flatMap (fields ·.2)
+        if qs.isEmpty then is else s!"{is}.tap \{ |v| {several qs} }"
 
 /-- The Ruby declaration of a user's type, and its name. -/
-def declType (st : St) (modName : String) (data : List (String × Data)) (c : Name) (mirrors : List Name := []) : MetaM (List String × List String) := do
+def declType (st : St) (modName : String) (data : List (String × Data)) (deep : Bool) (c : Name) (mirrors : List Name := []) : MetaM (List String × List String) := do
   let some ti := st.types.find? (·.lean.isAppOf c) | return ([], [])
   let n := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
   -- inside the module of a type, a constructor hides a type of the same name
@@ -257,7 +265,7 @@ def declType (st : St) (modName : String) (data : List (String × Data)) (c : Na
   let all := st.types.toList.filter (·.lean.isAppOf c)
   let checked (k : Nat) (i : Nat) (place f : String) : String :=
     let cs := all.map fun t => match t.ctors[k]? with
-      | some (_, fs) => match fs[i]? with | some (_, t) => check data false place f t | none => f
+      | some (_, fs) => match fs[i]? with | some (_, t) => check data deep place f t | none => f
       | none => f
     match cs with | a :: r => if r.all (· == a) then a else f | [] => f
   let body (k : Nat) (n : String) (fs : List String) (more : List String) : MetaM (List String) := do
@@ -516,9 +524,10 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
     throwError "no Ruby for {bad.map (·.1)}; types {repr badT}"
   let types ← usedTypes st
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
+  let (data, deep) ← Dyn.Tree.lookInside st data
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "#" else s!"# {l}"
   let ds ← (types.toList.filter (!st.omitTypes.contains ·)).mapM fun c => do
-    let (d, ns) ← declType st modName data c mirrorNamesB
+    let (d, ns) ← declType st modName data (deep c) c mirrorNamesB
     if d.isEmpty then return (d, ns)
     let md := if mirrorNamesB.contains c && !st.twinTypes.contains c then
       ((st.types.find? (·.lean.isAppOf c)).map fun ti => (mirrorDeclRb st ti, [shortRbB ti.label])).getD ([], [])
@@ -540,7 +549,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let mut shown : List (List String) := []
   let convLinesB := convDeclsRb st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsRb st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
   let mut hidden : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
-  let world : Check.World := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns, field := fieldName, variant := fun k => "::" ++ constant k }
+  let world : Check.World := { types := ("Bool", { kind := .bool, shape := .bool, base := "", args := "", ctors := boolDef.ctors }) :: data, sigs := cfg.S, fns, field := fieldName, variant := fun k => "::" ++ constant k }
   let types' := Dyn.Tree.optional world.types
   let cx : Dyn.Tree.Cx := { types := .of types', sigs := .of cfg.S, fns := .of fns, field := fieldName, variant := world.variant, word := snake, free := fun _ x => x }
   let used := notVars ((fns ++ shared ++ pubB).map (·.2))

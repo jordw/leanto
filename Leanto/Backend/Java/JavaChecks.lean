@@ -19,8 +19,14 @@ def orAll : List X → Option X | [] => none | q :: qs => some (ors q qs)
 def eachs : List String := ["each", "each2", "each3", "each4", "each5", "each6"]
 /-- The bits that no number of `w` bits has. -/
 def tooBig (w : Nat) (e : X) : X := .bin "!=" (.bin "&" e (.un "~" (.int (2 ^ w - 1) "L"))) (.int 0)
-/-- That `e` is no `t`, if one of these is so. `deep`: what is in a list or an array is checked too. (What an object holds was checked when it
-was made.) `box`: `e` can be `null`, though a `t` is a number or a boolean. -/
+/-- The checks of the fields of `e`, one of the objects with the fields `fs`, that a function looks at; `f` has those of one. -/
+def fieldsBad (W : W) (f : X → Ty → List X) (d : Data) (e : X) (fs : List (String × Ty)) : List X := (looked d fs).filterMap fun (g, t) => orAll (f (dot e (W.field g)) t)
+/-- Those of the fields of `e`, a `d`. -/
+def insideBad (W : W) (f : X → Ty → List X) (d : Data) (e : X) : List X := match d.shape with
+  | .union => d.ctors.filterMap fun (k, fs) => (orAll (fieldsBad W f d (.cast (W.ctor d k) e) fs)).map fun q => .bin "&&" (.isA e [W.ctor d k] none) q
+  | _ => d.ctors.flatMap fun (_, fs) => fieldsBad W f d e fs
+/-- That `e` is no `t`, if one of these is so. `deep`: what is in a list or an array is checked too, and those fields of an object that no
+constructor has checked (`Data.inside`). `box`: `e` can be `null`, though a `t` is a number or a boolean. -/
 def bad (W : W) : Nat → List String → Bool → Bool → X → Ty → List X
   | 0, _, _, _, _, _ => []
   | n + 1, ys, deep, box, e, t =>
@@ -46,6 +52,7 @@ def bad (W : W) : Nat → List String → Bool → Bool → X → Ty → List X
           | some q => [.bin "&&" (.un "!" (.isNull e)) q]
           | none => []
         | .pair, [(_, [(_, a), (_, b)])] => .isNull e :: ([(a, "first"), (b, "second")].filterMap fun (t, f) => orAll (bad W n ys deep true (dot e f) t))
+        | .struct, _ | .union, _ => .isNull e :: (if deep then insideBad W (bad W n ys true true) d e else [])
         | _, _ => [.isNull e]
 
 /-- The class of the objects of `t`, where one is checked for more than not being `null`. -/
@@ -91,6 +98,34 @@ theorem no_any' {α} (l : List α) : (l.map fun _ => false).any id = false := by
 theorem free_each {y} (hy : y ∈ eachs) (h : Free σ) : Free ((y, v) :: σ) := fun f hf => by
   have no : ∀ y ∈ eachs, ∀ f ∈ builtins, f ≠ y := by decide
   rw [look_cons_ne (no y hy f hf)]; exact h f hf
+omit [JHost] in
+/-- No check of its fields refuses an object. -/
+theorem inside_no (hE : Env0 W R M) {f : X → Ty → List X} (hf : ∀ {x t w v}, Evals M σ x v → Same W t w v → ∀ q ∈ f x t, Evals M σ q (.bool false))
+    (hx : Evals M σ x v) (hv : Same W t w v) (hd : W.data t = some d) (hs : d.shape = .struct ∨ d.shape = .union) : ∀ q ∈ insideBad W f d x, Evals M σ q (.bool false) := by
+  have F := W.fine hE.types hd
+  have fields : ∀ {x k fs js vs cl}, Evals M σ x v → (k, fs) ∈ d.ctors → SameL W (fs.map (·.2)) js vs → v = .data cl ((fs.map (W.field ·.1)).zip vs) → ∀ q ∈ fieldsBad W f d x fs, Evals M σ q (.bool false) := by
+    intro x k fs js vs cl hx hm sv e q hq
+    obtain ⟨⟨g, u⟩, hg, hq⟩ := List.mem_filterMap.1 hq
+    obtain ⟨j, z, hl, s⟩ := looked_at F hm sv hg
+    exact all_no hq (hf (get_ev hx (fun _ h => by rw [e] at h; cases h) (by subst e; exact hl)) s)
+  intro q hq
+  unfold insideBad at hq
+  rcases hs with hs | hs
+  · obtain ⟨k, fs, js, vs, hct, sv, _, e⟩ := same_struct hE.types hv hd hs
+    rw [hs, hct] at hq; simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil] at hq
+    exact fields hx (by rw [hct]; exact .head _) sv e q hq
+  · obtain ⟨k, fs, js, vs, hl, sv, _, e, _⟩ := same_union hE.types hv hd hs
+    rw [hs] at hq
+    obtain ⟨⟨k', fs'⟩, hm, hq⟩ := List.mem_filterMap.1 hq
+    obtain ⟨q0, hq0, rfl⟩ := Option.map_eq_some_iff.1 hq
+    have ht : Evals M σ (.isA x [W.ctor d k'] none) (.bool (decide (k = k'))) := by
+      have := ev_is (ts := [W.ctor d k']) hx
+      rwa [e, List.any_cons, List.any_nil, Bool.or_false, is_ctor hE hd hs (mem_lookup hl) (List.mem_map_of_mem (f := (·.1)) hm)] at this
+    refine ev_and ht (fun ek => ?_) fun _ => rfl
+    have ek := of_decide_eq_true ek; subst ek
+    have := lookup_of_mem F.ctors hm; rw [hl] at this; cases this
+    exact all_no hq0 (fields (ev_cast hx (by rw [e]; exact cast_cls)) hm sv e)
+omit [JHost] in
 theorem bad_no (hE : Env0 W R M) : ∀ {n ys deep box x t σ w v}, (∀ y ∈ ys, y ∈ eachs) → Free σ → Evals M σ x v → Same W t w v → ∀ q ∈ bad W n ys deep box x t, Evals M σ q (.bool false)
   | 0, _, _, _, _, _, _, _, _, _, _, _, _ => nofun
   | n + 1, ys, deep, box, x, t, σ, w, v, hy, hc, hx, hv => by
@@ -192,6 +227,21 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n ys deep box x t σ w v}, (∀ y ∈ ys
             have h1 : ∀ q, orAll (bad W n ys deep true (dot x "first") t1) = some q → Evals M σ q (.bool false) := fun q h => all_no h (ih hy hc (dot_ev (by decide) hx nofun rfl) s1)
             have h2 : ∀ q, orAll (bad W n ys deep true (dot x "second") t2) = some q → Evals M σ q (.bool false) := fun q h => all_no h (ih hy hc (dot_ev (by decide) hx nofun rfl) s2)
             split at hq <;> (try rcases List.mem_cons.1 hq with rfl | hq) <;> (try split at hq) <;> (try rcases List.mem_cons.1 hq with rfl | hq) <;> first | (exact h1 _ (by assumption)) | (exact h2 _ (by assumption)) | cases hq
+        all_goals first
+          | (rename_i _ _ hsh
+             have hs : d.shape = .struct ∨ d.shape = .union := by first | exact .inl hsh | exact .inr hsh
+             have nn : v ≠ .nil := by
+               rcases hs with h | h
+               · obtain ⟨_, _, _, _, _, _, _, rfl⟩ := same_struct hE.types hv hd h; nofun
+               · obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := same_union hE.types hv hd h; nofun
+             intro q hq
+             rcases List.mem_cons.1 hq with rfl | hq
+             · exact there nn
+             · split at hq
+               · exact inside_no hE (fun hx hs => ih hy hc hx hs) hx hv hd hs q hq
+               · cases hq
+             done)
+          | skip
         · -- an object that is never `null`
           rename_i n1 n2 n3 n4
           have : v ≠ .nil := by
@@ -201,13 +251,13 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n ys deep box x t σ w v}, (∀ y ∈ ys
             | opt => obtain ⟨_, _, _, hc', _⟩ := F.bare hsh; exact (n3 _ _ _ _ hsh hc').elim
             | pair => obtain ⟨_, _, _, hc'⟩ := F.pair hsh; exact (n4 _ _ _ _ _ hsh hc').elim
             | enum => obtain ⟨_, _, _, rfl⟩ := same_enum hE.types hv hd hsh; nofun
-            | struct => obtain ⟨_, _, _, _, _, _, _, rfl⟩ := same_struct hE.types hv hd hsh; nofun
-            | union => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := same_union hE.types hv hd hsh; nofun
+            | struct => exact absurd hsh n3
+            | union => exact absurd hsh n4
           intro q hq; cases List.mem_singleton.1 hq; exact there this
-omit [JHost] in
 theorem cast_object (v : Val) : Model.cast "Object" v = some v := by cases v <;> rfl
 omit [JHost] in
 theorem self_field {fs p c} (h : fs.lookup p = some v) : Evals M [("self", .data c fs)] (.mem (.id "self") p) v := ev_field (ev_var look_cons_eq rfl) h
+omit [JHost] in
 /-- What is said to be of the class is. -/
 theorem box_is (hW : W.okTypes = true) {b} (h : boxOf W t = some b) (hv : Same W t w v) : Model.cast b v = some v := by
   have one : ∀ {t w v b}, (match t with

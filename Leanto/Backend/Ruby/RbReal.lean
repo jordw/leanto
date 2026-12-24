@@ -22,6 +22,8 @@ noncomputable def fn (is : Val → String → Bool) (f : String) (vs : List Val)
 (what it answers on others isn't asked), and any text for an error. -/
 noncomputable def whole (f : String) (v : Val) (us : List Val) : Option Val := match own f, Model.parts f v with
   | some g, some vs => the fun w => ∀ is h k p, Kinds is → vs.mapM (fun v => h k [v]) = some us → Returns (rtMod is h) g [v, p, .fn k] w
+  -- (Ruby's own `tap`)
+  | none, some _ => if (f.toList.take 3) = ['R', 't', '.'] then none else some v
   | _, _ => none
 /-- Ruby, with rt.rb. -/
 @[reducible] noncomputable def realDy : Dy := rbDy.over fn whole
@@ -41,8 +43,10 @@ theorem fn_le {is} (K : Kinds is) (f : String) (vs : List Val) : Le (Model.fn is
   · rename_i ho; rw [ite_eq_right (read_all e ho)]; exact e
 theorem whole_le (f : String) (v : Val) (vs us : List Val) (hp : Model.parts f v = some vs) (hq : ∃ q : Val → Option Val, vs.mapM q = some us) : Le (some v) (whole f v us) := fun w e => by
   cases e
-  obtain ⟨g, hg⟩ : ∃ g, own f = some g := by
-    unfold Model.parts at hp; split at hp <;> first | exact ⟨_, rfl⟩ | cases hp
+  have hf : (∃ g, own f = some g) ∨ own f = none ∧ ¬ f.toList.take 3 = ['R', 't', '.'] := by
+    unfold Model.parts at hp; split at hp <;> first | exact .inl ⟨_, rfl⟩ | exact .inr ⟨rfl, by decide⟩ | cases hp
+  rcases hf with ⟨g, hg⟩ | ⟨hg, no⟩
+  case inr => unfold whole; rw [hg, hp]; exact ite_eq_right no
   obtain ⟨q, hq⟩ := hq
   unfold whole; rw [hg, hp]
   refine the_eq (fun is h k p K hu => given_returns K p hp hu hg) fun a b ha hb => ?_

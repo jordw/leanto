@@ -57,6 +57,7 @@ def call(node)
   r = node.receiver
   es = args(node.arguments)
   closed = !node.opening_loc.nil?
+  return ["call", ["id", ".tap"], [expr(r), lambda_of(node.block)]] if name == "tap" && r && node.block && !closed && node.call_operator == "."
   other(node) if !closed && !node.arguments.nil? && !BIN.include?(name)
   if node.block
     other(node) if es.empty?
@@ -103,6 +104,8 @@ def expr(node)
     inside = one(node.body)
     # `(a unless b)`
     return ["cond", expr(inside.predicate), %w[id nil], expr(one(inside.statements))] if inside.is_a?(Prism::UnlessNode) && inside.end_keyword_loc.nil?
+    # `(a if b)`
+    return ["cond", expr(inside.predicate), expr(one(inside.statements)), %w[id nil]] if inside.is_a?(Prism::IfNode) && inside.if_keyword_loc && inside.end_keyword_loc.nil?
 
     expr(inside)
   when Prism::IfNode

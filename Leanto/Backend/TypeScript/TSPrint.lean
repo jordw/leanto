@@ -375,7 +375,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String â
   -- host-shaped boundaries: which records mirror, which exported
   -- functions get wrappers (see the boundary section above)
   let isExp := isExported st roots
-  let (allTysB, mirrorsB) := boundary st roots
+  let (_, mirrorsB) := boundary st roots
   let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
     ((tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (Â·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)

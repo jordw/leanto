@@ -178,6 +178,15 @@ theorem nodup_inj {α β} {g : α → β} : ∀ {l : List α} {a b}, (l.map g).N
     · subst e1; exact absurd h.symm (hn.1 _ hb')
     · subst e2; exact absurd h (hn.1 _ ha')
     · exact nodup_inj hn.2 ha' hb' h
+omit [Hold] in
+/-- The classes of a union have names of their own. -/
+theorem ctor_names (F : Fine W t d) {k k'} (h : k ∈ d.ctors.map (·.1)) (h' : k' ∈ d.ctors.map (·.1)) : (W.ctor d k == W.ctor d k') = decide (k = k') := by
+  by_cases e : k = k'
+  · simp [e]
+  · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 h; obtain ⟨b, hb, rfl⟩ := List.mem_map.1 h'
+    simp only [e, decide_false, beq_eq_false_iff_ne]
+    intro h; exact e (congrArg (·.1) (nodup_inj F.classes ha hb h))
+omit [Hold] in
 /-- What two constructors that hold nothing are written as tells them apart. -/
 theorem enum_inj (hW : W.okTypes = true) (hd : W.data t = some d) (hs : d.shape = .enum) {a b} (ha : a ∈ d.ctors.map (·.1)) (hb : b ∈ d.ctors.map (·.1)) (h : W.word a = W.word b) : a = b := by
   obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hb

@@ -66,7 +66,8 @@ partial def check (x : String) (t : T) (place : String := "\"x\"") : String := m
   | .chr => s!"Rt.char({x}, {place})" | .str => s!"Rt.string({x}, {place})" | .list => s!"Rt.list_of({x}, {place}) \{ |v| {check "v" .nat place} }" | .arr => s!"Rt.nats({x}, {place})"
   | .opt => s!"({check x .nat place} unless {x}.nil?)" | .some => s!"Rt.optional({x}, Rt::Some, {place})"
   | .pair => s!"Rt.pair({x}, {place}) \{ |v| [{check "v[0]" .nat place}, {check "v[1]" .str place}] }"
-  | .record => s!"Rt.is({x}, Rec, {place})" | .plain => s!"Rt.one_of({x}, Plain::VALUES, {place})" | .shape => s!"Rt.is({x}, Shape, {place})"
+  | .record => s!"Rt.is({x}, Rec, {place}).tap \{ |v| [{check "v.a" .nat place}, {check "v.s" .str place}] }" | .plain => s!"Rt.one_of({x}, Plain::VALUES, {place})"
+  | .shape => s!"Rt.is({x}, Shape, {place}).tap \{ |v| ({check "v.w" .nat place} if v.is_a?(Shape::Box)) }"
 def back := "\"a callback's result\""
 
 /-- An expression of type `t`. `bare`: with nothing around it that keeps an operator out. -/

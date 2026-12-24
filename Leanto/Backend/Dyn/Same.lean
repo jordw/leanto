@@ -340,6 +340,14 @@ theorem same_bool (hW : W.okTypes = true) (h : Same W boolTy w v) : ∃ b, w = .
     | some h1 h2 | pair h1 h2 | enum h1 h2 | struct h1 h2 | union h1 h2 => rw [no h1] at h2; cases h2
     | _ => cases e
   exact key h rfl
+/-- Of the fields `fs` of a `d`, those that a function looks at. -/
+def looked (d : Data) (fs : List (String × Ty)) : List (String × Ty) := fs.filter fun (f, _) => Names.has d.inside f
+/-- They are the value's. -/
+theorem looked_at {fs : List (String × Ty)} {js vs k} (F : Fine W t d) (hm : (k, fs) ∈ d.ctors) (h : SameL W (fs.map (·.2)) js vs) {f u} (hf : (f, u) ∈ looked d fs) :
+    ∃ j v, ((fs.map (W.field ·.1)).zip vs).lookup (W.field f) = some v ∧ Same W u j v := by
+  obtain ⟨n1, n2, _⟩ := F.names _ _ hm
+  obtain ⟨j, v, _, h2, h3⟩ := field_get (g := W.field) h n1 n2 (lookup_of_mem n1 (List.mem_filter.1 hf).1)
+  exact ⟨j, v, h2, h3⟩
 end
 
 end Leanto.Backend.Dyn

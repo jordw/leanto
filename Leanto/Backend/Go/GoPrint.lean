@@ -806,8 +806,8 @@ def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := 
   let ofChars ← if e.isAppOf ``List then (do pure ((← whnfR e.appArg!).isConstOf ``Char)) else pure false
   let kind : Kind := if ofChars then .chars else if e.isAppOf ``List then .list else if e.isAppOf ``Option then .opt else if e.isAppOf ``Map then .map
     else if e.isAppOf ``Set then .set else if e.isAppOf ``Prod then .pair else .user
-  if kind == .opt then return ⟨kind, s, ← goType e.getAppArgs[0]! mirrors, "", t.ctors⟩
-  return ⟨kind, s, base, args, t.ctors⟩
+  if kind == .opt then return { kind, shape := s, base := ← goType e.getAppArgs[0]! mirrors, args := "", ctors := t.ctors }
+  return { kind, shape := s, base, args, ctors := t.ctors }
 
 def distinct (what : String) (xs : List String) : MetaM Unit := do
   for x in xs do if xs.count x > 1 then throwError "{what}: two things are called {x} in the generated code"
@@ -1209,7 +1209,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let convLinesB := convDeclsGo st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsGo st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
   let mut out := if convLinesB.isEmpty then "" else "\n" ++ "\n".intercalate convLinesB
   -- a twin whose function Go does not wrap (a list of characters is `rt.Chars` on both sides)
-  let types' := ("Bool", (⟨.bool, .bool, "bool", "", boolDef.ctors⟩ : Data)) :: data
+  let types' := ("Bool", ({ kind := .bool, shape := .bool, base := "bool", args := "", ctors := boolDef.ctors } : Data)) :: data
   let goText (t : Ty) : String := match (Ctx.go { types := types', sigs := cfg.S, fns } t).run {} with | .ok (s, _) => s | .error _ => "?"
   let ctorName (d : Data) (k : String) : String := d.base ++ exported k
   -- (an option's name is that of what it holds)
@@ -1228,7 +1228,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     for (x, _) in tys do
       unless locals.any (·.1 == x) do
         locals := locals ++ [(x, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ checkers.map (·.2) ++ locals.map (·.2)) x)]
-    let c : Ctx := { types := ("Bool", ⟨.bool, .bool, "bool", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns, tys, locals
+    let c : Ctx := { types := ("Bool", { kind := .bool, shape := .bool, base := "bool", args := "", ctors := boolDef.ctors }) :: data, sigs := cfg.S, fns, tys, locals
                      taken := typeNames ++ fns.map (·.2) ++ checkers.map (·.2) ++ locals.map (·.2) }
     let text : P String := do
       let body ← stmts c r fn.loop fn.body

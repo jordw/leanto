@@ -23,15 +23,24 @@ structure Env0 (W : W) (R : String → Prop) (M : Module) : Prop where
   /-- no class has the name of one of Python's that is asked for -/
   named : ∀ f, (M.cls f).isSome = true → ["int", "bool", "str", "tuple"].contains f = false
   there : ∀ {t f fs}, Class W t f fs → (M.cls f).isSome = true
+  /-- no class of a union is a kind of another -/
+  kinds : ∀ {t d k}, W.data t = some d → d.shape = .union → k ∈ d.ctors.map (·.1) → ∀ c, M.cls (W.ctor d k) = some c → c.kinds = []
 /-- And of the files. -/
 structure Env' (W : W) (R : String → Prop) (M : Module) : Prop extends Env0 W R M where
   /-- the classes: what they check of the values of the fields is so -/
   classes : ∀ {t f fs js vs}, Class W t f fs → SameL W (fs.map (·.2)) js vs → R f ∧ M.fns.find? (·.name == f) = none ∧ (M.cls f).isSome = true ∧
     Gives (make · M f vs) (.data f ((fs.map (W.field ·.1)).zip vs))
-  /-- no class of a union is a kind of another -/
-  kinds : ∀ {t d k}, W.data t = some d → d.shape = .union → k ∈ d.ctors.map (·.1) → ∀ c, M.cls (W.ctor d k) = some c → c.kinds = []
 
 variable [JHost] {W : W} {R : String → Prop} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv} {σ : Dyn.Env} {t u : Ty} {d : Data} {e : JE} {w j k : J} {v a b : Val} {x y : X} {f : String} {xs : List X} {vs : List Val}
+
+/-- An object of a union is of its own class alone. -/
+theorem is_ctor (hE : Env0 W R M) (hd : W.data t = some d) (hsh : d.shape = .union) {k k' fs} (hk0 : k ∈ d.ctors.map (·.1)) (hk : k' ∈ d.ctors.map (·.1)) :
+    isOf M (.data (W.ctor d k) fs) (W.ctor d k') = decide (k = k') := by
+  have e := ctor_names (W.fine hE.types hd) hk0 hk
+  simp only [isOf]
+  cases hcl : M.cls (W.ctor d k) with
+  | none => simp only [Option.map_none, Option.getD_none]; show (_ || (W.ctor d k == W.ctor d k' && _)) = _; rw [show ∀ a b : Bool, (a || (a && b)) = a by decide, e]
+  | some c => simp only [Option.map_some, Option.getD_some, hE.kinds hd hsh hk0 c hcl]; rw [e]; simp
 
 /-! ## Functions of the runtime -/
 
@@ -44,6 +53,7 @@ end
 /-- `None`, `True` and `False` -/
 theorem word_ev (hE : Env' W R M) (hc : Clear R σ) (hf : f ∈ builtins) (hv : Model.global f = some v) : Evals M σ (.id f) v :=
   ev_name (hc _ (hE.builtin f hf).1) hv
+omit [JHost] in
 theorem none_ev (hE : Env' W R M) (hc : Clear R σ) : Evals M σ (.id "None") .nil := word_ev hE hc (by decide) rfl
 
 /-! ## Operators -/
@@ -601,19 +611,7 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
       simp only [Cmp.run, e1, e2, Bool.xor_false, Bool.xor_true, Int.ofNat_lt, Int.ofNat_le, Int.ofNat_inj, decide_not]
   same _ _ hx sa hy sb := by obtain ⟨_, _, rfl, rfl, e⟩ := strs_are hE.types sa sb; rw [← decide_eq_decide.2 e]; exact same_ev hx hy
   not _ := rfl
-  is {t d k k' fs vs} hd hsh hl hk := by
-    have F := W.fine hE.types hd
-    have hk0 : k ∈ d.ctors.map (·.1) := mem_lookup hl
-    have e : (W.ctor d k == W.ctor d k') = decide (k = k') := by
-      by_cases e : k = k'
-      · simp [e]
-      · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hk0; obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hk
-        simp only [e, decide_false, beq_eq_false_iff_ne]
-        intro h; exact e (congrArg (·.1) (nodup_inj F.classes ha hb h))
-    simp only [isOf]
-    cases hcl : M.cls (W.ctor d k) with
-    | none => simp only [Option.map_none, Option.getD_none]; show (_ || (W.ctor d k == W.ctor d k' && _)) = _; rw [show ∀ a b : Bool, (a || (a && b)) = a by decide, e]
-    | some c => simp only [Option.map_some, Option.getD_some, hE.kinds hd hsh hk0 c hcl]; rw [e]; simp
+  is hd hsh hl hk := is_ctor hE.toEnv0 hd hsh (mem_lookup hl) hk
   call h1 h2 h3 h4 := hC _ _ _ _ _ _ _ h1 h2 h3 h4
   host hc hy hx h hv := host_does hE hc hy hx h hv
   hosts := hH

@@ -28,6 +28,8 @@ structure Data where
   base : String
   args : String
   ctors : List (String × List (String × Ty))
+  /-- The fields that a function looks at in one that it is given: no constructor has checked what they hold (Dyn/Inside.lean). -/
+  inside : List String := []
   deriving Inhabited
 def Data.text (d : Data) : String := if d.kind == .bool then "bool" else if d.kind == .chars then "rt.Chars" else if d.shape == .nul then s!"*{d.base}{d.args}" else d.base ++ d.args
 /-- The struct of a constructor. -/

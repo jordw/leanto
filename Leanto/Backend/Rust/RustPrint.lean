@@ -792,7 +792,7 @@ def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := 
     | [] => ("?", "")
   let kind : Kind := match e.getAppFn.constName? with
     | some ``List => .list | some ``Map => .map | some ``Set => .set | some ``Option => .opt | some ``Prod => .pair | _ => .user
-  return ⟨kind, s, base, args, t.ctors⟩
+  return { kind, shape := s, base, args, ctors := t.ctors }
 
 
 /-! ## Host-shaped boundaries (see TSPrint's boundary section) -/
@@ -1133,7 +1133,7 @@ def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ =
     fns := fns ++ [(f.name, freeName (keywords ++ fns.map (·.2)) base)]
   let pubB := (st.fns.toList.filter fun f => wrappedB.contains f.name).foldl (fun acc f =>
     acc ++ [(f.name, freeName (keywords ++ fns.map (·.2) ++ acc.map (·.2)) (safe f.name))]) []
-  let env : Env := { go := { types := ("Bool", ⟨.bool, .bool, "bool", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns }, owns := [], pubs := pubB.map (·.2) }
+  let env : Env := { go := { types := ("Bool", { kind := .bool, shape := .bool, base := "bool", args := "", ctors := boolDef.ctors }) :: data, sigs := cfg.S, fns }, owns := [], pubs := pubB.map (·.2) }
   -- what a function keeps depends on what the functions that it calls keep
   let owning (owns : List (String × List Bool)) : List (String × List Bool) := js.map fun (f, fn) =>
     let ss := sets fn.body

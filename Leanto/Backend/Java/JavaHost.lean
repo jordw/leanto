@@ -24,6 +24,8 @@ def badArg (W : W) (deep : Bool) (e : X) (t : Ty) : S → Bool
     match boxOf W t with | some b => isBad (bad W 100 eachs deep false (.cast b (.cast "Object" e)) t) q | none => false
   | .run q => (match prim t with | some (p, _) => sameX q (.call (.id p) [e]) | none => false) || (match t with | .arr _ => sameX q (.call (.id "Rt.Array.copyOf") [e]) | _ => false)
   | _ => false
+/-- That of a record's field. -/
+def badField (W : W) (e : X) (t : Ty) (s : S) : Bool := badArg W false e t s || badArg W true e t s
 theorem isBad_eq {qs : List X} {q} (h : isBad qs q = true) : orAll qs = some q := by unfold isBad at h; split at h; rename_i h'; rw [sameX_eq h] at h'; exact h'; cases h
 
 /-! ## The records -/
@@ -86,7 +88,10 @@ theorem Known'.at {fns cs} (h : Known' W fns cs) (fs) : Known' (W.names fs) fns 
     intro n
     induction n with
     | zero => intros; rfl
-    | succ n ih => intro ys deep box x t; unfold bad; simp only [ih]; rfl
+    | succ n ih =>
+      intro ys deep box x t
+      have : bad (W.names fs) n ys true true = bad W n ys true true := by funext x t; exact ih _ _ _ _ _
+      unfold bad; simp only [ih, this]; rfl
   have e' : badArg (W.names fs) = badArg W := by funext deep x t s; unfold badArg; simp only [e]; rfl
   have := h.classes
   unfold classesOk classOk at this ⊢; rw [e']; exact this
@@ -140,7 +145,7 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
   · rw [i1] at this; exact this
   · obtain ⟨p, v, w, rfl, h1, h2⟩ := fields_same hv hm
     have fr : Free [("self", Val.data f ((c.inits.map (·.1)).zip vs))] := fun g hg => by rw [look_cons_ne (by rintro rfl; revert hg; decide)]; rfl
-    exact arg_ok E hq fr (self_field (by rw [i1]; exact at_zip hns h1)) h2
+    rcases Bool.or_eq_true_iff.1 hq with hq | hq <;> exact arg_ok E hq fr (self_field (by rw [i1]; exact at_zip hns h1)) h2
 
 /-! ## The theorem -/
 
