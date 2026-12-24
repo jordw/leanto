@@ -110,14 +110,14 @@
       const n = s.length;
       [...s].forEach((ch, i) => {
         const fromRight = n - 1 - i, dbl = fromRight % 2 === 1;
-        const d = V.digitVal(ch);
+        const d = V.digitVal(ch.codePointAt(0));
         const v = dbl ? V.luhnDouble(d) : d;
         const el = document.createElement("div");
         el.className = "dg" + (dbl ? " dbl" : "") + (i === changedAt ? " changed" : "");
         el.innerHTML = `<span class="d">${ch}</span><span class="v">${v}</span>`;
         box.appendChild(el);
       });
-      $("luhnSum").textContent = String(V.luhnSum([...s].reverse().map(V.digitVal), false));
+      $("luhnSum").textContent = String(V.luhnSum([...s].reverse().map((ch) => V.digitVal(ch.codePointAt(0))), false));
     } else {
       $("luhnSum").textContent = "–";
     }
