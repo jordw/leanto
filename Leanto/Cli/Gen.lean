@@ -161,18 +161,18 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     let pub := pub.filterMap fun (n, p, ps) => (st.plain.toList.find? (·.2 == n)).map fun (l, _) => (l.toString, p, ps)
     let t3 ← IO.monoMsNow
     smallLog s!"printed {t.name} in {t3 - t2} ms"
-    progress s!"proving to {t.name}..."
-    if !prove then
-      out := out ++ [(st.fns.size, files, pub)]
-      continue
-    -- (before the theorems about the tree: they use that the whole program translates, which this check works out as well)
-    let t4 ← IO.monoMsNow
-    let some (_, text) := files.head? | throwError "no file"
     if let some r := names then
       let (ns, used) ← t.names o m st pubRoots (pub.map (·.2.1))
       let ns := ns.filter fun (f, _) => !st.omitFns.contains f
       r.modify ((t.code, ns.filterMap fun (f, n) => (st.plain.toList.find? (·.2 == f)).map fun (l, _) => (l, n),
         ns.filterMap (fun (f, n) => (st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)), used, TypeScript.coreTypes st pubRoots) :: ·)
+    if !prove then
+      out := out ++ [(st.fns.size, files, pub)]
+      continue
+    progress s!"proving to {t.name}..."
+    -- (before the theorems about the tree: they use that the whole program translates, which this check works out as well)
+    let t4 ← IO.monoMsNow
+    let some (_, text) := files.head? | throwError "no file"
     let public_ := pub.filterMap fun (l, n, _) => (st.plain.toList.find? (·.1.toString == l)).map fun (_, f) => (f, n)
     let (thms, not) ← t.prove { text, m, o, cfg := t.cfg st, base, key := t.cfgKey, st, roots, pubRoots, pub := public_, deps := t.deps o i m o.cross }
     smallLog s!"proved {thms.length} of {roots.length} functions to the file's text in {(← IO.monoMsNow) - t4} ms; not covered: {", ".intercalate not}"
@@ -209,7 +209,8 @@ def rootsOf (env : Environment) (mod : Name) : IO (List Name) :=
     return !(isType matches .ok true)
 
 /-- Generate a dependency model (recursively, with its own dependencies
-transformed), for the comparison `gen` makes and the core names it exports. -/
+transformed), for the comparison `gen` makes and the core names it exports. It isn't proved: its own gen did that, and what a
+model uses of it is proved again as part of that model. -/
 partial def buildDep (targets : List (Target × System.FilePath)) (o : Opts)
     (env : Environment) (dep : DepInfo) : IO (Except String DepBuild) := do
   let dRoots ← rootsOf env dep.module
@@ -226,7 +227,7 @@ partial def buildDep (targets : List (Target × System.FilePath)) (o : Opts)
     | .error e => return .error e
   let names ← IO.mkRef []
   match ← run1 twEnv (build (targets.map (·.1)) { o with deps := subDeps, cross := subBuilds }
-      dep.module dRoots (fun _ => []) twinOf twinTypes (names := some names)) with
+      dep.module dRoots (fun _ => []) twinOf twinTypes (names := some names) (prove := false)) with
   | .ok results => return .ok { module := dep.module, model := dep.model, results, names := ← names.get, subs := subBuilds }
   | .error e => return .error e
 

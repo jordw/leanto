@@ -15,6 +15,7 @@ gen refuses a user's file at a generated subdirectory path (tests/genout/foreign
 gen --require-spec: constants are exempt (tests/genout/constant.sh) | bash tests/genout/constant.sh
 gen says why it refuses (tests/genout/messages.sh) | bash tests/genout/messages.sh "$S"
 gen refuses types made of themselves and exported functions that take a proof (tests/genout/refusals.sh) | bash tests/genout/refusals.sh "$S"
+gen of a model that uses another proves its own file alone (tests/genout/dependency.sh) | bash tests/genout/dependency.sh "$S"
 what the contract says is checked of the arguments, in each language (tests/genout/argument-checks.sh) | bash tests/genout/argument-checks.sh "$S"
 schema diff: field order; gen: the cache key and the schema path; api: Map and Except (tests/genout/audit.sh) | bash tests/genout/audit.sh "$S"
 code that wasn't proved, in a used model's file or the cache, is refused (tests/genout/tamper.sh): ts | bash tests/genout/tamper.sh "$S" ts
