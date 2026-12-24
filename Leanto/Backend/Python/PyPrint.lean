@@ -399,7 +399,7 @@ partial def check (types : List (String × Data)) (deep : Bool) (x : String) (t 
       some ((" or ".intercalate (s!"type({x}) is not tuple or len({x}) != {fs.length}" :: parts.map fun p => paren 2 p.1), 1),
         s!"a tuple of: {"; ".intercalate (parts.map (·.2))}")
     | _, .enum, cs => some ((s!"{x} not in {tupled (cs.map (quote ·.1))}", 4), s!"one of {", ".intercalate (cs.map (·.1))}")
-    | _, .union, cs => some ((s!"not isinstance({x}, {tupled (cs.map (classOf d ·.1))})", 3), s!"a {d.base}")
+    | _, .union, cs => some ((s!"not isinstance({x}, {tupled (cs.map (classOf d ·.1))})", 3), Leanto.withArticle d.base)
     | _, _, _ => some ((s!"type({x}) is not {d.base}", 4), d.base)
 
 def refuse (place x : String) (c : Text × String) : List String :=

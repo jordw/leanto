@@ -1,8 +1,8 @@
 /-!
 # "a" or "an"
 
-The decode errors of `Leanto.DecodeJson` name the expected type with an article: "a Cart
-(an object)" but "an Event (an object with a \"tag\")".
+Messages name the expected type with an article: "a Cart (an object)" but "an Event (an object
+with a \"tag\")" (`Leanto.DecodeJson`, and the checks of the generated Python).
 -/
 
 namespace Leanto

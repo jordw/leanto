@@ -437,7 +437,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
       -- of lists, the host's twin (proved, over arrays) does the converting. (Without one gen refuses the function.)
       if let some (target, ts, _) := wrappersB.find? (·.2.2 == f.name) then
         let checks ← (fn.params.zip ts).mapM fun (p, t) => do
-          let some q := ask checkersB t (.id p) | throwError "{f.name}: leanto can't check the argument {p}, a {t.key}"
+          let some q := ask checkersB t (.id p) | throwError "{f.name}: leanto can't check the argument {p}, {Leanto.withArticle t.key}"
           return S.ifS (.not q) [.ret (.call (.mem (.id "rt") "refused") [.str s!"{f.name}: {p}", .str (inWords st 4 t), .id p])] none
         let text ← ofExcept (funcText s!"{exp}function {f.name}({psH}): {retH}" ⟨f.name, fn.params, checks ++ [.ret (.call (.id target) (fn.params.map .id))]⟩)
         out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
