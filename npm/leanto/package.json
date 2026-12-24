@@ -1,6 +1,6 @@
 {
   "name": "leanto",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Thin npm launcher for leanto init: provisions the pinned Lean toolchain, then runs the matching leanto release's init",
   "license": "MIT",
   "homepage": "https://github.com/jordw/leanto#readme",

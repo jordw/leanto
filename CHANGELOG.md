@@ -20,6 +20,39 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 Written at release, from `git log` since the last tag.
 
+## [0.10.2] - 2026-12-24
+
+The runtime that ships with generated code is proved from its own files in all
+six languages, and `gen` refuses by name two things that it crashed on or
+couldn't explain. In generated files only comments change: the contracts, and
+the first lines of Go's `num.go` and Rust's `num.rs`.
+
+### Changed
+
+- **The runtimes of Python, Ruby, Java, Go and Rust are proved from the files
+  that `gen` writes**, as TypeScript's was. Before, the proofs were about a copy
+  in Lean, and a test compared its text with the runtime's. The guide's "What
+  is trusted" says what the proofs still take for granted, such as what Go's
+  `math/big` and Rust's `num-bigint` do. `gen` takes a few seconds more on a
+  large model in Go and Rust.
+- **The contract comments say so**: "proved, from the Lean definition to this
+  code and the runtime functions that it calls".
+
+### Fixed
+
+- **The contract comment said that argument types are checked at the call in
+  every language.** Generated TypeScript checks nothing, and Go's compiler lets
+  an enum out of range and a nil interface through, so theirs say that now.
+  Check what comes from outside before you pass it in. The comment also said
+  that JSON decoders, which 0.10.0 removed, check types that hold a proof.
+- **`gen` crashed on a type that holds a list of itself**, and on types that
+  hold each other. It refuses them by name, as it did a type that is directly
+  its own field.
+- **An exported function that takes a proof was refused with a message that
+  made no sense.** It names the parameter and says what to export instead.
+- **The guide said that a recursion that goes too deep throws.** In Go and Rust
+  it ends the process, and can't be caught.
+
 ## [0.10.1] - 2026-12-23
 
 `gen --to ts` is about twice as fast on a large model, and `gen` and `init`
