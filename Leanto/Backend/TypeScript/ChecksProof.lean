@@ -17,7 +17,7 @@ structure Checked (D : Types) (T : Checkers) (M : Module) : Prop where
   rt : M.rt = TypeScript.rt
   shapes : ∀ {l d}, D.lookup l = some d → ToJS.okShape D d = true
   array : find M.own "Array" = none ∧ M.files.lookup "Array" = none
-  own : ∀ p ∈ T, ∃ g b, find M.own p.2 = some g ∧ g.params = ["v"] ∧ checkBody D T p.1 = some b ∧ g.body = b ∧ g.ok M = true ∧ p.2 ≠ "v" ∧ p.2 ≠ "i"
+  own : ∀ p ∈ T, ∃ g b, find M.own p.2 = some g ∧ g.params = ["_v"] ∧ checkBody D T p.1 = some b ∧ g.body = b ∧ g.ok M = true ∧ p.2 ≠ "_v" ∧ p.2 ≠ "_i"
 
 /-- No variable has the name of what the checks use. -/
 def Apart (T : Checkers) (ρ : Env) : Prop := ρ.lookup "rt" = none ∧ ρ.lookup "Array" = none ∧ ∀ p ∈ T, ρ.lookup p.2 = none
@@ -88,13 +88,13 @@ theorem str_eq {ρ e} {a c : String} (h : Evals M ρ e (.str (TSString.enc a.toL
   ev_op h ev_str (by
     have : (TSString.enc a.toList = TSString.enc c.toList) ↔ a = c := ⟨fun h => String.toList_inj.1 (enc_inj h), fun h => by rw [h]⟩
     simp only [binop, strictEq, Res.bind, ite_true, this]) (by decide) (by decide)
-theorem ev_isObj {ρ u} (hv : ρ.lookup "v" = some u) (h : u.type = "object") : Evals M ρ isObj (.bool true) := is_type hv h (by decide)
-theorem ev_notNull {ρ u} (hv : ρ.lookup "v" = some u) (h : u ≠ .null) : Evals M ρ notNull (.bool true) :=
+theorem ev_isObj {ρ u} (hv : ρ.lookup "_v" = some u) (h : u.type = "object") : Evals M ρ isObj (.bool true) := is_type hv h (by decide)
+theorem ev_notNull {ρ u} (hv : ρ.lookup "_v" = some u) (h : u ≠ .null) : Evals M ρ notNull (.bool true) :=
   ev_op (ev_id hv) ev_null (by cases u <;> first | exact absurd rfl h | rfl) (by decide) (by decide)
-theorem ev_eqNull {ρ u} (hv : ρ.lookup "v" = some u) (h : u ≠ .null) : Evals M ρ eqNull (.bool false) :=
+theorem ev_eqNull {ρ u} (hv : ρ.lookup "_v" = some u) (h : u ≠ .null) : Evals M ρ eqNull (.bool false) :=
   ev_op (ev_id hv) ev_null (by cases u <;> first | exact absurd rfl h | rfl) (by decide) (by decide)
-theorem ev_vNull {ρ} (hv : ρ.lookup "v" = some .null) : Evals M ρ eqNull (.bool true) := ev_op (ev_id hv) ev_null rfl (by decide) (by decide)
-theorem ev_isArr {ρ xs} (H : Checked D T M) (hρ : ρ.lookup "Array" = none) (hv : ρ.lookup "v" = some (.arr xs)) : Evals M ρ isArr (.bool true) :=
+theorem ev_vNull {ρ} (hv : ρ.lookup "_v" = some .null) : Evals M ρ eqNull (.bool true) := ev_op (ev_id hv) ev_null rfl (by decide) (by decide)
+theorem ev_isArr {ρ xs} (H : Checked D T M) (hρ : ρ.lookup "Array" = none) (hv : ρ.lookup "_v" = some (.arr xs)) : Evals M ρ isArr (.bool true) :=
   ev_static (m := "Array") (g := "isArray") (by simp only [callee, hρ, H.array.1, H.array.2, Option.isSome_none, Bool.false_eq_true, ite_false]; rfl)
     (evs_cons (ev_id hv) evs_nil) (gives_eq (by simp [static]))
 
@@ -162,11 +162,11 @@ theorem sameF_zip {gs : List String} {js gv} (h : SameF (gs.zip js) gv) (hl : js
     | nil => cases hl
     | cons j js => cases h with | cons s h => obtain ⟨us, h1, h2⟩ := ih h (by simpa using hl); exact ⟨_ :: us, .cons s h1, by rw [h2]; rfl⟩
 
-theorem apart_one (H : Checked D T M) (u : Val) : Apart T [("v", u)] := by
+theorem apart_one (H : Checked D T M) (u : Val) : Apart T [("_v", u)] := by
   refine ⟨rfl, rfl, fun p hp => ?_⟩
   obtain ⟨_, _, _, _, _, _, _, h, _⟩ := H.own p hp
   simp [List.lookup, beq_eq_false_iff_ne.2 h]
-theorem apart_two (H : Checked D T M) (i u : Val) : Apart T [("i", i), ("v", u)] := by
+theorem apart_two (H : Checked D T M) (i u : Val) : Apart T [("_i", i), ("_v", u)] := by
   refine ⟨rfl, rfl, fun p hp => ?_⟩
   obtain ⟨_, _, _, _, _, _, _, h, h'⟩ := H.own p hp
   simp [List.lookup, beq_eq_false_iff_ne.2 h, beq_eq_false_iff_ne.2 h']
@@ -178,16 +178,16 @@ theorem size_arr {v : V} {vs : List V} (h : v ∈ vs) : sizeOf v < sizeOf (V.arr
 
 /-- An array. -/
 theorem array_passes (H : Checked D T M) {a xs js us q} (B : Below D T M (sizeOf (V.arr xs))) (hr : RepL D (List.replicate xs.length a) xs js) (hs : SameAll js us)
-    (hq : ask T a (.idx vX (.id "i")) = some q) :
-    Runs M [("v", .arr us)] [.ifS (.not isArr) [.ret (.bool false)] none, .letE "i" (.num 0 false),
-      .whileS (.bin "<" (.id "i") (.mem vX "length")) [.ifS (.not q) [.ret (.bool false)] none, .set "i" (.bin "+" (.id "i") (.num 1 false))], .ret (.bool true)]
+    (hq : ask T a (.idx vX (.id "_i")) = some q) :
+    Runs M [("_v", .arr us)] [.ifS (.not isArr) [.ret (.bool false)] none, .letE "_i" (.num 0 false),
+      .whileS (.bin "<" (.id "_i") (.mem vX "length")) [.ifS (.not q) [.ret (.bool false)] none, .set "_i" (.bin "+" (.id "_i") (.num 1 false))], .ret (.bool true)]
       (.ret (.bool true)) := by
   refine runs_ifF (ev_not (b := true) (ev_isArr H rfl rfl)) (runs_let (ev_num rfl) ?_)
   by_cases hl : us.length ≤ maxLen
   case neg =>
     exact runs_while_long fun _ => ev_op_long (by decide) (by decide) (ev_id rfl) fun _ =>
       ev_mem (ev_id rfl) (by simp only [member, length, ite_true, hl, ite_false]; exact .inr rfl)
-  suffices ∀ (k i : Nat), i + k = us.length → Runs M [("i", .num i), ("v", .arr us)] _ (.ret (.bool true)) from this us.length 0 (by omega)
+  suffices ∀ (k i : Nat), i + k = us.length → Runs M [("_i", .num i), ("_v", .arr us)] _ (.ret (.bool true)) from this us.length 0 (by omega)
   intro k
   induction k with
   | zero =>
@@ -201,7 +201,7 @@ theorem array_passes (H : Checked D T M) {a xs js us q} (B : Below D T M (sizeOf
     obtain ⟨v, j, hv, hj', r⟩ := hr.get (i := i) (t := a) (by simp [hx])
     obtain ⟨u, hu, s⟩ := hs.get hj'
     refine runs_while (ev_op (ev_id rfl) (ev_size rfl) (by rw [num_lt, decide_eq_true hi]) (by decide) (by decide))
-      (r := .next [("i", .num (i + 1 : Nat)), ("v", .arr us)]) ?_ (.next (ih (i + 1) (by omega)))
+      (r := .next [("_i", .num (i + 1 : Nat)), ("_v", .arr us)]) ?_ (.next (ih (i + 1) (by omega)))
     refine runs_ifF (ev_not (b := true) (B (size_arr (List.mem_of_getElem? hv)) r s hq (apart_two H _ _) (ev_idx (ev_id rfl) (ev_id rfl) ?_))) ?_
     · simp only [element, hl, ite_true, Int.natCast_nonneg, Int.toNat_natCast, hu, Res.of]; exact gives_ok
     · exact runs_set (ev_op (r := .num (i + 1 : Nat)) (ev_id rfl) (ev_num rfl) (num_op (by decide) rfl (by safely)) (by decide) (by decide)) runs_nil
@@ -210,7 +210,7 @@ theorem array_passes (H : Checked D T M) {a xs js us q} (B : Below D T M (sizeOf
 theorem list_passes (H : Checked D T M) {l h r a d q n} (hd : D.get l = some d) (hc : ∃ z y, d.shape = .nul ∧ d.ctors = [(z, []), (y, [(h, a), (r, .data l)])]) (hne : h ≠ r)
     (hq : ask T a (.mem vX h) = some q) (B : Below D T M n) :
     ∀ (v : V) {w u}, sizeOf v ≤ n → Rep D (.data l) v w → Same w u →
-      Runs M [("v", u)] [.whileS notNull [.ifS (.not (.bin "&&" isObj q)) [.ret (.bool false)] none, .set "v" (.mem vX r)], .ret (.bool true)] (.ret (.bool true)) := by
+      Runs M [("_v", u)] [.whileS notNull [.ifS (.not (.bin "&&" isObj q)) [.ret (.bool false)] none, .set "_v" (.mem vX r)], .ret (.bool true)] (.ret (.bool true)) := by
   obtain ⟨z, y, hsh, hct⟩ := hc
   intro v
   induction hm : sizeOf v using Nat.strongRecOn generalizing v with
@@ -238,7 +238,7 @@ theorem list_passes (H : Checked D T M) {l h r a d q n} (hd : D.get l = some d) 
       cases hs
       have z1 : sizeOf v1 < sizeOf (V.con 1 [v1, v2]) := size_mem (.head _)
       have z2 : sizeOf v2 < sizeOf (V.con 1 [v1, v2]) := size_mem (.tail _ (.head _))
-      refine runs_while (r := .next [("v", u2)]) (ev_notNull rfl nofun) ?_ (.next (ih _ z2 _ rfl (by omega) r2 s2))
+      refine runs_while (r := .next [("_v", u2)]) (ev_notNull rfl nofun) ?_ (.next (ih _ z2 _ rfl (by omega) r2 s2))
       refine runs_ifF (ev_not (b := true) (ev_andT (ev_isObj rfl rfl) (B (by omega) r1 s1 hq (apart_one H _) (ev_mem (ev_id rfl) ?_)))) ?_
       · simp only [member, List.lookup, beq_self_eq_true, Res.of]; exact gives_ok
       · refine runs_set (ev_mem (w := u2) (ev_id rfl) ?_) runs_nil
@@ -247,7 +247,7 @@ theorem list_passes (H : Checked D T M) {l h r a d q n} (hd : D.get l = some d) 
 
 /-- What a type's function is written as, run at one of its values. -/
 theorem body_passes (H : Checked D T M) {t b v w u} (hb : checkBody D T t = some b) (B : Below D T M (sizeOf v)) (hr : Rep D t v w) (hs : Same w u) (hB : t ≠ .data "Bool") :
-    Runs M [("v", u)] b (.ret (.bool true)) := by
+    Runs M [("_v", u)] b (.ret (.bool true)) := by
   unfold checkBody at hb
   dsimp only at hb
   split at hb
@@ -272,7 +272,7 @@ theorem body_passes (H : Checked D T M) {t b v w u} (hb : checkBody D T t = some
       cases hb
       simp only [build] at hs; cases hs
       refine runs_ret (ev_ors (k := k) (by rw [List.getElem?_map, hk]; rfl) ?_ ?_)
-      · have := str_eq (M := M) (c := c) (ev_id (ρ := [("v", Val.str (TSString.enc c.toList))]) (x := "v") rfl); rwa [decide_eq_true rfl] at this
+      · have := str_eq (M := M) (c := c) (ev_id (ρ := [("_v", Val.str (TSString.enc c.toList))]) (x := "_v") rfl); rwa [decide_eq_true rfl] at this
       · intro j y hj hy
         rw [List.getElem?_map, Option.map_eq_some_iff] at hy
         obtain ⟨⟨c', fs'⟩, hj', rfl⟩ := hy
@@ -281,7 +281,7 @@ theorem body_passes (H : Checked D T M) {t b v w u} (hb : checkBody D T t = some
           have h2 : (cs.map (·.1))[k]? = some c := by rw [List.getElem?_map, hk]; rfl
           have hj2 : j < (cs.map (·.1)).length := (List.getElem?_eq_some_iff.1 h1).1
           exact absurd ((List.Nodup.getElem?_inj hj2 hsh.1.1).1 (h1.trans h2.symm)) (by omega)
-        have := str_eq (M := M) (c := c') (ev_id (ρ := [("v", Val.str (TSString.enc c.toList))]) (x := "v") rfl); rwa [decide_eq_false hne] at this
+        have := str_eq (M := M) (c := c') (ev_id (ρ := [("_v", Val.str (TSString.enc c.toList))]) (x := "_v") rfl); rwa [decide_eq_false hne] at this
     · -- an option
       rename_i z y f a e; cases e
       obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.1 hb
@@ -347,7 +347,7 @@ theorem body_passes (H : Checked D T M) {t b v w u} (hb : checkBody D T t = some
       cases hs with | cons st hs =>
       cases st
       obtain ⟨us, su, rfl⟩ := sameF_zip hs hlen
-      have htag : Evals M [("v", .obj (("tag", .str (TSString.enc c.toList)) :: (fs.map (·.1)).zip us))] (.mem vX "tag") (.str (TSString.enc c.toList)) :=
+      have htag : Evals M [("_v", .obj (("tag", .str (TSString.enc c.toList)) :: (fs.map (·.1)).zip us))] (.mem vX "tag") (.str (TSString.enc c.toList)) :=
         ev_mem (ev_id rfl) (gives_eq rfl)
       refine runs_ret (ev_ands (ev_isObj rfl rfl) ?_)
       intro x hx
@@ -375,7 +375,7 @@ theorem body_passes (H : Checked D T M) {t b v w u} (hb : checkBody D T t = some
       rename_i z y fs' e; cases e
       have hz : z.2 = [] := by
         have := hsh.2; revert this; obtain ⟨z, zs⟩ := z; cases zs <;> simp
-      have plain : ∀ {qs}, asks T vX fs' = some qs → Runs M [("v", u)] [.ret (.bin "||" eqNull (ands isObj qs))] (.ret (.bool true)) := by
+      have plain : ∀ {qs}, asks T vX fs' = some qs → Runs M [("_v", u)] [.ret (.bin "||" eqNull (ands isObj qs))] (.ret (.bool true)) := by
         intro qs hq
         match k, hk with
         | 0, hk =>

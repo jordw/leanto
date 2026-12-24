@@ -256,7 +256,7 @@ def isWrapper (F : File) (T : Checkers) (ts : List Ty) (f t : String) : Bool :=
 /-- Each function of `T` is one of the file's, and asks for its type. -/
 def checkerOk (D : Types) (T : Checkers) (F : File) (p : Ty × String) : Bool :=
   match findN F.own p.2, checkBody D T p.1 with
-  | some g, some b => (match g.params with | [x] => Names.same x "v" | _ => false) && S.sameL b g.body && Func.ok (F.at fun _ _ => none) g && !Names.has ["v", "i"] p.2
+  | some g, some b => (match g.params with | [x] => Names.same x "_v" | _ => false) && S.sameL b g.body && Func.ok (F.at fun _ _ => none) g && !Names.has ["_v", "_i"] p.2
   | _, _ => false
 def checkersOK (D : Types) (T : Checkers) (F : File) : Bool := T.all (checkerOk D T F)
 theorem checked_of {D : Types} {T : Checkers} {F : File} {h} (hD : D.all (fun (_, d) => ToJS.okShape D d) = true) (hF : F.free = true) (hT : checkersOK D T F = true) :

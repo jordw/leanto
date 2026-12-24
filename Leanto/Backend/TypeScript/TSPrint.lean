@@ -348,7 +348,7 @@ that rt.ts asks about. -/
 def checkers (st : St) (roots : List Name) : Checkers :=
   let ws := wrappers st roots
   let tys := (walkTysB st (ws.flatMap (·.2.1))).filter fun t => (rtCheck t).isNone && !t.isFn
-  let taken := ["v", "i", "rt"] ++ globals ++ reservedWords ++ st.fns.toList.flatMap (fun f => f.name :: f.params) ++ (coreRenames st roots).map (·.2)
+  let taken := ["_v", "_i", "rt"] ++ globals ++ reservedWords ++ st.fns.toList.flatMap (fun f => f.name :: f.params) ++ (coreRenames st roots).map (·.2)
   tys.foldl (init := []) fun (T : List (Ty × String)) t =>
     let base := "is" ++ checkedName t.key
     let used (n : String) := taken.contains n || T.any fun p => p.2 == n
@@ -447,8 +447,8 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
       out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
   for (t, n) in checkersB do
     let some b := checkBody cfg.D checkersB t | throwError "leanto can't check that something is a {t.key}"
-    let text ← ofExcept (funcText s!"function {n}(v: any): boolean" ⟨n, ["v"], b⟩)
-    out := out ++ above (starDoc [s!"Whether `v` is {inWords st 4 t}."]) ++ text ++ "\n\n"
+    let text ← ofExcept (funcText s!"function {n}(_v: any): boolean" ⟨n, ["_v"], b⟩)
+    out := out ++ above (starDoc [s!"Whether `_v` is {inWords st 4 t}."]) ++ text ++ "\n\n"
   return ((if (out.splitOn "rt.").length > 1 then s!"import * as rt from \"{runtime}\";\n\n" else "") ++ out,
     (st.fns.toList.filter isExp).map fun f => (f.name, f.name, List.replicate f.sig.1.length "value"))
 

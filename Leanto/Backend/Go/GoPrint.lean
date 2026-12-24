@@ -1200,7 +1200,8 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let mut fns : List (String × String) := []
   for f in st.fns do
     let n := if isRoot f && !wrappedB.contains f.name then exported f.name else if wrappedB.contains f.name then exported f.name ++ "Core" else uncap (camel f.name)
-    fns := fns ++ [(f.name, freeName (reserved ++ typeNames ++ fns.map (·.2)) n)]
+    -- (`v` and `i`: the variables of the functions that check the arguments)
+    fns := fns ++ [(f.name, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ (if checked.isEmpty then [] else ["v", "i"])) n)]
   let pubB := (st.fns.toList.filter fun f => wrappedB.contains f.name).foldl (fun acc f =>
     acc ++ [(f.name, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ acc.map (·.2)) (exported f.name))]) []
   let checkers : Tree.Checkers := checked.foldl (init := []) fun (T : List (Ty × String)) t =>

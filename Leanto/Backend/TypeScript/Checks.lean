@@ -3,7 +3,7 @@ import Leanto.Verification.JS
 /-!
 # The checks of what a caller passes: how they are written
 
-For each type that an exported function takes, a file has a function that says whether a value is one: `isRule(v)`. It asks about the
+For each type that an exported function takes, a file has a function that says whether a value is one: `isRule(_v)`. It asks about the
 parts with the functions of their types, and of a recursive type with itself. `checkBody` is what it is written as; ChecksProof.lean
 shows that a value which holds one of Lean's is let through.
 -/
@@ -54,7 +54,7 @@ def asks (T : Checkers) (v : X) : List (String × Ty) → Option (List X)
 def askCtors (T : Checkers) (v : X) : List (String × List (String × Ty)) → Option (List X)
   | [] => some []
   | (c, fs) :: cs => match asks T v fs, askCtors T v cs with | some as, some r => some (ands (.bin "===" (.mem v "tag") (.str c)) as :: r) | _, _ => none
-def vX : X := .id "v"
+def vX : X := .id "_v"
 def isObj : X := .bin "===" (.typeof vX) (.str "object")
 def isArr : X := .call (.mem (.id "Array") "isArray") [vX]
 def notNull : X := .bin "!==" vX .null
@@ -65,9 +65,9 @@ def isRest (l : String) : Ty → Bool | .data m => Names.same m l | _ => false
 def checkBody (D : Types) (T : Checkers) (t : Ty) : Option (List S) :=
   let no : S := .ret (.bool false)
   match t with
-  | .arr a => (ask T a (.idx vX (.id "i"))).map fun q =>
-    [.ifS (.not isArr) [no] none, .letE "i" (.num 0 false),
-      .whileS (.bin "<" (.id "i") (.mem vX "length")) [.ifS (.not q) [no] none, .set "i" (.bin "+" (.id "i") (.num 1 false))], .ret (.bool true)]
+  | .arr a => (ask T a (.idx vX (.id "_i"))).map fun q =>
+    [.ifS (.not isArr) [no] none, .letE "_i" (.num 0 false),
+      .whileS (.bin "<" (.id "_i") (.mem vX "length")) [.ifS (.not q) [no] none, .set "_i" (.bin "+" (.id "_i") (.num 1 false))], .ret (.bool true)]
   | .data l => match Names.look l D with
     | some ⟨.enum, cs⟩ => some [.ret (ors (cs.map fun (c, _) => .bin "===" vX (.str c)))]
     | some ⟨.opt, [_, (_, [(_, a)])]⟩ => (ask T a vX).map fun q => [.ret (.bin "||" eqNull q)]
@@ -78,7 +78,7 @@ def checkBody (D : Types) (T : Checkers) (t : Ty) : Option (List S) :=
     | some ⟨.union, cs⟩ => (askCtors T vX cs).map fun qs => [.ret (ands isObj [notNull, ors qs])]
     | some ⟨.nul, [_, (_, fs)]⟩ => match fs with
       | [(h, a), (r, b)] => if isRest l b then
-          (ask T a (.mem vX h)).map fun q => [.whileS notNull [.ifS (.not (.bin "&&" isObj q)) [no] none, .set "v" (.mem vX r)], .ret (.bool true)]
+          (ask T a (.mem vX h)).map fun q => [.whileS notNull [.ifS (.not (.bin "&&" isObj q)) [no] none, .set "_v" (.mem vX r)], .ret (.bool true)]
         else (asks T vX fs).map fun qs => [.ret (.bin "||" eqNull (ands isObj qs))]
       | _ => (asks T vX fs).map fun qs => [.ret (.bin "||" eqNull (ands isObj qs))]
     | _ => none

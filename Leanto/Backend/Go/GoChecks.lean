@@ -113,7 +113,7 @@ def inWords (W : Tree.W) (text : Ty → String) : Nat → Ty → String
         | .map, _, _ | .list, _, _ | .chars, _, _ => text t
         | _, .enum, cs => s!"one of {", ".intercalate (cs.map fun (k, _) => W.ctor d k)}"
         | _, .pair, [(_, [(_, a), (_, b)])] => s!"a pair of {inWords W text n a} and {inWords W text n b}"
-        | _, .union, cs => s!"one of {", ".intercalate (cs.map fun (k, _) => W.ctor d k)}"
+        | _, .union, cs => s!"one of {", ".intercalate (cs.map fun (k, _) => W.ctor d k)}{if cs.all (·.2.isEmpty) then "" else ", each field with a value of its type"}"
         | _, _, _ => let x := text t; s!"{if ["A", "E", "I", "O", "U"].contains (x.take 1).toString then "an" else "a"} {x}, each field with a value of its type"
 
 /-- One `if !isT(x) { panic(…) }` for each argument that has to be asked about, and then `last`. -/
