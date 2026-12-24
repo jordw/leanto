@@ -28,6 +28,8 @@ failed=0; for p in $a $b $c $d; do wait $p || failed=1; done
 # The signatures (sig/, written beside each .rb): well formed, and about this code, both ways.
 cp Leanto/Backend/Ruby/rt.rbs $out/sig/rt.rbs
 rbs -I $out/sig validate
+# ... laid out as Ruby is: what is in a module is indented
+if grep -nE '^[^ #]' $out/sig/*.rbs | grep -vE ':(module .*|end)$'; then echo "sig: not indented"; exit 1; fi
 ruby -w tests/fixtures/small/rb/sigcheck.rb $out
 # ... and the check fails on a wrong signature: one more argument, a method left out, a type that is not there
 neg=.lake/rb-neg

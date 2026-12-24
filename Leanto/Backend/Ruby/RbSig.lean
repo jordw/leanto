@@ -159,7 +159,7 @@ def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn �
       unless md.isEmpty do decls := decls ++ [md]
   let mut fns : List (List String) := []
   for (f, n) in pub do
-    let sig : String ← lambdaTelescope f.lean fun xs b => do
+    let sig : List String ← lambdaTelescope f.lean fun xs b => do
       unless xs.size == f.params.length do throwError "{f.name}: {xs.size} arguments for {f.params.length} parameters"
       let ts ← xs.toList.mapM fun x => do inferType x
       let r ← inferType b
@@ -172,8 +172,8 @@ def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn �
           let rtC ← sigType st ns r mirrorNamesB
           pure [s!"def self.unchecked_{n}: {brackets vars}{if vars.isEmpty then "" else " "}({", ".intercalate psC}) -> {rtC}"])
         else pure []
-      return "\n".intercalate (s!"def self.{n}: {brackets vars}{if vars.isEmpty then "" else " "}({", ".intercalate ps}) -> {rt}" :: core)
-    fns := fns ++ [comment (← TypeScript.fnDoc st roots f) ++ [sig]]
+      return s!"def self.{n}: {brackets vars}{if vars.isEmpty then "" else " "}({", ".intercalate ps}) -> {rt}" :: core
+    fns := fns ++ [comment (← TypeScript.fnDoc st roots f) ++ sig]
   let body := [["Rt: singleton(::Leanto::Rt)"]] ++ decls ++ [fns.flatten]
   let sep (ls : List (List String)) : List String := [""].intercalate (ls.filter (!·.isEmpty))
   let wrapped := (modName.splitOn "::").foldr (fun m b => s!"module {m}" :: indent b ++ ["end"]) (sep body)
