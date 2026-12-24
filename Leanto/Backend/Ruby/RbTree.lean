@@ -2,7 +2,7 @@ import Leanto.Backend.Dyn.Stmts
 /-!
 # JavaScript trees to trees of Ruby
 
-How Ruby writes what Dyn/Tree.lean leaves to each language, as RbPrint.lean does.
+How Ruby writes what Dyn/Tree.lean leaves to each language. RbPrint.lean writes these trees as text.
 -/
 namespace Leanto.Backend.Ruby.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS

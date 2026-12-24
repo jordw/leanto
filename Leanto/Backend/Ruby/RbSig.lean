@@ -1,3 +1,4 @@
+import Leanto.Backend.Ruby.RbOps
 import Leanto.Backend.Ruby.RbPrint
 /-!
 # The signatures of the Ruby, in RBS

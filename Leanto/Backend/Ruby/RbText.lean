@@ -15,12 +15,6 @@ open Check.Read (X S Fun Tok Word)
 
 /-! ## The program that a file is compared with -/
 
-/-- The names of the variables of `f`, whose types are those of `ts`: none is in `used`. -/
-def localsOf (types : List (String × Data)) (c : Dyn.Tree.Cx) (used : List String) (f : JFn) (ts : List Ty) : List (String × String × Ty) :=
-  let ps := f.params.zip ts
-  (ps ++ Dyn.Tree.scan Tree.how types { c with vars := ps.map fun (x, t) => (x, x, t) } f.body).foldl (init := []) fun ls (x, t) =>
-    if ls.any (·.1 == x) then ls else ls ++ [(x, freeName (used ++ (ls.map (·.2.1)).reverse) (snake x), t)]
-
 /-- What a file was found to be, against the program that it is the code of. -/
 structure Found where
   own : List Fun := []
@@ -73,7 +67,7 @@ def lookAt (at_ text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js 
     if d.base.startsWith "Rt::" || parts.types.contains d.base then (l, d) else
     match theirs.find? fun (_, f) => f.has.types.contains d.base with
     | some (_, f) => (l, { d with base := File.pathed f.as d.base }) | none => (l, d)
-  let w := { w with types, fns, variant := fun k => "::" ++ constant k }
+  let w := { w with types, fns, }
   let sp := { spelling w js id with vars := [] }
   let words := ((w.types.flatMap fun (_, d) => if d.shape == .enum then d.ctors.map (·.1) else []).eraseDups.map fun k => (k, snake k)).filter fun (k, s) => k != s
   let types := Table.of w.types; let sigs := Table.of w.sigs; let wt := Table.of words
