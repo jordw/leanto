@@ -53,9 +53,6 @@ theorem ev_str {s} : ev (n + 1) M ρ (.str s) = .some (.v (.s s.toList) ρ) := b
 theorem ev_mut {e} : ev (n + 1) M ρ (.un "&mut" e) = out ((place ρ e).map fun (x, p) => .mut x p) ρ := by rw [ev]; simp only [ite_true]; rfl
 theorem ev_ref {e} : ev (n + 1) M ρ (.un "&" e) = next (ev n M ρ e) fun v ρ => .some (.v v ρ) := by rw [ev]; simp
 theorem ev_star {e} : ev (n + 1) M ρ (.un "*" e) = next (ev n M ρ e) fun v ρ => .some (.v v ρ) := by rw [ev]; simp
-def minus : V → Option V | .big t z => if t = "BigInt" then .some (.big t (-z)) else Option.none | _ => Option.none
-theorem ev_neg {e} : ev (n + 1) M ρ (.un "-" e) = next (ev n M ρ e) fun v ρ => out (minus v) ρ := by
-  rw [ev]; simp only [show ("-" = "&mut") = False by simp, ite_false]; congr 1; funext v ρ; cases v <;> simp [out, minus]
 theorem ev_and {a b} : ev (n + 1) M ρ (.bin "&&" a b) = next (ev n M ρ a) fun v ρ => branch v (ev n M ρ b) (.some (.v (.b false) ρ)) := by
   rw [ev]; simp only [ite_true]; congr 1; funext v ρ; rcases v with _ | _ | ⟨_ | _⟩ <;> rfl
 theorem ev_bin {o a b} (h : o ≠ "&&") : ev (n + 1) M ρ (.bin o a b) = next (ev n M ρ a) fun v ρ => next (ev n M ρ b) fun w ρ => out (op n M o v w) ρ := by rw [ev]; simp only [h, ite_false]; rfl
@@ -175,28 +172,28 @@ theorem app_clo {xs e ρ vs} : app (n + 1) M (.clo xs e ρ) vs = value (ev n M (
 theorem meth_own {v m ty vs f} (h : m ≠ "into" ∧ m ≠ "parse") (h2 : methodOf M (typeOf v) m = .some f) : meth (n + 1) M v m ty vs = call n M f.name (v :: vs) := by
   rw [meth, h2]; simp only [h.1, h.2, false_and, ite_false]
 /-- One of Rust's own. -/
-theorem meth_is {v m ty vs} (h : m ≠ "into" ∧ (m ≠ "parse" ∨ ty ≠ "Nat" ∧ ty ≠ "Int")) (h' : typeOf v = "") : meth (n + 1) M v m ty vs = higher (app n M) (all n M) (fold n M) v m ty vs := by
+theorem meth_is {v m ty vs} (h : m ≠ "into" ∧ (m ≠ "parse" ∨ ty ≠ "Nat" ∧ ty ≠ "Int")) (h' : typeOf v = "") : meth (n + 1) M v m ty vs = higher (app n M) (fold n M) v m ty vs := by
   have : ¬ (m = "parse" ∧ (ty = "Nat" ∨ ty = "Int")) := by rcases h.2 with h | ⟨h, h'⟩ <;> simp [*]
   rw [meth, h', show methodOf M "" m = Option.none from rfl]; simp only [h.1, this, ite_false]; rfl
 /-- `m::<ty>` isn't one that goes by the type. -/
 def plain (m ty : String) : Bool := !(m == "into") && (!(m == "parse") || !(ty == "Nat") && !(ty == "Int"))
-theorem meth_plain {v m ty vs} (h : plain m ty = true) (h' : typeOf v = "") : meth (n + 1) M v m ty vs = higher (app n M) (all n M) (fold n M) v m ty vs := by
+theorem meth_plain {v m ty vs} (h : plain m ty = true) (h' : typeOf v = "") : meth (n + 1) M v m ty vs = higher (app n M) (fold n M) v m ty vs := by
   apply meth_is _ h'; simp [plain] at h; exact ⟨h.1, h.2⟩
 section
 variable {m ty : String} {vs : List V} (h : plain m ty = true)
 include h
-theorem m_some {v} : meth (n + 1) M (.some v) m ty vs = higher (app n M) (all n M) (fold n M) (.some v) m ty vs := meth_plain h rfl
-theorem m_none : meth (n + 1) M .none m ty vs = higher (app n M) (all n M) (fold n M) .none m ty vs := meth_plain h rfl
-theorem m_ok {v} : meth (n + 1) M (.ok v) m ty vs = higher (app n M) (all n M) (fold n M) (.ok v) m ty vs := meth_plain h rfl
-theorem m_err : meth (n + 1) M .err m ty vs = higher (app n M) (all n M) (fold n M) .err m ty vs := meth_plain h rfl
-theorem m_held {v} : meth (n + 1) M (.held v) m ty vs = higher (app n M) (all n M) (fold n M) (.held v) m ty vs := meth_plain h rfl
-theorem m_i {t k} : meth (n + 1) M (.i t k) m ty vs = higher (app n M) (all n M) (fold n M) (.i t k) m ty vs := meth_plain h rfl
-theorem m_big {t k} : meth (n + 1) M (.big t k) m ty vs = higher (app n M) (all n M) (fold n M) (.big t k) m ty vs := meth_plain h rfl
-theorem m_s {cs} : meth (n + 1) M (.s cs) m ty vs = higher (app n M) (all n M) (fold n M) (.s cs) m ty vs := meth_plain h rfl
-theorem m_c {c} : meth (n + 1) M (.c c) m ty vs = higher (app n M) (all n M) (fold n M) (.c c) m ty vs := meth_plain h rfl
-theorem m_vec {xs} : meth (n + 1) M (.vec xs) m ty vs = higher (app n M) (all n M) (fold n M) (.vec xs) m ty vs := meth_plain h rfl
-theorem m_it {xs} : meth (n + 1) M (.it xs) m ty vs = higher (app n M) (all n M) (fold n M) (.it xs) m ty vs := meth_plain h rfl
-theorem m_any {v} : meth (n + 1) M (.any v) m ty vs = higher (app n M) (all n M) (fold n M) (.any v) m ty vs := meth_plain h rfl
+theorem m_some {v} : meth (n + 1) M (.some v) m ty vs = higher (app n M) (fold n M) (.some v) m ty vs := meth_plain h rfl
+theorem m_none : meth (n + 1) M .none m ty vs = higher (app n M) (fold n M) .none m ty vs := meth_plain h rfl
+theorem m_ok {v} : meth (n + 1) M (.ok v) m ty vs = higher (app n M) (fold n M) (.ok v) m ty vs := meth_plain h rfl
+theorem m_err : meth (n + 1) M .err m ty vs = higher (app n M) (fold n M) .err m ty vs := meth_plain h rfl
+theorem m_held {v} : meth (n + 1) M (.held v) m ty vs = higher (app n M) (fold n M) (.held v) m ty vs := meth_plain h rfl
+theorem m_i {t k} : meth (n + 1) M (.i t k) m ty vs = higher (app n M) (fold n M) (.i t k) m ty vs := meth_plain h rfl
+theorem m_big {t k} : meth (n + 1) M (.big t k) m ty vs = higher (app n M) (fold n M) (.big t k) m ty vs := meth_plain h rfl
+theorem m_s {cs} : meth (n + 1) M (.s cs) m ty vs = higher (app n M) (fold n M) (.s cs) m ty vs := meth_plain h rfl
+theorem m_c {c} : meth (n + 1) M (.c c) m ty vs = higher (app n M) (fold n M) (.c c) m ty vs := meth_plain h rfl
+theorem m_vec {xs} : meth (n + 1) M (.vec xs) m ty vs = higher (app n M) (fold n M) (.vec xs) m ty vs := meth_plain h rfl
+theorem m_it {xs} : meth (n + 1) M (.it xs) m ty vs = higher (app n M) (fold n M) (.it xs) m ty vs := meth_plain h rfl
+theorem m_any {v} : meth (n + 1) M (.any v) m ty vs = higher (app n M) (fold n M) (.any v) m ty vs := meth_plain h rfl
 end
 /-- One of Rust's own, of a structure: `clone` is all there is. -/
 theorem meth_clone {t fs} (h2 : methodOf M t "clone" = Option.none) (h : t ≠ "Array" ∧ t ≠ "Iter") : meth (n + 1) M (.o t fs) "clone" "" [] = .some (.o t fs) := by
@@ -230,7 +227,7 @@ theorem fits_u {n : Int} : fits "u64" n = decide (0 ≤ n ∧ n < 18446744073709
 theorem fits_i {n : Int} : fits "i64" n = decide (-9223372036854775808 ≤ n ∧ n < 9223372036854775808) := rfl
 theorem fits_z {n : Int} : fits "usize" n = decide (0 ≤ n ∧ n < 18446744073709551616) := rfl
 
-macro "steps" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| simp (config := { implicitDefEqProofs := false }) [ev_path, name, ev_lit, ev_int, ev_chr, ev_str, ev_mut, ev_ref, ev_star, ev_neg,
+macro "steps" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| simp (config := { implicitDefEqProofs := false }) [ev_path, name, ev_lit, ev_int, ev_chr, ev_str, ev_mut, ev_ref, ev_star,
   ev_and, ev_bin, ev_cast, ev_call, ev_field, ev_place, ev_meth, ask_is, ev_isP, ev_if, ev_when, ev_cases, ev_ret, ev_ask, ev_let, ev_tup, ev_vec, ev_obj, ev_fn, ev_block, ev_setF, ev_setP, ev_setI, evs0, evs1, also_v, seq_end, seq_unit, seq1,
   choose1, chooseIf, next_v, next_ret, next_out, out_some, branch_true, branch_false, branch_of, fin_v, fin_ret, value_v, left_v, left_ret, next_ite, fin_ite, left_ite, out_ite, bind_ite, map_ite,
   plain, m_some, m_none, m_ok, m_err, m_held, m_i, m_big, m_s, m_c, m_vec, m_it, m_any, higher, method, op_own, comparing, typeOf, app_clo, List.lookup, constant, load_mut, load_o, load_vec, load_tup, get, place, spot_mut, spot_o, spot_vec, spot_it, spot_lit, spot_i, spot_no, changes, pop, P.run, runs, fromOf, $ts,*])

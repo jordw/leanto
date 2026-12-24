@@ -354,10 +354,10 @@ theorem static_le (p : List String) (vs : List Val) : Le (static p vs) (real.sta
     · rw [ite_eq_right ht, ite_eq_right (by decide), ite_eq_left rfl]
       split
       · subst_vars; refine fn_is (by simp) e0 fun q _ => ?_
-        simp [static] at e; obtain ⟨m, h, rfl⟩ := e; exact Rt.lit_nat_ret h (q _ (.head _))
+        simp [static] at e; obtain ⟨m, h, rfl⟩ := e; exact Rt.lit_nat_ret h
       split
       · subst_vars; refine fn_is (by simp) e0 fun q _ => ?_
-        simp [static] at e; obtain ⟨m, h, rfl⟩ := e; exact Rt.lit_int_ret h (q _ (.head _))
+        simp [static] at e; obtain ⟨m, h, rfl⟩ := e; exact Rt.lit_int_ret h
       · rename_i h h'; simp [static, h, h'] at e
   · rename_i r t f xs
     split

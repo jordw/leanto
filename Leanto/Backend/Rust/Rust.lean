@@ -30,7 +30,7 @@ Method (as `Go.lean`):
   memory). Used only for `a >> b` with `b` big, where the runtime answers 0.
 * Out-of-memory (`a << 2^60`) aborts the process in the host; the theorems are
   about the values the functions return.
-* Not proved: `FromStr`/`parse_decimal`, `Display`, `Hash`.
+* `FromStr` is in RustRtParse.lean, `Display` in RustNumber.lean. Not proved: `Hash`.
 -/
 
 namespace Correctness.Runtime.Rust

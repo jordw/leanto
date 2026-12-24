@@ -1,6 +1,8 @@
 import Leanto.Backend.Check.Quote
 import Leanto.Backend.Check.Read
-import Leanto.Backend.Rust.RustRuntime
+import Leanto.Backend.Rust.RustArray
+import Leanto.Backend.Rust.RustModel
+import Leanto.Backend.Rust.RustNumber
 /-!
 # rt.rs and num.rs, read, and what they do
 
@@ -36,7 +38,7 @@ inductive E where
   | int (n : Nat) (ty : String)
   | chr (n : Nat)
   | str (s : String)
-  /-- `!` `-` `*` `&` `&mut` -/
+  /-- `!` `*` `&` `&mut` -/
   | un (o : String) (e : E)
   | bin (o : String) (a b : E)
   | cast (ty : String) (e : E)
@@ -80,7 +82,7 @@ structure Func where
 
 def lang : Lang where
   syms := Read.syms.filter (· != ">>=") ++ ["?", "#"]
-  unused := ["<<=", "...", "..=", "%=", "^=", "&=", "|=", "/=", "*="]
+  unused := ["<<", "<<=", "...", "..=", "%=", "^=", "&=", "|=", "/=", "*="]
   escapes := ['{']
   chars := true
   suffixes := ["u32"]
@@ -157,7 +159,7 @@ partial def names : R (List String) := do
 partial def ops (bare : Bool) (p : Nat) : R E := do more bare p (← castE bare)
 partial def more (bare : Bool) (p : Nat) (a : E) : R E := do
   let .sym o ← peek | return a
-  let some q := if o == "<<" then some 7 else Read.level o | return a
+  let some q := Read.level o | return a
   if q < p then return a
   skip1
   let b ← ops bare (q + 1)
@@ -170,7 +172,7 @@ partial def unary (bare : Bool) : R E := do
   match ← peek with
   | .sym "&" => skip1; if ← isWord "mut" then skip1; return .un "&mut" (← unary bare) else return .un "&" (← unary bare)
   | .sym "&&" => fail "expected one &"
-  | .sym o => if ["*", "!", "-"].contains o then skip1; return .un o (← unary bare) else suffixes (← primary bare)
+  | .sym o => if ["*", "!"].contains o then skip1; return .un o (← unary bare) else suffixes (← primary bare)
   | _ => suffixes (← primary bare)
 partial def args : R (List E) := parts (expr false) ")"
 partial def suffixes (e : E) : R E := do
@@ -438,10 +440,7 @@ def compare (o : String) (a b : Int) : Option V :=
   if o = "<" then .some (.b (decide (a < b))) else if o = "<=" then .some (.b (decide (a ≤ b))) else if o = ">" then .some (.b (decide (b < a))) else if o = ">=" then .some (.b (decide (b ≤ a))) else Option.none
 /-- Operators of Rust's own types and of num-bigint's. -/
 def binop (o : String) (a b : V) : Option V :=
-  if o = "<<" then match a, b with
-    | .i t a, .i _ b | .i t a, .lit b => if 0 ≤ b ∧ b < 64 then .some (.i t (wrap t (a * 2 ^ b.toNat))) else Option.none
-    | _, _ => Option.none
-  else (like b a).bind fun a => (like a b).bind fun b =>
+  (like b a).bind fun a => (like a b).bind fun b =>
   if o = "==" then (same a b).map .b else if o = "!=" then (same a b).map (.b !·) else match a, b with
   | .i t a, .i u b => if t ≠ u then Option.none
     else if o = "+" then num t (a + b) else if o = "-" then num t (a - b) else if o = "*" then num t (a * b)
@@ -520,7 +519,6 @@ end
 
 /-! ## Rust's own functions, and num-bigint's -/
 
-def bytes (cs : List Char) : List Nat := cs.flatMap fun c => (String.utf8EncodeChar c).map (·.toNat)
 def usize (n : Nat) : V := .i "usize" n
 def nat? : V → Option Nat | .i _ n | .lit n => if 0 ≤ n then .some n.toNat else Option.none | _ => Option.none
 def char? : V → Option Char | .c c => .some c | _ => Option.none
@@ -535,13 +533,11 @@ def parse (t : String) (cs : List Char) : Option V :=
   else if t = "BigUint" then (Leanto.Verification.decimal cs).map fun n => .ok (.big t n)
   else if t = "BigInt" then (Leanto.Verification.signed cs).map fun n => .ok (.big t n) else Option.none
 def collect (t : String) (vs : List V) : Option V := if t = "Vec" then .some (.vec vs) else if t = "String" then (vs.mapM char?).map .s else Option.none
-/-- What follows `c`, if a string starts with it. -/
-def strip (c : Char) : List Char → V | [] => .none | d :: cs => if d = c then .some (.s cs) else .none
 /-- `v.m::<ty>(…)`, for what takes no function. -/
 def method (v : V) (m ty : String) (vs : List V) : Option V :=
-  let same := m = "clone" ∨ m = "as_ref" ∨ m = "to_vec" ∨ m = "as_bytes" ∨ m = "cloned"
+  let same := m = "clone" ∨ m = "as_ref" ∨ m = "to_vec" ∨ m = "cloned"
   match v, vs with
-  | .some v, [] => if same then .some (.some v) else if m = "is_none" then .some (.b false) else if m = "unwrap_or_default" then .some v else Option.none
+  | .some v, [] => if same then .some (.some v) else if m = "is_none" then .some (.b false) else Option.none
   | .none, [] => if same then .some .none else if m = "is_none" then .some (.b true) else Option.none
   | .some v, [w] => if m = "expect" ∨ m = "unwrap_or" then .some v else let _ := w; Option.none
   | .none, [w] => if m = "unwrap_or" then .some w else Option.none
@@ -550,7 +546,7 @@ def method (v : V) (m ty : String) (vs : List V) : Option V :=
   | .ok v, [w] => if m = "expect" ∨ m = "unwrap_or" then .some v else let _ := w; Option.none
   | .err, [w] => if m = "unwrap_or" then .some w else Option.none
   | .i t n, [] =>
-    if same then .some v else if m = "unsigned_abs" ∧ t = "i64" then .some (.i "u64" n.natAbs) else if m = "is_ascii_digit" then .some (.b (decide (48 ≤ n ∧ n ≤ 57))) else Option.none
+    if same then .some v else if m = "unsigned_abs" ∧ t = "i64" then .some (.i "u64" n.natAbs) else Option.none
   | .i t a, [w] => (like v w).bind fun
     | .i u b =>
       let may (n : Int) : Option V := .some (if fits t n then .some (.i t n) else .none)
@@ -569,13 +565,8 @@ def method (v : V) (m ty : String) (vs : List V) : Option V :=
     else if m = "is_negative" then .some (.b (decide (z < 0))) else if m = "is_positive" then .some (.b (decide (0 < z))) else if m = "abs" then .some (.big t z.natAbs) else Option.none
   | .big t a, [.big u b] => if t ≠ u then Option.none
     else if m = "cmp" then .some (order a b) else if m = "div_rem" then (if b = 0 then Option.none else .some (.tup [.big t (a.tdiv b), .big t (a.tmod b)])) else Option.none
-  | .big t a, [.i "u32" b] => if m = "pow" then .some (.big t (a ^ b.toNat)) else Option.none
   | .s cs, [] =>
-    if same ∨ m = "to_string" ∨ m = "to_owned" then .some v else if m = "len" then .some (usize (bytes cs).length) else if m = "bytes" then .some (.it ((bytes cs).map fun (n : Nat) => .i "u8" (n : Int)))
-    else if m = "chars" then .some (.it (cs.map .c)) else if m = "parse" then parse ty cs else Option.none
-  | .s cs, [.c c] => if m = "strip_prefix" then .some (strip c cs) else Option.none
-  -- (of ASCII, where a byte is a character)
-  | .s cs, [.i "usize" k] => if m = "split_at" ∧ cs.all (·.toNat < 128) ∧ 0 ≤ k ∧ k ≤ cs.length then .some (.tup [.s (cs.take k.toNat), .s (cs.drop k.toNat)]) else Option.none
+    if same ∨ m = "to_string" ∨ m = "to_owned" then .some v else if m = "chars" then .some (.it (cs.map .c)) else if m = "parse" then parse ty cs else Option.none
   | .vec xs, [] => if same then .some v else if m = "len" then .some (usize xs.length) else if m = "iter" then .some (.it xs) else Option.none
   | .it xs, [] => if m = "rev" then .some (.it xs.reverse) else if m = "cloned" then .some v else if m = "collect" then collect ty xs else if m = "next" then .some (match xs with | [] => .none | x :: _ => .some x) else Option.none
   | .it xs, [k] => if m = "nth" then (nat? k).map fun k => match xs[k]? with | .some x => .some x | Option.none => .none else Option.none
@@ -609,8 +600,7 @@ def static (alone : V → Bool) (f : String) (vs : List V) : Option V := match v
       | _ => Option.none
   | [v, w] =>
     if f = "List" then (like (.i "usize" 0) w).map fun w => tuple f [v, w]
-    else if f = "fmt::Display::fmt" then (match v with | .i _ n | .big _ n => .some (.s (toString n).toList) | _ => Option.none)
-    else if f = "BigUint::parse_bytes" then (match v, w with | .s cs, .lit 10 => (Leanto.Verification.decimal cs).map fun n => .some (.big "BigUint" n) | _, _ => Option.none) else Option.none
+    else if f = "fmt::Display::fmt" then (match v with | .i _ n | .big _ n => .some (.s (toString n).toList) | _ => Option.none) else Option.none
   | [] => if f = "Vec::new" then .some (.vec []) else Option.none
   | _ => Option.none
 def constant (x : String) : Option V :=
@@ -642,14 +632,13 @@ def comparing (o : String) (a b : V) : Option String :=
   else if typeOf b = "Nat" ∨ typeOf b = "Int" then .some (if eq then s!"PartialEq<{typeOf b}> for {t a b}::eq" else s!"PartialOrd<{typeOf b}> for {t a b}::partial_cmp")
   else Option.none
 
-/-- A method of Rust's own, which may take a function: how one is called, for one value, for all of some, and one after another. -/
-def higher (app : V → List V → Option V) (all : V → List V → Option V) (fold : V → V → List V → Option V) (v : V) (m ty : String) (vs : List V) : Option V :=
+/-- A method of Rust's own, which may take a function: how one is called, for one value, and for one after another. -/
+def higher (app : V → List V → Option V) (fold : V → V → List V → Option V) (v : V) (m ty : String) (vs : List V) : Option V :=
   if m = "map" then (match v, vs with
     | .some v, [f] => (app f [v]).map .some | .none, [_] => .some .none | .ok v, [f] => (app f [v]).map .ok | .err, [_] => .some .err | _, _ => Option.none)
   else if m = "and_then" then (match v, vs with | .some v, [f] => app f [v] | .none, [_] => .some .none | _, _ => Option.none)
   -- (what it is called with is what the `Arc` held)
   else if m = "unwrap_or_else" then (match v, vs with | .ok v, [_] => .some v | .held v, [f] => app f [v] | _, _ => Option.none)
-  else if m = "all" then (match v, vs with | .it xs, [f] => all f xs | _, _ => Option.none)
   else if m = "map_or" then (match v, vs with | .some v, [_, f] => app f [v] | .none, [w, _] => .some w | _, _ => Option.none)
   else if m = "fold" then (match v, vs with | .it xs, [w, f] => fold f w xs | _, _ => Option.none)
   else method v m ty vs
@@ -674,7 +663,7 @@ def ev : Nat → Mod → Env → E → Option Ctl
       if o = "&mut" then out ((place ρ e).map fun (x, p) => .mut x p) ρ
       else next (ev n M ρ e) fun v ρ =>
         if o = "&" ∨ o = "*" then .some (.v v ρ)
-        else out (match v with | .b b => if o = "!" then .some (.b !b) else Option.none | .big t z => if o = "-" ∧ t = "BigInt" then .some (.big t (-z)) else Option.none | _ => Option.none) ρ
+        else out (match v with | .b b => if o = "!" then .some (.b !b) else Option.none | _ => Option.none) ρ
     | .bin o a b => next (ev n M ρ a) fun v ρ =>
       if o = "&&" then (match v with | .b true => ev n M ρ b | .b false => .some (.v v ρ) | _ => Option.none)
       else next (ev n M ρ b) fun w ρ => out (op n M o v w) ρ
@@ -773,7 +762,7 @@ def meth : Nat → Mod → V → String → String → List V → Option V
     | Option.none =>
       if typeOf v = "Array" then (call n M "Deref for Array::deref" [v]).bind fun v => meth n M v m ty vs
       else if typeOf v = "Iter" then (drain n M v).bind fun xs => meth n M (.it xs) m ty vs
-      else higher (app n M) (all n M) (fold n M) v m ty vs
+      else higher (app n M) (fold n M) v m ty vs
 /-- All that an iterator of the files' own gives. -/
 def drain : Nat → Mod → V → Option (List V)
   | 0, _, _ => Option.none
@@ -781,11 +770,6 @@ def drain : Nat → Mod → V → Option (List V)
     | .some (.none, _) => .some []
     | .some (.some x, ρ) => (ρ.lookup "self").bind fun v => (drain n M v).map (x :: ·)
     | _ => Option.none
-def all : Nat → Mod → V → List V → Option V
-  | 0, _, _, _ => Option.none
-  | n + 1, M, f, xs => match xs with
-    | [] => .some (.b true)
-    | x :: xs => match app n M f [x] with | .some (.b true) => all n M f xs | .some (.b false) => .some (.b false) | _ => Option.none
 def fold : Nat → Mod → V → V → List V → Option V
   | 0, _, _, _, _ => Option.none
   | n + 1, M, f, w, xs => match xs with | [] => .some w | x :: xs => (app n M f [w, x]).bind fun w => fold n M f w xs

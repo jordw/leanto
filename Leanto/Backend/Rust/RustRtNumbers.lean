@@ -216,12 +216,12 @@ theorem from_lit_ret {k : Nat} : Yields [named "From<u64> for Nat::from"] [.lit6
   subst r; cases Int.natCast_inj.1 e; exact soon 20 (fun _ => from_u64 k) ⟨.small k, h, rfl, rfl⟩
 theorem ifrom_lit_ret {k : Int} : Yields [named "From<i64> for Int::from"] [.liti64] .int [.lit k] (.int k) := ret1 fun _ _ ⟨h, r⟩ => by
   subst r; exact soon 20 (fun _ => from_i64 k) ⟨.small k, h, rfl, rfl⟩
-theorem lit_nat_ret {s : String} {m : Nat} (h : Leanto.Verification.decimal s.toList = .some m) (hl : s.toList.length < 2 ^ 63) :
+theorem lit_nat_ret {s : String} {m : Nat} (h : Leanto.Verification.decimal s.toList = .some m) :
     Yields [named "Nat::lit"] [.str] .nat [.str s] (.nat m) := ret1 fun al _ r => by
-  cases r; exact (lit_nat (al := al) h hl).up 0 fun n hn => ⟨_, hn, _, (N.ofBig_spec m).1, (N.ofBig_spec m).2, rfl⟩
-theorem lit_int_ret {s : String} {i : Int} (h : Leanto.Verification.signed s.toList = .some i) (hl : s.toList.length < 2 ^ 63) :
+  cases r; exact soon 90 (fun _ => lit_nat h) ⟨_, (N.ofBig_spec m).1, (N.ofBig_spec m).2, rfl⟩
+theorem lit_int_ret {s : String} {i : Int} (h : Leanto.Verification.signed s.toList = .some i) :
     Yields [named "Int::lit"] [.str] .int [.str s] (.int i) := ret1 fun al _ r => by
-  cases r; exact (lit_int (al := al) h hl).up 0 fun n hn => ⟨_, hn, _, (Z.ofBig_spec i).1, (Z.ofBig_spec i).2, rfl⟩
+  cases r; exact soon 90 (fun _ => lit_int h) ⟨_, (Z.ofBig_spec i).1, (Z.ofBig_spec i).2, rfl⟩
 theorem mod_mod_pow {k w : Nat} (h : w ≤ 64) : k % 2 ^ 64 % 2 ^ w = k % 2 ^ w := Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 h)
 theorem wrapping_ret {m : String} {w i : Nat} (h : Model.wrapping m = .some w) : Yields [meths m] [.nat] (.u w) [.nat i] (.u w (i % 2 ^ w)) := ret1 fun al _ ⟨a, ha, e, r⟩ => by
   subst r; subst e
