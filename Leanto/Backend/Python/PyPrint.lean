@@ -267,7 +267,10 @@ def declType (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (
     let cs := all.map fun t => do
       let (_, fs) ← t.ctors[k]?; let (_, t) ← fs[i]?
       -- a field of one of the type's parameters is what the uses say it is
-      check data deep (if params.contains ty && (t matches .nat | .u _ | .char) then s!"rt.untyped({f})" else f) t
+      let one : Ty := match t with
+        | .data l => match data.lookup l with | some { shape := .opt, ctors := [_, (_, [(_, u)])], .. } => u | _ => t
+        | t => t
+      check data deep (if params.any (fun p => ty == p || ty == p ++ " | None") && (one matches .nat | .u _ | .char) then s!"rt.untyped({f})" else f) t
     match cs with | a :: r => if r.all (· == a) then a else none | [] => none
   let body (k : Nat) (n : String) (cn : Name) : MetaM (List String) := do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
