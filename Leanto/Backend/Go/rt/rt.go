@@ -16,7 +16,11 @@ type List[T any] struct {
 func Cons[T any](head T, tail *List[T]) *List[T] { return &List[T]{head, tail} }
 
 // Some is an optional value that is there; nil is one that is not.
-func Some[T any](v T) *T { return &v }
+func Some[T any](v T) *T {
+	p := new(T)
+	*p = v
+	return p
+}
 
 // Pair is two values.
 type Pair[A, B any] struct {

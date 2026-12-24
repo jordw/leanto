@@ -1,4 +1,5 @@
 import Leanto.Backend.Go.GoRtInt
+import Leanto.Backend.Go.GoSlice
 /-!
 # The lists and slices of rt.go
 
@@ -26,11 +27,11 @@ theorem at_reverseOnto : rt.find? (·.name == "ReverseOnto") = some (go_rt_funct
 theorem at_append : rt.find? (·.name == "Append") = some (go_rt_function "Append") := by rfl
 theorem at_clampIndex : rt.find? (·.name == "clampIndex") = some (go_rt_function "clampIndex") := by rfl
 theorem at_slice : rt.find? (·.name == "Slice") = some (go_rt_function "Slice") := by rfl
-theorem no_list : rt.find? (·.name == "make []List") = none ∧ rt.find? (·.name == "make []T") = none ∧ rt.find? (·.name == "len") = none ∧ rt.find? (·.name == "cell") = none ∧ rt.find? (·.name == "append") = none
+theorem no_list : rt.find? (·.name == "make []List") = none ∧ rt.find? (·.name == "make []T") = none ∧ rt.find? (·.name == "len") = none ∧ rt.find? (·.name == "new T") = none ∧ rt.find? (·.name == "append") = none
     ∧ rt.find? (·.name == "copy") = none ∧ rt.find? (·.name == "slice3") = none ∧ rt.find? (·.name == "utf8.DecodeRuneInString") = none := by refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rfl
 attribute [local irreducible] rt rtConsts words
 set_option maxRecDepth 4000
-variable {h : Nat → List V → Option V} {more : Nat → Nat} {alone : Bool} {H : Heap}
+variable {h : Nat → List V → Option V} {more : Nat → Nat} {H : Heap}
 macro "slices" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| runs [st_for, st_range, no_list, not_const, get0, set0, nat?, length, int, isAt, $ts,*])
 macro "lists" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| slices [memory, $ts,*])
 
@@ -47,8 +48,8 @@ theorem Lst.addr {H : Heap} : ∀ {xs w}, Lst H xs w → w = .nil ∨ ∃ a, w =
 def Slc (H : Heap) (xs : List Val) (w : V) : Prop := xs.length < 1152921504606846976 ∧ ∃ a cap, w = .sl a xs.length cap ∧ (xs.length ≤ cap) ∧ a + xs.length ≤ H.length ∧ ∀ i (hi : i < xs.length), H[a + i]? = some (.any xs[i])
 theorem at_app {H T : Heap} {a : Nat} {v : V} (h : H[a]? = some v) : (H ++ T)[a]? = some v := by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 h).1]; exact h
 theorem Ext.at_ {H H' : Heap} (e : Ext H H') {a : Nat} {v : V} (h : H[a]? = some v) : H'[a]? = some v := by
-  obtain ⟨T, rfl, _⟩ := e; exact at_app h
-theorem Ext.len {H H' : Heap} (e : Ext H H') : H.length ≤ H'.length := by obtain ⟨T, rfl, _⟩ := e; simp
+  obtain ⟨T, rfl⟩ := e; exact at_app h
+theorem Ext.len {H H' : Heap} (e : Ext H H') : H.length ≤ H'.length := by obtain ⟨T, rfl⟩ := e; simp
 theorem Lst.ext {H H' : Heap} (e : Ext H H') : ∀ {xs w}, Lst H xs w → Lst H' xs w
   | _, _, .nil => .nil
   | _, _, .cons h t => .cons (e.at_ h) (t.ext e)
@@ -60,7 +61,7 @@ def Makes (M : Mod) (H : Heap) (f : String) (us : List V) (P : Heap → V → Pr
 
 def tab (n : Nat) (f : Nat → V) : Heap := (List.range n).map f
 theorem tab_len {n f} : (tab n f).length = n := by simp [tab]
-theorem ext_tab {n f} (hf : ∀ i, calm (f i) = true) : Ext H (H ++ tab n f) := ⟨_, rfl, by simp [tab, hf]⟩
+theorem ext_tab {n f} : Ext H (H ++ tab n f) := ⟨_, rfl⟩
 theorem tab_get {n f i} (hi : i < n) : (H ++ tab n f)[H.length + i]? = some (f i) := by simp [tab, hi]
 theorem tab_put {n f i v} : (tab n f).set i v = tab n (fun j => if j = i then v else f j) := by
   apply List.ext_getElem? fun j => ?_
@@ -81,7 +82,7 @@ def linked (L k : Nat) (j : Nat) : V := listCell (.any .unset) (if j + 1 < k the
 theorem linked_last {L k : Nat} (h1 : 1 ≤ k) : linked L k (k - 1) = .o "List" [("Head", .any .unset), ("Tail", .nil)] := by
   unfold linked listCell; rw [ite_eq_right (by omega)]
 theorem cells_loop {n : Nat} {r : Env} (hn : n < 1152921504606846976) : ∀ (m k : Nat), n - k ≤ m → 1 ≤ k → k ≤ n → ∀ j, m + 40 ≤ j →
-    loop j (rtMod h more alone) (H ++ tab n (linked H.length k)) (("i", .i "int" k) :: ("c", .sl H.length n n) :: ("n", .i "int" n) :: r) (.bin "<" (.id "i") (.id "n")) [.set [.id "i"] [.bin "+" (.id "i") (.int 1)]]
+    loop j (rtMod h more) (H ++ tab n (linked H.length k)) (("i", .i "int" k) :: ("c", .sl H.length n n) :: ("n", .i "int" n) :: r) (.bin "<" (.id "i") (.id "n")) [.set [.id "i"] [.bin "+" (.id "i") (.int 1)]]
       [.set [.mem (.idx (.id "c") (.bin "-" (.id "i") (.int 1))) "Tail"] [.un "&" (.idx (.id "c") (.id "i"))]] =
       some (.next (("i", .i "int" n) :: ("c", .sl H.length n n) :: ("n", .i "int" n) :: r) (H ++ tab n (linked H.length n)))
   | m, k, hm, h1, hk, j, hj => by
@@ -110,9 +111,9 @@ theorem cells_loop {n : Nat} {r : Env} (hn : n < 1152921504606846976) : ∀ (m k
     · obtain rfl : k = n := by omega
       rw [loop]; lists []
 theorem cells_is {n : Nat} (h1 : 1 ≤ n) (hn : n < 1152921504606846976) {j : Nat} (hj : n + 100 ≤ j) :
-    call j ⟨rt, rtConsts, h, more, alone⟩ H "cells" [.i "int" n] = some ([.sl H.length n n], H ++ tab n (linked H.length n)) := by
+    call j ⟨rt, rtConsts, h, more⟩ H "cells" [.i "int" n] = some ([.sl H.length n n], H ++ tab n (linked H.length n)) := by
   obtain ⟨j, rfl⟩ := up (show 100 ≤ j by omega)
-  have lp := fun i (hi : 60 ≤ i) => cells_loop (h := h) (more := more) (alone := alone) (H := H) (r := []) hn n 1 (by omega) (Nat.le_refl _) h1 (j + i) (by omega)
+  have lp := fun i (hi : 60 ≤ i) => cells_loop (h := h) (more := more) (H := H) (r := []) hn n 1 (by omega) (Nat.le_refl _) h1 (j + i) (by omega)
   have e : H ++ List.replicate n (.o "List" [("Head", .any .unset), ("Tail", .nil)]) = H ++ tab n (linked H.length 1) := by
     rw [tab_const]; congr 1
   simp only [rtMod, Int.natCast_one] at lp
@@ -121,24 +122,25 @@ theorem cells_is {n : Nat} (h1 : 1 ≤ n) (hn : n < 1152921504606846976) {j : Na
 
 /-! ## Making lists -/
 
-theorem cons_is {xs : List Val} {x : Val} {w : V} (l : Lst H xs w) : Makes (rtMod h more alone) H "Cons" [.any x, w] fun H' u => Lst H' (x :: xs) u := by
-  have e : Ext H (H ++ [.o "List" [("Head", .any x), ("Tail", w)]]) := ⟨_, rfl, rfl⟩
+theorem cons_is {xs : List Val} {x : Val} {w : V} (l : Lst H xs w) : Makes (rtMod h more) H "Cons" [.any x, w] fun H' u => Lst H' (x :: xs) u := by
+  have e : Ext H (H ++ [.o "List" [("Head", .any x), ("Tail", w)]]) := ⟨_, rfl⟩
   refine ⟨_, _, e, .cons get0 (l.ext e), 40, fun n hn => ?_⟩
   obtain ⟨n, rfl⟩ := up hn
   have mk : make "List" [("", .any x), ("", w)] H = some (.o "List" [("Head", .any x), ("Tail", w)], H) := by rfl
   have t : typeds ["T", "*List"] [.any x, w] = some [.any x, w] := by cases l <;> rfl
-  rw [call_is (M := rtMod h more alone) at_cons t]
+  rw [call_is (M := rtMod h more) at_cons t]
   cases l <;> lists [mk]
-theorem some_is {x : Val} : Makes (rtMod h more alone) H "Some" [.any x] fun H' u => ∃ a, u = .p a ∧ H'[a]? = some (.any x) := by
-  refine ⟨_, _, ⟨[.any x], rfl, rfl⟩, ⟨_, rfl, get0⟩, 40, fun n hn => ?_⟩
+theorem some_is {x : Val} : Makes (rtMod h more) H "Some" [.any x] fun H' u => ∃ a, u = .p a ∧ H'[a]? = some (.any x) := by
+  refine ⟨_, _, ⟨[.any x], rfl⟩, ⟨_, rfl, get0⟩, 40, fun n hn => ?_⟩
   obtain ⟨n, rfl⟩ := up hn
-  rw [call_is at_some rfl]; lists []
-theorem pairOf_is {x y : Val} : Makes (rtMod h more alone) H "PairOf" [.any x, .any y] fun _ u => u = .o "Pair" [("A", .any x), ("B", .any y)] := by
+  have nw : ∀ M : Mod, builtin M H "new T" [] = some ([.p H.length], H ++ [.any .unset]) := fun _ => rfl
+  rw [call_is at_some rfl]; lists [nw]
+theorem pairOf_is {x y : Val} : Makes (rtMod h more) H "PairOf" [.any x, .any y] fun _ u => u = .o "Pair" [("A", .any x), ("B", .any y)] := by
   refine ⟨_, _, .refl, rfl, 40, fun n hn => ?_⟩
   obtain ⟨n, rfl⟩ := up hn
   have mk : make "Pair" [("", .any x), ("", .any y)] H = some (.o "Pair" [("A", .any x), ("B", .any y)], H) := by rfl
   rw [call_is at_pairOf rfl]; lists [mk]
-theorem same_is {x : Val} : Makes (rtMod h more alone) H "Same" [.any x] fun _ u => u = .any x := by
+theorem same_is {x : Val} : Makes (rtMod h more) H "Same" [.any x] fun _ u => u = .any x := by
   refine ⟨_, _, .refl, rfl, 40, fun n hn => ?_⟩
   obtain ⟨n, rfl⟩ := up hn
   rw [call_is at_same rfl]; lists []
@@ -146,7 +148,7 @@ theorem same_is {x : Val} : Makes (rtMod h more alone) H "Same" [.any x] fun _ u
 /-! ## Along a list -/
 
 theorem walk : ∀ (xs : List Val) {w : V} {c : Nat} {r : Env}, r.lookup "nil" = none → Lst H xs w → c + xs.length < 1152921504606846976 → ∀ j, xs.length + 40 ≤ j →
-    loop j (rtMod h more alone) H (("k", w) :: ("n", .i "int" c) :: r) (.bin "!=" (.id "k") (.id "nil")) [.set [.id "k"] [.mem (.id "k") "Tail"]] [.set [.id "n"] [.bin "+" (.id "n") (.int 1)]] =
+    loop j (rtMod h more) H (("k", w) :: ("n", .i "int" c) :: r) (.bin "!=" (.id "k") (.id "nil")) [.set [.id "k"] [.mem (.id "k") "Tail"]] [.set [.id "n"] [.bin "+" (.id "n") (.int 1)]] =
       some (.next (("k", .nil) :: ("n", .i "int" (c + xs.length : Nat)) :: r) H)
   | [], w, c, r, hr, l, hc, j, hj => by
     obtain ⟨j, rfl⟩ := up (show 40 ≤ j by omega)
@@ -173,7 +175,7 @@ theorem lst_filled {n : Nat} {v t ys} (l : Lst (H ++ tab n (filled H.length n v 
     rw [this]; rfl
 theorem lst_all {xs ys : List Val} {v t} (ne : xs ≠ []) (hv : ∀ i (hi : i < xs.length), xs[i] = v i) (l : Lst H ys t) :
     Lst (H ++ tab xs.length (filled H.length xs.length v t)) (xs ++ ys) (.p H.length) := by
-  have := lst_filled (n := xs.length) (l.ext (ext_tab fun _ => rfl)) xs 0 (by omega) (fun i hi => by rw [hv i hi]; congr 1; omega)
+  have := lst_filled (n := xs.length) (l.ext (ext_tab)) xs 0 (by omega) (fun i hi => by rw [hv i hi]; congr 1; omega)
   rwa [ite_eq_left (List.length_pos_iff.2 ne)] at this
 /-- One more head. -/
 theorem fill {L n k : Nat} {v : Nat → Val} {t : V} {x : Val} : (tab n (filled L n v t)).set k (.o "List" [("Head", .any x), ("Tail", if k + 1 < n then .p (L + (k + 1)) else t)]) =
@@ -194,7 +196,7 @@ theorem filled_get {n k : Nat} {v t} (hk : k < n) : (H ++ tab n (filled H.length
 
 theorem toList_loop {n cap a : Nat} {xs : List Val} {r : Env} (hn : xs.length = n) (hs : ∀ i (hi : i < xs.length), H[a + i]? = some (.any xs[i])) :
     ∀ (m k : Nat) (v : Nat → Val), n - k ≤ m → k ≤ n → (∀ i (hi : i < xs.length), i < k → v i = xs[i]) → ∀ j, m + 40 ≤ j →
-    ∃ v', (∀ i (hi : i < xs.length), v' i = xs[i]) ∧ each j (rtMod h more alone) (H ++ tab n (filled H.length n v .nil)) (("c", .sl H.length n n) :: ("xs", .sl a n cap) :: r) "i" "_" a n k
+    ∃ v', (∀ i (hi : i < xs.length), v' i = xs[i]) ∧ each j (rtMod h more) (H ++ tab n (filled H.length n v .nil)) (("c", .sl H.length n n) :: ("xs", .sl a n cap) :: r) "i" "_" a n k
       [.set [.mem (.idx (.id "c") (.id "i")) "Head"] [.idx (.id "xs") (.id "i")]] = some (.next (("c", .sl H.length n n) :: ("xs", .sl a n cap) :: r) (H ++ tab n (filled H.length n v' .nil)))
   | m, k, v, hm, hk, hv, j, hj => by
     obtain ⟨j, rfl⟩ := up (show 40 ≤ j by omega)
@@ -213,7 +215,7 @@ theorem toList_loop {n cap a : Nat} {xs : List Val} {r : Env} (hn : xs.length = 
         lists [c, g, g', f, index]
     · refine ⟨v, fun i hi => hv i hi (by omega), ?_⟩
       rw [each]; lists [c]
-theorem toList_is {xs : List Val} {w : V} (s : Slc H xs w) : Makes (rtMod h more alone) H "ToList" [w] fun H' u => Lst H' xs u := by
+theorem toList_is {xs : List Val} {w : V} (s : Slc H xs w) : Makes (rtMod h more) H "ToList" [w] fun H' u => Lst H' xs u := by
   obtain ⟨hz, a, cap, rfl, hc, hb, hs⟩ := s
   by_cases ne : xs = []
   · subst ne
@@ -221,25 +223,25 @@ theorem toList_is {xs : List Val} {w : V} (s : Slc H xs w) : Makes (rtMod h more
     obtain ⟨n, rfl⟩ := up hn
     rw [call_is at_toList rfl]; lists [builtin]
   · have h1 := List.length_pos_iff.2 ne
-    obtain ⟨v', hv, lp⟩ : ∃ v' : Nat → Val, (∀ i (hi : i < xs.length), v' i = xs[i]) ∧ ∀ j, xs.length + 40 ≤ j → each j (rtMod h more alone) (H ++ tab xs.length (filled H.length xs.length (fun _ => .unset) .nil)) [("c", .sl H.length xs.length xs.length), ("xs", .sl a xs.length cap)] "i" "_" a xs.length 0
+    obtain ⟨v', hv, lp⟩ : ∃ v' : Nat → Val, (∀ i (hi : i < xs.length), v' i = xs[i]) ∧ ∀ j, xs.length + 40 ≤ j → each j (rtMod h more) (H ++ tab xs.length (filled H.length xs.length (fun _ => .unset) .nil)) [("c", .sl H.length xs.length xs.length), ("xs", .sl a xs.length cap)] "i" "_" a xs.length 0
       [.set [.mem (.idx (.id "c") (.id "i")) "Head"] [.idx (.id "xs") (.id "i")]] = some (.next [("c", .sl H.length xs.length xs.length), ("xs", .sl a xs.length cap)] (H ++ tab xs.length (filled H.length xs.length v' .nil))) := by
       refine ⟨fun i => xs.getD i .unset, fun i hi => by simp [hi], fun j hj => ?_⟩
-      obtain ⟨v', h1, h2⟩ := toList_loop (h := h) (more := more) (alone := alone) (r := []) (cap := cap) rfl hs xs.length 0 (fun _ => .unset) (by omega) (by omega) (fun i _ l => by omega) j hj
+      obtain ⟨v', h1, h2⟩ := toList_loop (h := h) (more := more) (r := []) (cap := cap) rfl hs xs.length 0 (fun _ => .unset) (by omega) (by omega) (fun i _ l => by omega) j hj
       rw [h2, show tab xs.length (filled H.length xs.length v' .nil) = tab xs.length (filled H.length xs.length (fun i => xs.getD i .unset) .nil) from
         tab_congr fun i hi => by unfold filled; rw [h1 i hi]; dsimp only; rw [show xs.getD i .unset = xs[i] by simp [hi]]]
     have l := lst_all (H := H) (ys := []) (v := v') (t := .nil) ne (fun i hi => (hv i hi).symm) .nil
     rw [List.append_nil] at l
-    refine ⟨_, _, ext_tab fun _ => rfl, l, xs.length + 200, fun n hn => ?_⟩
+    refine ⟨_, _, ext_tab, l, xs.length + 200, fun n hn => ?_⟩
     obtain ⟨n, rfl⟩ := up (show 200 ≤ n by omega)
     have c0 : ¬ xs.length = 0 := by omega
-    have cl := fun j (hj : 100 ≤ j) => cells_is (h := h) (more := more) (alone := alone) (H := H) h1 hz (j := n + j) (by omega)
+    have cl := fun j (hj : 100 ≤ j) => cells_is (h := h) (more := more) (H := H) h1 hz (j := n + j) (by omega)
     have lp := fun j (hj : 100 ≤ j) => lp (n + j) (by omega)
     simp only [linked_filled] at cl
     simp only [rtMod] at lp
     rw [call_is at_toList rfl]; lists [builtin, c0, at_cells, cl, lp, h1]
 theorem reverse_loop {n : Nat} {t : V} {r : Env} (hn : n < 1152921504606846976) : ∀ (ys : List Val) (k : Nat) (v : Nat → Val) {w : V}, ys.length = k → k ≤ n → Lst H ys w → ∀ j, k + 40 ≤ j →
     ∃ v', (∀ i, k ≤ i → v' i = v i) ∧ (∀ i (hi : i < ys.length), v' (k - 1 - i) = ys[i]) ∧
-      loop j (rtMod h more alone) (H ++ tab n (filled H.length n v t)) (("i", .i "int" ((k : Int) - 1)) :: ("c", .sl H.length n n) :: ("n", .i "int" n) :: ("l", w) :: r) (.bin ">=" (.id "i") (.int 0)) [.set [.id "i"] [.bin "-" (.id "i") (.int 1)]]
+      loop j (rtMod h more) (H ++ tab n (filled H.length n v t)) (("i", .i "int" ((k : Int) - 1)) :: ("c", .sl H.length n n) :: ("n", .i "int" n) :: ("l", w) :: r) (.bin ">=" (.id "i") (.int 0)) [.set [.id "i"] [.bin "-" (.id "i") (.int 1)]]
         [.set [.mem (.idx (.id "c") (.id "i")) "Head"] [.mem (.id "l") "Head"], .set [.id "l"] [.mem (.id "l") "Tail"]] =
         some (.next (("i", .i "int" (-1)) :: ("c", .sl H.length n n) :: ("n", .i "int" n) :: ("l", .nil) :: r) (H ++ tab n (filled H.length n v' t)))
   | [], k, v, w, hk, _, l, j, hj => by
@@ -267,9 +269,9 @@ theorem reverse_loop {n : Nat} {t : V} {r : Env} (hn : n < 1152921504606846976) 
     rw [← h3, loop, w0]
     rcases tl.addr with rfl | ⟨b, rfl⟩ <;> lists [a', g', f, a'', w1, kn']
 theorem reverseOnto_is {xs ys : List Val} {w t : V} (l : Lst H xs w) (l' : Lst H ys t) (hz : xs.length < 1152921504606846976) :
-    Makes (rtMod h more alone) H "ReverseOnto" [w, t] fun H' u => Lst H' (xs.reverse ++ ys) u := by
+    Makes (rtMod h more) H "ReverseOnto" [w, t] fun H' u => Lst H' (xs.reverse ++ ys) u := by
   have ty : typeds ["*List", "*List"] [w, t] = some [w, t] := by rcases l.addr with rfl | ⟨a, rfl⟩ <;> rcases l'.addr with rfl | ⟨b, rfl⟩ <;> rfl
-  have wk := fun j (hj : xs.length + 40 ≤ j) => walk (h := h) (more := more) (alone := alone) xs (c := 0) (r := [("l", w), ("rest", t)]) rfl l (by omega) j hj
+  have wk := fun j (hj : xs.length + 40 ≤ j) => walk (h := h) (more := more) xs (c := 0) (r := [("l", w), ("rest", t)]) rfl l (by omega) j hj
   simp only [rtMod, Int.natCast_zero, Nat.zero_add] at wk
   by_cases ne : xs = []
   · subst ne; cases l
@@ -277,41 +279,41 @@ theorem reverseOnto_is {xs ys : List Val} {w t : V} (l : Lst H xs w) (l' : Lst H
     obtain ⟨n, rfl⟩ := up hn
     have wk := fun j (hj : 40 ≤ j) => wk (n + j) (by simp; omega)
     simp only [List.length_nil, Int.natCast_zero] at wk
-    rw [call_is (M := rtMod h more alone) at_reverseOnto ty]
+    rw [call_is (M := rtMod h more) at_reverseOnto ty]
     rcases l'.addr with rfl | ⟨b, rfl⟩ <;> lists [wk]
   · have h1 := List.length_pos_iff.2 ne
-    have rl : ∀ j, xs.length + 40 ≤ j → loop j (rtMod h more alone) (H ++ tab xs.length (filled H.length xs.length (fun _ => .unset) t))
+    have rl : ∀ j, xs.length + 40 ≤ j → loop j (rtMod h more) (H ++ tab xs.length (filled H.length xs.length (fun _ => .unset) t))
         [("i", .i "int" ((xs.length - 1 : Nat) : Int)), ("c", .sl H.length xs.length xs.length), ("n", .i "int" xs.length), ("l", w), ("rest", t)] (.bin ">=" (.id "i") (.int 0)) [.set [.id "i"] [.bin "-" (.id "i") (.int 1)]]
         [.set [.mem (.idx (.id "c") (.id "i")) "Head"] [.mem (.id "l") "Head"], .set [.id "l"] [.mem (.id "l") "Tail"]] =
         some (.next [("i", .i "int" (-1)), ("c", .sl H.length xs.length xs.length), ("n", .i "int" xs.length), ("l", .nil), ("rest", t)] (H ++ tab xs.length (filled H.length xs.length (fun i => xs.reverse.getD i .unset) t))) := fun j hj => by
-      obtain ⟨v', _, h2, h3⟩ := reverse_loop (h := h) (more := more) (alone := alone) (r := [("rest", t)]) (t := t) hz xs xs.length (fun _ => .unset) rfl (Nat.le_refl _) l j hj
+      obtain ⟨v', _, h2, h3⟩ := reverse_loop (h := h) (more := more) (r := [("rest", t)]) (t := t) hz xs xs.length (fun _ => .unset) rfl (Nat.le_refl _) l j hj
       rw [show ((xs.length : Int) - 1) = ((xs.length - 1 : Nat) : Int) by omega] at h3
       rw [h3, show tab xs.length (filled H.length xs.length v' t) = tab xs.length (filled H.length xs.length (fun i => xs.reverse.getD i .unset) t) from tab_congr fun i hi => by
         have := h2 (xs.length - 1 - i) (by omega)
         rw [show xs.length - 1 - (xs.length - 1 - i) = i by omega] at this
         unfold filled; rw [this]; dsimp only; rw [show xs.reverse.getD i .unset = xs[xs.length - 1 - i] by simp [hi]]]
-    have r := lst_filled (H := H) (n := xs.length) (v := fun i => xs.reverse.getD i .unset) (l'.ext (ext_tab fun _ => rfl)) xs.reverse 0 (by simp) (fun i hi => by simp at hi; simp [hi])
+    have r := lst_filled (H := H) (n := xs.length) (v := fun i => xs.reverse.getD i .unset) (l'.ext (ext_tab)) xs.reverse 0 (by simp) (fun i hi => by simp at hi; simp [hi])
     rw [ite_eq_left h1] at r
-    refine ⟨_, _, ext_tab fun _ => rfl, r, xs.length + 200, fun n hn => ?_⟩
+    refine ⟨_, _, ext_tab, r, xs.length + 200, fun n hn => ?_⟩
     obtain ⟨n, rfl⟩ := up (show 200 ≤ n by omega)
     have c0 : ¬ xs.length = 0 := by omega
     have wk := fun j (hj : 100 ≤ j) => wk (n + j) (by omega)
     have rl := fun j (hj : 100 ≤ j) => rl (n + j) (by omega)
-    have cl := fun j (hj : 100 ≤ j) => cells_is (h := h) (more := more) (alone := alone) (H := H) h1 hz (j := n + j) (by omega)
+    have cl := fun j (hj : 100 ≤ j) => cells_is (h := h) (more := more) (H := H) h1 hz (j := n + j) (by omega)
     simp only [linked_filled] at cl
     simp only [rtMod] at rl
     have w1 : wrap "int" ((xs.length : Int) - 1) = ((xs.length - 1 : Nat) : Int) := by rw [wrap_int (by omega) (by omega)]; omega
     have g := filled_get (H := H) (n := xs.length) (v := fun _ => .unset) (t := .nil) (show xs.length - 1 < xs.length by omega)
     rw [ite_eq_right (by omega)] at g
     have f : (tab xs.length (filled H.length xs.length (fun _ => .unset) .nil)).set (xs.length - 1) (.o "List" [("Head", .any .unset), ("Tail", t)]) = _ := last_filled (v := fun _ => .unset) h1
-    rw [call_is (M := rtMod h more alone) at_reverseOnto ty]
+    rw [call_is (M := rtMod h more) at_reverseOnto ty]
     rcases l.addr with rfl | ⟨a, rfl⟩ <;> rcases l'.addr with rfl | ⟨b, rfl⟩ <;> lists [wk, c0, ne, at_cells, cl, rl, w1, g, f, h1, show xs.length - 1 < xs.length by omega, show ¬ xs.length ≤ xs.length - 1 by omega]
-theorem reverse_is {xs : List Val} {w : V} (l : Lst H xs w) (hz : xs.length < 1152921504606846976) : Makes (rtMod h more alone) H "Reverse" [w] fun H' u => Lst H' xs.reverse u := by
-  obtain ⟨H', u, e, l', k, c⟩ := reverseOnto_is (h := h) (more := more) (alone := alone) l .nil hz
+theorem reverse_is {xs : List Val} {w : V} (l : Lst H xs w) (hz : xs.length < 1152921504606846976) : Makes (rtMod h more) H "Reverse" [w] fun H' u => Lst H' xs.reverse u := by
+  obtain ⟨H', u, e, l', k, c⟩ := reverseOnto_is (h := h) (more := more) l .nil hz
   rw [List.append_nil] at l'
   refine ⟨H', u, e, l', k + 50, fun n hn => ?_⟩
   obtain ⟨n, rfl, hm⟩ := fuel hn
-  have c : ∀ j, call (n + j) ⟨rt, rtConsts, h, more, alone⟩ H "ReverseOnto" [w, .nil] = some ([u], H') := fun j => c _ (hm j)
+  have c : ∀ j, call (n + j) ⟨rt, rtConsts, h, more⟩ H "ReverseOnto" [w, .nil] = some ([u], H') := fun j => c _ (hm j)
   rcases l.addr with rfl | ⟨a, rfl⟩ <;> rcases l'.addr with rfl | ⟨b, rfl⟩ <;> rw [call_is at_reverse rfl] <;> lists [at_reverseOnto, c]
 
 /-! ## The memory of a slice -/
@@ -381,44 +383,44 @@ theorem copy_all {M : Mod} {xs : List Val} {a cap n m : Nat} (hm : xs.length = m
 
 /-! ## Making slices -/
 
-theorem len_is {xs : List Val} {w : V} (s : Slc H xs w) : Makes (rtMod h more alone) H "Len" [w] fun _ u => u = natV ⟨xs.length, none⟩ := by
+theorem len_is {xs : List Val} {w : V} (s : Slc H xs w) : Makes (rtMod h more) H "Len" [w] fun _ u => u = natV ⟨xs.length, none⟩ := by
   obtain ⟨hz, a, cap, rfl, _⟩ := s
   refine ⟨_, _, .refl, rfl, 60, fun n hn => ?_⟩
   obtain ⟨n, rfl⟩ := up hn
-  have c := fun j (hj : 20 ≤ j) => natOf_at (h := h) (more := more) (alone := alone) (H := H) (s := xs.length) (n + j) (by omega)
+  have c := fun j (hj : 20 ≤ j) => natOf_at (h := h) (more := more) (H := H) (s := xs.length) (n + j) (by omega)
   have w1 : wrap "uint64" (xs.length : Int) = xs.length := wrap_u (by omega) (by omega)
   simp only [rtMod] at c
   rw [call_is at_len rfl]; lists [builtin, convert, at_natOf, c, w1, typed_nat]
-theorem push_is {xs : List Val} {x : Val} {w : V} (s : Slc H xs w) (hz : xs.length + 1 < 1152921504606846976) : Makes (rtMod h more alone) H "Push" [w, .any x] fun H' u => Slc H' (xs ++ [x]) u := by
+theorem push_is {xs : List Val} {x : Val} {w : V} (s : Slc H xs w) (hz : xs.length + 1 < 1152921504606846976) : Makes (rtMod h more) H "Push" [w, .any x] fun H' u => Slc H' (xs ++ [x]) u := by
   obtain ⟨_, a, cap, rfl, hc, hb, hs⟩ := s
   have r := slc_full (H := H) (xs := xs ++ [x]) (n := xs.length + 1) (by simpa using hz) (by simp)
   rw [List.length_append, List.length_singleton] at r
-  refine ⟨_, _, ext_tab fun _ => rfl, r, 100, fun n hn => ?_⟩
+  refine ⟨_, _, ext_tab, r, 100, fun n hn => ?_⟩
   obtain ⟨n, rfl⟩ := up hn
   have w1 : wrap "int" ((xs.length : Int) + 1) = ((xs.length + 1 : Nat) : Int) := by rw [wrap_int (by omega) (by omega)]; omega
-  have mk : memory ⟨rt, rtConsts, h, more, alone⟩ H "make []T" [.i "int" ((xs.length : Int) + 1)] = none := by rfl
-  have mk' : builtin ⟨rt, rtConsts, h, more, alone⟩ H "make []T" [.i "int" ((xs.length : Int) + 1)] = some ([.sl H.length (xs.length + 1) (xs.length + 1)], H ++ tab (xs.length + 1) (full [])) := by
+  have mk : memory ⟨rt, rtConsts, h, more⟩ H "make []T" [.i "int" ((xs.length : Int) + 1)] = none := by rfl
+  have mk' : builtin ⟨rt, rtConsts, h, more⟩ H "make []T" [.i "int" ((xs.length : Int) + 1)] = some ([.sl H.length (xs.length + 1) (xs.length + 1)], H ++ tab (xs.length + 1) (full [])) := by
     rw [← full_none]; simp [builtin, show (0 : Int) ≤ (xs.length : Int) + 1 by omega]
-  have ln : ∀ H, memory ⟨rt, rtConsts, h, more, alone⟩ H "len" [.sl a xs.length cap] = none := fun _ => by rfl
-  have ln' : ∀ H, builtin ⟨rt, rtConsts, h, more, alone⟩ H "len" [.sl a xs.length cap] = some ([.i "int" xs.length], H) := fun _ => by rfl
-  have cp := copy_all (H := H) (M := ⟨rt, rtConsts, h, more, alone⟩) (cap := cap) (n := xs.length + 1) rfl (by omega) hb hs
+  have ln : ∀ H, memory ⟨rt, rtConsts, h, more⟩ H "len" [.sl a xs.length cap] = none := fun _ => by rfl
+  have ln' : ∀ H, builtin ⟨rt, rtConsts, h, more⟩ H "len" [.sl a xs.length cap] = some ([.i "int" xs.length], H) := fun _ => by rfl
+  have cp := copy_all (H := H) (M := ⟨rt, rtConsts, h, more⟩) (cap := cap) (n := xs.length + 1) rfl (by omega) hb hs
   have p := full_put (xs := xs) (n := xs.length + 1) (x := x)
   rw [call_is at_push rfl]; slices [w1, mk, mk', ln, ln', cp, p, tab_len]
-theorem setAt_is {xs : List Val} {x : Val} {w : V} {i : GoNat} (s : Slc H xs w) (hb : i.big = none) (hi : i.small < xs.length) : Makes (rtMod h more alone) H "SetAt" [w, natV i, .any x] fun H' u => Slc H' (xs.set i.small x) u := by
+theorem setAt_is {xs : List Val} {x : Val} {w : V} {i : GoNat} (s : Slc H xs w) (hb : i.big = none) (hi : i.small < xs.length) : Makes (rtMod h more) H "SetAt" [w, natV i, .any x] fun H' u => Slc H' (xs.set i.small x) u := by
   obtain ⟨hz, a, cap, rfl, hc, hl, hs⟩ := s
   have r := slc_full (H := H) (xs := xs.set i.small x) (n := xs.length + more H.length) (by simpa using hz) (by simp)
   rw [List.length_set] at r
-  refine ⟨_, _, ext_tab fun _ => rfl, r, 120, fun n hn => ?_⟩
+  refine ⟨_, _, ext_tab, r, 120, fun n hn => ?_⟩
   obtain ⟨n, rfl⟩ := up hn
-  have ap := append_new (H := H) (M := ⟨rt, rtConsts, h, more, alone⟩) (xs := []) (ys := xs) (a := 0) (cap := cap) rfl rfl (by simp) nofun hl hs (by omega)
+  have ap := append_new (H := H) (M := ⟨rt, rtConsts, h, more⟩) (xs := []) (ys := xs) (a := 0) (cap := cap) rfl rfl (by simp) nofun hl hs (by omega)
   simp only [List.length_nil, List.nil_append, Nat.zero_add] at ap
-  have c := fun H j (hj : 50 ≤ j) => natInt_at (h := h) (more := more) (alone := alone) (H := H) i hb (by omega) (n + j) (by omega)
+  have c := fun H j (hj : 50 ≤ j) => natInt_at (h := h) (more := more) (H := H) i hb (by omega) (n + j) (by omega)
   have p := full_set (n := xs.length + more H.length) (x := x) hi
   have ty : typeds ["[]T", "Nat", "T"] [.sl a xs.length cap, natV i, .any x] = some [.sl a xs.length cap, natV i, .any x] := by rfl
   obtain ⟨v, b⟩ := i; subst hb
   simp only [rtMod, int, natV_is] at c
-  rw [call_is (M := rtMod h more alone) at_setAt ty]; slices [convert, ap, at_natInt, c, p, hi, tab_len, natV_is, show v < xs.length + more H.length by simp only at hi; omega]
-theorem append_is {xs ys : List Val} {w u : V} (s : Slc H xs w) (t : Slc H ys u) (hz : xs.length + ys.length < 1152921504606846976) : Makes (rtMod h more alone) H "Append" [w, u] fun H' v => Slc H' (xs ++ ys) v := by
+  rw [call_is (M := rtMod h more) at_setAt ty]; slices [convert, ap, at_natInt, c, p, hi, tab_len, natV_is, show v < xs.length + more H.length by simp only at hi; omega]
+theorem append_is {xs ys : List Val} {w u : V} (s : Slc H xs w) (t : Slc H ys u) (hz : xs.length + ys.length < 1152921504606846976) : Makes (rtMod h more) H "Append" [w, u] fun H' v => Slc H' (xs ++ ys) v := by
   obtain ⟨z1, a, cap, rfl, hc, hl, hs⟩ := s
   obtain ⟨z2, b, cap', rfl, hc', hl', hs'⟩ := t
   by_cases ne : ys = []
@@ -428,17 +430,17 @@ theorem append_is {xs ys : List Val} {w u : V} (s : Slc H xs w) (t : Slc H ys u)
     rw [call_is at_append rfl]; lists [builtin]
   · have h0 := List.length_pos_iff.2 ne
     have r := slc_full (H := H) (xs := xs ++ ys) (n := (xs ++ ys).length + more H.length) (by simpa using hz) (by omega)
-    refine ⟨_, _, ext_tab fun _ => rfl, r, 100, fun n hn => ?_⟩
+    refine ⟨_, _, ext_tab, r, 100, fun n hn => ?_⟩
     obtain ⟨n, rfl⟩ := up hn
-    have ap := append_new (H := H) (M := ⟨rt, rtConsts, h, more, alone⟩) (cap := cap') rfl rfl hl hs hl' hs' h0
-    have ln : ∀ H v, memory ⟨rt, rtConsts, h, more, alone⟩ H "len" [v] = none := fun _ _ => by rfl
-    have ln' : ∀ H a n c, builtin ⟨rt, rtConsts, h, more, alone⟩ H "len" [.sl a n c] = some ([.i "int" n], H) := fun _ _ _ _ => by rfl
+    have ap := append_new (H := H) (M := ⟨rt, rtConsts, h, more⟩) (cap := cap') rfl rfl hl hs hl' hs' h0
+    have ln : ∀ H v, memory ⟨rt, rtConsts, h, more⟩ H "len" [v] = none := fun _ _ => by rfl
+    have ln' : ∀ H a n c, builtin ⟨rt, rtConsts, h, more⟩ H "len" [.sl a n c] = some ([.i "int" n], H) := fun _ _ _ _ => by rfl
     have s3 : slice3 [.sl a xs.length cap, .lit 0, .i "int" xs.length, .i "int" xs.length] = some (.sl a xs.length xs.length) := by simp [slice3, nat?, hc]
     have c0 : ¬ ys.length = 0 := by omega
     simp only [List.length_append] at ap ⊢
     rw [call_is at_append rfl]; slices [ln, ln', s3, ap, c0]
 theorem ofList_loop {n : Nat} (hn : n < 1152921504606846976) : ∀ (ys zs : List Val) {w : V}, zs.length + ys.length = n → Lst H ys w → ∀ j, ys.length + 40 ≤ j →
-    loop j (rtMod h more alone) (H ++ tab n (full zs)) (("r", .sl H.length zs.length n) :: ("n", .i "int" n) :: ("l", w) :: []) (.bin "!=" (.id "l") (.id "nil")) [.set [.id "l"] [.mem (.id "l") "Tail"]]
+    loop j (rtMod h more) (H ++ tab n (full zs)) (("r", .sl H.length zs.length n) :: ("n", .i "int" n) :: ("l", w) :: []) (.bin "!=" (.id "l") (.id "nil")) [.set [.id "l"] [.mem (.id "l") "Tail"]]
       [.set [.id "r"] [.call (.id "append") [.id "r", .mem (.id "l") "Head"]]] = some (.next (("r", .sl H.length n n) :: ("n", .i "int" n) :: ("l", .nil) :: []) (H ++ tab n (full (zs ++ ys))))
   | [], zs, w, hk, l, j, hj => by
     obtain ⟨j, rfl⟩ := up (show 40 ≤ j by omega)
@@ -452,42 +454,42 @@ theorem ofList_loop {n : Nat} (hn : n < 1152921504606846976) : ∀ (ys zs : List
     rw [List.append_assoc, List.length_append, List.length_singleton] at ih
     have a1 := at_app (T := tab n (full zs)) a
     have a2 := at_app (T := tab n (full (zs ++ [y]))) a
-    have ap := append_one (H := H) (M := ⟨rt, rtConsts, h, more, alone⟩) (xs := zs) (x := y) (show zs.length < n by omega)
+    have ap := append_one (H := H) (M := ⟨rt, rtConsts, h, more⟩) (xs := zs) (x := y) (show zs.length < n by omega)
     rw [show zs ++ y :: ys = zs ++ ([y] ++ ys) from rfl, ← ih, loop]
     rcases tl.addr with rfl | ⟨b, rfl⟩ <;> slices [a1, a2, ap]
-theorem ofList_is {xs : List Val} {w : V} (l : Lst H xs w) (hz : xs.length < 1152921504606846976) : Makes (rtMod h more alone) H "OfList" [w] fun H' u => Slc H' xs u := by
-  refine ⟨_, _, ext_tab fun _ => rfl, slc_full hz (Nat.le_refl _), xs.length + 200, fun n hn => ?_⟩
+theorem ofList_is {xs : List Val} {w : V} (l : Lst H xs w) (hz : xs.length < 1152921504606846976) : Makes (rtMod h more) H "OfList" [w] fun H' u => Slc H' xs u := by
+  refine ⟨_, _, ext_tab, slc_full hz (Nat.le_refl _), xs.length + 200, fun n hn => ?_⟩
   obtain ⟨n, rfl⟩ := up (show 200 ≤ n by omega)
-  have wk := fun j (hj : 100 ≤ j) => walk (h := h) (more := more) (alone := alone) xs (c := 0) (r := [("l", w)]) rfl l (by omega) (n + j) (by omega)
-  have lp := fun j (hj : 100 ≤ j) => ofList_loop (h := h) (more := more) (alone := alone) hz xs [] (by simp) l (n + j) (by omega)
+  have wk := fun j (hj : 100 ≤ j) => walk (h := h) (more := more) xs (c := 0) (r := [("l", w)]) rfl l (by omega) (n + j) (by omega)
+  have lp := fun j (hj : 100 ≤ j) => ofList_loop (h := h) (more := more) hz xs [] (by simp) l (n + j) (by omega)
   simp only [rtMod, Int.natCast_zero, Nat.zero_add, List.nil_append, List.length_nil] at wk lp
-  have mk : memory ⟨rt, rtConsts, h, more, alone⟩ H "make []T" [.lit 0, .i "int" xs.length] = some ([.sl H.length 0 xs.length], H ++ tab xs.length (full [])) := by
+  have mk : memory ⟨rt, rtConsts, h, more⟩ H "make []T" [.lit 0, .i "int" xs.length] = some ([.sl H.length 0 xs.length], H ++ tab xs.length (full [])) := by
     rw [← full_none]; simp [memory, nat?]
   rcases l.addr with rfl | ⟨a, rfl⟩ <;> rw [call_is at_ofList rfl] <;> slices [wk, mk, lp]
-theorem clampIndex_is {i : GoNat} {k : Nat} (hk : k < 1152921504606846976) {n : Nat} (hn : 60 ≤ n) : call n ⟨rt, rtConsts, h, more, alone⟩ H "clampIndex" [natV i, .i "int" k] = some ([.i "int" (Slice.clamp i k : Nat)], H) := by
+theorem clampIndex_is {i : GoNat} {k : Nat} (hk : k < 1152921504606846976) {n : Nat} (hn : 60 ≤ n) : call n ⟨rt, rtConsts, h, more⟩ H "clampIndex" [natV i, .i "int" k] = some ([.i "int" (Slice.clamp i k : Nat)], H) := by
   obtain ⟨n, rfl⟩ := up hn
-  have c := fun j (hj : 20 ≤ j) => natUint64_is (h := h) (more := more) (alone := alone) (H := H) i (n := n + j) (by omega)
+  have c := fun j (hj : 20 ≤ j) => natUint64_is (h := h) (more := more) (H := H) i (n := n + j) (by omega)
   have w1 : wrap "uint64" (k : Int) = k := wrap_u (by omega) (by omega)
   have w2 : i.small < k → wrap "int" (i.small : Int) = i.small := fun _ => wrap_int (by omega) (by omega)
   have ty : typeds ["Nat", "int"] [natV i, .i "int" k] = some [natV i, .i "int" k] := by rfl
   obtain ⟨v, b⟩ := i
   simp only [rtMod] at c
-  rw [call_is (M := ⟨rt, rtConsts, h, more, alone⟩) at_clampIndex ty]
+  rw [call_is (M := ⟨rt, rtConsts, h, more⟩) at_clampIndex ty]
   by_cases l : v < k
   · have w2 := w2 l
     simp only at w2
     cases b <;> simp only [natV_is, natV_big] at c ⊢ <;> lists [at_natUint64, c, convert, w1, w2, l, Slice.clamp, natUint64]
   · cases b <;> simp only [natV_is, natV_big] at c ⊢ <;> lists [at_natUint64, c, convert, w1, l, Slice.clamp, natUint64]
 theorem clamp_le {i : GoNat} {k : Nat} : Slice.clamp i k ≤ k := by unfold Slice.clamp; repeat (first | omega | split)
-theorem slice_is {xs : List Val} {w : V} {i j : GoNat} (s : Slc H xs w) : Makes (rtMod h more alone) H "Slice" [w, natV i, natV j] fun H' u => Slc H' (Slice.slice xs i j) u := by
+theorem slice_is {xs : List Val} {w : V} {i j : GoNat} (s : Slc H xs w) : Makes (rtMod h more) H "Slice" [w, natV i, natV j] fun H' u => Slc H' (Slice.slice xs i j) u := by
   obtain ⟨hz, a, cap, rfl, hc, hl, hs⟩ := s
   have k1 := clamp_le (i := i) (k := xs.length)
   have k2 := clamp_le (i := j) (k := xs.length)
   have ty : typeds ["[]T", "Nat", "Nat"] [.sl a xs.length cap, natV i, natV j] = some [.sl a xs.length cap, natV i, natV j] := by rfl
-  have c1 := fun n (hn : 60 ≤ n) => clampIndex_is (h := h) (more := more) (alone := alone) (H := H) (i := i) hz hn
-  have c2 := fun n (hn : 60 ≤ n) => clampIndex_is (h := h) (more := more) (alone := alone) (H := H) (i := j) hz hn
-  have ln : ∀ H v, memory ⟨rt, rtConsts, h, more, alone⟩ H "len" [v] = none := fun _ _ => by rfl
-  have ln' : ∀ H a n c, builtin ⟨rt, rtConsts, h, more, alone⟩ H "len" [.sl a n c] = some ([.i "int" n], H) := fun _ _ _ _ => by rfl
+  have c1 := fun n (hn : 60 ≤ n) => clampIndex_is (h := h) (more := more) (H := H) (i := i) hz hn
+  have c2 := fun n (hn : 60 ≤ n) => clampIndex_is (h := h) (more := more) (H := H) (i := j) hz hn
+  have ln : ∀ H v, memory ⟨rt, rtConsts, h, more⟩ H "len" [v] = none := fun _ _ => by rfl
+  have ln' : ∀ H a n c, builtin ⟨rt, rtConsts, h, more⟩ H "len" [.sl a n c] = some ([.i "int" n], H) := fun _ _ _ _ => by rfl
   unfold Slice.slice
   generalize Slice.clamp i xs.length = p at *
   generalize Slice.clamp j xs.length = q at *
@@ -497,14 +499,14 @@ theorem slice_is {xs : List Val} {w : V} {i j : GoNat} (s : Slc H xs w) : Makes 
   · simp only [l, ite_true]
     refine ⟨_, _, .refl, ⟨by simp, 0, 0, rfl, by simp, by simp, nofun⟩, 120, fun n hn => ?_⟩
     obtain ⟨n, rfl⟩ := up hn
-    rw [call_is (M := rtMod h more alone) at_slice ty]; slices [at_clampIndex, ln, ln', c1, c2, l]
+    rw [call_is (M := rtMod h more) at_slice ty]; slices [at_clampIndex, ln, ln', c1, c2, l]
   · simp only [l, ite_false]
     have e : ((xs.take q).drop p).length = q - p := by simp; omega
     refine ⟨_, .sl (a + p) (q - p) (q - p), .refl, ⟨by omega, a + p, q - p, by rw [e], by omega, by omega, fun x hx => ?_⟩, 120, fun n hn => ?_⟩
     · rw [Nat.add_assoc, hs (p + x) (by omega)]; simp
     obtain ⟨n, rfl⟩ := up hn
     have s3 : slice3 [.sl a xs.length cap, .i "int" p, .i "int" q, .i "int" q] = some (.sl (a + p) (q - p) (q - p)) := by simp [slice3, nat?]; omega
-    rw [call_is (M := rtMod h more alone) at_slice ty]; slices [at_clampIndex, ln, ln', c1, c2, l, s3]
+    rw [call_is (M := rtMod h more) at_slice ty]; slices [at_clampIndex, ln, ln', c1, c2, l, s3]
 
 /-! ## `StrLt` -/
 
@@ -520,7 +522,7 @@ theorem cut_one {c : Char} {cs : List Char} : cutAt c.utf8Size (c :: cs) = some 
   rw [hk, cutAt, hk, ite_eq_left (Nat.le_refl _), Nat.sub_self, cutAt]; rfl
 theorem slice_tail {c : Char} {cs : List Char} : slice (.s (c :: cs)) c.utf8Size (size (c :: cs)) = some (.s cs) := by
   unfold slice; simp only [cut_all, cut_one, Option.bind_some, Option.map_some]; rw [ite_eq_left (by simp [size])]
-theorem strLt_loop : ∀ (a b : List Char) j, a.length + 60 ≤ j → loop j (rtMod h more alone) H [("a", .s a), ("b", .s b)] (.id "true") [] (match go_rt_function "StrLt" with | ⟨_, _, _, [.forS _ _ _ b]⟩ => b | _ => []) =
+theorem strLt_loop : ∀ (a b : List Char) j, a.length + 60 ≤ j → loop j (rtMod h more) H [("a", .s a), ("b", .s b)] (.id "true") [] (match go_rt_function "StrLt" with | ⟨_, _, _, [.forS _ _ _ b]⟩ => b | _ => []) =
     some (.ret [.b (Slice.strLt a b)] H)
   | a, [], j, hj => by
     obtain ⟨j, rfl⟩ := up (show 60 ≤ j by omega)
@@ -539,10 +541,10 @@ theorem strLt_loop : ∀ (a b : List Char) j, a.length + 60 ≤ j → loop j (rt
     · rw [ite_eq_right (by simpa using e), ← ih, loop]; lists [builtin, rune, s1, s2, e]
     · have e' : ¬ (x.toNat : Int) = y.toNat := by omega
       rw [ite_eq_left e, loop]; lists [builtin, rune, e']
-theorem strLt_is {a b : List Char} : Makes (rtMod h more alone) H "StrLt" [.s a, .s b] fun _ u => u = .b (Slice.strLt a b) := by
+theorem strLt_is {a b : List Char} : Makes (rtMod h more) H "StrLt" [.s a, .s b] fun _ u => u = .b (Slice.strLt a b) := by
   refine ⟨_, _, .refl, rfl, a.length + 100, fun n hn => ?_⟩
   obtain ⟨n, rfl⟩ := up (show 100 ≤ n by omega)
-  have lp := fun j (hj : 70 ≤ j) => strLt_loop (h := h) (more := more) (alone := alone) (H := H) a b (n + j) (by omega)
+  have lp := fun j (hj : 70 ≤ j) => strLt_loop (h := h) (more := more) (H := H) a b (n + j) (by omega)
   simp only [rtMod] at lp
   rw [call_is at_strLt rfl]; lists [lp]
 end Leanto.Backend.Go.Rt

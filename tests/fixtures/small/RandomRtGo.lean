@@ -22,8 +22,8 @@ def quote (s : String) : String := "\"" ++ String.join (s.toList.map fun c =>
   if c == '"' || c == '\\' then s!"\\{c}" else if 32 ≤ c.toNat && c.toNat < 127 then toString c else "\\U" ++ String.ofList (List.leftpad 8 '0' (Nat.toDigits 16 c.toNat))) ++ "\""
 
 def host (_ : Nat) (_ : List V) : Option V := none
-/-- One answer of what isn't told: how much more room Go makes, and whether another goroutine was first. -/
-def mod (more : Nat) (alone : Bool) : Mod := rtMod host (fun _ => more) alone
+/-- One answer of what isn't told: how much more room Go makes. -/
+def mod (more : Nat) : Mod := rtMod host fun _ => more
 /-- What `show` of the Go program writes of `w`. -/
 partial def shown (H : Heap) : T → V → Option String
   | .nat, .o _ [(_, .i _ s), (_, .s [])] | .int, .o _ [(_, .i _ s), (_, .s [])] => some s!"{s}"
@@ -32,7 +32,7 @@ partial def shown (H : Heap) : T → V → Option String
   | .str, .s cs => some (quote (String.ofList cs))
   | .any, .any (.str s) => some (quote s)
   | .bool, .b b => some s!"{b}"
-  | .chars, w => match call 5000 (mod 0 true) H "StrOfChars" [w] with | some ([.s cs], _) => some (quote (String.ofList cs)) | _ => none
+  | .chars, w => match call 5000 (mod 0) H "StrOfChars" [w] with | some ([.s cs], _) => some (quote (String.ofList cs)) | _ => none
   | .list, .nil => some "."
   | .list, .p a => match H[a]? with | some (.o _ [(_, x), (_, t)]) => return s!"{← shown H .any x} {← shown H .list t}" | _ => none
   | .slice, .sl a n _ => return " ".intercalate (← ((H.drop a).take n).mapM (shown H .any))
@@ -53,7 +53,7 @@ def codes : List Nat := [97, 98, 0x7f, 0x80, 0xe9, 0x7ff, 0x800, 0xffff, 0x10000
 def texts : List String := ["", "a", "b", "é", "a😀b", "xyz", "0", "18446744073709551616", "-9223372036854775809", "\"\\\n", String.ofList (.replicate 63 'q'), String.ofList (.replicate 40 'é')]
 /-- What a program starts with. -/
 def first : Rand (Heap × List Var) := do
-  let mut H : Heap := [xcell .ext (-1) 0 .nil .nil true]
+  let mut H : Heap := []
   let mut vars : List Var := []
   for _ in List.range 3 do
     let n ← pick nats; let i ← pick nats; let sg ← upto 2; let u ← pick nats; let i' ← pick nats
@@ -63,13 +63,13 @@ def first : Rand (Heap × List Var) := do
     let xs ← (List.range (← upto 5)).mapM fun _ => pick texts
     let cs ← (List.range (← upto 5)).mapM fun _ => pick codes
     -- (what the runtime makes of a number's digits, for they are the same both ways)
-    let some ([a], H1) := call 5000 (mod 0 true) H "NatFromString" [.s (toString n).toList] | continue
-    let some ([b], H2) := call 5000 (mod 0 true) H1 "IntFromString" [.s (toString z).toList] | continue
+    let some ([a], H1) := call 5000 (mod 0) H "NatFromString" [.s (toString n).toList] | continue
+    let some ([b], H2) := call 5000 (mod 0) H1 "IntFromString" [.s (toString z).toList] | continue
     H := H2
     let xa := H.length; H := H ++ xs.map fun s => .any (.str s)
     let ca := H.length; H := H ++ cs.map fun c => .i "rune" c
     vars := [⟨.nat, a, s!"rt.NatFromString(\"{n}\")"⟩, ⟨.int, b, s!"rt.IntFromString(\"{z}\")"⟩, ⟨.u64, .i "uint64" (u % 2 ^ 64 : Nat), s!"uint64({u % 2 ^ 64})"⟩, ⟨.int64, .i "int64" j, s!"int64({j})"⟩,
-      ⟨.rune, .i "rune" c, s!"rune({c})"⟩, ⟨.str, .s s.toList, quote s⟩, ⟨.any, .any (.str x), quote x⟩, ⟨.chars, .o "Chars" [("s", .s []), ("x", .nil)], "rt.Chars{}"⟩, ⟨.list, .nil, "(*rt.List[string])(nil)"⟩,
+      ⟨.rune, .i "rune" c, s!"rune({c})"⟩, ⟨.str, .s s.toList, quote s⟩, ⟨.any, .any (.str x), quote x⟩, ⟨.chars, .o "Chars" [("s", .s []), ("next", .nil)], "rt.Chars{}"⟩, ⟨.list, .nil, "(*rt.List[string])(nil)"⟩,
       ⟨.slice, .sl xa xs.length xs.length, s!"[]string\{{", ".intercalate (xs.map quote)}}"⟩, ⟨.runes, .sl ca cs.length cs.length, s!"[]rune\{{", ".intercalate (cs.map toString)}}"⟩] ++ vars
   return (H, vars.reverse)
 
@@ -96,7 +96,7 @@ def program (n : Nat) : Rand (Heap × List Var × List String) := do
       let is := (List.range vars.size).filter fun i => goType vars[i]!.ty == goType t && (vars[i]!.ty matches .any) == (t matches .any)
       let late := is.drop (is.length - 3)
       xs := xs ++ [← pick (if (← upto 2) == 0 then late else is)]
-    let M := mod (← upto 4) ((← upto 8) != 0)
+    let M := mod (← upto 4)
     if let some ([w], H') := call 5000 M H f (xs.map fun i => vars[i]!.val) then
       H := H'; vars := vars.push ⟨t, w, callOf f xs⟩; called := f :: called
   return (H, vars.toList, called)

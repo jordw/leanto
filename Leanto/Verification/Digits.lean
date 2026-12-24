@@ -12,6 +12,12 @@ def signed : List Char → Option Int
   | '-' :: ds => (decimal ds).map fun n : Nat => -(n : Int)
   | ds => (decimal ds).map fun n : Nat => (n : Int)
 
+theorem decimal_signed {ds : List Char} {n : Nat} (h : decimal ds = some n) : signed ds = some (n : Int) := by
+  unfold signed; split
+  · unfold decimal at h; split at h
+    · rename_i h'; simp at h'
+    · cases h
+  · rw [h]; rfl
 theorem decimal_repr (n : Nat) : decimal (Nat.repr n).toList = some n := by
   have e : (Nat.repr n).toList = Nat.toDigits 10 n := by simp [Nat.repr]
   have h0 : Nat.toDigits 10 n ≠ [] := by simp

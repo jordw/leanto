@@ -1,5 +1,4 @@
 import Leanto.Backend.Go.GoRead
-import Leanto.Backend.Go.GoChars
 import Leanto.Verification.Digits
 /-!
 # What Go means: the part of it that leanto writes
@@ -12,10 +11,10 @@ An expression changes nothing, so it is a value alone. Memory isn't here, for no
   here (Go would change what others see);
 * `&` is written of a new structure alone, and nothing is ever written through a pointer;
 * a slice's elements are never set, and rt.go's functions set those of a slice that they made. (chars.go does write where other
-  lists look; GoChars.lean proves that they don't see it.)
+  lists look; GoRtChars.lean proves that they don't see it.)
 What a host does to a slice that it gave, or got, is its own matter.
 
-rt.go's `Nat`, `Int` and `Chars` are what they hold: numbers (Go.lean) and characters (GoChars.lean). Goroutines aren't written.
+rt.go's `Nat`, `Int` and `Chars` are what they hold: numbers (Go.lean) and characters (GoRtChars.lean). Goroutines aren't written.
 
 `n`, the fuel, bounds how deep a run goes.
 -/

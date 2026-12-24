@@ -43,7 +43,7 @@ def Fits : Val → Prop
   | .index n => n < 2 ^ 63
   | v => ∀ xs, items v = some xs → xs.length < 1152921504606846976
 /-- Some memory holds `vs` as the types `ts` do, and Go has room for them and for the result, `m`. -/
-def Room (ts : List T) (vs : List Val) (m : Option Val) : Prop := (∃ (H : Rt.Heap) (us : List Rt.V), Rt.WF H ∧ Reps H ts vs us) ∧ (∀ u ∈ vs, Fits u) ∧ ∀ v, m = some v → Fits v
+def Room (ts : List T) (vs : List Val) (m : Option Val) : Prop := (∃ (H : Rt.Heap) (us : List Rt.V), Reps H ts vs us) ∧ (∀ u ∈ vs, Fits u) ∧ ∀ v, m = some v → Fits v
 /-- The value that has the property, if one has. -/
 noncomputable def the (p : Val → Prop) : Option Val := if h : ∃ v, p v then some h.choose else none
 theorem the_eq {p : Val → Prop} {v} (h : p v) (one : ∀ a b, p a → p b → a = b) : the p = some v := by
@@ -64,10 +64,10 @@ noncomputable def fn (f : String) (vs : List Val) (m : Option Val) : Option Val 
   charsOf vs := fn "CharsOf" [.arr vs] ((runes vs).map .chars)
 
 /-- One memory that holds the arguments is enough to tell what is returned. -/
-theorem Yields.one {f ts t vs a b} (hh : ∃ (H : Rt.Heap) (us : List Rt.V), Rt.WF H ∧ Reps H ts vs us) (x : Yields f ts t vs a) (y : Yields f ts t vs b) : a = b := by
-  obtain ⟨H, us, w, r⟩ := hh
-  obtain ⟨H1, w1, _, r1, k1, c1⟩ := x H us (fun _ _ => none) (fun _ => 0) true w r
-  obtain ⟨H2, w2, _, r2, k2, c2⟩ := y H us (fun _ _ => none) (fun _ => 0) true w r
+theorem Yields.one {f ts t vs a b} (hh : ∃ (H : Rt.Heap) (us : List Rt.V), Reps H ts vs us) (x : Yields f ts t vs a) (y : Yields f ts t vs b) : a = b := by
+  obtain ⟨H, us, r⟩ := hh
+  obtain ⟨H1, w1, _, r1, k1, c1⟩ := x H us (fun _ _ => none) (fun _ => 0) r
+  obtain ⟨H2, w2, _, r2, k2, c2⟩ := y H us (fun _ _ => none) (fun _ => 0) r
   have e := (c1 (k1 + k2) (by omega)).symm.trans (c2 (k1 + k2) (by omega))
   cases e; exact r1.one r2
 theorem fn_is {f vs ts t v m} (hs : sig f vs = some (ts, t)) (e : m = some v) (r : (∀ u ∈ vs, Fits u) → Fits v → Yields f ts t vs v) : fn f vs m = some v := by
@@ -109,8 +109,8 @@ theorem method_le (v : Val) (m : String) (vs : List Val) : Le (method v m vs) (r
   · repeat' split at e
     all_goals first | (cases e; done) | (subst_vars; cases e)
     · exact fn_is rfl e0 fun _ _ => Rt.isEmpty_ret
-    · exact fn_is rfl e0 fun q _ => Rt.head_ret (q _ (.head _))
-    · exact fn_is rfl e0 fun q _ => Rt.tail_ret (q _ (.head _))
+    · exact fn_is rfl e0 fun q _ => Rt.head_ret
+    · exact fn_is rfl e0 fun q _ => Rt.tail_ret
   · cases e
 
 theorem one_le {f : String} {v w : Val} (e : Model.rt.one f v = some w) : f = "Some" ∧ w = .ptr v ∨ f = "Same" ∧ w = v := by
@@ -136,9 +136,9 @@ theorem rt_le (f : String) (vs : List Val) : Le (Model.rt f vs) (real.rt f vs) :
     · exact fn_is rfl e0 fun _ _ => Rt.natOf_ret' (by assumption)
     · exact fn_is rfl e0 fun _ _ => Rt.intOf_ret
   · split at e
-    · subst_vars; obtain ⟨_, h, rfl⟩ := Option.map_eq_some_iff.1 e; exact fn_is rfl e0 fun q _ => Rt.natFromString_ret h (q _ (.head _))
+    · subst_vars; obtain ⟨_, h, rfl⟩ := Option.map_eq_some_iff.1 e; exact fn_is rfl e0 fun q _ => Rt.natFromString_ret h
     split at e
-    · subst_vars; obtain ⟨_, h, rfl⟩ := Option.map_eq_some_iff.1 e; exact fn_is rfl e0 fun q _ => Rt.intFromString_ret h (q _ (.head _))
+    · subst_vars; obtain ⟨_, h, rfl⟩ := Option.map_eq_some_iff.1 e; exact fn_is rfl e0 fun q _ => Rt.intFromString_ret h
     split at e
     · subst_vars; cases e; exact fn_is rfl e0 fun _ _ => Rt.strChars_ret
     split at e
@@ -189,7 +189,7 @@ theorem rt_le (f : String) (vs : List Val) : Le (Model.rt f vs) (real.rt f vs) :
       · subst_vars; cases e; exact fn_is rfl e0 fun _ _ => Rt.strLt_ret
       · cases e
     · split at e
-      · subst_vars; cases e; exact fn_is rfl e0 fun q _ => Rt.consChar_ret (q _ (.tail _ (.head _)))
+      · subst_vars; cases e; exact fn_is rfl e0 fun q _ => Rt.consChar_ret
       · cases e
     · split at e
       · subst_vars; cases e; exact fn_is rfl e0 fun q _ => Rt.reverseCharsOnto_ret (q _ (.head _))
