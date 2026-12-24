@@ -57,6 +57,8 @@ structure Env where
   roots : List (String × List String) := []
   /-- variables whose values are used later -/
   busy : List String := []
+  /-- the names under which functions are called from outside, where they aren't the function's own -/
+  pubs : List String := []
   /-- variables that get a new value -/
   set : List String := []
 
@@ -221,7 +223,7 @@ def not (e : RE) : RE := .un "!" e
 def ifE (q a b : RE) : RE := .ifE q (.mk [] (some a)) (some (.mk [] (some b)))
 
 def fresh (c : Env) (x : String) : P String := do
-  let y := freeName (keywords ++ c.go.fns.map (·.2) ++ (← get).temps) (safe x)
+  let y := freeName (keywords ++ c.go.fns.map (·.2) ++ c.pubs ++ (← get).temps) (safe x)
   modify fun s => { s with temps := y :: s.temps }
   return y
 
@@ -1110,7 +1112,7 @@ def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ =
     fns := fns ++ [(f.name, freeName (keywords ++ fns.map (·.2)) base)]
   let pubB := (st.fns.toList.filter fun f => wrappedB.contains f.name).foldl (fun acc f =>
     acc ++ [(f.name, freeName (keywords ++ fns.map (·.2) ++ acc.map (·.2)) (safe f.name))]) []
-  let env : Env := { go := { types := ("Bool", ⟨.bool, .bool, "bool", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns }, owns := [] }
+  let env : Env := { go := { types := ("Bool", ⟨.bool, .bool, "bool", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns }, owns := [], pubs := pubB.map (·.2) }
   -- what a function keeps depends on what the functions that it calls keep
   let owning (owns : List (String × List Bool)) : List (String × List Bool) := js.map fun (f, fn) =>
     let ss := sets fn.body
@@ -1167,7 +1169,7 @@ def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ =
         else (fn.params.zip ts).zip own |>.map fun ((_, t), ow) => passKind (ow || copy env t) t)]
     match go.run {} with
     | .ok (t, _) =>
-      look { types := env.go.types, sigs := cfg.S, fns, field := safe, variant := variantName } f.name fn ("\n".intercalate t)
+      look { types := env.go.types, sigs := cfg.S, fns, field := safe, variant := variantName, used := env.pubs } f.name fn ("\n".intercalate t)
       out := out ++ [comment (← TypeScript.fnDoc st roots f) ++ t]
       if wrappedB.contains f.name then
         let toCoreName (ty : Ty) : String := match ty with

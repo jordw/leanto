@@ -144,7 +144,7 @@ def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : 
   let direct := deps.flatMap fun d => ((units.lookup d.path).map (·.fns.list)).getD []
   let here := w.fns.filter fun (_, n) => mine.contains n
   let fns := here ++ direct.filter fun (f, _) => (here.lookup f).isNone
-  let units := { own := places at_ mine, fns := .of fns, used := keywords ++ w.fns.map (·.2) } :: (units.foldl (fun us u => if us.any (·.1 == u.1) then us else us ++ [u]) []).map (·.2)
+  let units := { own := places at_ mine, fns := .of fns, used := keywords ++ w.fns.map (·.2) ++ w.used } :: (units.foldl (fun us u => if us.any (·.1 == u.1) then us else us ++ [u]) []).map (·.2)
   -- a type that another file has goes by its path
   let types := typesIn text
   let types := w.types.map fun (l, d) => if types.contains d.base then (l, d) else match theirs.find? (·.2.2.contains d.base) with
