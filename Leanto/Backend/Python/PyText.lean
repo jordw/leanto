@@ -124,12 +124,6 @@ def readFile (path runtime : String) (files : List (String × String)) (text : S
 
 /-! ## The program that it is compared with -/
 
-/-- The names of the variables of `f`, whose types are those of `ts`: none is in `used`. -/
-def localsOf (types : List (String × Data)) (c : Dyn.Tree.Cx) (used : List String) (f : JFn) (ts : List Ty) : List (String × String × Ty) :=
-  let ps := f.params.zip ts
-  (ps ++ Dyn.Tree.scan Tree.how types { c with vars := ps.map fun (x, t) => (x, x, t) } f.body).foldl (init := []) fun ls (x, t) =>
-    if ls.any (·.1 == x) then ls else ls ++ [(x, freeName (used ++ (ls.map (·.2.1)).reverse) (wanted x), t)]
-
 /-- What a file was found to be, against the program that it is the code of. -/
 structure Found where
   own : List Fun

@@ -212,9 +212,9 @@ partial def bin (E : Env) (o : String) (a b : X) : Ex (X × T) := do
     | some "long", some _ | some _, some "long" => T.prim "long" | some x, some _ => .prim x
     | _, _ => if o == "+" && (s == .cls "String" [] || t == .cls "String" []) then .cls "String" [] else .any
   return (.bin o x y, t)
-/-- A side of `==`: that a `Long` is made a `long` there is so without saying it. -/
+/-- A side of `==`: that a `Long` is made a `long` there is so without saying it, and a `long` is one. -/
 partial def taken (E : Env) (e x : X) (t : T) : X := match e, x, t with
-  | .cast _ e, .cast _ y, .prim p => match expr E e with | .ok (_, u) => if isBox u && number u == some p then y else x | _ => x
+  | .cast _ e, .cast _ y, .prim p => match expr E e with | .ok (_, u) => if number u == some p then y else x | _ => x
   | _, x, _ => x
 partial def call (E : Env) (g : X) (es : List X) : Ex (X × T) := do
   let int := T.cls "BigInteger" []
@@ -274,10 +274,6 @@ def Env.name (E : Env) (y : String) (x : X) (c : String) (t : T) : Ex Env := do
   let some r := root x | throw s!"{y}, a name for a value that may be another"
   if (E.vars.lookup y).isSome then throw s!"the variable {y}"
   return { E with names := (y, .cast c x, t, r) :: E.names }
-/-- Whether nothing after these is reached. -/
-partial def leaves (ss : List S) : Bool := match ss.getLast? with
-  | some (.ret _) | some .cont => true | some (.ifS _ a b) => leaves a && leaves b | some (.block b) => leaves b
-  | some (.switch _ cs d) => cs.all (fun c => leaves c.2.2) && d.all leaves | _ => false
 /-- What is known after branches `bs`: one that leaves changes nothing for what is after it. -/
 def Env.pastAll (E : Env) (bs : List (List S)) : Env := E.past (bs.filter (!leaves ·)).flatten
 /-- The statements of a method that returns an `r`. -/

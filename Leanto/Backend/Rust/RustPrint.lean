@@ -1092,31 +1092,9 @@ def mirrorConvDeclsRs (st : St) (all : List Ty) (mirrors : List String) : List (
 /-- The module's text, and each exported function's public name with how each parameter
 is passed. `Gen`'s schema uses the same list. `look` sees each function's text: the tests look at more. -/
 def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
-  let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
-  let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
-  let allTysB := TypeScript.walkTysB st expSigTysB
-  let mirrorsB0 := TypeScript.mirrorLabelsB st allTysB expSigTysB
-  let mirrorsB := mirrorsB0 ++ (TypeScript.mirrorBaseConstsB st allTysB mirrorsB0 (TypeScript.untwinnedSigTys st isExpB)).map (·.toString)
-  let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
-    ((TypeScript.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
-    ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
-  -- a type with a host twin prints as `<Name>Core`, its twin under its name
-  let mirrorNamesB := mirrorNamesB ++ (st.twinTypes ++ st.coreTypes).eraseDups.filter (!mirrorNamesB.contains ·)
-  let wrappedB : List String := (st.fns.toList.filter fun f =>
-    isExpB f && (f.sig.1 ++ [f.sig.2]).any (TypeScript.needsConvB st allTysB mirrorsB)).map (·.name)
-  let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
-  let cfg := cfgOf st
-  let some js := toJS cfg prog |
-    let bad := prog.find? fun (f, ps, e) => (fnJS cfg 200 f ps e).isNone
-    let badT := cfg.D.filter fun (_, d) => !okShape cfg.D d
-    throwError "no Rust for {bad.map (·.1)}; types {repr badT}"
-  let mut types := #[]
-  for f in st.fns do
-    let (ts, r) ← lambdaTelescope f.lean fun xs b => return (← xs.mapM inferType, ← inferType b)
-    for t in ts.push r do types ← TypeScript.userTypes t types
-  -- and those that only a body mentions
-  for t in st.types do types ← TypeScript.userTypes t.lean types
-  types := types.filter (!st.omitTypes.contains ·)
+  let plan ← plan st roots "Rust" (cfgOf st)
+  let allTysB := plan.tys; let mirrorsB := plan.mirrors; let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
+  let types ← usedTypes st
   -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
   distinct "types" ((types.toList.filter (!st.twinTypes.contains ·)).map fun c => typeName c.getString!)
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
@@ -1126,7 +1104,7 @@ def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ =
     if d.isEmpty then return d
     let md ← if mirrorNamesB.contains c && !st.twinTypes.contains c then declType st c mirrorNamesB true else pure []
     return comment (← TypeScript.docOf c) ++ d ++ md
-  let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
+  let isRoot := isRoot st roots
   let mut fns : List (String × String) := []
   for f in st.fns.toList.filter isRoot ++ st.fns.toList.filter (!isRoot ·) do
     let base := if wrappedB.contains f.name then safe f.name ++ "_core" else safe f.name
@@ -1145,7 +1123,7 @@ def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ =
       | es => !es.all fun (_, e) => root e == some x)
   let owns := (List.range 20).foldl (fun o _ => owning o) []
   let env := { env with owns }
-  let convEntriesB := convDeclsRs st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsRs st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
+  let convEntriesB := convDeclsRs st allTysB mirrorsB (TypeScript.untwinnedSigTys st isRoot) ++ mirrorConvDeclsRs st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
   let mut out : List (List String) := []
   let mut passes : List (String × List String) := []
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do

@@ -2,7 +2,7 @@ import Leanto.Backend.Dyn.Tree
 /-!
 # JavaScript trees to trees of Python
 
-How Python writes what Dyn/Tree.lean leaves to each language, as PyPrint.lean does.
+How Python writes what Dyn/Tree.lean leaves to each language. PyPrint.lean writes these trees as text.
 -/
 namespace Leanto.Backend.Python.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS

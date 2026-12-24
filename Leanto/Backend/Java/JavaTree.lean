@@ -2,7 +2,7 @@ import Leanto.Backend.Dyn.Stmts
 /-!
 # JavaScript trees to trees of Java
 
-How Java writes what Dyn/Tree.lean leaves to each language, as JavaPrint.lean does. The casts to `long` and the like, and `there`, are
+How Java writes what Dyn/Tree.lean leaves to each language. JavaPrint.lean writes these trees as text. The casts to `long` and the like, and `there`, are
 what Java does without saying so (JavaFile.lean).
 -/
 namespace Leanto.Backend.Java.Tree

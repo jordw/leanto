@@ -1,14 +1,15 @@
 import Leanto.Backend.Ruby.RbPrint
 import Leanto.Backend.Java.JavaOps
+import Leanto.Backend.Java.JavaTree
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
 /-!
-# The same trees to Java text, and classes
+# Trees of Java to text, and classes
 
-The trees of Leanto/Verification/JS.lean, with Java's operations (Leanto/Backend/Java/JavaOps.lean). The text is trusted to be the
-Java that does what the tree means:
+What an expression or a statement becomes is decided in JavaTree.lean, which the proofs are about; here its trees are laid out as text.
+gen reads the text back and has it compared with the tree (JavaText.lean).
 
 * `null` is `null`; an object of fields is a record;
 * an object with a `tag` (`Shape.union`) is one of the records of a sealed interface, and a test of the
@@ -17,12 +18,14 @@ Java that does what the tree means:
 * what other code passes in is checked: a record's fields when it is made, and a public method's
   arguments; a value that holds one of Lean's passes as it is.
 
-`==` of two boxed numbers would compare objects, so one side is unboxed first (`boxed`).
+`==` of two boxed numbers would compare objects, so one side is unboxed first (`wrText`).
 -/
 namespace Leanto.Backend.Java
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind Fact P freeName cap uncap camel labelOf arrOf paren pathKey use tracked says)
-open Leanto.Backend.Ruby (snake held unknown typeOf called distinct)
+open Leanto.Backend.Ruby (snake held called distinct inner)
+open Leanto.Backend.Dyn.Layout (lines)
+open Check.Read (X S)
 
 /-! ## Names -/
 
@@ -60,14 +63,9 @@ def numberDecl (i : Int) : String :=
   let v := if i.natAbs < 2 ^ 31 then s!"BigInteger.valueOf({i})" else if i.natAbs < 2 ^ 63 then s!"BigInteger.valueOf({i}L)" else s!"new BigInteger(\"{i}\")"
   s!"private static final BigInteger {number i} = {v};"
 
-def inner (b : List String) : List String := b.map fun l => if l.isEmpty then l else "  " ++ l
-def lines (s : String) : List String := s.splitOn "\n"
 
 /-- `head(a, b)`, on one line if that is not long. -/
-def call (head : String) (args : List String) : String :=
-  let one := s!"{head}({", ".intercalate args})"
-  if one.length ≤ 110 && !one.contains '\n' then one
-  else head ++ "(\n" ++ ",\n".intercalate (args.map fun a => "    " ++ a.replace "\n" "\n    ") ++ ")"
+def call := Dyn.Layout.call "    " ""
 
 /-- The record of constructor `k` of a type that has several. -/
 def ctorName (base k : String) : String := let n := upperName k; if base == n || base.endsWith ("." ++ n) || reservedTypes.contains n then n ++ "Value" else n
@@ -96,264 +94,106 @@ def optional (c : Go.Ctx) (t : Ty) : Bool :=
   let h := held c t
   h != t && (match h with | .char | .u _ => true | h => h == boolTy)
 
-/-- `e` may be a boxed number. -/
-def boxed (c : Go.Ctx) : JE → Bool
-  | .mem .. | .idx .. | .prim .arrGet _ => true
-  | .var x => ((c.tys.lookup x).map (optional c)).getD true
-  | _ => false
+/-! ## The tree with what only the text says
+
+The proofs are about trees without types (JavaTree.lean), and the text needs some: a cast says a class's arguments, and `new` whether it
+has any. The same functions write the tree for both. For the text a class is `base|arguments|constructor` in it, a variable is declared
+as what it is, and a part of an object is `.mem`. -/
+
+def forText (d : Data) : Data := { d with base := d.base ++ "|" ++ d.args }
+/-- The type as it is written, and what it is called in `new`. -/
+def className (c : String) : String := match c.splitOn "|" with
+  | [b, as] => b ++ as | [b, as, k] => s!"{b}.{ctorName b k}{as}" | _ => c
+def newName (c : String) : String := match c.splitOn "|" with
+  | [b, as] => b ++ (if as.isEmpty then "" else "<>") | [b, as, k] => s!"{b}.{ctorName b k}" ++ (if as.isEmpty then "" else "<>") | _ => c ++ "<>"
+/-- A name for a value where it is of the class. -/
+def valueName (c : String) : String := safe (((c.splitOn "|").getLast?).getD c)
+/-- `types`: with their names; `objs`: whether a field is declared as one of its type's parameters, whose values are objects. -/
+def wrText (types : List (String × Data)) (objs : String → String → Bool) : Dyn.Tree.Wr :=
+  let c' : Go.Ctx := { types, sigs := [], fns := [] }
+  let wr := Tree.wr
+  -- `x` may be an object that holds a number
+  let boxed (t : Ty) : X → Bool | .mem .. | .idx .. => true | .id _ => optional c' t | _ => false
+  let chr (t : Ty) : X → X | .int n "" => if t == .char then .chr n else .int n "" | x => x
+  { wr with
+    enum := fun d s => .sym (((d.base.splitOn "|").headD "") ++ "." ++ s)
+    nth := fun x i => .mem x (if i = 0 then "first" else "second")
+    part := fun c t d e x f =>
+      let one := (d.ctors.findSome? (·.2.lookup f)).getD t
+      let obj := d.kind != .user || optional c' one || (match t with | .data l => objs l f | _ => false)
+      match wr.part c t d e x f with | .call x [] => if obj then x else .call x [] | x => x
+    copy := fun c d ts x new => .new d.base (ts.map fun (f, _) => (new.lookup f).getD (.mem x (c.field f)))
+    cmp := fun o no t u x y =>
+      let x' := if o == .eq && boxed t x && boxed u y then .cast (text types false (held c' t)) x else chr t x
+      (wr.cmp o no t u x y).map fun | .bin o _ _ => .bin o x' (chr u y) | x => x }
+def howText (types : List (String × Data)) : Dyn.Tree.How := { Tree.how with given := fun _ x => x, typed := some (text types false) }
 
 /-! ## Expressions -/
 
 /-- 0 `?:`, 1 `||`, 2 `&&`, 3 `^`, 4 `&`, 5 `==`, 6 `<`, 7 `>>>`, 8 `+`, 9 `*`, 10 a sign, `!` or a cast, 12 anything closed. -/
 abbrev Text := String × Nat
+def level : String → Nat
+  | "||" => 1 | "&&" => 2 | "^" => 3 | "&" => 4 | "==" | "!=" => 5 | "<" | "<=" | ">" | ">=" => 6 | ">>>" => 7 | "+" | "-" => 8 | _ => 9
 
 /-- Names that no variable has: those of Java, and of the methods. -/
 def notVars (fns : List String) : List String := keywords ++ fns
-/-- The variables that some statements declare, in order. -/
-partial def declared : List JS → List String
-  | [] | .ret _ :: _ | .cont :: _ => []
-  | .const x _ _ :: b | .decl x _ :: b => x :: declared b
-  | .set .. :: b => declared b
-  | .block a :: b => declared a ++ declared b
-  | .ifS _ a a' :: b => declared a ++ declared a' ++ declared b
-  | .switch _ cs d :: b => declared d ++ cs.flatMap (declared ·.2) ++ declared b
-/-- Each variable of a function gets its name: one that is declared in two places has one. -/
-def nameAll (c : Go.Ctx) (xs : List String) : P Unit := xs.forM fun x => modify fun s =>
-  if (s.named.lookup x).isSome then s else
-  let y := freeName (notVars (c.fns.map (·.2)) ++ s.temps) (safe x)
-  { s with temps := y :: s.temps, named := (x, y) :: s.named }
-/-- A name for a value where it is an object of constructor `k`: no variable's. -/
-def fresh (c : Go.Ctx) (k : String) : P String := do
-  let y := freeName (notVars (c.fns.map (·.2)) ++ (← get).temps) (safe k)
-  modify fun s => { s with temps := y :: s.temps }
-  return y
+/-- Values that are known to be of a class, and their names as such. -/
+abbrev Named := List (String × X × String)
+/-- The variable that `x` is a part of, if it is one. -/
+def root : X → Option String | .id x => some x | .mem e _ | .call (.mem e _) [] | .cast _ e => root e | _ => none
+/-- What is still known where these have other values. -/
+def Named.past (N : Named) (xs : List String) : Named := N.filter fun (_, x, _) => !xs.any (some · == root x)
 
-mutual
-/-- The text of `e`, a value of type `t`, and how tightly it binds. -/
-partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P Text := do
-  let bool (c : Go.Ctx) (e : JE) : P Text := expr c boolTy e
-  let any (e : JE) : P Text := do expr c (← typeOf c e) e
-  let neg (s : Text) : Text := (s!"!{paren 10 s}", 10)
-  let whole := t
-  let t := if e matches .obj .. | .arr _ | .str _ | .spread .. then held c t else t
-  let make (d : Data) (n : String) (as : List String) : Text := (call s!"new {n}{if d.args.isEmpty then "" else "<>"}" as, 12)
-  match e with
-  | .var x => do let y ← c.name x; use y; return (y, 12)
-  | .big i _ => do
+/-- An expression of the tree as text, and how tightly it binds. -/
+partial def expr (N : Named) (e : X) : P Text := do
+  let on (p : Nat) (e : X) : P String := return paren p (← expr N e)
+  let args (es : List X) : P (List String) := es.mapM fun e => return (← expr N e).1
+  let num (i : Int) : P Text := do
     if ![0, 1, 2, 10].contains i then use s!"#{i}"
     return (number i, 12)
-  | .num n _ => return (toString n, 12)
-  | .str s => match t with
-    | .str => return (quote s, 12)
-    | .data l => do let d ← c.data l; if d.shape == .enum then return (s!"{d.base}.{constant s}", 12) else throw s!"a name of type {l}"
-    | _ => throw "a string of another type"
-  | .bool b => return (if b then "true" else "false", 12)
-  | .null => return ("null", 12)
-  | .obj fs es => do
-    let .data l := t | throw "an object of no type"
-    let d ← c.data l
-    let args (ctor : String) (es : List JE) : P (List String) := do
-      let some ts := d.ctors.lookup ctor | throw s!"{l} has no constructor {ctor}"
-      if ts.length ≠ es.length then throw s!"{l}.{ctor}: fields"
-      (ts.zip es).mapM fun ((_, t), e) => return (← expr c t e).1
-    match d.shape, d.ctors, es with
-    | .union, _, .str k :: es => if fs.head? == some "tag" then return make d (classOf d k) (← args k es) else throw l
-    | .struct, [(k, _)], _ => return make d d.base (← args k es)
-    | .nul, [_, (k, _)], _ => return make d d.base (← args k es)
-    | _, _, _ => throw s!"an object of type {l}"
-  | .arr es => do
-    let .data l := t | throw "a pair of no type"
-    let d ← c.data l
-    let [(_, ts)] := d.ctors | throw s!"a pair of type {l}"
-    if ts.length ≠ es.length || es.length ≠ 2 then throw s!"a pair of type {l}"
-    return make d d.base (← (ts.zip es).mapM fun ((_, t), e) => return (← expr c t e).1)
-  | .spread e fs es => do
-    let .data l := t | throw "an object of no type"
-    let d ← c.data l
-    let (.struct, [(_, ts)]) := (d.shape, d.ctors) | throw s!"a copy of a value of type {l}"
-    if (pathKey e).isNone then throw "a copy of a value that has no name"
-    let x := paren 12 (← expr c t e)
-    return make d d.base (← ts.mapM fun (f, t) => match (fs.zip es).lookup f with
-      | some e => return (← expr c t e).1
-      | none => pure s!"{x}.{safe f}()")
-  | .mem e f => do
-    let .data l ← typeOf c e | throw s!"field {f} of no structure"
-    let d ← c.data l
-    if d.shape == .union then
-      let some k := c.known d e | throw s!"{f} of {l}, whose constructor is not known"
-      match k.name with
-      | some y => use y; return (s!"{y}.{safe f}()", 12)
-      | none => return (s!"(({classOf d k.ctor}{d.args}) {paren 10 (← any e)}).{safe f}()", 12)
-    return (s!"{paren 12 (← any e)}.{safe f}()", 12)
-  | .idx e i => return (s!"{paren 12 (← any e)}.{if i == 0 then "first" else "second"}()", 12)
-  | .isNull e => return (s!"{paren 6 (← any e)} == null", 5)
-  | .not (.isNull e) => return (s!"{paren 6 (← any e)} != null", 5)
-  | .eqs (.mem e "tag") s => return (← isA c e s none, 6)
-  | .eqs e s => same c false e s
-  | .not (.eqs (.mem e "tag") s) => return neg (← bool c (.eqs (.mem e "tag") s))
-  | .not (.eqs e s) => same c true e s
-  | .ncmp o a b => plain c o false a b
-  | .not (.ncmp o a b) => plain c o true a b
-  | .not (.prim .natEq [a, b]) | .not (.prim .intEq [a, b]) => compare c .eq true a b
-  | .not (.prim .natLt [a, b]) | .not (.prim .intLt [a, b]) => compare c .lt true a b
-  | .not (.prim .natLe [a, b]) | .not (.prim .intLe [a, b]) => compare c .le true a b
-  | .not e => return neg (← bool c e)
-  | .and a b => return (s!"{paren 2 (← bool c a)} && {paren 3 (← bool (c.learn true a) b)}", 2)
-  | .or a b => do
-    let x ← bool c a; let y ← bool (c.learn false a) b
-    let side (s : Text) : String := if s.2 == 2 then s!"({s.1})" else s.1
-    return (s!"{side x} || {paren 2 (side y, y.2)}", 1)
-  | .cond q a b => do
-    -- of a number and a boxed number Java would make a number, and fail on `null`
-    let box := optional c whole && !(a matches .null) && !(b matches .null)
-    let side (e : JE) (s : Text) : Text := if box && !(e matches .cond ..) then (s!"({text c.types true whole}) {paren 10 s}", 10) else s
-    let x ← expr (c.learn true q) whole a
-    let y ← expr (c.learn false q) whole b
-    let q ← bool c q
-    return (s!"{paren 1 q} ? {paren 1 (side a x)} : {paren 0 (side b y)}", 0)
-  | .call f es => do
-    let some (ts, _) := c.sigs.lookup f | throw s!"no function {f}"
-    let some g := c.fns.lookup f | throw s!"no function {f}"
-    return (call g (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1), 12)
-  | .host f _ es => do
-    let ft ← Go.tyOf c f
-    let (ts, _) := ft.uncurry
-    let fs ← expr c ft f
-    let r := call (paren 12 fs ++ ".apply") (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1)
-    -- what the host returned is checked here, as what it is given is checked where it comes in
-    let bad : Option (String × String) := match ft.uncurry.2 with
-      | .nat => some ("Rt.badNat(hv)", "a number, not negative")
-      | .int => some ("hv == null", "a number")
-      | .str => some ("Rt.badString(hv)", "a string without half surrogate pairs")
-      | .char => some ("Rt.badChar(hv)", "a character")
-      | .u 64 => some ("hv == null", "a long")
-      | .u w => some (s!"hv == null || hv >>> {w} != 0", s!"a number of {w} bits, not negative")
-      | .data "Bool" => some ("hv == null", "a boolean")
-      | _ => none
-    match bad with
-    | some (b, w) => return (call "Rt.hostResult" [r, s!"hv -> {b}", quote w], 12)
-    | none => return (r, 12)
-  | .prim o es => op c whole o es
-
-/-- Whether `e` is the string `s`, or the constant. -/
-partial def same (c : Go.Ctx) (no : Bool) (e : JE) (s : String) : P Text := do
-  let t ← typeOf c e
-  if t != .str then return ← infix' c (if no then "!=" else "==") 5 t e (.str s)
-  let x := s!"{paren 12 (← expr c t e)}.equals({quote s})"
-  return if no then ("!" ++ x, 10) else (x, 12)
-
-/-- Whether `e` was made by constructor `k`; `y`: a name for it as that record. -/
-partial def isA (c : Go.Ctx) (e : JE) (k : String) (y : Option String) : P String := do
-  let t ← typeOf c e
-  let d ← c.data (← labelOf t)
-  return s!"{paren 7 (← expr c t e)} instanceof {classOf d k}{d.args}{match y with | some y => s!" {y}" | none => ""}"
-
-partial def infix' (c : Go.Ctx) (o : String) (p : Nat) (t : Ty) (a b : JE) : P Text :=
-  return (s!"{paren p (← expr c t a)} {o} {paren (p + 1) (← expr c t b)}", p)
-
-/-- Two characters, or numbers of fixed width. -/
-partial def plain (c : Go.Ctx) (o : Cmp) (no : Bool) (a b : JE) : P Text := do
-  let num : JE → Bool := fun | .num .. => true | _ => false
-  -- a number is of the type of what it is compared with
-  let long' (e : JE) : P Bool := do
-    if num e then return true
-    let t ← typeOf c e
-    return match t with | .u _ => true | _ => false
-  let side (e e' : JE) : P Text := do match e with
-    | .num n _ =>
-      if ← long' e' then pure (long n, 12) else if n == 39 then pure ("'\\''", 12) else if n == 92 then pure ("'\\\\'", 12)
-      else if 32 ≤ n && n < 127 then pure (s!"'{Char.ofNat n}'", 12) else pure (toString n, 12)
-    | e => do expr c (← typeOf c e) e
-  let (s, p) := match o, no with
-    | .eq, false => ("==", 5) | .eq, true => ("!=", 5) | .lt, false => ("<", 6) | .lt, true => (">=", 6) | .le, false => ("<=", 6) | .le, true => (">", 6)
-  let x ← side a b
-  let x ← if o == .eq && boxed c a && boxed c b then do pure (s!"({text c.types false (← typeOf c a)}) {paren 10 x}", 10) else pure x
-  return (s!"{paren (if p == 5 then 6 else 7) x} {s} {paren (p + 1) (← side b a)}", p)
-
-/-- Two `BigInteger`s. -/
-partial def compare (c : Go.Ctx) (o : Cmp) (no : Bool) (a b : JE) : P Text := do
-  let sign (x : JE) (swap : Bool) : P Text := do
-    let s := match o, no, swap with
-      | .eq, false, _ => "==" | .eq, true, _ => "!="
-      | .lt, false, false | .le, true, true => "<" | .lt, true, false | .le, false, true => ">="
-      | .le, false, false | .lt, true, true => "<=" | .le, true, false | .lt, false, true => ">"
-    return (s!"{paren 12 (← expr c .nat x)}.signum() {s} 0", if o == .eq then 5 else 6)
-  match a, b with
-  | a, .big 0 _ => sign a false
-  | .big 0 _, b => sign b true
-  | a, b =>
-    let x := paren 12 (← expr c .nat a); let y := (← expr c .nat b).1
-    match o with
-    | .eq => return if no then (s!"!{x}.equals({y})", 10) else (s!"{x}.equals({y})", 12)
-    | .lt => return (s!"{x}.compareTo({y}) {if no then ">=" else "<"} 0", 6)
-    | .le => return (s!"{x}.compareTo({y}) {if no then ">" else "<="} 0", 6)
-
-partial def op (c : Go.Ctx) (t : Ty) (o : Op) (es : List JE) : P Text := do
-  let rt (f : String) (as : List (Ty × JE)) : P Text := return (call s!"Rt.{f}" (← as.mapM fun (t, e) => return (← expr c t e).1), 12)
-  let on (f : String) (a b : JE) : P Text := return (call s!"{paren 12 (← expr c .nat a)}.{f}" [(← expr c .nat b).1], 12)
-  let low (w : Nat) (s : Text) : Text := if w == 64 then s else (s!"{paren 12 s} & {mask w}", 4)
-  let positive (e : JE) : Bool := match e with | .big i _ => i > 0 | _ => false
-  let int (e : JE) : P String := do match e with
-    | .big i _ => if i < 2 ^ 31 then return toString i else throw "an index that no array has"
-    | e => return s!"{paren 12 (← expr c .nat e)}.intValue()"
-  match o, es with
-  | .natAdd, [a, b] | .intAdd, [a, b] => on "add" a b
-  | .natMul, [a, b] | .intMul, [a, b] => on "multiply" a b
-  | .intSub, [a, b] => on "subtract" a b
-  | .natSub, [a, b] => rt "natSub" [(.nat, a), (.nat, b)]
-  | .natDiv, [a, b] => rt "natDiv" [(.nat, a), (.nat, b)]
-  | .natMod, [a, b] => rt "natMod" [(.nat, a), (.nat, b)]
-  | .intDiv, [a, b] => rt "intDiv" [(.int, a), (.int, b)]
-  -- `mod` is never negative
-  | .intMod, [a, b] => if positive b then on "mod" a b else rt "intMod" [(.int, a), (.int, b)]
-  | .natLt, [a, b] | .intLt, [a, b] => compare c .lt false a b
-  | .natLe, [a, b] | .intLe, [a, b] => compare c .le false a b
-  | .natEq, [a, b] | .intEq, [a, b] => compare c .eq false a b
-  | .strEq, [a, b] => return (s!"{paren 12 (← expr c .str a)}.equals({(← expr c .str b).1})", 12)
-  | .strLt, [a, b] => rt "strLt" [(.str, a), (.str, b)]
-  | .strAppend, [a, b] => infix' c "+" 8 .str a b
-  | .intOfNat, [a] => expr c .nat a
-  | .charToNat, [a] => return (s!"BigInteger.valueOf({(← expr c .char a).1})", 12)
-  | .uToNat 64, [a] => rt "ofU64" [(.u 64, a)]
-  | .uToNat w, [a] => return (s!"BigInteger.valueOf({(← expr c (.u w) a).1})", 12)
-  | .intToNat, [a] => rt "intToNat" [(.int, a)]
-  | .uOfNat w, [.big n _] => return (long (n.toNat % 2 ^ w), 12)
-  | .uOfNat w, [a] => do
-    match a with
-    | .prim (.uToNat v) [x] => let x ← expr c (.u v) x; return if v ≤ w then x else low w x
-    | .prim .charToNat [x] => let x ← expr c .char x; return if 32 ≤ w then (s!"(long) {paren 10 x}", 10) else low w x
-    | a => return low w (s!"{paren 12 (← expr c .nat a)}.longValue()", 12)
-  | .uAdd w, [a, b] => return low w (← infix' c "+" 8 (.u w) a b)
-  | .uSub w, [a, b] => return low w (← infix' c "-" 8 (.u w) a b)
-  | .uMul w, [a, b] => return low w (← infix' c "*" 9 (.u w) a b)
-  | .uXor w, [a, b] => return (s!"{paren 5 (← expr c (.u w) a)} ^ {paren 5 (← expr c (.u w) b)}", 3)
-  | .uShr w, [a, b] => do
-    let y ← match b with
-      | .prim (.uOfNat _) [.big n _] => pure (toString (n.toNat % 2 ^ w % w))
-      | _ => pure s!"({paren 5 (← expr c (.u w) b)} & {w - 1})"
-    return (s!"{paren 8 (← expr c (.u w) a)} >>> {y}", 7)
-  | .strChars, [a] => rt "chars" [(.str, a)]
-  | .strOfChars, [a] => do rt "string" [(← Go.listL c .char, a)]
-  | .natRepr, [a] => return (s!"{paren 12 (← expr c .nat a)}.toString()", 12)
-  | .charOfNat, [a] => rt "charOfNat" [(.nat, a)]
-  | .arrEmpty _, [] => return ("Rt.empty()", 12)
-  | .arrSize, [a] => return (s!"BigInteger.valueOf({paren 12 (← expr c (← typeOf c a) a)}.size())", 12)
-  | .arrGet, [a, i] => return (s!"{paren 12 (← expr c (← typeOf c a) a)}.get({← int i})", 12)
-  | .arrSet, [a, i, x] => do rt "set" [(t, a), (.nat, i), (← arrOf t, x)]
-  | .arrPush, [a, x] => do rt "push" [(t, a), (← arrOf t, x)]
-  | .arrAppend, [a, b] => rt "append" [(t, a), (t, b)]
-  | .arrSlice, [a, i, j] => rt "slice" [(t, a), (.nat, i), (.nat, j)]
-  | .arrOfList, [a] => do rt "array" [(← Go.listL c (← arrOf t), a)]
-  | .arrToList, [a] => do rt "listOf" [(.arr (← c.elem (← labelOf t)), a)]
-  | .listRevAppend, [a, b] => if b matches .null then rt "reverse" [(t, a)] else rt "reverseOnto" [(t, a), (t, b)]
-  | _, _ => throw s!"operation {opName o}"
-end
+  match e with
+  | .id x => return (x, 12)
+  | .sym s => return (s, 12)
+  | .str s => return (quote s, 12)
+  | .int n "B" => num n
+  | .un "-" (.int n "B") => num (-n)
+  | .int n "L" => return (long n, 12)
+  | .int n _ => return (toString n, 12)
+  | .chr n => return (if n == 39 then "'\\''" else if n == 92 then "'\\\\'" else if 32 ≤ n && n < 127 then s!"'{Char.ofNat n}'" else toString n, 12)
+  | .isNull e => return (s!"{← on 6 e} == null", 5)
+  | .un "!" (.isNull e) => return (s!"{← on 6 e} != null", 5)
+  | .un o e => return (s!"{o}{← on 10 e}", 10)
+  | .bin "||" a b =>
+    -- `&&` binds tighter, but not for every reader
+    let side (e : X) : P Text := do let s ← expr N e; return if s.2 == 2 then (s!"({s.1})", 12) else s
+    return (s!"{paren 1 (← side a)} || {paren 2 (← side b)}", 1)
+  | .bin "&" a (.int n "L") => return (s!"{← on 12 a} & {mask (if n == 0xff then 8 else if n == 0xffff then 16 else 32)}", 4)
+  | .bin "^" a b => return (s!"{← on 5 a} ^ {← on 5 b}", 3)
+  | .bin o a b =>
+    -- (comparisons do not chain)
+    let p := level o
+    return (s!"{← on (if p == 5 || p == 6 then p + 1 else p) a} {o} {← on (p + 1) b}", p)
+  | .cond q a b => return (s!"{← on 1 q} ? {← on 1 a} : {← on 0 b}", 0)
+  -- (nothing says so in the text)
+  | .cast "there" e => expr N e
+  | .cast c e => do
+    if let some (_, _, y) := N.find? fun (c', x, _) => c' == c && Check.Read.sameX x e then use y; return (y, 12)
+    return (s!"({className c}) {← on 10 e}", 10)
+  | .isA e cs _ => return (s!"{← on 7 e} instanceof {", ".intercalate (cs.map className)}", 6)
+  | .mem e "size()" => return (s!"BigInteger.valueOf({← on 12 e}.size())", 12)
+  | .mem e f => return (s!"{← on 12 e}.{f}()", 12)
+  | .idx e i => return (s!"{← on 12 e}.get({← match i with | .int n _ => pure (toString n) | i => do pure s!"{← on 12 i}.intValue()"})", 12)
+  | .new c es => return (call s!"new {newName c}" (← args es), 12)
+  | .obj "lambda" [(y, q)] => return (s!"{y} -> {(← expr N q).1}", 0)
+  | .call (.id "BigInteger.valueOf") [e] => return (s!"BigInteger.valueOf({(← expr N e).1})", 12)
+  | .call (.id f) es => return (call f (← args es), 12)
+  | .call (.mem e f) [] => return (s!"{← on 12 e}.{f}()", 12)
+  | .call (.mem e f) es =>
+    let e ← on 12 e; let es ← args es
+    return (if ["equals", "compareTo"].contains f then s!"{e}.{f}({", ".intercalate es})" else call s!"{e}.{f}" es, 12)
+  | _ => throw "an expression that has no Java"
 
 /-! ## Statements -/
-
-def declare (c : Go.Ctx) (x : String) (t : Ty) : P (Go.Ctx × String) := do
-  let some y := (← get).named.lookup x | throw s!"the variable {x}"
-  return ({ c.forget x with tys := (x, t) :: c.tys, locals := (x, y) :: c.locals }, y)
 
 /-- `}`, or `else` and the lines `b`; when `b` is one `if`, `else if`. -/
 def elseLines (b : List String) : List String :=
@@ -362,107 +202,80 @@ def elseLines (b : List String) : List String :=
   | h :: r =>
     if h.startsWith "if (" && r.getLast? == some "}" && r.dropLast.all (fun l => l.startsWith " " || l.startsWith "} else") then ("} else " ++ h) :: r
     else "} else {" :: inner b ++ ["}"]
-
-/-- `q` as a test of which constructor a value has, and whether it is the opposite. -/
-def tagTest : JE → Option (JE × String × Bool)
-  | .eqs (.mem e "tag") k => if (pathKey e).isSome then some (e, k, true) else none
-  | .not (.eqs (.mem e "tag") k) => if (pathKey e).isSome then some (e, k, false) else none
+/-- `q` as a test of which class a value is of that has a name, and whether it is the opposite. -/
+def classTest : X → Option (X × String × Bool)
+  | .isA e [c] _ => if (root e).isSome then some (e, c, true) else none
+  | .un "!" (.isA e [c] _) => if (root e).isSome then some (e, c, false) else none
   | _ => none
+/-- A name for a value where it is of class `c`: no variable's. -/
+def fresh (c : String) : P String := do
+  let y := freeName (← get).temps (valueName c)
+  modify fun s => { s with temps := y :: s.temps }
+  return y
+/-- Whether nothing after these is reached. -/
+partial def leaves (ss : List S) : Bool := match ss.getLast? with
+  | some (.ret _) | some .cont => true | some (.ifS _ a b) => leaves a && leaves b | some (.block b) => leaves b
+  | some (.switch _ cs d) => cs.all (fun c => leaves c.2.2) && d.all leaves | _ => false
+/-- The variables that statements give a value. -/
+partial def given (ss : List S) : List String := ss.flatMap fun
+  | .set x _ => [x] | .block b | .loop b => given b | .ifS _ a b => given a ++ given b
+  | .switch _ cs d => cs.flatMap (given ·.2.2) ++ given (d.getD []) | _ => []
+/-- `switch`, with its cases: a short one in a line. -/
+def cases (x : String) (arms : List (String × List String)) : List String :=
+  s!"switch ({x}) \{" :: inner (arms.flatMap fun (h, b) =>
+    match b with
+    | [l] => if l.length + h.length ≤ 100 then [s!"{h} -> \{ {l} }"] else s!"{h} -> \{" :: inner b ++ ["}"]
+    | b => s!"{h} -> \{" :: inner b ++ ["}"]) ++ ["}"]
 
-mutual
-/-- The lines of some statements, of a function that returns `r`. `last`: they end the loop's body,
-where `continue` says nothing. -/
-partial def stmts (c : Go.Ctx) (r : Ty) (last : Bool) : List JS → P (List String)
+/-- The lines of some statements. -/
+partial def stmts (N : Named) : List S → P (List String)
   | [] => return []
-  | .const x t e :: rest => do
-    let s := (← expr c t e).1
-    let (c, y) ← declare c x t
-    return lines s!"{text c.types false t} {y} = {s};" ++ (← stmts c r last rest)
-  | .decl x t :: rest => do
-    let (c, y) ← declare c x t
-    return s!"{text c.types false t} {y};" :: (← stmts c r last rest)
-  | .set x e :: rest => do
-    let some t := c.tys.lookup x | throw x
-    let s := (← expr c t e).1
-    return lines s!"{← c.name x} = {s};" ++ (← stmts (c.forget x) r last rest)
-  | .ret e :: _ => return lines s!"return {(← expr c r e).1};"
-  | .cont :: _ => return if last then [] else ["continue;"]
-  | .block b :: rest => do
-    let ls ← stmts c r (last && rest.isEmpty) b
-    -- a name that is declared again after it
-    let ls := if (declared b).any (declared rest).contains then "{" :: inner ls ++ ["}"] else ls
-    return ls ++ (← stmts c r last rest)
+  | .decl y t none :: rest => return s!"{t} {y};" :: (← stmts N rest)
+  | .decl y t (some e) :: rest => return lines s!"{t} {y} = {(← expr N e).1};" ++ (← stmts N rest)
+  | .set y e :: rest => return lines s!"{y} = {(← expr N e).1};" ++ (← stmts (N.past [y]) rest)
+  | .ret e :: _ => return lines s!"return {(← expr N e).1};"
+  | .cont :: _ => return ["continue;"]
+  | .block b :: rest => return "{" :: inner (← stmts N b) ++ ["}"] ++ (← stmts (N.past (given b)) rest)
+  | .loop b :: rest => return "while (true) {" :: inner (← stmts (N.past (given b)) b) ++ ["}"] ++ (← stmts (N.past (given b)) rest)
   | .ifS q a b :: rest => do
-    let on := TypeScript.leaves a && b.isEmpty
-    let la := last && rest.isEmpty && !b.isEmpty
-    let after (c : Go.Ctx) : P (List String) := stmts c r last rest
-    let no := c.learn false q
-    match tagTest q with
-    | some (e, k, yes) => do
-      let y ← fresh c k
-      let some p := pathKey e | throw "a path"
-      let named := { c with facts := ⟨p, k, some y⟩ :: c.facts }
+    let after (N : Named) (b : List S) : P (List String) := stmts (N.past (given b)) rest
+    -- what the test says is so in what follows, if that is reached from it alone
+    let on := b.isEmpty && leaves a
+    let head (q : String) (a b : List String) : List String := s!"if ({q}) \{" :: inner a ++ elseLines b
+    match classTest q with
+    | none =>
+      let q := (← expr N q).1
+      let a' ← stmts N a; let b' ← stmts N b
+      return head q a' b' ++ (← after N (if on then [] else a ++ b))
+    | some (e, c, yes) =>
+      let y ← fresh c
+      let named := (c, e, y) :: N
+      let test (used : Bool) : P String := return (← expr N (.isA e [c] none)).1 ++ (if used then " " ++ y else "")
       if yes then
-        let (a, u) ← tracked y (stmts named r la a)
-        let t := s!"if ({← isA c e k (if u then some y else none)}) \{"
-        if on then return t :: inner a ++ ["}"] ++ (← after no)
-        return t :: inner a ++ elseLines (← stmts no r la b) ++ (← after c)
-      else
-        let a ← stmts (c.learn true q) r la a
-        let (b', u) ← tracked y (if on then after named else stmts named r la b)
-        let t := s!"if (!({← isA c e k (if u then some y else none)})) \{"
-        if on then return t :: inner a ++ ["}"] ++ b'
-        return t :: inner a ++ elseLines b' ++ (← after c)
-    | none => do
-      let t := s!"if ({(← expr c boolTy q).1}) \{"
-      let a ← stmts (c.learn true q) r la a
-      if on then return t :: inner a ++ ["}"] ++ (← after no)
-      return t :: inner a ++ elseLines (← stmts no r la b) ++ (← after c)
-  | .switch k cs d :: rest => do
-    let la := last && rest.isEmpty
-    let dl ← stmts (cs.foldl (fun c (n, _) => c.learn false (.eqs k n)) c) r la d
-    let more ← stmts c r last rest
-    match k with
-    | .mem e "tag" => do
-      let t ← typeOf c e
-      let data ← c.data (← labelOf t)
-      let some p := pathKey e | throw "a switch on a value that has no name"
-      -- another arm may use the same names
-      let before := (← get).temps
-      let arm (n : String) (b : List JS) : P (String × List String × Bool) := do
-        let y ← fresh c n
-        let (ls, u) ← tracked y (stmts { c with facts := ⟨p, n, some y⟩ :: c.facts } r la b)
+        let (a', u) ← tracked y (stmts named a)
+        let b' ← stmts N b
+        return head (← test u) a' b' ++ (← after N (if on then [] else a ++ b))
+      let a' ← stmts N a
+      let (b', u) ← tracked y (stmts named (if on then rest else b))
+      let q := s!"!({← test u})"
+      if on then return head q a' [] ++ b'
+      return head q a' b' ++ (← after N (a ++ b))
+  | .switch e cs d :: rest => do
+    let dl ← stmts N (d.getD [])
+    let more ← stmts (N.past (given (d.getD []) ++ cs.flatMap (given ·.2.2))) rest
+    -- another case may use the same names
+    let before := (← get).temps
+    let arms ← cs.mapM fun (ls, _, b) => match ls with
+      | [.cls c] => do
+        let y ← fresh c
+        let ls ← stmts ((c, match e with | .cast _ e => e | e => e, y) :: N) b
         modify ({ · with temps := before })
-        return (s!"case {classOf data n}{data.args} {y}", ls, u)
-      let arms ← cs.mapM fun (n, b) => return (n, ← arm n b)
-      let arms := together (arms.filter fun (_, _, ls, u) => u || ls != dl) fun a b => !a.2.2.2 && !b.2.2.2 && a.2.2.1 == b.2.2.1
-      let others := (data.ctors.map (·.1)).filter fun n => !arms.any (·.1 == n)
-      let arms := arms.map (·.2)
-      let final ← match others with
-        | [] => pure []
-        | [n] => do let (h, ls, _) ← arm n ((cs.lookup n).getD d); pure [(h, ls)]
-        | _ => pure [("default", dl)]
-      return cases (← expr c t e).1 (arms.map (fun (h, ls, _) => (h, ls)) ++ final) ++ more
-    | k => do
-      let t ← typeOf c k
-      let data ← c.data (← labelOf t)
-      let arms ← cs.mapM fun (n, b) => return (n, ← stmts (c.learn true (.eqs k n)) r la b)
-      let groups := (arms.filter (·.2 != dl)).foldl (init := ([] : List (List String × List String))) fun gs (n, b) =>
-        if gs.any (·.2 == b) then gs.map fun g => if g.2 == b then (g.1 ++ [n], b) else g else gs ++ [([n], b)]
-      match groups with
-      | [] => return dl ++ more
-      | [([n], b)] => return s!"if ({(← expr c boolTy (.eqs k n)).1}) \{" :: inner b ++ elseLines dl ++ more
-      | gs => return cases (← expr c t k).1 (gs.map (fun (ns, b) => ("case " ++ ", ".intercalate (ns.map constant), b)) ++ [("default", dl)]) ++ more
-where
-  /-- Those that do the same, next to each other. -/
-  together {α} (as : List α) (eq : α → α → Bool) : List α :=
-    (as.foldl (init := ([] : List (List α))) fun gs a => if gs.any (fun g => g.head?.any (eq a)) then gs.map fun g => if g.head?.any (eq a) then g ++ [a] else g else gs ++ [[a]]).flatten
-  cases (x : String) (arms : List (String × List String)) : List String :=
-    s!"switch ({x}) \{" :: inner (arms.flatMap fun (h, b) =>
-      match b with
-      | [l] => if l.length + h.length ≤ 100 then [s!"{h} -> \{ {l} }"] else s!"{h} -> \{" :: inner b ++ ["}"]
-      | b => s!"{h} -> \{" :: inner b ++ ["}"]) ++ ["}"]
-end
+        return (s!"case {className c} {y}", ls)
+      | ls => return ("case " ++ ", ".intercalate (ls.map fun | .sym s => s | _ => "?"), ← stmts N b)
+    return cases (← expr N e).1 (arms ++ (d.map fun _ => ("default", dl)).toList) ++ more
+  | _ => throw "a statement that has no Java"
+
+def localsOf := Dyn.Layout.localsOf Tree.how safe
 
 /-! ## Classes -/
 
@@ -886,32 +699,10 @@ def mirrorConvDeclsJava (st : St) (all : List Ty) (mirrors : List String) : List
 /-- The class's text, and each exported function's public name. `Gen`'s schema uses the same list. `look` sees each method's
 text, without the checks of what other code passes in. -/
 def moduleText (st : St) (roots : List Name) (outer : String) (package : String := "gen") (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
-  let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
-  let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
-  let allTysB := TypeScript.walkTysB st expSigTysB
-  let mirrorsB0 := TypeScript.mirrorLabelsB st allTysB expSigTysB
   -- Except is not mirrored: its generic records hold host values as well as core ones
-  let mirrorsB := mirrorsB0 ++ ((TypeScript.mirrorBaseConstsB st allTysB mirrorsB0 (TypeScript.untwinnedSigTys st isExpB)).filter (· != ``Except)).map (·.toString)
-  let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
-    ((TypeScript.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
-    ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
-  -- a type with a host twin prints as `<Name>Core`, its twin under its name
-  let mirrorNamesB := mirrorNamesB ++ (st.twinTypes ++ st.coreTypes).eraseDups.filter (!mirrorNamesB.contains ·)
-  let wrappedB : List String := (st.fns.toList.filter fun f =>
-    isExpB f && (f.sig.1 ++ [f.sig.2]).any (TypeScript.needsConvB st allTysB mirrorsB)).map (·.name)
-  let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
-  let cfg := TypeScript.cfgOf st
-  let some js := toJS cfg prog |
-    let bad := prog.find? fun (f, ps, e) => (fnJS cfg 200 f ps e).isNone
-    let badT := cfg.D.filter fun (_, d) => !okShape cfg.D d
-    throwError "no Java for {bad.map (·.1)}; types {repr badT}"
-  let mut types := #[]
-  for f in st.fns do
-    let (ts, r) ← lambdaTelescope f.lean fun xs b => return (← xs.mapM inferType, ← inferType b)
-    for t in ts.push r do types ← TypeScript.userTypes t types
-  -- and those that only a body mentions
-  for t in st.types do types ← TypeScript.userTypes t.lean types
-  types := types.filter (!st.omitTypes.contains ·)
+  let plan ← plan st roots "Java" (TypeScript.cfgOf st) (generic := (· != ``Except))
+  let allTysB := plan.tys; let mirrorsB := plan.mirrors; let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
+  let types ← usedTypes st
   -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
   let typeNames := (types.toList.filter (!st.twinTypes.contains ·)).map fun c => typeName c.getString!
   distinct "types" ([outer] ++ typeNames)
@@ -930,7 +721,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
     if d.isEmpty then return d
     let md ← if mirrorNamesB.contains c && !st.twinTypes.contains c then declType m st data (deep c) c mirrorNamesB true else pure []
     return comment (← TypeScript.docOf c) ++ d ++ md
-  let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
+  let isRoot := isRoot st roots
   let mut fns : List (String × String) := []
   for f in st.fns.toList.filter isRoot ++ st.fns.toList.filter (!isRoot ·) do
     fns := fns ++ [(f.name, freeName (keywords ++ fns.map (·.2)) (safe f.name))]
@@ -942,11 +733,18 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   let pub := (st.fns.toList.filter isRoot).map fun f => (f.name, ((pubB.lookup f.name) <|> (fns.lookup f.name)).get!)
   let shared := pubPlain.filter fun (f, _) => calls.contains f
   fns := fns.map fun (f, n) => if (shared.lookup f).isSome || wrappedB.contains f then (f, freeName (keywords ++ fns.map (·.2)) (n ++ "Unchecked")) else (f, n)
-  let convLinesB := convDeclsJava st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsJava st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
+  let convLinesB := convDeclsJava st allTysB mirrorsB (TypeScript.untwinnedSigTys st isRoot) ++ mirrorConvDeclsJava st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
   let mut out : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
   let mut numbers : List String := []
   let types' := ("Bool", ({ kind := .bool, shape := .bool, base := "boolean", args := "", ctors := boolDef.ctors } : Data)) :: data
   let world : Check.World := { types := types', sigs := cfg.S, fns, field := safe }
+  let typesT := (Dyn.Tree.optional types').map fun (l, d) => (l, forText d)
+  let ofParam ← st.types.toList.mapM fun t => do
+    let whole ← match t.lean.getAppFn.constName? with | some c => Dyn.Tree.ofParams c true | none => pure fun _ _ => false
+    return (t.label, t.ctors.zipIdx.flatMap fun ((_, fs), k) => fs.zipIdx.filterMap fun ((f, _), i) => if whole k i then some f else none)
+  let objs (l f : String) : Bool := (ofParam.lookup l).any (·.contains f)
+  let cx : Dyn.Tree.Cx := { types := .of typesT, sigs := .of cfg.S, fns := .of fns, field := safe, variant := ("|" ++ ·), word := constant, free := fun _ x => x }
+  let used := notVars ((fns ++ pub).map (·.2))
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     -- the public signature: with a host twin, the twin's (a top-level array a `java.util.List`,
@@ -962,18 +760,17 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
       | none => lambdaTelescope f.lean fun xs b => do
         let ps ← xs.toList.mapM fun x => do javaHostType m false mirrorNamesB (← inferType x)
         return (ps, ← javaHostType m false mirrorNamesB (← inferType b))
-    let c : Go.Ctx := { types := ("Bool", { kind := .bool, shape := .bool, base := "boolean", args := "", ctors := boolDef.ctors }) :: data, sigs := cfg.S, fns := fns ++ pub }
+    let some n := fns.lookup f.name | throwError f.name
+    -- (the tree that the proofs are about, and what the text says of types)
+    let vars := localsOf typesT cx used fn ts
+    let some tree := Dyn.Tree.fn (wrText types' objs) (howText types') 1000 { cx with vars } n fn ts r | throwError "{f.name}: leanto has no Java for a part of it"
     let go : P (List (List String) × List String) := do
-      nameAll c (fn.params ++ declared fn.body)
-      let c ← (fn.params.zip ts).foldlM (fun c (x, t) => return (← declare c x t).1) c
-      let body ← stmts c r fn.loop fn.body
-      let body := if fn.loop then "while (true) {" :: inner body ++ ["}"] else body
-      let ps ← fn.params.mapM c.name
+      let body ← stmts [] tree.body
+      let ps := tree.params.map (·.1)
       let method (vis n : String) (body : List String) : List String :=
         lines (call s!"{vis} static {text data false r} {n}" ((ps.zip ts).map fun (p, t) => s!"{text data false t} {p}") ++ " {") ++ inner body ++ ["}"]
-      let checks := (ps.zip ts).flatMap fun (p, t) => match check c.types true false 0 p t with
+      let checks := (ps.zip ts).flatMap fun (p, t) => match check types' true false 0 p t with
         | some q => refuse s!"{(pub.lookup f.name).getD ""}: {p}" p q | none => []
-      let some n := fns.lookup f.name | throw f.name
       match shared.lookup f.name with
       | some shownAs => return ([method "public" shownAs (checks ++ lines s!"return {call n ps};"), method "public" n body], method "public" n body)
       | none =>
@@ -989,7 +786,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
               lines s!"{coreTyStrJava st allTysB mirrorsB ty} {p}_ = {toCoreEJava st allTysB mirrorsB ty p};"
             else []
           let cps := (ps.zip f.sig.1).map fun (p, ty) => if differs ty then p ++ "_" else p
-          let checksC := (cps.zip (ps.zip ts)).flatMap fun (cp, p, t) => match check c.types true false 0 cp t with
+          let checksC := (cps.zip (ps.zip ts)).flatMap fun (cp, p, t) => match check types' true false 0 cp t with
             | some q => refuse (place p) cp q | none => []
           let callStr := s!"{n}({", ".intercalate cps})"
           let ret := if hostTyStrJava st allTysB mirrorsB f.sig.2 != coreTyStrJava st allTysB mirrorsB f.sig.2 then toHostEJava st allTysB mirrorsB f.sig.2 callStr else callStr
@@ -1013,7 +810,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
                   lines (s!"if ({a.1} == null) " ++ call "throw Rt.refused" [quote (place a.1), quote "a value, not null", a.1] ++ ";") ++
                   lines s!"{text data false a.2.1} {nm a} = Rt.Array.copyOf({a.1});"
                 else []
-              let checksT : List String := arr.flatMap fun (a : String × Ty × Bool) => match check c.types true false 0 (nm a) a.2.1 with
+              let checksT : List String := arr.flatMap fun (a : String × Ty × Bool) => match check types' true false 0 (nm a) a.2.1 with
                 | some q => refuse (place a.1) (nm a) q
                 | none => []
               (convT, checksT, s!"{twN}({", ".intercalate (arr.map nm)})")
@@ -1021,7 +818,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
           let wrapper := lines (call s!"public static {sigH.2} {pubN}" psH ++ " {") ++ inner (conv ++ checksC ++ [s!"return {ret};"]) ++ ["}"]
           return ([wrapper, method "public" n body], method "public" n body)
         else return ([if isRoot f then method "public" n (checks ++ body) else method "private" n body], method "private" n body)
-    match go.run {} with
+    match go.run { temps := (vars.map (·.2.1)).reverse ++ used } with
     | .ok ((t, core), s) => do
       look world f.name fn ("\n".intercalate core)
       let doc := comment (← TypeScript.fnDoc st roots f)

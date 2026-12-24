@@ -12,6 +12,7 @@ the module of the class first, then in the file's module.
 namespace Leanto.Backend.Ruby
 open Leanto.Backend.Text
 open Leanto.Backend.Dyn (Cls)
+open Leanto.Backend.Dyn.Layout (lines)
 open Check.Read (X S Fun)
 namespace File
 

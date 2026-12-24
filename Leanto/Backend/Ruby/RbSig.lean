@@ -130,25 +130,14 @@ def sigDecl (st : St) (ns : String) (c : Name) (mirrors : List Name := []) (host
 /-- The signature file of a module: its types and the public functions `pub`, as `moduleTexts` gives them. -/
 def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn × String)) : MetaM String := do
   let ns := "::" ++ modName
-  let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
-  let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
-  let allTysB := TypeScript.walkTysB st expSigTysB
-  -- the same as the Ruby's (RbPrint.moduleText), generic types' bases included
-  let mirrorsB0 := TypeScript.mirrorLabelsB st allTysB expSigTysB
-  let mirrorsB := mirrorsB0 ++ (TypeScript.mirrorBaseConstsB st allTysB mirrorsB0 (TypeScript.untwinnedSigTys st isExpB)).map (·.toString)
-  let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
-    ((TypeScript.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
-    ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
-  -- a type with a host twin prints as `<Name>Core`, its twin under its name
-  let mirrorNamesB := mirrorNamesB ++ (st.twinTypes ++ st.coreTypes).eraseDups.filter (!mirrorNamesB.contains ·)
-  let wrappedB : List String := (st.fns.toList.filter fun f =>
-    isExpB f && (f.sig.1 ++ [f.sig.2]).any (TypeScript.needsConvB st allTysB mirrorsB)).map (·.name)
+  -- (the same as the Ruby's: RbPrint.moduleTexts)
+  let plan ← plan st roots "Ruby" (TypeScript.cfgOf st)
+  let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped
   -- roots whose core is also public in the Ruby (wrapped, or shared with a
   -- checked wrapper): the core layer other models call (models item 7)
-  let progB : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
-  let callsB := ((ToJS.toJS (TypeScript.cfgOf st) progB).getD []).flatMap fun (_, fn) => fn.body.flatMap called
+  let callsB := plan.js.flatMap fun (_, fn) => fn.body.flatMap called
   let sharedB : List String := (st.fns.toList.filter fun f =>
-    isExpB f && !wrappedB.contains f.name && callsB.contains f.name).map (·.name)
+    isRoot st roots f && !wrappedB.contains f.name && callsB.contains f.name).map (·.name)
   let types ← usedTypes st
   let mut decls : List (List String) := []
   for c in types do

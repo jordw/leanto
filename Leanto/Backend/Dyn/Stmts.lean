@@ -27,6 +27,19 @@ structure How where
   ifs : X → List S → List S → List S := fun x a b => [.ifS x a b]
   /-- a value of this type, where a variable or the caller gets it -/
   given : Ty → X → X := fun _ x => x
+  /-- a type's name, where the tree is made to be written as text: what a variable is declared as is in it then, and where a block
+  is that has to be one. The proofs are about the tree without. -/
+  typed : Option (Ty → String) := none
+/-- The variables that statements declare. -/
+partial def newIn (ss : List S) : List String := ss.flatMap fun
+  | .decl x _ _ => [x] | .block b | .loop b => newIn b | .ifS _ a b => newIn a ++ newIn b
+  | .switch _ cs d => cs.flatMap (newIn ·.2.2) ++ newIn (d.getD []) | _ => []
+/-- A new variable, with its first value. -/
+def How.first (h : How) (y : String) (t : Ty) (x : X) : S := match h.typed with | none => .set y x | some f => .decl y (f t) (some x)
+def How.type (h : How) (t : Ty) : String := match h.typed with | none => "" | some f => f t
+/-- `a`, whose variables are its own, and then `b`. -/
+def How.seq (h : How) (a b : List S) : List S := match h.typed with
+  | none => a ++ b | some _ => if (newIn a).any (newIn b).contains then .block a :: b else a ++ b
 
 section
 variable (r : Rec) (c : Cx)
@@ -54,16 +67,16 @@ def sts (w : Wr) (h : How) : Nat → Names → Ty → Bool → Cx → List JS �
     | .const x t' e :: b => if c.has x then none else do
       let y ← N.lookup x
       let s ← ex w n c t' e
-      some (.set y.1 (h.given t' s) :: (← sts w h n N t last { c.forget x with vars := (x, y.1, t') :: c.vars } b))
+      some (h.first y.1 t' (h.given t' s) :: (← sts w h n N t last { c.forget x with vars := (x, y.1, t') :: c.vars } b))
     | .decl x t' :: b => if c.has x then none else do
       let y ← N.lookup x
-      some ((if h.declares then [.decl y.1 "" none] else []) ++ (← sts w h n N t last { c.forget x with vars := (x, y.1, t') :: c.vars, unset := x :: c.unset } b))
+      some ((if h.declares then [.decl y.1 (h.type t') none] else []) ++ (← sts w h n N t last { c.forget x with vars := (x, y.1, t') :: c.vars, unset := x :: c.unset } b))
     | .set x e :: b => do
       let y ← c.vars.lookup x
       some (.set y.1 (h.given y.2 (← ex w n c y.2 e)) :: (← sts w h n N t last (c.forget x) b))
     | .ret e :: _ => do some [.ret (h.given t (← ex w n c t e))]
     | .cont :: _ => some (if last then [] else [.cont])
-    | .block a :: b => do some ((← sts w h n N t (last && b.isEmpty) c a) ++ (← sts w h n N t last (c.past (.block a)) b))
+    | .block a :: b => do some (h.seq (← sts w h n N t (last && b.isEmpty) c a) (← sts w h n N t last (c.past (.block a)) b))
     | .ifS q a a' :: b => do
       let x ← ex w n c boolTy q
       -- (an `if` without an `else` is never the end of a loop's body, for its printer)

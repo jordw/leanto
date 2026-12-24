@@ -144,6 +144,7 @@ structure HowOk (h : How) (W : W) (R : String → Prop) (K : Calls) (M : Module)
   switch : SwitchOk h.switch W R K M
   ifs : ∀ {x a b tt σ r}, Clear R σ → Evals M σ x (.bool tt) → Gives (stmts · M σ (if tt then a else b)) r → Gives (stmts · M σ (h.ifs x a b)) r := by exact fun _ h g => ss_one (st_if h (no_named h) g)
   given : ∀ {σ t x w v}, Evals M σ x v → Same W t w v → Evals M σ (h.given t x) v := by exact fun h _ => h
+  typed : h.typed = none := by rfl
 
 /-! ## Each -/
 
@@ -282,6 +283,7 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
       simp only [Bool.and_eq_true, List.isEmpty_iff] at h
       obtain ⟨h1, rfl⟩ := h; exact ⟨h1, sts_nil hH.before hm⟩
     rw [sts] at h
+    simp only [How.first, How.type, How.seq, hH.typed] at h
     generalize hb : (how.before c b).getD b = b' at h
     suffices hg : ∀ {o}, DSs K ρ b' o → ∃ r, Gives (stmts · M σ ss) r ∧ Ok W R T last c (sets b') (giving · b') ρ o r by
       cases hh : how.before c b with

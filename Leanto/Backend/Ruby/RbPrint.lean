@@ -1,6 +1,8 @@
 import Leanto.Backend.Go.GoPrint
+import Leanto.Backend.Module
 import Leanto.Backend.Ruby.RbTree
 import Leanto.Backend.Dyn.Inside
+import Leanto.Backend.Dyn.Layout
 import Leanto.ContractText
 /-!
 # The proved tree as Ruby text, and modules
@@ -21,6 +23,7 @@ A Ruby method has one scope, so no two of its variables have one name.
 namespace Leanto.Backend.Ruby
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind P tyOf try? freeName cap uncap camel labelOf arrOf paren)
+open Leanto.Backend.Dyn.Layout (lines)
 open Check.Read (X S)
 
 /-! ## Names -/
@@ -67,11 +70,7 @@ def mask (w : Nat) : String := match w with
   | 8 => "0xff" | 16 => "0xffff" | 32 => "0xffff_ffff" | _ => "0xffff_ffff_ffff_ffff"
 
 /-- `head(a, b)`, on one line if that is not long. -/
-def call (head : String) (args : List String) : String :=
-  let one := s!"{head}({", ".intercalate args})"
-  if args.isEmpty then head
-  else if one.length ≤ 110 && !one.contains '\n' then one
-  else head ++ "(\n" ++ ",\n".intercalate (args.map fun a => "  " ++ a.replace "\n" "\n  ") ++ "\n)"
+def call (head : String) (args : List String) : String := if args.isEmpty then head else Dyn.Layout.call "  " "\n" head args
 
 /-- The type of what is held where a `t` is: an option that is `nil` or the value itself holds the value. -/
 partial def held (c : Go.Ctx) (t : Ty) : Ty :=
@@ -160,7 +159,6 @@ partial def expr : X → String × Nat
 
 /-! ## Statements -/
 
-def lines (s : String) : List String := s.splitOn "\n"
 def inner (b : List String) : List String := b.map fun l => if l.isEmpty then l else "  " ++ l
 
 /-- Names that no variable has: those of Ruby, and of the methods. -/
@@ -200,11 +198,7 @@ partial def stmts (tail : Bool) : List S → List String
       (if d.isEmpty then ["end"] else ["else"] ++ inner d ++ ["end"]) ++ stmts tail rest
   | _ => []
 
-/-- The variables of `f`, whose types are those of `ts`: in the tree, in Ruby, and their types. None is in `used`. -/
-def localsOf (types : List (String × Data)) (c : Dyn.Tree.Cx) (used : List String) (f : JFn) (ts : List Ty) : List (String × String × Ty) :=
-  let ps := f.params.zip ts
-  (ps ++ Dyn.Tree.scan Tree.how types { c with vars := ps.map fun (x, t) => (x, x, t) } f.body).foldl (init := []) fun ls (x, t) =>
-    if ls.any (·.1 == x) then ls else ls ++ [(x, freeName (used ++ (ls.map (·.2.1)).reverse) (snake x), t)]
+def localsOf := Dyn.Layout.localsOf Tree.how snake
 
 /-! ## Modules -/
 
@@ -312,17 +306,6 @@ partial def called : JS → List String
   | .switch k cs d => calledE k ++ (cs.flatMap (·.2) ++ d).flatMap called
   | _ => []
 end
-
-/-- The user's types that the functions' types and the translated types mention, each after those it mentions. -/
-def usedTypes (st : St) : MetaM (Array Name) := do
-  let mut types := #[]
-  for f in st.fns do
-    let (ts, r) ← lambdaTelescope f.lean fun xs b => return (← xs.mapM inferType, ← inferType b)
-    for t in ts.push r do types ← TypeScript.userTypes t types
-  -- and those that only a body mentions
-  for t in st.types do types ← TypeScript.userTypes t.lean types
-  return types
-
 
 /-! ## Host-shaped boundaries (see TSPrint's boundary section) -/
 
@@ -504,29 +487,13 @@ def mirrorDeclRb (_st : St) (ti : TyInfo) : List String :=
 /-- The Ruby of a translated program, and the public methods in it: each function that others can call, with the
 name that it has there. `look` sees each method's text, without the checks of what other code passes in. -/
 def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String := "rt") (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (Fn × String)) := do
-  let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
-  let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
-  let allTysB := TypeScript.walkTysB st expSigTysB
-  let mirrorsB0 := TypeScript.mirrorLabelsB st allTysB expSigTysB
-  let mirrorsB := mirrorsB0 ++ (TypeScript.mirrorBaseConstsB st allTysB mirrorsB0 (TypeScript.untwinnedSigTys st isExpB)).map (·.toString)
-  let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
-    ((TypeScript.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
-    ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
-  -- a type with a host twin prints as `<Name>Core`, its twin under its name
-  let mirrorNamesB := mirrorNamesB ++ (st.twinTypes ++ st.coreTypes).eraseDups.filter (!mirrorNamesB.contains ·)
-  let wrappedB : List String := (st.fns.toList.filter fun f =>
-    isExpB f && (f.sig.1 ++ [f.sig.2]).any (TypeScript.needsConvB st allTysB mirrorsB)).map (·.name)
-  let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
-  let cfg := TypeScript.cfgOf st
-  let some js := toJS cfg prog |
-    let bad := prog.find? fun (f, ps, e) => (fnJS cfg 200 f ps e).isNone
-    let badT := cfg.D.filter fun (_, d) => !okShape cfg.D d
-    throwError "no Ruby for {bad.map (·.1)}; types {repr badT}"
+  let plan ← plan st roots "Ruby" (TypeScript.cfgOf st)
+  let allTysB := plan.tys; let mirrorsB := plan.mirrors; let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let (data, deep) ← Dyn.Tree.lookInside st data
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "#" else s!"# {l}"
-  let ds ← (types.toList.filter (!st.omitTypes.contains ·)).mapM fun c => do
+  let ds ← types.toList.mapM fun c => do
     let (d, ns) ← declType st modName data (deep c) c mirrorNamesB
     if d.isEmpty then return (d, ns)
     let md := if mirrorNamesB.contains c && !st.twinTypes.contains c then
@@ -534,7 +501,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
       else ([], [])
     return (comment (← TypeScript.docOf c) ++ d ++ md.1, ns ++ md.2)
   distinct "types" ("Rt" :: ds.flatMap (·.2))
-  let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
+  let isRoot := isRoot st roots
   let mut fns : List (String × String) := []
   -- the names that others use are chosen first
   for f in st.fns.toList.filter isRoot ++ st.fns.toList.filter (!isRoot ·) do
@@ -547,7 +514,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
     acc ++ [(f.name, freeName (reserved ++ fns.map (·.2) ++ acc.map (·.2)) (fieldName f.name))]) []
   fns := fns.map fun (f, n) => if (shared.lookup f).isSome then (f, freeName (reserved ++ fns.map (·.2)) ("unchecked_" ++ n)) else (f, n)
   let mut shown : List (List String) := []
-  let convLinesB := convDeclsRb st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsRb st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
+  let convLinesB := convDeclsRb st allTysB mirrorsB (TypeScript.untwinnedSigTys st isRoot) ++ mirrorConvDeclsRb st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
   let mut hidden : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
   let world : Check.World := { types := ("Bool", { kind := .bool, shape := .bool, base := "", args := "", ctors := boolDef.ctors }) :: data, sigs := cfg.S, fns, field := fieldName, variant := fun k => "::" ++ constant k }
   let types' := Dyn.Tree.optional world.types

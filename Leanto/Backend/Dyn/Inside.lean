@@ -38,15 +38,15 @@ partial def reached (data : List (String × Data)) (seen : List String) (t : Ty)
   | _ => seen
 
 /-- Whether the field `i` of the constructor `k` of the type `c` has a type made of `c`'s parameters, as `Array α` is: where the type is
-written, nothing is known of the elements. -/
-def ofParams (c : Name) : MetaM (Nat → Nat → Bool) := do
+written, nothing is known of the elements. `whole`: whether it is one of them. -/
+def ofParams (c : Name) (whole : Bool := false) : MetaM (Nat → Nat → Bool) := do
   let some (.inductInfo iv) := (← getEnv).find? c | return fun _ _ => false
   if iv.numParams == 0 then return fun _ _ => false
   let all ← iv.ctors.mapM fun cn => do Meta.forallTelescope (← Meta.inferType (← Meta.mkConstWithFreshMVarLevels cn)) fun ys _ => do
     let ps := ys.toList.take iv.numParams
     (← dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do
       let t ← Meta.inferType y
-      return !t.isFVar && ps.any (containsFVar' t)
+      return if whole then t.isFVar else !t.isFVar && ps.any (containsFVar' t)
   return fun k i => ((all[k]?.bind (·[i]?))).getD false
 where
   containsFVar' (t p : Expr) : Bool := p.isFVar && t.containsFVar p.fvarId!
