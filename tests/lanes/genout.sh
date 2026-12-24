@@ -14,6 +14,7 @@ gen never overwrites a file it did not write; a refusal changes nothing (tests/g
 gen refuses a user's file at a generated subdirectory path (tests/genout/foreign.sh) | bash tests/genout/foreign.sh "$S"
 gen --require-spec: constants are exempt (tests/genout/constant.sh) | bash tests/genout/constant.sh
 gen says why it refuses (tests/genout/messages.sh) | bash tests/genout/messages.sh "$S"
+gen --require-spec=all says what to do about a spec that says nothing (tests/genout/vacuous.sh) | bash tests/genout/vacuous.sh "$S"
 gen refuses types made of themselves and exported functions that take a proof (tests/genout/refusals.sh) | bash tests/genout/refusals.sh "$S"
 gen says which functions are not loops, and what to limit (tests/genout/deep.sh) | bash tests/genout/deep.sh "$S"
 gen of a model that uses another proves its own file alone (tests/genout/dependency.sh) | bash tests/genout/dependency.sh "$S"

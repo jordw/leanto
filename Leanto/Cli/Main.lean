@@ -343,11 +343,15 @@ def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : ContractOption
       -- its Proof.lean
       let fix (c : Leanto.Contract.FnContract) : String :=
         if model.isEmpty then "" else
-          let specs := (c.specs.filter (·.position == .result)).map (·.name)
-          if specs.isEmpty then
+          if !c.specs.any (·.position == .result) then
             s!"    add a spec in {model}/Spec.lean and its proof in {model}/Proof.lean\n"
           else
-            s!"    prove {", ".intercalate specs.toList} in {model}/Proof.lean\n"
+            -- a vacuous spec has its proof: it is the spec that has to say more
+            let (empty, open_) := (c.specs.toList.filter (!·.isProof)).partition (·.vacuous.isSome)
+            let names (l : List Leanto.Contract.SpecRef) : String := ", ".intercalate (l.map (·.name)).eraseDups
+            (if open_.isEmpty then "" else s!"    prove {names open_} in {model}/Proof.lean\n") ++
+            (if empty.isEmpty then "" else
+              s!"    {names empty}: proved, but says nothing: strengthen or replace it in {model}/Spec.lean, and its proof in {model}/Proof.lean\n")
       -- specs that only assume something of the function don't count: say so
       let assumed (c : Leanto.Contract.FnContract) : String :=
         let specs := (c.specs.filter (·.position == .assumes)).toList.map (·.name)
