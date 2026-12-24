@@ -394,12 +394,32 @@ def arrOp? (c : Name) (args : Array Expr) : MetaM (Option View) := do
     return some (.prim (.arrEmpty ty) [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none, some (toExpr ty)]))
   | _, _ => return none
 
-/-- `T.small.eq`: equality of a structure or a non-recursive inductive, field by field, and the proof that it is. -/
+/-- `T.small.eq` of a type with fields of its own type: a function that calls itself for those. -/
+def eqOfRec (t : Name) (iv : InductiveVal) : MetaM Unit := do
+  let n := t ++ `small ++ `eq
+  let ctors ← iv.ctors.mapM fun cn => do
+    forallTelescope (← inferType (mkConst cn)) fun ys _ => do
+      let data ← dataOf cn (List.range ys.size)
+      return (cn, ← ys.toList.zipIdx.mapM fun (y, i) => do return (data.contains i, (← inferType y).isConstOf t))
+  let arms := ctors.map fun (cn, fs) =>
+    let xs (x : String) := String.join (fs.zipIdx.map fun ((d, _), i) => if d then s!" {x}{i}" else " _")
+    let eqs := fs.zipIdx.filterMap fun ((d, own), i) => if !d then none else some (if own then s!"{n} a{i} b{i}" else s!"decide (a{i} = b{i})")
+    s!"  | _root_.{cn}{xs "a"}, _root_.{cn}{xs "b"} => {if eqs.isEmpty then "true" else " && ".intercalate eqs}\n"
+  let rest := if ctors.length > 1 then "  | _, _ => false\n" else ""
+  let run (s : String) : MetaM Unit := do
+    match Parser.runParserCategory (← getEnv) `command s "<leanto equality>" with
+    | .ok stx => liftCommandElabM (Command.elabCommand stx)
+    | .error e => throwError "no equality for {t}: {e}"
+  run s!"def _root_.{n} : _root_.{t} → _root_.{t} → Bool\n{String.join arms}{rest}"
+  run s!"theorem _root_.{n}.ok (a b : _root_.{t}) [i : Decidable (a = b)] : @decide (a = b) i = _root_.{n} a b := by\n  rw [Bool.eq_iff_iff, decide_eq_true_iff]; clear i\n  induction a generalizing b <;> cases b <;> simp_all [_root_.{n}]"
+
+/-- `T.small.eq`: equality of a structure or an inductive, field by field, and the proof that it is. -/
 def eqOf (t : Name) : MetaM Name := do
   let n := t ++ `small ++ `eq
   if (← getEnv).contains n then return n ++ `ok
   let some (.inductInfo iv) := (← getEnv).find? t | throwError "no equality for {t}"
-  if iv.isRec || iv.numParams + iv.numIndices > 0 then throwError "no equality for {t}: recursive, or with parameters"
+  if iv.isNested || iv.all.length > 1 || iv.numParams + iv.numIndices > 0 then throwError "no equality for {t}: recursive, or with parameters"
+  if iv.isRec then eqOfRec t iv; return n ++ `ok
   let T := mkConst t
   let bool := mkConst ``Bool
   let tt := mkConst ``Bool.true; let ff := mkConst ``Bool.false
@@ -454,6 +474,12 @@ partial def countSub (s : Expr) : Expr → Nat
     | .proj _ _ x | .mdata _ x => countSub s x
     | _ => 0
 
+/-- A call of a recursive function of a user's own is in `a`. -/
+def hasRecCall (a : Expr) : MetaM Bool := do
+  let env ← getEnv
+  a.getUsedConstants.anyM fun c => do
+    if [`Init, `Std, `Lean, `Leanto].contains (((env.getModuleIdxFor? c).bind fun i => env.header.moduleNames[i.toNat]?).getD .anonymous).getRoot then return false
+    isRecursiveDefinition c
 /-- `e` in terms of the operations, by a proved equation of `asOp`; a character's number, written down. -/
 def asOp? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let .const c _ := e.getAppFn | return none
@@ -486,9 +512,9 @@ def asOp? (e : Expr) : MetaM (Option (Expr × Expr)) := do
     let mut pf ← instantiateMVars (mkAppN th ms)
     for a in more do pf ← mkCongrFun pf a
     let mut r' := (← instantiateMVars (mkAppN r more)).headBeta
-    -- an argument that calls the host, used more than once by the equation, is computed once
+    -- an argument that calls the host, or a recursive function, and is used more than once by the equation is computed once
     for a in args.extract 0 k do
-      if !a.isLambda && hasHostCall a && countSub a r' > 1 then r' ← nameFirst r' a
+      if !a.isLambda && countSub a r' > 1 then if hasHostCall a || (← hasRecCall a) then r' ← nameFirst r' a
     return some (r', pf)
   let tyArg ← if c == ``Decidable.decide || h ∈ [``Neg.neg, ``Ord.compare, ``Nat.cast, ``BEq.beq, ``GetElem?.getElem!] then
       match t.getAppArgs[0]? with | some a => pure (some (← whnf a)) | none => pure none
@@ -524,13 +550,22 @@ def plumbing : List Name :=
    ``OptionT.bind, ``OptionT.pure, ``OptionT.mk, ``OptionT.run, ``OptionT.lift, ``OptionT.fail,
    ``ReaderT.bind, ``ReaderT.pure, ``ReaderT.run, ``ReaderT.read, ``modify, ``getModify]
 
+/-- `r`, which is `e` unfolded, where an argument of `e` that calls a recursive function and is there more than once gets a name:
+`max (depth a) (depth b)` would work out each of them twice, at every level of a value, and that is time without end. -/
+def onceEach (e r : Expr) : MetaM Expr := do
+  let mut r := r
+  for a in e.getAppArgs do
+    if !a.isLambda && !a.hasLooseBVars && countSub a r > 1 then
+      if ← hasRecCall a then r ← nameFirst r a
+  return r
+
 mutual
 /-- Bool connectives and instance methods are unfolded in place. -/
 partial def unfoldSmall? (e : Expr) : MetaM (Option Expr) := do
   let .const c _ := e.getAppFn | return none
   if [``or, ``and, ``not, ``Bool.or, ``Bool.and, ``Bool.not].contains c then
     return (← delta? e).map (·.headBeta)
-  if let some e' ← unfoldProjInst? e then return some e'.headBeta
+  if let some e' ← unfoldProjInst? e then return some (← onceEach e e'.headBeta)
   if plumbing.contains c then
     let some e' := (← delta? e).map (·.headBeta) | return none
     -- `throw e >>= f` and `pure a >>= f` are known already
@@ -826,6 +861,7 @@ functions keep their `Loop_` names: as `Leanto.Core.Loop` they sat under the JS
 `Loop` inductive's name, so this branch named them.) -/
 def own (env : Environment) (lower : String → String) (f : Name) : String :=
   match f with
+  | .str (.str (.str _ t) "small") "eq" => s!"{t}_eq"
   | .str p@(.str _ t) n =>
     if env.find? p matches some (.inductInfo _) || p == `Leanto.Core.Loop then s!"{t}_{clean n.toName}"
     else if t.startsWith "instBEq" then s!"{t.drop 7}_{clean n.toName}"
@@ -850,22 +886,34 @@ def freshFn (f : Name) (outer : List String) (hint : String := "") : M String :=
   modify fun s => { s with taken := s.taken.insert x.toName }
   return x
 
+def nestedType (t : MessageData) : MessageData :=
+  m!"a type made of itself inside of another type is not supported yet: {t}. A field can be of the type itself, but not a list of it, or a type that has one"
+
 def mkEnc (e : Expr) : MetaM Expr := do
   let t := noId (← inferType e)
   mkAppOptM ``Leanto.Core.enc #[some t, none, some e]
 
-/-- The encoding of a structure or a non-recursive inductive, at given type arguments. -/
+/-- The encoding of a structure or an inductive, at given type arguments. A field may be of the type itself. -/
 def encInstance (T : Expr) : MetaM Unit := do
   let .const t us := T.getAppFn | throwError "not an inductive type"
   let some (.inductInfo iv) := (← getEnv).find? t | throwError "not an inductive type"
-  if iv.isRec || iv.numIndices > 0 then throwError "a recursive type of your own is not supported yet: {t}"
+  if iv.numIndices > 0 || iv.isNested || iv.all.length > 1 then throwError (nestedType t)
   let fn ← withLocalDeclD `x T fun x => do
-    let alts ← iv.ctors.mapM fun cn => do
+    let alts ← if iv.isRec then pure [] else iv.ctors.mapM fun cn => do
       let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
       forallTelescope (← instantiateForall (cv.instantiateTypeLevelParams us) T.getAppArgs) fun ys _ => do
         mkLambdaFVars ys (mkApp2 (mkConst ``V.con) (mkRawNatLit cv.cidx) (mkL (mkConst ``V) (← (← dataOf cn ys.toList).mapM fun y => (mkEnc y : MetaM Expr))))
-    mkLambdaFVars #[x] (mkAppN (mkConst (mkCasesOnName t) (1 :: us))
-      (T.getAppArgs ++ #[← mkLambdaFVars #[x] (mkConst ``V), x] ++ alts.toArray))
+    let motive ← mkLambdaFVars #[x] (mkConst ``V)
+    unless iv.isRec do return ← mkLambdaFVars #[x] (mkAppN (mkConst (mkCasesOnName t) (1 :: us)) (T.getAppArgs ++ #[motive, x] ++ alts.toArray))
+    -- by recursion: a constructor's fields, and then the encodings of those of the type itself
+    let minors ← iv.ctors.mapM fun cn => do
+      let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
+      forallTelescope (← instantiateForall (cv.instantiateTypeLevelParams us) T.getAppArgs) fun ys _ => do
+        let own ← ys.filterM fun y => return (← whnf (← inferType y)) == T
+        withLocalDeclsDND (own.map fun _ => (`e, mkConst ``V)) fun es => do
+          let part (y : Expr) : MetaM Expr := match own.idxOf? y with | some i => pure es[i]! | none => mkEnc y
+          mkLambdaFVars (ys ++ es) (mkApp2 (mkConst ``V.con) (mkRawNatLit cv.cidx) (mkL (mkConst ``V) (← (← dataOf cn ys.toList).mapM part)))
+    mkLambdaFVars #[x] (mkAppN (mkConst (mkRecName t) (1 :: us)) (T.getAppArgs ++ #[motive] ++ minors.toArray ++ #[x]))
   let n := t ++ `small ++ `enc
   let key := (← tyOf T).key
   let n := if T.isConst then n else n ++ Name.mkSimple key
@@ -880,7 +928,7 @@ elab "enc_instance " id:ident : command => liftTermElabM do encInstance (mkConst
 /-- The encodings of the types of `t` that have none, inner types first. `within`: the types that `t` is a part of. -/
 partial def ensureEnc (t : Expr) (within : List Expr := []) : MetaM Unit := do
   let t ← whnf t
-  if within.contains t then throwError "a recursive type of your own is not supported yet: {t}"
+  if within.contains t then throwError (nestedType t)
   for a in ← typeArgs t do ensureEnc a within
   if (← synthInstance? (mkApp (mkConst ``Enc) t)).isSome then return
   let .const c us := t.getAppFn | throwError "no encoding for{indentExpr t}"
@@ -889,7 +937,8 @@ partial def ensureEnc (t : Expr) (within : List Expr := []) : MetaM Unit := do
     let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
     forallTelescope (← instantiateForall (cv.instantiateTypeLevelParams us) t.getAppArgs) fun ys _ => do
       for y in ← dataOf cn ys.toList do
-        ensureEnc (← inferType y) (t :: within)
+        -- (a field of the type itself: `encInstance`)
+        unless (← whnf (← inferType y)) == t do ensureEnc (← inferType y) (t :: within)
   encInstance t
 
 /-- Record `t`, and the types its values are made of. -/
@@ -1662,7 +1711,10 @@ def sizesOf (fn : Fn) : MetaM (List Expr) := do
       else if t.isConstOf ``Int then return some (mkApp (mkConst ``Int.natAbs) x)
       else if t.isAppOf ``List then return some (← mkAppM ``List.length #[x])
       else if t.isAppOf ``Array then return some (← mkAppM ``Array.size #[x])
-      else return none
+      else match t.getAppFn.constName?.bind (← getEnv).find? with
+        -- (a type with fields of its own: Lean's own measure of it)
+        | some (.inductInfo iv) => if iv.isRec then return some (← mkAppM ``sizeOf #[x]) else return none
+        | _ => return none
     let two := ms.flatMap fun a => (ms.filter (· != a)).map fun b => mkApp2 (mkConst ``Nat.add) a b
     let _ := nat
     (ms ++ two.take 6).mapM fun m => mkLambdaFVars xs m

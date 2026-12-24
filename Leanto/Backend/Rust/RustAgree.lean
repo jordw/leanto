@@ -2,7 +2,7 @@ import Leanto.Backend.Rust.RustFuel
 /-!
 # Trees that differ in what doesn't matter
 
-A file has `&`, `*`, `clone`, `as_ref` and `to_owned` where rustc wants them. Values never change, so these give the value
+A file has `&`, `*`, `clone`, `as_ref`, `to_owned` and `std::sync::Arc::new` where rustc wants them. Values never change, so these give the value
 that they are written of. `agrees` checks that a tree is another one with them, and a tree that agrees gives the same. (An arm that is
 long has braces, too.)
 -/
@@ -30,7 +30,7 @@ mutual
 /-- `y` is `x`, with references and copies. -/
 def agrees (x y : RE) : Bool :=
   match y with
-  | .un o b => if o = "&" ∨ o = "*" then agrees x b else match x with | .un p a => decide (p = o) && agrees a b | _ => false
+  | .un o b => if o = "&" ∨ o = "*" ∨ o = arcNew then agrees x b else match x with | .un p a => decide (p = o) && agrees a b | _ => false
   | .method b m fs => if kept m && fs.isEmpty then agrees x b else
     match x with | .method a k es => decide (k = m) && agrees a b && agreesL es fs | _ => false
   | .path q => match x with | .path p => decide (p = q) | _ => false

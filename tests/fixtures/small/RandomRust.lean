@@ -283,6 +283,8 @@ def chosen : List (T × List String) := [
   (.nat, ["match &o {", "    None => a,", "    Some(x) => x.clone(),", "}"]),
   (.nat, ["match &o {", "    Some(_) => a,", "    None => b,", "}"]),
   (.nat, ["if let Some(x) = &o {", "    return x.clone();", "}", "a"]),
+  -- a shared pointer is the value that it points to
+  (.nat, ["let p: std::sync::Arc<Nat> = std::sync::Arc::new(a);", "let r: std::sync::Arc<Nat> = p.clone();", "if q { p.as_ref() + &b } else { r.as_ref().clone() }"]),
   (.nat, ["let x: Nat;", "if q {", "    x = a;", "} else {", "    x = b;", "}", "x"])]
 /-- The branches of the model that nothing can take, and why. -/
 def never : List (String × String) := [("set: []", "`stmts` gives a value only to a variable that there is")]

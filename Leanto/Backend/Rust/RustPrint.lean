@@ -233,6 +233,11 @@ def small : JE → Option RE
   | .prim .intOfNat [.big i _] => if i < 2 ^ 63 then some (num i.natAbs) else none
   | _ => none
 
+/-- A field of the type itself, which a variant has behind a pointer: a type of Rust's has a size. Parts of a value are shared by it,
+as a list's are. -/
+def boxed (d : Data) (t f : Ty) : Bool := d.kind == .user && t == f
+def arc : List String := ["std", "sync", "Arc"]
+
 def variant (d : Data) (k : String) : String := s!"{d.base}::{variantName k}"
 /-- A pattern of constructor `k` that names the fields `fs`. -/
 def pattern (d : Data) (k : String) (fs : List (String × String)) : Pat :=
@@ -303,6 +308,9 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
       let some ts := d.ctors.lookup ctor | throw s!"no constructor {ctor}"
       if ts.length ≠ es.length then throw s!"{d.base}.{ctor}: fields"
       let as ← args c ((ts.zip es).map fun ((_, t), e) => (t, e, true))
+      let as ← (ts.zip (es.zip as)).mapM fun ((_, u), e, a) => do
+        if !boxed d t u then return a
+        match ← pointer c e with | some y => return method y "clone" | none => return .un Read.arcNew a
       return { e := k ((ts.map (·.1)).zip as) }
     let struct (n : String) (fs : List (String × RE)) : RE :=
       if fs.isEmpty then path n else .struct (n.splitOn "::") (fs.map fun (f, a) => (safe f, a)) none
@@ -332,9 +340,10 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
         let y ← look (c.go.name s!"{y}.{f}"); use y; return ⟨path y, .ref⟩
     if d.shape == .union then
       let some k := c.go.known d e | throw s!"{f} of {d.base}, whose constructor is not known"
+      let part (x : RE) : RE := if ((d.ctors.lookup k.ctor).bind (·.lookup f)).any (boxed d t) then method x "as_ref" else x
       match k.name with
-      | some y => let y ← look (c.go.name s!"{y}.{f}"); use y; return ⟨path y, .ref⟩
-      | none => return ⟨.matchE (← expr c t e).ref [([pattern d k.ctor [(f, "x")]], path "x"), ([.wild], .unreachable)], .ref⟩
+      | some y => let y ← look (c.go.name s!"{y}.{f}"); use y; return ⟨part (path y), .ref⟩
+      | none => return ⟨.matchE (← expr c t e).ref [([pattern d k.ctor [(f, "x")]], part (path "x")), ([.wild], .unreachable)], .ref⟩
     if d.kind == .list then
       if f == "tail" then return { e := method (← value c t e) "tail" }
       let (e, n) := tails e
@@ -390,6 +399,16 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
     let fx ← expr c ft f
     return { e := .call fx.e (← args c (ts.zip es |>.map fun (t, e) => (t, e, true))) }
   | .prim o es => op c t o es
+
+/-- The pointer to `e`, where a pattern gave it a name. -/
+partial def pointer (c : Env) (e : JE) : P (Option RE) := do
+  let .mem e f := e | return none
+  let t ← c.type e
+  let d ← c.data t
+  let some k := c.go.known d e | return none
+  let some y := k.name | return none
+  unless d.shape == .union && ((d.ctors.lookup k.ctor).bind (·.lookup f)).any (boxed d t) do return none
+  return some (path (← look (c.go.name s!"{y}.{f}")))
 
 /-- `e` as a value that is owned. -/
 partial def value (c : Env) (t : Ty) (e : JE) : P RE := do
@@ -820,7 +839,9 @@ def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := fa
   let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"
   let ctors ← (iv.ctors.zip ti.ctors).mapM fun (cn, (k, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
-      let ts ← (← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then rustHostType (← inferType y) mirrors else rustType (← inferType y) mirrors
+      let ts ← (← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do
+        let t ← if host then rustHostType (← inferType y) mirrors else rustType (← inferType y) mirrors
+        return if (← whnf (← inferType y)).isAppOf c then s!"{"::".intercalate arc}<{t}>" else t
       let fs := fs.map fun (f, _) => safe f
       distinct s!"{n}.{k}" fs
       return (variantName k, (fs.zip ts).map fun (f, t) => s!"{f}: {t}")

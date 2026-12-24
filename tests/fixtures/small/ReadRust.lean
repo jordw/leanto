@@ -20,6 +20,7 @@ partial def xj : RE → Json
   | .int n s => .arr #["int", toString n, match s with | some w => .str s!"u{w}" | none => ""]
   | .chr n => .arr #["chr", toString n]
   | .str s => .arr #["str", s]
+  | .un "std::sync::Arc::new" e => xj (.call (.path ["std", "sync", "Arc", "new"]) [e])
   | .un o e => .arr #["un", o, xj e]
   | .bin o a b => .arr #["bin", o, xj a, xj b]
   | .cast e t => .arr #["cast", xj e, t]

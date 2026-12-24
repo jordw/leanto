@@ -13,10 +13,10 @@ refused() { # <module> <log>
   [ $rc = 1 ] || fail "$1: exit $rc, not 1" "$2"
 }
 refused $T "$d/types.log" & a=$!; refused $P "$d/proof.log" & b=$!; wait $a; wait $b
-no="a recursive type of your own is not supported yet: Fixtures.RefusedTypes"
-for f in isLeaf:Category count:Category stops:Step inside:Chain; do says "$d/types.log" "error: Fixtures.RefusedTypes.${f%:*}: $no.${f#*:}"; done
+no="a type made of itself inside of another type is not supported yet: Fixtures.RefusedTypes"
+for f in isLeaf:Category count:Category stops:Step; do says "$d/types.log" "error: Fixtures.RefusedTypes.${f%:*}: $no.${f#*:}"; done
 says "$d/types.log" "error: Fixtures.RefusedTypes.isAlways: $no."
-says "$d/types.log" "1 of 6 functions"
+says "$d/types.log" "2 of 6 functions"
 says "$d/proof.log" "error: Fixtures.RefusedProof.share: \`_h : people ≠ 0\` is a proof, and an exported function can't take one"
 says "$d/proof.log" "error: Fixtures.RefusedProof.first: \`h : 0 < xs.length\` is a proof, and an exported function can't take one"
 says "$d/proof.log" "1 of 3 functions"

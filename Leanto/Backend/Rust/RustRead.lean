@@ -17,13 +17,16 @@ inductive Pat where
   | tuple (p : List String) (x : Option String)
   deriving BEq, Repr, Inhabited
 
+/-- What makes a shared pointer to a value. It is read as an operator, as `&` is. -/
+abbrev arcNew : String := "std::sync::Arc::new"
+
 mutual
 inductive RE where
   | path (p : List String)
   | int (n : Nat) (suffix : Option Nat)
   | chr (n : Nat)
   | str (s : String)
-  /-- `&` `*` `!` `-` -/
+  /-- `&` `*` `!` `-`, and `arcNew` -/
   | un (o : String) (e : RE)
   | bin (o : String) (a b : RE)
   | cast (e : RE) (ty : String)
@@ -206,6 +209,10 @@ partial def pats : R (List Pat) := do
   if ← isSym "|" then skip1; return p :: (← pats)
   return [p]
 
+def called : RE → List RE → RE
+  | .path ["std", "sync", "Arc", "new"], [a] => .un arcNew a
+  | f, es => .call f es
+
 def blockLike : RE → Bool | .ifE .. | .ifLet .. | .matchE .. | .block _ => true | _ => false
 
 mutual
@@ -245,7 +252,7 @@ partial def suffixes (bare : Bool) (e : RE) : R RE := do
       if ← isSym "(" then skip1; suffixes bare (.method e f (← between expr ")"))
       else suffixes bare (.field e f)
     | _ => fail "expected a field"
-  | .sym "(" => skip1; suffixes bare (.call e (← between expr ")"))
+  | .sym "(" => skip1; suffixes bare (called e (← between expr ")"))
   | .sym "[" => skip1; let i ← expr; eat "]"; suffixes bare (.index e i)
   | _ => return e
 partial def primary (bare : Bool) : R RE := do

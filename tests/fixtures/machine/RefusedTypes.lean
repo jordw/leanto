@@ -1,5 +1,5 @@
 import Leanto
-/-! Types that are made of themselves, each in another way: refused by name (tests/genout/refusals.sh). -/
+/-! Types that are made of themselves inside of others, each in another way: refused by name (tests/genout/refusals.sh). -/
 namespace Fixtures.RefusedTypes
 
 /-- Through a list. -/
@@ -18,7 +18,7 @@ end
 inductive Step where | stop | go (next : Option (Nat × Step))
 @[leanto] def stops (s : Step) : Bool := match s with | .stop => true | .go _ => false
 
-/-- Itself, and no caller sees it. -/
+/-- A field of its own type is none of those: translated. -/
 inductive Chain where | one | more (c : Chain)
 def Chain.isOne : Chain → Bool | .one => true | .more _ => false
 @[leanto] def inside (n : Nat) : Bool := (if n == 0 then Chain.one else .more .one).isOne

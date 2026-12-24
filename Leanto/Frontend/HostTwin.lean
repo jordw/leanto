@@ -19,7 +19,8 @@ A type with parameters whose own fields hold no list (`Option`, `Except`, `Leant
 mapped through, its arguments' twins in place of its arguments; one whose own fields do
 gets a twin with the same parameters. Either is converted where it is used,
 constructor by constructor: a conversion of its own would take its arguments' conversions as
-functions. A recursive or indexed type has no twin; a function that needs one keeps the
+functions. A type with fields of its own type has a twin with such fields, converted by recursion, if it has no parameters;
+one that is made of itself in another way, or is indexed, has no twin; a function that needs one keeps the
 printed conversion, and is refused if it also uses a type that has a twin.
 -/
 open Lean Meta Elab Command
@@ -119,7 +120,7 @@ partial def twinType (c : Name) : GM Name := do
   if let some (_, n) := (← get).types.find? (·.1 == c) then return n
   let env ← getEnv
   let some (.inductInfo iv) := env.find? c | throwError "host twin: {c} is not a type"
-  if iv.numIndices != 0 || iv.isRec then throwError "host twin: {c} is recursive or indexed"
+  if iv.numIndices != 0 || iv.isNested || iv.all.length > 1 || (iv.isRec && iv.numParams != 0) then throwError "host twin: {c} is recursive or indexed"
   -- named after the module that declares the type: a model that uses another model's type
   -- names the same twin as that model's own gen (and the printers omit it, as the type)
   let home := ((env.getModuleIdxFor? c).bind fun i => env.header.moduleNames[i.toNat]?).getD (← get).mod
@@ -133,6 +134,7 @@ partial def twinType (c : Name) : GM Name := do
     let some (.ctorInfo cv) := env.find? cn | throwError "host twin: {cn}"
     let fs ← forallTelescope cv.type fun ys _ => (ys.toList.drop iv.numParams).mapM fun y => do
       let ty ← inferType y
+      if ty.isConstOf c then return (← y.fvarId!.getUserName, ty, c.getString!)
       return (← y.fvarId!.getUserName, ty, ← hostTy ty)
     return (cn, fs)
   let typeDoc ← docText c
@@ -158,7 +160,9 @@ partial def twinType (c : Name) : GM Name := do
   let arms (toHost : Bool) : GM String := do
     let as ← ctors.mapM fun (cn, fs) => do
       let xs := (List.range fs.length).map (s!"x{·}")
-      let vals ← (fs.zip xs).mapM fun ((_, ty, _), x) => do return s!"({← conv toHost ty x})"
+      let vals ← (fs.zip xs).mapM fun ((_, ty, _), x) => do
+        if ty.isConstOf c then return s!"({tw}.{if toHost then "ofCore" else "toCore"} {x})"
+        return s!"({← conv toHost ty x})"
       let (from_, to) := if toHost then (cn, tw ++ .str .anonymous cn.getString!) else (tw ++ .str .anonymous cn.getString!, cn)
       return s!"  | {nameText from_}{String.join (xs.map (" " ++ ·))} => {nameText to}{String.join (vals.map (" " ++ ·))}"
     return "\n".intercalate as

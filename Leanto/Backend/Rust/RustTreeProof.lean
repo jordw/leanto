@@ -40,7 +40,7 @@ theorem var_does (hs : State W c ρ σ) {x y t t'} (hx : c.vars.lookup x = some 
 
 theorem ev_lit (i : Int) : Evals M σ (if i < 0 then .un "-" (num i.natAbs) else num i.natAbs) (.lit i) := by
   split
-  · exact ev_un ev_int (by simp [unop]; omega)
+  · exact ev_un ev_int (by simp [unop, arcNew]; omega)
   · have := ev_int (M := M) (σ := σ) (n := i.natAbs)
     rwa [show ((i.natAbs : Nat) : Int) = i by omega] at this
 /-- What a literal of the operators' own small numbers gives. -/
@@ -243,7 +243,7 @@ theorem not_does {ρ' e x} (hb : W.ok = true) (h : Does W K M ρ' σ boolTy e x)
   intro w hw; cases hw with | not hw =>
   obtain ⟨v, hv, hs⟩ := h _ hw
   obtain ⟨b, e, rfl⟩ := same_boolTy hb hs; cases e
-  exact ⟨_, ev_un hv (by simp [unop]), .bool⟩
+  exact ⟨_, ev_un hv (by simp [unop, arcNew]), .bool⟩
 theorem and_does {a b x y} (hb : W.ok = true) (ha : Does W K M ρ σ boolTy a x)
     (h : DEv K ρ a (.bool true) → Does W K M ρ σ boolTy b y) : Does W K M ρ σ boolTy (.and a b) (.bin "&&" x y) := by
   intro w hw; cases hw with

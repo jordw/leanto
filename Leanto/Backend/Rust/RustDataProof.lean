@@ -109,7 +109,7 @@ theorem tails_look (hW : W.ok = true) (hd : W.data t = some d) (hk : d.kind = .l
 theorem orNot_ev {no x b} (h : Evals M σ x (.bool b)) : Evals M σ (orNot no x) (.bool (b != no)) := by
   cases no
   · simpa [orNot] using h
-  · simpa [orNot] using ev_un h (o := "!") (w := .bool !b) (by simp [unop])
+  · simpa [orNot] using ev_un h (o := "!") (w := .bool !b) (by simp [unop, arcNew])
 theorem null_does (hr : Good W K M r) (hs : State W c ρ σ) {no x} (h : exNull r c e no = some x) (he : DEv K ρ e w) :
     Evals M σ x (.bool (w.isNull != no)) := by
   simp only [exNull, Option.bind_eq_bind, Option.bind_eq_some_iff, hs.data] at h

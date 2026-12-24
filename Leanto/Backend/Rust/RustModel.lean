@@ -90,7 +90,7 @@ def binop (o : String) (a b : Val) : Option Val := do
   | _, _ => Option.none
 
 def unop (o : String) (v : Val) : Option Val :=
-  if o = "&" ∨ o = "*" then .some v
+  if o = "&" ∨ o = "*" ∨ o = arcNew then .some v
   else match v with
   | .bool b => if o = "!" then .some (.bool !b) else Option.none
   | .lit i => if o = "-" then .some (.lit (-i)) else Option.none

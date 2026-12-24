@@ -19,7 +19,7 @@ abbrev Edit := StateM Nat
 def edit {α} (a b : α) : Edit α := modifyGet fun k => (if k == 1 then b else a, k - 1)
 mutual
 partial def bare : RE → Edit RE
-  | .un o e => do if o == "&" || o == "*" then bare e else edit (.un o (← bare e)) (← bare e)
+  | .un o e => do if o == "&" || o == "*" || o == arcNew then bare e else edit (.un o (← bare e)) (← bare e)
   | .method e m [] => do if Model.kept m then bare e else edit (.method (← bare e) m []) (← bare e)
   | .method e m es => return .method (← bare e) (← edit m "head") (← es.mapM bare)
   | .path p => edit (.path p) (.path ("other" :: p))

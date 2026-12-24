@@ -45,6 +45,7 @@ partial def RE.text : RE → String × Nat
   | .int n s => (match s with | none => toString n | some w => s!"{n}u{w}", 12)
   | .chr n => (s!"'{charText '\'' (Char.ofNat n)}'", 12)
   | .str s => (quote s, 12)
+  | .un "std::sync::Arc::new" e => (list arcNew "(" ")" [e.text.1], 12)
   | .un o e => (o ++ paren 11 e.text, 11)
   | .bin o a b =>
     let p := (level o).getD 0
