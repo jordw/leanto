@@ -45,18 +45,30 @@ def addThms (ts : List TheoremVal) (width : Nat := 4) : CoreM Unit := do
 rest on none: a gen audits every theorem it adds, and each rests on those before it, so walking them
 all again each time (`collectAxioms`) is quadratic. -/
 partial def badAxiom (seen : IO.Ref NameHashSet) (n : Name) : CoreM (Option Name) := do
-  if (← seen.get).contains n then return none
-  seen.modify (·.insert n)
-  let env ← getEnv
-  -- of an imported constant, Lean has recorded the axioms
-  if (env.getModuleIdxFor? n).isSome then
-    return (← collectAxioms n).find? (![``propext, ``Classical.choice, ``Quot.sound].contains ·)
-  let some c := env.checked.get.find? n | throwError "no constant {n}"
-  if c matches .axiomInfo _ then return some n
-  let used := c.type.getUsedConstants ++ (c.value? (allowOpaque := true) |>.map (·.getUsedConstants) |>.getD #[]) ++
-    (match c with | .inductInfo v => v.ctors.toArray | _ => #[])
-  for d in used do
-    if let some a ← badAxiom seen d then return some a
-  return none
+  let met ← IO.mkRef #[]
+  let bad ← try walk met n catch e => forget met; throw e
+  if bad.isSome then forget met
+  return bad
+where
+  -- of what was met on the way to a bad axiom, some rests on it: none of it is kept as good
+  forget (met : IO.Ref (Array Name)) : CoreM Unit := do
+    let ns ← met.get
+    seen.modify fun s => ns.foldl (·.erase ·) s
+  walk (met : IO.Ref (Array Name)) (n : Name) : CoreM (Option Name) := do
+    if (← seen.get).contains n then return none
+    -- (kept already, for a type and its constructors name each other)
+    seen.modify (·.insert n)
+    met.modify (·.push n)
+    let env ← getEnv
+    -- of an imported constant, Lean has recorded the axioms
+    if (env.getModuleIdxFor? n).isSome then
+      return (← collectAxioms n).find? (![``propext, ``Classical.choice, ``Quot.sound].contains ·)
+    let some c := env.checked.get.find? n | throwError "no constant {n}"
+    if c matches .axiomInfo _ then return some n
+    let used := c.type.getUsedConstants ++ (c.value? (allowOpaque := true) |>.map (·.getUsedConstants) |>.getD #[]) ++
+      (match c with | .inductInfo v => v.ctors.toArray | _ => #[])
+    for d in used do
+      if let some a ← walk met d then return some a
+    return none
 
 end Leanto.Core.Kernel
