@@ -36,13 +36,21 @@ def specLine (c : FnContract) (s : SpecRef) : String :=
     let via := match s.via with | some v => s!"; through {v}" | none => ""
     s!"{s.status.label}{unres}: {s.name} ({s.file}{via}{kits}{axs})"
 
-/-- The block for a function, one string per line, each starting with two
+/-- What a generated function checks of its arguments, in language `lang`: Python, Ruby and Java test each one. Rust's
+compiler lets no other value in; TypeScript's and Go's do, and nothing in the function looks. -/
+def checksLine (lang : String) : String :=
+  match lang with
+  | "ts" => "checked at the call: nothing; an argument that isn't of its declared type can give a wrong answer"
+  | "go" => "checked at the call: nothing; the compiler checks argument types, but not that an enum is one of its constants or that an interface isn't nil"
+  | _ => "checked at the call: argument types only"
+
+/-- The block for a function in language `lang`, one string per line, each starting with two
 spaces except the header; `[]` when there is no contract. -/
-def contractLinesOf (c : FnContract) (cap : Bool := true)
+def contractLinesOf (lang : String) (c : FnContract) (cap : Bool := true)
     (translation : String := translation ++ "; the proofs are about the Lean definition") : List String := Id.run do
   let mut out := [contractHeader]
   if c.checked.isEmpty then
-    out := out ++ ["  checked at the call: argument types only"]
+    out := out ++ ["  " ++ checksLine lang]
   else
     for a in c.checked do
       let ls := a.langs.toList
@@ -52,7 +60,7 @@ def contractLinesOf (c : FnContract) (cap : Bool := true)
   unless c.notChecked.isEmpty do
     out := out ++ [s!"  not checked at the call (Lean's signature requires it): {"; ".intercalate (c.notChecked.toList.map (s!"`{·}`"))}"]
   unless c.refinedTypes.isEmpty do
-    out := out ++ [s!"  refined argument types (checked by the JSON decoders; a value the host builds itself may not be): {"; ".intercalate c.refinedTypes.toList}"]
+    out := out ++ [s!"  refined argument types (not checked at the call: a value that the host builds may break them): {"; ".intercalate c.refinedTypes.toList}"]
   -- the constraining specs, strongest first, then the specs that only
   -- assume the function
   let constrain := (c.specs.filter (·.position == .result)).map fun s => (s.status.rank, s.name, specLine c s)

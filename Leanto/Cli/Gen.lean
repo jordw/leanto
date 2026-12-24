@@ -72,7 +72,7 @@ structure Kept where
 translation, and its proof, depend only on whether the language has `forms`: targets that agree
 share them, and targets with one `cfgKey` share the kernel's check that the program translates. `stage` holds the target it is at,
 and whether it is past what comes before any language. -/
-def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : List (Name × List String) := [])
+def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : String → List (Name × List String) := fun _ => [])
     (twinOf : List (Name × Name) := []) (twinTypes : List (Name × Name) := [])
     (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String × List Name))) := none) (prove := true) (stage : Option (IO.Ref (Option (Target × Bool))) := none) (kept : Option (IO.Ref Kept) := none) :
     MetaM (List (Nat × List (String × String) × List (String × String × List String))) := do
@@ -87,7 +87,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
       | none => do
         let t0 ← IO.monoMsNow
         progress s!"translating {roots.length} functions (and what they call)..."
-        let st := { ← translateAll roots t.forms with notes }
+        let st ← translateAll roots t.forms
         -- cross-model: omit what a dependency model owns (its file carries
         -- it, exported as its core layer; this file imports that file)
         let env ← getEnv
@@ -139,7 +139,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     if let some r := stage then r.set (some (t, true))
     cores := (t.forms, st, base) :: cores
     checkNameCollisions t st pubRoots twinTypes
-    let st := { st with coreTypes := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2)).getD []).eraseDups.filter st.omitTypes.contains }
+    let st := { st with notes := notes t.code, coreTypes := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2)).getD []).eraseDups.filter st.omitTypes.contains }
     let t2 ← IO.monoMsNow
     if let f :: _ := TypeScript.untwinned st (let (ts, ms) := TypeScript.boundary st pubRoots; TypeScript.coreRenames st pubRoots ts ms) then
       throwError "{f}: its lists can't be converted for the host with a proof (Leanto/Frontend/HostTwin.lean says for which types they can)"
@@ -226,7 +226,7 @@ partial def buildDep (targets : List (Target × System.FilePath)) (o : Opts)
     | .error e => return .error e
   let names ← IO.mkRef []
   match ← run1 twEnv (build (targets.map (·.1)) { o with deps := subDeps, cross := subBuilds }
-      dep.module dRoots [] twinOf twinTypes (names := some names)) with
+      dep.module dRoots (fun _ => []) twinOf twinTypes (names := some names)) with
   | .ok results => return .ok { module := dep.module, model := dep.model, results, names := ← names.get, subs := subBuilds }
   | .error e => return .error e
 
@@ -261,8 +261,8 @@ def translated : IO String := return if ← unchecked
 
 /-- The contract of each of `roots`, from the specs and their proofs, or the exit code. -/
 unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : Leanto.Cli.ContractOptions) :
-    IO (Except UInt32 (List (Name × List String) × List Leanto.Schema.Guarantee)) := do
-  if o.proofs.isEmpty then return .ok ([], [])
+    IO (Except UInt32 ((String → List (Name × List String)) × List Leanto.Schema.Guarantee)) := do
+  if o.proofs.isEmpty then return .ok (fun _ => [], [])
   let mut fns : Array (Name × String) := #[]
   for r in roots do
     let source := match ← run1 env (findDeclarationRanges? r) with
@@ -272,7 +272,6 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
   match ← Leanto.Cli.contractsFor mod fns o with
   | .error c => return .error c
   | .ok (cs, docs) =>
-    let mut out := []
     let mut all := #[]
     let mut guarantees : List Leanto.Schema.Guarantee := []
     let says ← translated
@@ -286,12 +285,11 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
         | .error e => IO.eprintln s!"error: {c.fn}: {e}"; return .error 1
       let c := { c with notChecked := hyps ++ c.notChecked, refinedTypes := types }
       all := all.push c
-      out := out ++ [(c.fn.toName, Leanto.Contract.contractLinesOf c (translation := says))]
     -- the model's folder (`Placement`, or `tests/fixtures/small/Fixtures/Models/B`): the
     -- fix line names its Spec.lean and Proof.lean
     let hint := "/".intercalate ((Leanto.targetModel mod).components.map toString)
     if let some e := Leanto.Cli.requireSpecError all o hint then IO.eprintln e; return .error 1
-    return .ok (out, guarantees)
+    return .ok (fun lang => all.toList.map fun c => (c.fn.toName, Leanto.Contract.contractLinesOf lang c (translation := says)), guarantees)
 
 /-- The inductive types `t` mentions, transitively through constructors'
 field types (a public type with a private field exposes the private type). -/
@@ -378,7 +376,7 @@ def blame (j : Job) (t : Target) (inT : Bool) (e : String) (build : List Name �
 
 /-- The files for each target, proved: now, or before on these exact inputs, whose files are `cached`. -/
 def prove (j : Job) (cache : Option System.FilePath) (cached : Option Cached)
-    (notes : List (Name × List String)) (guarantees : List Leanto.Schema.Guarantee) (kept : IO.Ref Kept) : Step Cached := do
+    (notes : String → List (Name × List String)) (guarantees : List Leanto.Schema.Guarantee) (kept : IO.Ref Kept) : Step Cached := do
   let (env, twinOf, twinTypes) ← orRefuse j.mod (Leanto.Frontend.HostTwin.make j.env j.mod j.roots run1 runCommands)
   let ts := j.targets.map (·.1)
   if let some c := cached then
