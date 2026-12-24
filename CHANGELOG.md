@@ -20,6 +20,56 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 Written at release, from `git log` since the last tag.
 
+## [0.11.0] - 2026-12-24
+
+A type of your own can have fields of its own type, exported functions check
+their arguments in TypeScript and Go too, and `gen` says which functions can
+overflow the stack. Regenerate, and review the diff: generated code changes.
+
+### Breaking
+
+- **TypeScript and Go: an exported function refuses an argument that isn't of its
+  type**, with a `TypeError` in TypeScript and a panic in Go, as Python, Ruby and
+  Java did already. Code that passed such a value and got some answer now stops
+  there: a `number` for a `bigint`, or `undefined` or a missing key for an
+  `Option` (pass `null`). That a right argument gets through is proved; that
+  wrong ones are refused is tested.
+- **The check goes through the whole argument at every call.** For a cart of 1,000
+  items that is about 30 microseconds in TypeScript and 10 in Go. For state that
+  grows and is passed back in at each step it adds up: 16,000 inserts into one
+  map took 22 ms in TypeScript before, and take 3 s. For values that came from
+  the generated code, call the form without the check, which ends in `Core`
+  (`addCore`, `AddCore`). Its lists are the runtime's linked lists.
+- TypeScript and Go files export those `Core` forms: new names, if you export
+  everything from a generated file.
+
+### Added
+
+- **Types with fields of their own type**, in all six languages: rules made of
+  rules (`| and (a b : Rule)`), trees, paths. Functions on them are proved like
+  the others, and `==` works. In Rust such a field is a `std::sync::Arc`. Still
+  refused, by name: a type with a list or an option of itself, types made of each
+  other, indexed ones, and lists or `==` for one that also has a type parameter.
+- **`gen` says which functions aren't loops, and which argument to limit**, in the
+  function's comment and as a note at the end. Such a recursion can overflow the
+  stack, and in Go and Rust that ends the process. It says so too where a value of
+  a type made of itself is checked (TypeScript, Go), converted, or freed (Rust).
+
+### Fixed
+
+- **A model that uses another could be refused** ("the file isn't what was
+  proved") when the call was in a recursive function, or in one that isn't
+  exported, or when the other model had both `f` and `fCore`; in Python, when the
+  function it called was recursive.
+- Go and Java: a loop that goes on with different parts of a value in different
+  branches could be refused, such as one that matches patterns inside of patterns.
+- Rust: a file was refused where a variable or a field had the name of an exported
+  function with lists in its signature.
+- An argument that calls a recursive function, and that an operation uses more
+  than once, is computed once. `max (f a) (f b)` computed each of them twice, at
+  every level of the recursion.
+- When a file isn't what was proved, the message says what to try.
+
 ## [0.10.3] - 2026-12-24
 
 Fixes in the checks around the proofs, and less work for `gen` on a model that
