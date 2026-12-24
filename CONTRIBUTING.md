@@ -28,7 +28,7 @@ tests/fixtures/small/check.sh go               # from the host: one language's c
 | `Leanto/Core/` | the core language: `Core.lean` (syntax, semantics, operations), `Kernel.lean`, `Lib.lean` (`Leanto.Map`, `Leanto.Set` and `Leanto.Key`), and `Strings.lean` |
 | `Leanto/Verification/` | the JS model (`JS.lean`, semantics of the printed JavaScript) and the `ToJS*.lean` proofs: the `*OK` theorems prove the generated code against the core, checked by the kernel |
 | `Leanto/Schema/` | `Schema.lean`: `--emit-schema`'s public interface as JSON |
-| `Leanto/Backend/<Language>/` | one folder per language (`TypeScript`, `Python`, `Ruby`, `Go`, `Java`, `Rust`): its `<Lang>Ops.lean` and `<Lang>Print.lean` (operations and printer), `<Lang>Model.lean` (what the language does), `<Lang>Tree.lean` (the plain tree, and its proof beside it), `<Lang>Read.lean`, `<Lang>File.lean` and `<Lang>Text.lean` (reading a printed file back and proving that it is that tree; Python, Ruby and Java share `Backend/Dyn/`), its shipped runtime sources, and the Lean models of that runtime quoting them verbatim |
+| `Leanto/Backend/<Language>/` | one folder per language (`TypeScript`, `Python`, `Ruby`, `Go`, `Java`, `Rust`): its `<Lang>Ops.lean` and `<Lang>Print.lean` (operations and printer), `<Lang>Model.lean` (what the language does), `<Lang>Tree.lean` (the plain tree, and its proof beside it), `<Lang>Read.lean`, `<Lang>File.lean` and `<Lang>Text.lean` (reading a printed file back and proving that it is that tree; Python, Ruby and Java share `Backend/Dyn/`), its shipped runtime sources, `<L>Rt*.lean` and `<L>Real.lean` (that runtime read from its files, and the proof of what it returns; TypeScript's is `RuntimeProof.lean`), and Lean models of its functions that quote them verbatim |
 | `Leanto/Cli/` | the `leanto` commands: `Main.lean` (dispatch), `Gen.lean` (`leanto gen`; what differs between languages is in `Gen/<Language>.lean`), `ModelsCmd.lean`, `MachinesCmd.lean`, `SchemaCmd.lean`, `Scaffold.lean` (the `leanto init` scaffolding) |
 | `dev/` | the Lake package for everything that is not leanto itself (examples, specs, proofs, `tests/fixtures/small/`); the root package is only `Leanto` and `leanto` |
 | `tests/fixtures/small/` | the compiler's tests: `Samples/`, `Fixtures/`, `Ops.lean`, `Vectors.lean` and `SampleVectors.lean` (Lean's own answers), `Axioms.lean`, `Reject.lean`, and `<lang>/check.sh` for each language |
@@ -38,7 +38,7 @@ tests/fixtures/small/check.sh go               # from the host: one language's c
 | `apps/refund/`, `apps/consent/` | workflows with effects (`Leanto.Step`), and hosts for them |
 | `tests/` | the lanes (`tests/lanes/`), `keys/` (the lane keys), and the smaller suites the lanes run: `lean/`, `host/`, `init/`, `genout/`, `machine/` (the machine checks, their fixtures' projects and the trust and hardening suites), `links/`, `runtime-quotes/`, `workflows/` |
 | `bin/` | `dev` (run anything in the dev container), `test`, `keys` (the lane keys that reuse earlier passes), `bump-version`, and the release scripts |
-| `docs/` | design, findings, limitations and the guides |
+| `docs/` | the guide, and how to release |
 
 ## The bar: `bin/test`
 

@@ -29,10 +29,11 @@ leanto generates code that applications run, often for rules that matter
   that could let a pull request or a dependency tamper with a published
   release.
 
-Proofs cover the Lean, not the translation: a spec proved in Lean holds for
-the generated code only as far as leanto's translation is faithful, which is
-what the conformance tests check. A way to make generated code violate a
-proved spec is therefore always in scope.
+The translation is proved too, down to the text of the file and of its runtime,
+but the proofs rest on a description of each language and on the rest of
+[what is trusted](docs/guide.md#what-is-trusted), which tests check. A way to
+make generated code violate a proved spec, called with arguments of the declared
+types, is therefore always in scope.
 
 ## Running leanto on a project
 

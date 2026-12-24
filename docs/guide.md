@@ -566,9 +566,13 @@ proposed transition specs as invariants.
 ## What is trusted
 
 The translation proofs go from your Lean, through a small core language, to a
-model of each target language. They trust Lean's kernel, and the runtime and
-language to behave as modeled; the project tests the generated code against
-Lean's answers in all six languages to check that.
+model of each target language. They trust Lean's kernel, and the language to
+behave as modeled; the project tests the generated code against Lean's answers
+in all six languages to check that.
+
+The runtime is proved from its own files, in all six languages: the functions
+that generated code calls are read from the text that gen writes, and proved to
+give Lean's answers.
 
 The proofs reach the file. gen reads the text it is about to write back as
 syntax trees, and the kernel compares each function with the one the proofs
@@ -584,10 +588,11 @@ What stays trusted, for each language:
   on the real engine and compare;
 - the reader of the text; the tests compare it with the language's own parser
   (Rust's only through what those random programs do);
-- the runtime's own code. TypeScript's `rt.ts` is read and run as the rest.
-  Python's `rt.py`, Ruby's `rt.rb`, Java's `Rt.java`, Go's `rt/*.go` and Rust's
-  `rt.rs` and `num.rs` are read too, and run by a model of the more that they
-  are written in, which the tests compare with the language as well. Trusted
+- what the runtime is written in. TypeScript's `rt.ts` needs no more than the
+  model above. Python's `rt.py`, Ruby's `rt.rb`, Java's `Rt.java`, Go's
+  `rt/*.go` and Rust's `rt.rs` and `num.rs` use more of their language, so each
+  has a second model (`PyRt.lean`, `RbRt.lean`, `JavaRt.lean`, `GoRt.lean`,
+  `RustRt.lean`), which the tests compare with the language as well. Trusted
   there: that Python's `record` makes a class with those fields, that `refuse`
   raises, what Java's `Array` holds, what Go's `math/big`, `unicode/utf8`,
   atomics and `unsafe` views of bytes do, and what Rust's `num-bigint` and `Arc`

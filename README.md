@@ -213,14 +213,15 @@ Your function is first translated into a small intermediate language: calls,
 branches, loops, records, lists, and about 40 operations on numbers, strings and
 arrays. All six languages share it. In each of them an operation is either a
 built-in operator or a function in the runtime that gen writes next to your
-code, and it is proved, once per language, to give the answer Lean gives.
+code, and it is proved, once per language, to give the answer Lean gives. For
+the runtime, that proof is about the file gen writes, not about a copy of it.
 
 That leaves two things to prove about your function: that the intermediate
 program computes what the Lean function does, and that the text of the file is
 that program.
 
-What you trust is a description, a few hundred lines of Lean per language, of
-what the code leanto writes means when it runs. We test it by running
+What you trust is a description, about a thousand lines of Lean per language, of
+what the code leanto writes, and its runtime, mean when they run. We test it by running
 random programs in the real language and comparing the results with Lean's. The
 guide lists [everything you have to trust](docs/guide.md#what-is-trusted).
 
