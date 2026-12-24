@@ -877,10 +877,11 @@ def encInstance (T : Expr) : MetaM Unit := do
 /-- `enc_instance T`: the encoding of `T`. -/
 elab "enc_instance " id:ident : command => liftTermElabM do encInstance (mkConst (← realizeGlobalConstNoOverloadWithInfo id))
 
-/-- The encodings of the types of `t` that have none, inner types first. -/
-partial def ensureEnc (t : Expr) : MetaM Unit := do
+/-- The encodings of the types of `t` that have none, inner types first. `within`: the types that `t` is a part of. -/
+partial def ensureEnc (t : Expr) (within : List Expr := []) : MetaM Unit := do
   let t ← whnf t
-  for a in ← typeArgs t do ensureEnc a
+  if within.contains t then throwError "a recursive type of your own is not supported yet: {t}"
+  for a in ← typeArgs t do ensureEnc a within
   if (← synthInstance? (mkApp (mkConst ``Enc) t)).isSome then return
   let .const c us := t.getAppFn | throwError "no encoding for{indentExpr t}"
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "no encoding for{indentExpr t}"
@@ -888,9 +889,7 @@ partial def ensureEnc (t : Expr) : MetaM Unit := do
     let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
     forallTelescope (← instantiateForall (cv.instantiateTypeLevelParams us) t.getAppArgs) fun ys _ => do
       for y in ← dataOf cn ys.toList do
-        let yt ← inferType y
-        if yt == t then throwError "a recursive type of your own is not supported yet: {c}"
-        ensureEnc yt
+        ensureEnc (← inferType y) (t :: within)
   encInstance t
 
 /-- Record `t`, and the types its values are made of. -/
@@ -1853,6 +1852,11 @@ def translateAll (fs : List Name) (forms : Bool := true) : MetaM St := do
   let go : M Unit := fs.forM fun f => do
     let t ← inferType (← mkConstWithFreshMVarLevels f)
     forallTelescope t fun xs _ => do
+      for x in xs do
+        let p ← inferType x
+        if ← isProp p then
+          let p := (← ppExpr p).pretty (width := 100000)
+          throwError "`{(← x.fvarId!.getUserName).eraseMacroScopes} : {p}` is a proof, and an exported function can't take one: code in another language has no proof to pass. Export a function without it that tests the condition (`if h : {p} then … else …`) and calls this one with `h`; this one then needs no `@[leanto]`"
       let (st, caps, dyn) ← split xs
       discard <| fnFor f st caps dyn
   let env ← getEnv

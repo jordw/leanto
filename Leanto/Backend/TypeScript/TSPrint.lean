@@ -101,20 +101,20 @@ partial def tsHostType (t : Expr) (mirrors : List Name) : MetaM String := do
     return ← tsType t mirrors
 
 /-- The types of users' own that `t` mentions, after those they mention. -/
-partial def userTypes (t : Expr) (seen : Array Name) : MetaM (Array Name) := do
+partial def userTypes (t : Expr) (seen : Array Name) (within : List Name := []) : MetaM (Array Name) := do
   let t ← whnfR (noId t)
   let mut seen := seen
-  for a in ← typeArgs t do seen ← userTypes a seen
+  for a in ← typeArgs t do seen ← userTypes a seen within
   let some c := t.getAppFn.constName? | return seen
   if c.getRoot ∈ [`Nat, `Int, `String, `Bool, `List, `Array, `Option, `Prod, `Char, `UInt8, `UInt16, `UInt32, `UInt64] ||
-    c == ``Map || c == ``Set || seen.contains c then return seen
+    c == ``Map || c == ``Set || seen.contains c || within.contains c then return seen
   let some (.inductInfo iv) := (← getEnv).find? c | return seen
   for cn in iv.ctors do
     seen ← forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
       let mut s := seen
       for y in ys do
         let yt ← inferType y
-        unless yt.isAppOf c || (← isProp yt) do s ← userTypes yt s
+        unless yt.isAppOf c || (← isProp yt) do s ← userTypes yt s (c :: within)
       return s
   return seen.push c
 
