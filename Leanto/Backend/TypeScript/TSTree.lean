@@ -288,7 +288,8 @@ def stmtS (C : Cx) (T : Ty → Option String) (Γ : List (String × Ty)) (F : Li
   match s with
   | .const x t e => [.const x (value C T (some t) e)]
   | .decl x _ => [.decl x]
-  | .set x e => [.set x (value C T (Γ.lookup x) e)]
+  -- (of a variable whose type isn't known any is as good: a file is compared but for types)
+  | .set x e => [.set x (value C T (some ((Γ.lookup x).getD .nat)) e)]
   | .ret e => [.ret (expr C e)]
   | .cont => if last then [] else [.cont]
   | .block b => inBraces (stmts C T Γ F false b)
