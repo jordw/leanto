@@ -87,6 +87,10 @@ parameter when every call passes a known function (a definition, a lambda, or a 
 leanto specialises a first-order copy for each. An exported function may instead take a function
 parameter of one or two arguments (a callback) and only call it (see "What is trusted").
 
+Your own structures and inductives can have fields of their own type, such as
+`and (a b : Rule)` in a `Rule`. Not supported yet: a type made of itself inside of
+another type (`all (rules : List Rule)`), types made of each other, and indexed ones.
+
 ## Generate: `leanto gen`
 
 ```sh
@@ -616,6 +620,12 @@ big integers have a largest size. Such a call returns nothing wrong: it fails.
 In TypeScript, Python, Ruby and Java a stack overflow is an error that you can
 catch. In Go and Rust it ends the whole process, and neither `recover` nor
 `catch_unwind` stops that, so limit what a user can pass to such a function.
+Its comment in the generated code names the argument to limit, and `gen` prints
+the same as a note.
+
+A value of a type made of itself is as deep as whoever built it made it. Besides
+the functions that go through it, so does the check of an argument in TypeScript
+and Go, and Rust when it frees the value: also after a function that is a loop.
 It also takes for granted that arguments are of the declared types, that a
 function you pass in returns what the Lean one does, and that nothing has
 replaced the language's own functions.

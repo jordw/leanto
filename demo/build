@@ -65,7 +65,7 @@ def sample(path, start, end):
     return textwrap.dedent(m.group(0)).strip("\n")
 samples = [("TypeScript", sample("ts/**/SplitBill.ts", r"/\*\* `split`", r"\Z")), ("Python", sample("py/**/split_bill.py", "def _split_core", r"\Z")),
            ("Ruby", sample("rb/**/split_bill.rb", "# Split", r"def split_host[^\n]*")), ("Go", sample("go/**/splitbill.go", "// SplitCore", r"\Z")),
-           ("Java", sample("java/**/SplitBill.java", r"/\*\* Split", r"\n(?=\}\s*\Z)")), ("Rust", sample("rs/**/split_bill.rs", "/// Split", r"\Z"))]
+           ("Java", sample("java/**/SplitBill.java", r"/\*\*\n +\* Split", r"\n(?=\}\s*\Z)")), ("Rust", sample("rs/**/split_bill.rs", "/// Split", r"\Z"))]
 claims = {
     "billing": "Refunds stay within payments. The app still has to authenticate the customer and serialize concurrent requests.",
     "raft": "At most one leader per term, assuming restarts preserve the term, vote and log. A partition can still prevent progress.",

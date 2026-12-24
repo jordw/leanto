@@ -10,6 +10,7 @@ import Leanto.Cli.Gen.CrossModel
 import Leanto.Cli.Gen.Cache
 import Leanto.Cli.Gen.Files
 import Leanto.Frontend.HostTwin
+import Leanto.Frontend.Deep
 
 /-!
 # `leanto gen <Module> --to <language> --out <dir>`, proved
@@ -139,7 +140,11 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     if let some r := stage then r.set (some (t, true))
     cores := (t.forms, st, base) :: cores
     checkNameCollisions t st pubRoots twinTypes
-    let st := { st with notes := notes t.code, coreTypes := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2)).getD []).eraseDups.filter st.omitTypes.contains }
+    let deep ← Leanto.Frontend.Deep.notes st pubRoots t.code
+    let contract := notes t.code
+    let said := deep.map (fun (r, ls) => (r, ls ++ (match contract.lookup r with | some c => "" :: c | none => []))) ++
+      contract.filter fun (r, _) => (deep.lookup r).isNone
+    let st := { st with notes := said, coreTypes := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2)).getD []).eraseDups.filter st.omitTypes.contains }
     let t2 ← IO.monoMsNow
     if let f :: _ := TypeScript.untwinned st (TypeScript.converted st pubRoots) then
       throwError "{f}: its lists can't be converted for the host with a proof (Leanto/Frontend/HostTwin.lean says for which types they can)"
@@ -481,6 +486,11 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   if let some d := o.certificate then writeCertificate j (← kept.get) dirs d
   if let some (f, text) := schema then writeSchema mod dirs f text
   for line in proved do IO.eprintln line
+  -- (from the text, so that it is the same when the proof is the cache's)
+  let deep := (files.head?.toList.flatMap fun fs => fs.flatMap fun (_, text) => Leanto.Frontend.Deep.said text).eraseDups
+  unless deep.isEmpty do
+    IO.eprintln s!"note: not every function is a loop, and a deep recursion overflows the stack (docs/guide.md, \"What is trusted\"): limit what a user can pass"
+    for s in deep do IO.eprintln s!"note: {s}"
   IO.println (wrote mod o)
 
 /-- The options after the targets: `gen`'s, and those of the languages `ts`. -/

@@ -53,7 +53,12 @@ export function splitCore(cents: bigint, people: bigint): rt.List<bigint> {
   return { head: share, tail: splitCore(rt.natSub(cents, share), rt.natSub(people, 1n)) };
 }
 
-/** Split `cents` between `people`. Each pays an equal part of what is left. */
+/**
+ * Split `cents` between `people`. Each pays an equal part of what is left.
+ *
+ * Not a loop: `split` calls itself as deep as `people` makes it.
+ * Limit what a user can pass: a stack overflow is an error.
+ */
 export function split(cents: bigint, people: bigint): readonly bigint[] {
   if (!rt.isNat(cents)) {
     return rt.refused("split: cents", "a bigint, not negative", cents);
@@ -83,7 +88,11 @@ def _split_core(cents: int, people: int) -> rt.List[int]:
 
 
 def split(cents: int, people: int) -> tuple[int, ...]:
-    """Split `cents` between `people`. Each pays an equal part of what is left."""
+    """Split `cents` between `people`. Each pays an equal part of what is left.
+
+    Not a loop: `split` calls itself as deep as `people` makes it.
+    Limit what a user can pass: a stack overflow is an error.
+    """
     if type(cents) is not int or cents < 0:
         raise rt.refused("split: cents", "an int, not negative", cents)
     if type(people) is not int or people < 0:
@@ -102,6 +111,9 @@ def _split_host(x0: int, x1: int) -> tuple[int, ...]:
 
 ```ruby
 # Split `cents` between `people`. Each pays an equal part of what is left.
+#
+# Not a loop: `split` calls itself as deep as `people` makes it.
+# Limit what a user can pass: a stack overflow is an error.
 def unchecked_split(cents, people)
   return nil if people == 0
 
@@ -110,6 +122,9 @@ def unchecked_split(cents, people)
 end
 
 # Split `cents` between `people`. Each pays an equal part of what is left.
+#
+# Not a loop: `split` calls itself as deep as `people` makes it.
+# Limit what a user can pass: a stack overflow is an error.
 def split(cents, people)
   Rt.nat(cents, "cents")
   Rt.nat(people, "people")
@@ -137,6 +152,9 @@ func SplitCore(cents rt.Nat, people rt.Nat) *rt.List[rt.Nat] {
 }
 
 // Split `cents` between `people`. Each pays an equal part of what is left.
+//
+// Not a loop: `split` calls itself as deep as `people` makes it.
+// Limit what a user can pass: a stack overflow ends the process.
 func Split(cents rt.Nat, people rt.Nat) []rt.Nat {
 	return splitHost(cents, people)
 }
@@ -152,7 +170,12 @@ func splitHost(x0 rt.Nat, x1 rt.Nat) []rt.Nat {
 <summary>Java</summary>
 
 ```java
-/** Split `cents` between `people`. Each pays an equal part of what is left. */
+/**
+ * Split `cents` between `people`. Each pays an equal part of what is left.
+ *
+ * Not a loop: `split` calls itself as deep as `people` makes it.
+ * Limit what a user can pass: a stack overflow is an error.
+ */
 public static List<BigInteger> split(BigInteger cents, BigInteger people) {
   if (Rt.badNat(cents)) throw Rt.refused("split: cents", "a number, not negative", cents);
   if (Rt.badNat(people)) throw Rt.refused("split: people", "a number, not negative", people);
@@ -179,6 +202,9 @@ private static Rt.Array<BigInteger> splitHost(BigInteger x0, BigInteger x1) {
 
 ```rust
 /// Split `cents` between `people`. Each pays an equal part of what is left.
+///
+/// Not a loop: `split` calls itself as deep as `people` makes it.
+/// Limit what a user can pass: a stack overflow ends the process.
 pub fn split_core(cents: &Nat, people: &Nat) -> rt::List<Nat> {
     if *people == 0 {
         return rt::List::new();
@@ -240,7 +266,8 @@ guide lists [everything you have to trust](docs/guide.md#what-is-trusted).
 Functions that take values and return values: arithmetic, strings, lists,
 options, and your own structures and enums. Use recursion or a fold instead of
 a `for` loop, and [`Leanto.Map` and `Leanto.Set`](Leanto/Core/Lib.lean) for
-collections. Recursive data types of your own aren't supported yet.
+collections. A type can have fields of its own type, such as a rule made of
+rules; one with a list of itself isn't supported yet.
 
 I/O, concurrency and authentication stay in your application, with its tests.
 leanto can prove that a refund never exceeds the balance it was given, but not
