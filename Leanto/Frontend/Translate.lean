@@ -403,8 +403,10 @@ def eqOfRec (t : Name) (iv : InductiveVal) : MetaM Unit := do
       return (cn, ← ys.toList.zipIdx.mapM fun (y, i) => do return (data.contains i, (← inferType y).isConstOf t))
   let arms := ctors.map fun (cn, fs) =>
     let xs (x : String) := String.join (fs.zipIdx.map fun ((d, _), i) => if d then s!" {x}{i}" else " _")
+    -- (nested to the right, as the constructor's own theorem has them)
+    let rec all : List String → String | [] => "true" | [q] => q | q :: qs => s!"({q} && {all qs})"
     let eqs := fs.zipIdx.filterMap fun ((d, own), i) => if !d then none else some (if own then s!"{n} a{i} b{i}" else s!"decide (a{i} = b{i})")
-    s!"  | _root_.{cn}{xs "a"}, _root_.{cn}{xs "b"} => {if eqs.isEmpty then "true" else " && ".intercalate eqs}\n"
+    s!"  | _root_.{cn}{xs "a"}, _root_.{cn}{xs "b"} => {all eqs}\n"
   let rest := if ctors.length > 1 then "  | _, _ => false\n" else ""
   let run (s : String) : MetaM Unit := do
     match Parser.runParserCategory (← getEnv) `command s "<leanto equality>" with
@@ -1034,6 +1036,33 @@ def modelMachinery (env : Environment) (f : Name) : MetaM Bool := do
     return (← isInstance f) || (← isMatcher f) || isAuxRecursor env f ||
       isNoConfusion env f || f.hasMacroScopes || f.isInternalDetail
 
+/-- The arguments that `f` is given by its calls of itself. -/
+partial def ownCalls (f : String) : E → List (List E)
+  | .call g ts => (if g == f then [ts] else []) ++ ts.flatMap (ownCalls f)
+  | .let_ _ a b => ownCalls f a ++ ownCalls f b
+  | .con _ _ ts | .prim _ ts => ts.flatMap (ownCalls f)
+  | .host g ts => ownCalls f g ++ ts.flatMap (ownCalls f)
+  | .case _ s arms => ownCalls f s ++ arms.flatMap fun (_, b) => ownCalls f b
+  | .field _ _ s => ownCalls f s
+  | _ => []
+
+/-- The arguments `ys` of a recursive function that say how deep it goes: the one that Lean's own recursion is on, or else those
+that each of its calls of itself changes. `app`: the call with those arguments, `g`: its name. -/
+def deepIn (f : Name) (app : Expr) (ys : Array Expr) (g : String) (params : List String) (code : E) : MetaM (List Nat) := do
+  let on := (Elab.Structural.eqnInfoExt.find? (← getEnv) f).bind fun i => app.getAppArgs[i.recArgPos]?.bind (ys.idxOf? ·)
+  if let some i := on then return [i]
+  let calls := ownCalls g code
+  return (List.range ys.size).filter fun i => calls.all fun ts => match ts[i]?, params[i]? with
+    | some (.var x), some p => x != p
+    | _, _ => true
+
+/-- A type of a user's own with fields of its own type. -/
+def ownRecursive (t : Expr) : MetaM Bool := do
+  let some c := (← whnf t).getAppFn.constName? | return false
+  let env ← getEnv
+  if [`Init, `Std, `Lean, `Leanto].contains (((env.getModuleIdxFor? c).bind fun i => env.header.moduleNames[i.toNat]?).getD .anonymous).getRoot then return false
+  return env.find? c matches some (.inductInfo { isRec := true, .. })
+
 mutual
 partial def gen (ρ : Ctx) (e : Expr) : M E := do
   let e := ← zeta (norm (← instantiateMVars e))
@@ -1400,14 +1429,16 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     -- host stack per element (overflows around 100k in generated code).
     -- Tail-recursive shapes already become loops in every printer;
     -- refuse the rest here, by name, instead of crashing at runtime.
-    -- (Recursion over a user's own inductive is left alone: its depth
-    -- is the value's depth, not a list length.)
+    -- (Recursion over a user's own inductive is left alone, whatever else
+    -- the function takes: its depth is the value's depth, not a list
+    -- length, and gen names the argument, Deep.lean.)
     -- library/test code is exempt (its recursion is trusted and
     -- bounded by construction); user modules are checked
     let libraryModule := ["Init.", "Std.", "Leanto.Map", "Leanto.Set", "Leanto.Key", "Leanto.Core.Loop",
       "Leanto.Core.AsOp", "Small.Test",
       "List.", "Array.", "String.", "Nat.", "Int.", "Char.", "Bool.", "Option.", "Except."].any (fun p => f.toString.startsWith p)
-    if nonTailCall g code true && !libraryModule && sig.1.any (fun t => match t with | .arr _ => true | .data l => l.startsWith "List<" | _ => false) then
+    if nonTailCall g code true && !libraryModule && sig.1.any (fun t => match t with | .arr _ => true | .data l => l.startsWith "List<" | _ => false) &&
+        !(← (← deepIn f app (caps ++ ys) g (capNames ++ yNames).toList code).anyM fun i => do ownRecursive (← inferType (caps ++ ys)[i]!)) then
       throwError "{f}: recursive call not in tail position (grows the stack per element; generated code would overflow around 100,000 elements{if hasHostCall rhs then "; and a loop from the last element would call a function passed in as a parameter in another order than Lean's" else ""}): rewrite as a fold (`List.foldl (·+·) 0 xs`, `Array.foldl`), or make the recursion tail-recursive with an accumulator" 
     let eqnFinal ← match eqnOverride with
       | some e => pure e
@@ -1903,9 +1934,14 @@ def withLimit (n : Nat) (x : MetaM α) : MetaM α :=
 def translateAll (fs : List Name) (forms : Bool := true) : MetaM St := do
   let go : M Unit := fs.forM fun f => do
     let t ← inferType (← mkConstWithFreshMVarLevels f)
-    forallTelescope t fun xs _ => do
+    forallTelescope t fun xs out => do
+      let indexed (t : Expr) : M Unit := do
+        let some c := (← whnf t).getAppFn.constName? | return
+        if let some (.inductInfo iv) := (← getEnv).find? c then if iv.numIndices > 0 && !(← isProp t) then throwError "a type with an index is not supported yet: {c}. A parameter, the same in every constructor, is"
+      indexed out
       for x in xs do
         let p ← inferType x
+        indexed p
         if ← isProp p then
           let p := (← ppExpr p).pretty (width := 100000)
           throwError "`{(← x.fvarId!.getUserName).eraseMacroScopes} : {p}` is a proof, and an exported function can't take one: code in another language has no proof to pass. Export a function without it that tests the condition (`if h : {p} then … else …`) and calls this one with `h`; this one then needs no `@[leanto]`"

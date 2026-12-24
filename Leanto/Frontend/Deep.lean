@@ -7,21 +7,21 @@ argument makes it, and the engine's stack ends somewhere: in Go and Rust that en
 that the host calls whether it gets to one, and which argument to limit.
 
 An argument of a type made of itself is gone through before the function starts, or after it: by what checks it (TypeScript, Go), by
-what converts it (a type with a host twin), or by what frees it (Rust).
+what converts it (a type with a host twin, a result too), or by what frees it (Rust, where that holds for what a loop builds too).
 -/
 open Lean Meta Leanto.Core
 
 namespace Leanto.Frontend.Deep
 
-/-- The arguments that `f` is given by its calls of itself, in order. -/
-partial def ownCalls (f : String) : E → List (List E)
-  | .call g ts => (if g == f then [ts] else []) ++ ts.flatMap (ownCalls f)
-  | .let_ _ a b => ownCalls f a ++ ownCalls f b
-  | .con _ _ ts | .prim _ ts => ts.flatMap (ownCalls f)
-  | .host g ts => ownCalls f g ++ ts.flatMap (ownCalls f)
-  | .case _ s arms => ownCalls f s ++ arms.flatMap fun (_, b) => ownCalls f b
-  | .field _ _ s => ownCalls f s
-  | _ => []
+/-- A call of `f` whose result something is still to be done with. -/
+partial def deeper (f : String) (last : Bool) : E → Bool
+  | .call g ts => (g == f && !last) || ts.any (deeper f false)
+  | .let_ _ a b => deeper f false a || deeper f last b
+  | .case _ s arms => deeper f false s || arms.any fun (_, b) => deeper f last b
+  | .con _ _ ts | .prim _ ts => ts.any (deeper f false)
+  | .host g ts => deeper f false g || ts.any (deeper f false)
+  | .field _ _ s => deeper f false s
+  | _ => false
 
 /-- A map and a set are balanced trees, and a merge sort halves its list: these go no deeper than the logarithm of the size. -/
 def shallow (f : Name) : Bool := f == ``List.mergeSort || [`Leanto.Map, `Leanto.Set, `Leanto.Key].any (·.isPrefixOf f)
@@ -38,18 +38,13 @@ def says (group : List Fn) (fn : Fn) : MetaM (Option String) := do
   let short (n : Name) : String := n.eraseMacroScopes.getString!
   if group.length > 1 then
     return some s!"{quoted ((← group.mapM headOf).map short).eraseDups} call each other as deep as their arguments make them"
-  unless nonTailCall fn.name fn.code true do return none
+  unless deeper fn.name true fn.code do return none
   let args ← lambdaTelescope fn.lean fun ys b => do
     let names ← ys.toList.mapM fun y => return short (← y.fvarId!.getUserName)
-    -- the argument that Lean's own recursion is on, or else those that change
-    let on := (Elab.Structural.eqnInfoExt.find? (← getEnv) f).bind fun i => b.getAppArgs[i.recArgPos]?.bind (ys.idxOf? ·)
-    match on with
-    | some i => return [names[i]!]
-    | none =>
-      let calls := ownCalls fn.name fn.code
-      return (names.zip fn.params).zipIdx.filterMap fun ((n, p), i) => if calls.any (fun ts => !(ts[i]? matches some (.var _)) || ts[i]?.any fun t => match t with | .var x => x != p | _ => true) then some n else none
+    return (← deepIn f b ys fn.name fn.params fn.code).filterMap (names[·]?)
   let what := match f with | .str (.str t "small") "eq" => s!"`{short t}`'s equality" | _ => s!"`{short f}`"
-  return some s!"{what} calls itself as deep as {quoted args} make{if args.length == 1 then "s" else ""} it"
+  if args.isEmpty then return some s!"{what} calls itself as deep as its arguments make it"
+  return some s!"{what} calls itself as deep as its {quoted args} make{if args.length == 1 then "s" else ""} it"
 
 /-- The types made of themselves, not the library's, that a value of type `t` can have inside of it. -/
 partial def nestedIn (t : Expr) (seen : List Name := []) : MetaM (List Name) := do
@@ -63,16 +58,36 @@ partial def nestedIn (t : Expr) (seen : List Name := []) : MetaM (List Name) := 
     for k in iv.ctors do seen ← nestedIn (← getConstInfo k).type seen
   return seen
 
-/-- What goes through a whole argument of `r`, besides what `r` does with it: `own` says that already. -/
-def around (st : St) (r : Name) (p lang : String) (own : Option String) : MetaM (List String) := do
+/-- Those of `nestedIn` that have fields of their own type. -/
+def recursiveIn (t : Expr) : MetaM (List Name) := do
   let env ← getEnv
-  forallTelescope (← getConstInfo r).type fun xs _ => xs.toList.filterMapM fun x => do
-    let n := (← x.fvarId!.getUserName).eraseMacroScopes.getString!
-    let within := (← nestedIn (← inferType x)).filter fun t => env.find? t matches some (.inductInfo { isRec := true, .. })
-    let converts := (st.twins.lookup p).isSome && within.any st.twinTypes.contains
-    let what := (if converts then ["converts"] else []) ++ (if lang == "ts" || lang == "go" then ["checks"] else if lang == "rs" then ["frees"] else [])
-    if within.isEmpty || what.isEmpty || own.any (fun s => (s.splitOn s!"`{n}`").length > 1) then return none
-    return some s!"what {" and ".intercalate what} `{n}` calls itself as deep as `{n}` goes"
+  return (← nestedIn t).filter fun t => env.find? t matches some (.inductInfo { isRec := true, .. })
+
+/-- What goes through whole values besides the functions: an argument of `r` that is checked, converted or freed, a result that is
+converted, and in Rust the values that a loop builds, which are freed. `own`: what is said of `r` already; `reached`: the functions
+that it gets to. -/
+def around (st : St) (r : Name) (p lang : String) (own : Option String) (reached : List Fn) : MetaM (List String) := do
+  let me := r.eraseMacroScopes.getString!
+  let twin := (st.twins.lookup p).isSome
+  let (args, out) ← forallTelescope (← getConstInfo r).type fun xs t => do
+    let args ← xs.toList.filterMapM fun x => do
+      let n := (← x.fvarId!.getUserName).eraseMacroScopes.getString!
+      let within ← recursiveIn (← inferType x)
+      let what := (if twin && within.any st.twinTypes.contains then ["converts"] else []) ++
+        (if lang == "ts" || lang == "go" then ["checks"] else if lang == "rs" then ["frees"] else [])
+      if within.isEmpty || what.isEmpty || own.any (fun s => (s.splitOn s!"`{n}`").length > 1) then return none
+      return some (within, s!"what {" and ".intercalate what} `{n}` of `{me}` calls itself as deep as `{n}` goes")
+    let out ← recursiveIn t
+    return (args, if twin && out.any st.twinTypes.contains then [s!"what converts the result of `{me}` calls itself as deep as the result goes"] else [])
+  let built ← if lang != "rs" then pure [] else reached.filterMapM fun fn => do
+    unless fn.recursive do return none
+    lambdaTelescope fn.lean fun ys b => do
+      let ts := (← recursiveIn (← inferType b)) ++ (← ys.toList.flatMapM fun y => do recursiveIn (← inferType y))
+      -- (what the host passes is said already)
+      let some t := ts.find? fun t => !args.any (·.1.contains t) | return none
+      let some f := b.getAppFn.constName? | return none
+      return some s!"what frees a `{t.getString!}` that `{f.eraseMacroScopes.getString!}` has calls itself as deep as the `{t.getString!}` goes"
+  return args.map (·.2) ++ out ++ built.eraseDups
 
 /-- For each of `roots` that gets to such a function, the lines that its comment has. -/
 def notes (st : St) (roots : List Name) (lang : String) : MetaM (List (Name × List String)) := do
@@ -89,7 +104,7 @@ def notes (st : St) (roots : List Name) (lang : String) : MetaM (List (Name × L
     while !next.isEmpty do
       next := (next.flatMap (graph.getD · [])).eraseDups.filter (!seen.contains ·)
       seen := seen ++ next
-    let found := (seen.filterMap (deep[·]?) ++ (← around st r p lang deep[p]?)).eraseDups
+    let found := (seen.filterMap (deep[·]?) ++ (← around st r p lang deep[p]? (st.fns.toList.filter (seen.contains ·.name)))).eraseDups
     if found.isEmpty then return none
     return some (r, found.map (s!"Not a loop: {·}.") ++ [s!"Limit what a user can pass: a stack overflow {ends}."])
 

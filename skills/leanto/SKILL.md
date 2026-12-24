@@ -132,8 +132,9 @@ Take pricing: the app must never charge more after a discount.
    generated comments, plus the unconditional translation proof), what
    remains proposed (drafts in `proposals/`, checked but not approved and
    absent from generated contracts), and what the host must ensure
-   (effects, argument validity beyond the generated checks, and anything
-   the spec assumed).
+   (effects, a limit on the arguments that `gen`'s notes name for recursion
+   that isn't a loop, argument validity beyond the generated checks, and
+   anything the spec assumed).
 
 ## Expected values come from Lean
 

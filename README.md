@@ -56,7 +56,7 @@ export function splitCore(cents: bigint, people: bigint): rt.List<bigint> {
 /**
  * Split `cents` between `people`. Each pays an equal part of what is left.
  *
- * Not a loop: `split` calls itself as deep as `people` makes it.
+ * Not a loop: `split` calls itself as deep as its `people` makes it.
  * Limit what a user can pass: a stack overflow is an error.
  */
 export function split(cents: bigint, people: bigint): readonly bigint[] {
@@ -90,7 +90,7 @@ def _split_core(cents: int, people: int) -> rt.List[int]:
 def split(cents: int, people: int) -> tuple[int, ...]:
     """Split `cents` between `people`. Each pays an equal part of what is left.
 
-    Not a loop: `split` calls itself as deep as `people` makes it.
+    Not a loop: `split` calls itself as deep as its `people` makes it.
     Limit what a user can pass: a stack overflow is an error.
     """
     if type(cents) is not int or cents < 0:
@@ -112,7 +112,7 @@ def _split_host(x0: int, x1: int) -> tuple[int, ...]:
 ```ruby
 # Split `cents` between `people`. Each pays an equal part of what is left.
 #
-# Not a loop: `split` calls itself as deep as `people` makes it.
+# Not a loop: `split` calls itself as deep as its `people` makes it.
 # Limit what a user can pass: a stack overflow is an error.
 def unchecked_split(cents, people)
   return nil if people == 0
@@ -123,7 +123,7 @@ end
 
 # Split `cents` between `people`. Each pays an equal part of what is left.
 #
-# Not a loop: `split` calls itself as deep as `people` makes it.
+# Not a loop: `split` calls itself as deep as its `people` makes it.
 # Limit what a user can pass: a stack overflow is an error.
 def split(cents, people)
   Rt.nat(cents, "cents")
@@ -153,7 +153,7 @@ func SplitCore(cents rt.Nat, people rt.Nat) *rt.List[rt.Nat] {
 
 // Split `cents` between `people`. Each pays an equal part of what is left.
 //
-// Not a loop: `split` calls itself as deep as `people` makes it.
+// Not a loop: `split` calls itself as deep as its `people` makes it.
 // Limit what a user can pass: a stack overflow ends the process.
 func Split(cents rt.Nat, people rt.Nat) []rt.Nat {
 	return splitHost(cents, people)
@@ -173,7 +173,7 @@ func splitHost(x0 rt.Nat, x1 rt.Nat) []rt.Nat {
 /**
  * Split `cents` between `people`. Each pays an equal part of what is left.
  *
- * Not a loop: `split` calls itself as deep as `people` makes it.
+ * Not a loop: `split` calls itself as deep as its `people` makes it.
  * Limit what a user can pass: a stack overflow is an error.
  */
 public static List<BigInteger> split(BigInteger cents, BigInteger people) {
@@ -203,7 +203,7 @@ private static Rt.Array<BigInteger> splitHost(BigInteger x0, BigInteger x1) {
 ```rust
 /// Split `cents` between `people`. Each pays an equal part of what is left.
 ///
-/// Not a loop: `split` calls itself as deep as `people` makes it.
+/// Not a loop: `split` calls itself as deep as its `people` makes it.
 /// Limit what a user can pass: a stack overflow ends the process.
 pub fn split_core(cents: &Nat, people: &Nat) -> rt::List<Nat> {
     if *people == 0 {

@@ -147,7 +147,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     let st := { st with notes := said, coreTypes := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2)).getD []).eraseDups.filter st.omitTypes.contains }
     let t2 ← IO.monoMsNow
     if let f :: _ := TypeScript.untwinned st (TypeScript.converted st pubRoots) then
-      throwError "{f}: its lists can't be converted for the host with a proof (Leanto/Frontend/HostTwin.lean says for which types they can)"
+      throwError "{f}: its lists can't be converted for the host with a proof. That isn't supported yet for lists inside of a type that has both a type parameter and fields of its own type: write the type out for the parameter that you use, or keep the list outside of it"
     let i := (ts.findIdx? (·.code == t.code)).getD 0
     let m := mod.components.map (·.toString)
     let env ← getEnv
@@ -184,7 +184,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     let not := not ++ (pubRoots.filter fun r => !(pub.any (·.1 == r.toString))).map (s!"{·}, which isn't exported")
     -- a function that isn't as the proofs say is no code to hand out
     unless not.isEmpty && (t.leavesOutTwins || thms.length == roots.length) do
-      throwError "the file isn't what was proved: {", ".intercalate not}"
+      throwError "the file isn't what was proved: {", ".intercalate not}. Nothing was written. This is a limit or a bug of leanto's, not a mistake in your Lean: a smaller function, or another name for one that is also a variable's or a field's, can get past it. Please report it, with the function"
     if let some k := kept then k.modify fun k => { k with theorems := k.theorems ++ [(t.code, thms)] }
     let thms ← TypeScript.proveLang t.lang t.ok t.suffix (t.cfg st) base st roots (key := t.cfgKey)
     smallLog s!"proved to {t.name} in {(← IO.monoMsNow) - t3} ms"

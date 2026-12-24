@@ -5,7 +5,7 @@ code, prove things about it and test against it.
 
 ## Set up: `leanto init`
 
-`init.sh` (README, "Using it in your own project") installs Lean if needed and
+`init.sh` (README, "Add it to your project") installs Lean if needed and
 runs `leanto init` in your repository. It creates a Lean project next to your
 code and wires generation into your build:
 
@@ -89,7 +89,11 @@ parameter of one or two arguments (a callback) and only call it (see "What is tr
 
 Your own structures and inductives can have fields of their own type, such as
 `and (a b : Rule)` in a `Rule`. Not supported yet: a type made of itself inside of
-another type (`all (rules : List Rule)`), types made of each other, and indexed ones.
+another type (`all (rules : List Rule)`), types made of each other, indexed ones, and, for
+one with a type parameter, lists inside of it and `==`.
+
+A call that you write twice runs twice in the generated code, where Lean may share it: in a recursive
+function, bind it with `let` (`let d := depth l; if d < 3 then d else 3`), or the time doubles with each level.
 
 ## Generate: `leanto gen`
 
@@ -620,12 +624,12 @@ big integers have a largest size. Such a call returns nothing wrong: it fails.
 In TypeScript, Python, Ruby and Java a stack overflow is an error that you can
 catch. In Go and Rust it ends the whole process, and neither `recover` nor
 `catch_unwind` stops that, so limit what a user can pass to such a function.
-Its comment in the generated code names the argument to limit, and `gen` prints
-the same as a note.
+Its comment in the generated code says so and names the argument to limit, and
+`gen` prints the same as a note.
 
 A value of a type made of itself is as deep as whoever built it made it. Besides
 the functions that go through it, so does the check of an argument in TypeScript
-and Go, and Rust when it frees the value: also after a function that is a loop.
+and Go, and Rust when it frees the value, one that a loop built inside too.
 It also takes for granted that arguments are of the declared types, that a
 function you pass in returns what the Lean one does, and that nothing has
 replaced the language's own functions.
@@ -638,9 +642,11 @@ is no character). Rust's compiler leaves none. That a right argument gets
 through is proved; that every wrong one is refused is tested. Not looked at: the
 order and the sizes in a `Map` or `Set` that you built yourself, instead of with
 the runtime's functions, the elements of Go's `rt.Chars`, and a Go function that is nil.
-Looking takes time with the size of the argument, so TypeScript also exports
+Looking goes through the whole argument at every call: 10,000 calls that each
+pass a map of 10,000 entries look at 100 million, and a value whose parts are
+shared is gone through once for each way to them. So TypeScript also exports
 each function without its checks, as `<name>Core`, and Go does for those that
-check. It is what another model's code calls, and its lists are linked lists.
+check. Use it for state that came from the generated code itself. It is what another model's code calls, and its lists are linked lists.
 
 In Go, code of yours that changes a slice after passing it in, or after getting
 it back, isn't covered.

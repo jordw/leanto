@@ -129,7 +129,7 @@ the end of its log and the log's path.
   TypeScript from `Examples/*.lean` and `apps/billing` into `.lake/pagesgen`,
   builds the pages and runs `demo/check` (each page's script type-checks with
   `tsc` against the generated code; every built page's scripts parse and run
-  against a stub DOM; README.md's Cart example is what leanto writes). In
+  against a stub DOM; README.md's bill example is what leanto writes). In
   `slow.yml` it uploads the generated tree as the `gen` artifact that
   `pages.yml` builds the site from, on a `slow.yml` run on `main`. A push
   that changes only the site reuses the last passing run's TypeScript and
