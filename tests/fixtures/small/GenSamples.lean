@@ -20,7 +20,7 @@ elab "#gen " t:ident m:ident : command => do
     | .error e => throwError "{e}"
   setEnv twEnv
   liftTermElabM do
-    let [(_, files, pub)] ← build [t] { deps := ← computeDeps mod roots } mod roots [] twinOf twinTypes | throwError "expected one language"
+    let [(_, files, pub)] ← build [t] { deps := ← computeDeps mod roots } mod roots (twinOf := twinOf) (twinTypes := twinTypes) | throwError "expected one language"
     unless !files.isEmpty && pub.length == roots.length do throwError "{roots.length} functions, but {pub.length} are exported"
   setEnv env
 

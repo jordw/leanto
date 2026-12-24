@@ -22,7 +22,7 @@ elab "#imports" : command => do
     | .ok r => pure r
     | .error e => throwError "{e}"
   setEnv twEnv
-  let genA (b : DepBuild) : TermElabM Unit := do discard <| build [Leanto.Cli.Gen.java] { deps, cross := [b] } mod roots [] twinOf twinTypes
+  let genA (b : DepBuild) : TermElabM Unit := do discard <| build [Leanto.Cli.Gen.java] { deps, cross := [b] } mod roots (twinOf := twinOf) (twinTypes := twinTypes)
   let refused (what : String) (b : DepBuild) : CommandElabM Unit := liftTermElabM <| withoutModifyingEnv do
     let ok ← try genA b; pure true catch e =>
       unless ((← e.toMessageData.toString).splitOn "the file isn't what was proved").length > 1 do throw e
