@@ -607,11 +607,15 @@ What stays trusted, for each language:
 
 The theorem is about calls that finish within the engine's limits. Recursion
 that isn't a loop can overflow the stack when it goes deep, and strings and
-BigInts have a largest size; the engine then throws, and returns nothing wrong.
+big integers have a largest size. Such a call returns nothing wrong: it fails.
+In TypeScript, Python, Ruby and Java a stack overflow is an error that you can
+catch. In Go and Rust it ends the whole process, and neither `recover` nor
+`catch_unwind` stops that, so limit what a user can pass to such a function.
 It also takes for granted that arguments are of the declared types, that a
 function you pass in returns what the Lean one does, and that nothing has
 replaced the language's own functions. An exported function checks most
-arguments (TypeScript's doesn't); that such a check refuses everything it
+arguments (TypeScript's doesn't, and Go's doesn't look for an enum that is none
+of its constants or an interface that is nil); that such a check refuses everything it
 should is tested, not proved. In Go, code of yours that changes a slice after
 passing it in, or after getting it back, isn't covered.
 
