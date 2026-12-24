@@ -257,7 +257,7 @@ def unchecked : IO Bool := return (← IO.getEnv "LEANTO_KERNEL") == some "skip"
 /-- What the contract says about the code itself. -/
 def translated : IO String := return if ← unchecked
   then "NOT checked by Lean's kernel (LEANTO_KERNEL=skip); generate this file again without it"
-  else "proved, from the Lean definition to this code; the runtime's operations are tested against Lean"
+  else "proved, from the Lean definition to this code and the runtime functions that it calls"
 
 /-- The contract of each of `roots`, from the specs and their proofs, or the exit code. -/
 unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : Leanto.Cli.ContractOptions) :

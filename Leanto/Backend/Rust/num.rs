@@ -1,5 +1,5 @@
 //! `Nat` and `Int`.
-//! `Leanto/Runtime/Rust.lean` transcribes it and proves it.
+//! `Leanto/Backend/Rust/RustReal.lean` proves what these functions return, as they are read from this file.
 use num_bigint::{BigInt, BigUint};
 use num_integer::Integer;
 use num_traits::{Signed, ToPrimitive};

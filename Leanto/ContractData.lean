@@ -138,7 +138,7 @@ structure FnContract where
   deriving Inhabited, BEq, Repr
 
 /-- The translation line's default (`gen` passes its own). -/
-def translation : String := "tested against Lean (conformance vectors)"
+def translation : String := "proved by leanto gen, from the Lean definition to the code"
 
 /-- The function's own status: the strongest among the specs that constrain
 it (`position = result`); `none` when there are none. A spec that only assumes the function does not count. -/

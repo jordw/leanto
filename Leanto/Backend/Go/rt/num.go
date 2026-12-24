@@ -1,5 +1,5 @@
-// Lean's Nat and Int. Leanto/Runtime/Go.lean quotes this code, where
-// Leanto/Runtime/Go.lean and GoStd.lean transcribe and prove it.
+// Lean's Nat and Int. Leanto/Backend/Go/GoReal.lean proves what these functions
+// return, as they are read from this file.
 
 package rt
 
