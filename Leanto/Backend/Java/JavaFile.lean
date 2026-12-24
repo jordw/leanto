@@ -278,6 +278,8 @@ def Env.name (E : Env) (y : String) (x : X) (c : String) (t : T) : Ex Env := do
 partial def leaves (ss : List S) : Bool := match ss.getLast? with
   | some (.ret _) | some .cont => true | some (.ifS _ a b) => leaves a && leaves b | some (.block b) => leaves b
   | some (.switch _ cs d) => cs.all (fun c => leaves c.2.2) && d.all leaves | _ => false
+/-- What is known after branches `bs`: one that leaves changes nothing for what is after it. -/
+def Env.pastAll (E : Env) (bs : List (List S)) : Env := E.past (bs.filter (!leaves ·)).flatten
 /-- The statements of a method that returns an `r`. -/
 partial def stmts (E : Env) (r : T) : List S → Ex (List S)
   | [] => return []
@@ -307,7 +309,7 @@ partial def stmts (E : Env) (r : T) : List S → Ex (List S)
       let (x, _) ← expr E e
       let n ← E.record c
       return (.isA x [n] none, ← E.name y x n (E.type c))
-    let after := E.past (a ++ a')
+    let after := E.pastAll [a, a']
     match q with
     | .isA e [c] (some y) => do
       let (q, E') ← test e c y
@@ -329,7 +331,7 @@ partial def stmts (E : Env) (r : T) : List S → Ex (List S)
       let E' ← match y, ns with | some y, [(c, n)] => E.name y x n (E.type c) | some y, _ => throw s!"the variable {y}" | none, _ => pure E
       return (ns.map (X.cls ·.2), none, ← stmts E' r b)
     let d' ← d.mapM (stmts E r)
-    return .switch (.cast "there" x) cs' d' :: (← stmts (E.past (cs.flatMap (·.2.2) ++ d.getD [])) r b)
+    return .switch (.cast "there" x) cs' d' :: (← stmts (E.pastAll (d.getD [] :: cs.map (·.2.2))) r b)
   | _ => throw "a statement"
 
 /-! ## A file -/

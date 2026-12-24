@@ -488,7 +488,8 @@ def sts : Nat → List (String × String × Ty) → Ty → Go
     | .block a :: b => do some (sequence (← sts n N t c false a) (← sts n N t (c.past (.block a)) last b))
     | .ifS q a [] :: b => written c do
       let s ← test (ex n) (sts n N t) c q a []
-      let more ← rest' (c.past (.ifS q a [])) fun c =>
+      -- (what `a` sets is no other value after it, if `a` leaves)
+      let more ← rest' (if TypeScript.leaves a then c else c.past (.ifS q a [])) fun c =>
         if TypeScript.leaves a then assuming (ex n) (sts n N t) c last [(false, q)] b else sts n N t c last b
       pure (s :: more)
     | .ifS q a a' :: b => written c do

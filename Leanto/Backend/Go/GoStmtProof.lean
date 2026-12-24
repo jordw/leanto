@@ -338,11 +338,12 @@ theorem decl_ok (hgo : GoOk W N K M T go) {q} {a : List JS} {a' more : Code} (hx
 
 /-- `if`, where what is after it is known to be so as `hm` says. -/
 theorem if_ok (hq : ∀ c t e, Quiet (r c false t e)) (hr : Good W K M r) (hgo : GoOk W N K M T go) {q : JE} {a a' : List JS} {a2 : Code} (hs : At W N c ρ σ)
-    (hd : DSs K ρ (.ifS q a a' :: b) o) (hb : DEv K ρ q (.bool false) → Right W N K M T c false a' ρ a2) {more : Cx → Option Code}
-    (hm : ∀ {l tt o1 ρ' ss}, more { c.past (.ifS q a a') with taken := l } = some ss → DEv K ρ q (.bool tt) → DSs K ρ (if tt then a else a') o1 → o1 = .next ρ' →
-      Right W N K M T { c.past (.ifS q a a') with taken := l } last b (Verification.pop ρ ρ') ss) (h : written c (do
+    (hd : DSs K ρ (.ifS q a a' :: b) o) (hb : DEv K ρ q (.bool false) → Right W N K M T c false a' ρ a2) {more : Cx → Option Code} {cp : Cx}
+    (hR : ∀ {tt o1}, DEv K ρ q (.bool tt) → DSs K ρ (if tt then a else a') o1 → Rest c cp ρ (.ifS q a a') (if tt then a else a') o1 b)
+    (hm : ∀ {l tt o1 ρ' ss}, more { cp with taken := l } = some ss → DEv K ρ q (.bool tt) → DSs K ρ (if tt then a else a') o1 → o1 = .next ρ' →
+      Right W N K M T { cp with taken := l } last b (Verification.pop ρ ρ') ss) (h : written c (do
       let s ← test r go c q a a2
-      let ss ← rest' (c.past (.ifS q a a')) more
+      let ss ← rest' cp more
       pure (s :: ss)) = some ss) :
     ∃ r, Gives (stmts · M σ ss) r ∧ Ok W T last c (sets (.ifS q a a' :: b)) (giving · (.ifS q a a' :: b)) ρ σ o r := by
   obtain ⟨b0, o1, hsel, hD, hj⟩ := sub_inv (s := .ifS q a a') trivial hd
@@ -353,7 +354,7 @@ theorem if_ok (hq : ∀ c t e, Quiet (r c false t e)) (hr : Good W K M r) (hgo :
   obtain ⟨ss1, h2, h⟩ := rest_bind h
   obtain ⟨rfl, rfl⟩ := pure_eq.1 h
   obtain ⟨σ', r, st, h3, h4⟩ := test_ok (o := o1) hq hr hgo h1 (fun e => by subst e; exact fun σ hs => hb hv σ o1 hs (by simpa using hD)) hs (fun _ h => h) hv hD
-  obtain ⟨r, h5, h6⟩ := sub_ok (last := last) (more := ss1) (hs.more st.more) (.ifS hv) hj ⟨r, gives_one h3, h4⟩ fun ρ' e _ => (hm h2 hv hD e).wide st.taken
+  obtain ⟨r, h5, h6⟩ := sub_ok' (last := last) (more := ss1) (hs.more st.more) (.ifS hv) hj ⟨r, gives_one h3, h4⟩ (hR hv hD) fun ρ' e _ => (hm h2 hv hD e).wide fun y hy => st.taken y ((hR hv hD).taken ▸ hy)
   exact ⟨σ', r, st, h5, h6⟩
 
 /-! ## All of them -/
@@ -397,10 +398,20 @@ theorem sts_ok (hM : World W K M) : ∀ n, GoOk W N K M T (sts n N T)
       cases hb with | block =>
       exact sequence_ok hs .block hj (hgo _ _ _ _ _ h1 _ _ hs hD) fun _ _ _ => hgo _ _ _ _ _ h2
     · rename_i q a b
-      refine if_ok hq hr hgo hs hd (fun _ => right_nil) (fun {l tt o1 ρ' ss} h hv hD e => ?_) h
-      dsimp only at h
+      refine if_ok hq hr hgo hs hd (fun _ => right_nil) (cp := if TypeScript.leaves a then c else c.past (.ifS q a [])) (fun {tt o1} hv hD => ?_)
+        (fun {l tt o1 ρ' ss} h hv hD e => ?_) h
+      · split
+        · rename_i hl
+          refine ⟨fun ρ' e => ?_, ?_, ?_, rfl⟩
+          · cases tt with
+            | true => exact absurd e (no_next (by simpa using hD) hl)
+            | false => exact ⟨rfl, rfl, rfl, rfl, fun _ h => h, fun _ _ h => .inl h, fun _ h => ⟨h, fun _ _ => nofun⟩, fun _ h => ⟨h, fun _ _ => nofun⟩⟩
+          · exact ⟨fun _ _ h => h, fun _ _ _ _ h _ => h, fun x _ h => h.imp id fun h => (giving_tail h).elim (fun h => absurd h.2 (by simp [giving1, giving])) id⟩
+          · exact ⟨fun _ _ h => h, fun _ _ _ _ h _ => h, fun x _ h => h⟩
+        · exact .past (.ifS hv)
       split at h
       · rename_i hl
+        simp only [hl, if_true] at h ⊢
         cases tt with
         | true => exact absurd e (no_next (by simpa using hD) hl)
         | false =>
@@ -409,10 +420,12 @@ theorem sts_ok (hM : World W K M) : ∀ n, GoOk W N K M T (sts n N T)
           have : Verification.pop ρ ρ = ρ := by simp [Verification.pop]
           rw [this]
           exact assuming_ok hq hr hgo h fun p hp => by simp at hp; subst hp; exact hv
-      · exact hgo _ _ _ _ _ h
+      · rename_i hl
+        simp only [hl, Bool.false_eq_true, if_false] at h ⊢
+        exact hgo _ _ _ _ _ h
     · rename_i q a a' b _
       obtain ⟨a2, h1, h⟩ := of_written h
-      refine if_ok hq hr hgo hs hd (fun hv => assuming_ok hq hr hgo h1 fun p hp => by simp at hp; subst hp; exact hv) (fun h _ _ _ => hgo _ _ _ _ _ h) h
+      refine if_ok hq hr hgo hs hd (fun hv => assuming_ok hq hr hgo h1 fun p hp => by simp at hp; subst hp; exact hv) (fun hv _ => .past (.ifS hv)) (fun h _ _ _ => hgo _ _ _ _ _ h) h
     · exact written_ok h hs fun ss s' h => switch_ok hq hr hgo h hs (fun _ h => h) hd
 
 end Leanto.Backend.Go.Tree

@@ -141,10 +141,17 @@ theorem past_under {s : JS} : Under c (c.past s) ρ (sets (s :: rest)) (giving �
 omit [JHost] in
 theorem past_under' {s : JS} : Under c (c.past s) ρ (sets (s :: rest)) (fun _ => false) fun _ => false :=
   { past_under with unset := fun x hx h => .inl (past_unset hx (.inl (h.elim id nofun))) }
+/-- What is known in `cr` still is, after `b0`, which `s` came to. -/
+structure Rest (c cr : Cx) (ρ : JEnv) (s : JS) (b0 : List JS) (o1 : Verification.Out) (rest : List JS) : Prop where
+  less : ∀ ρ', o1 = .next ρ' → Less c cr (sets b0) (giving · b0)
+  under : Under c cr ρ (sets (s :: rest)) (giving · (s :: rest)) (giving · rest)
+  under' : Under c cr ρ (sets (s :: rest)) (fun _ => false) fun _ => false
+  taken : cr.taken = c.taken
+theorem Rest.past {s : JS} {b0 : List JS} {o1} (hb : DSel K ρ s b0) : Rest c (c.past s) ρ s b0 o1 rest := ⟨fun _ _ => past_less hb, past_under, past_under', rfl⟩
 /-- `s`, in a scope of its own in the proved tree, and `rest`. -/
-theorem sub_ok {s : JS} {b0 : List JS} {o1} {more : Code} (hs : At W N c ρ σ) (hb : DSel K ρ s b0) (hj : Joins K ρ rest o1 o)
-    (hf : ∃ r, Gives (stmts · M σ a) r ∧ Ok W T false c (sets b0) (giving · b0) ρ σ o1 r)
-    (hm : ∀ ρ', o1 = .next ρ' → (Verification.pop ρ ρ').map (·.1) = ρ.map (·.1) → Right W N K M T (c.past s) last rest (Verification.pop ρ ρ') more) :
+theorem sub_ok' {s : JS} {b0 : List JS} {o1} {more : Code} (hs : At W N c ρ σ) (hb : DSel K ρ s b0) (hj : Joins K ρ rest o1 o)
+    (hf : ∃ r, Gives (stmts · M σ a) r ∧ Ok W T false c (sets b0) (giving · b0) ρ σ o1 r) (hR : Rest c cr ρ s b0 o1 rest)
+    (hm : ∀ ρ', o1 = .next ρ' → (Verification.pop ρ ρ').map (·.1) = ρ.map (·.1) → Right W N K M T cr last rest (Verification.pop ρ ρ') more) :
     ∃ r, Gives (stmts · M σ (a ++ more)) r ∧ Ok W T last c (sets (s :: rest)) (giving · (s :: rest)) ρ σ o r := by
   have sub : ∀ x ∈ sets b0, x ∈ sets (s :: rest) := fun x hx => by
     simp only [sets, List.mem_append]; exact .inl (dsel_sets hb x hx)
@@ -158,9 +165,13 @@ theorem sub_ok {s : JS} {b0 : List JS} {o1} {more : Code} (hs : At W N c ρ σ) 
   | next h' =>
     cases h2 with | next h2 =>
     have h3 := h2.popJ
-    obtain ⟨r, h4, h5⟩ := hm _ rfl (jpop h2.ext h2.once).1 _ _ (h3.at hs (jpop h2.ext h2.once).1 (past_less hb)) h'
-    refine ⟨r, gives_app h1 h4, h3.ok h5 past_under past_under' (fun x _ => sub x) fun x _ hx => ?_⟩
+    obtain ⟨r, h4, h5⟩ := hm _ rfl (jpop h2.ext h2.once).1 _ _ (h3.at hs (jpop h2.ext h2.once).1 (hR.less _ rfl)) h'
+    refine ⟨r, gives_app h1 h4, h3.ok h5 hR.under hR.under' (fun x _ => sub x) fun x _ hx => ?_⟩
     simp only [sets, List.mem_append]; exact .inr hx
+theorem sub_ok {s : JS} {b0 : List JS} {o1} {more : Code} (hs : At W N c ρ σ) (hb : DSel K ρ s b0) (hj : Joins K ρ rest o1 o)
+    (hf : ∃ r, Gives (stmts · M σ a) r ∧ Ok W T false c (sets b0) (giving · b0) ρ σ o1 r)
+    (hm : ∀ ρ', o1 = .next ρ' → (Verification.pop ρ ρ').map (·.1) = ρ.map (·.1) → Right W N K M T (c.past s) last rest (Verification.pop ρ ρ') more) :
+    ∃ r, Gives (stmts · M σ (a ++ more)) r ∧ Ok W T last c (sets (s :: rest)) (giving · (s :: rest)) ρ σ o r := sub_ok' hs hb hj hf (.past hb) hm
 theorem right_nil : Right W N K M T c last [] ρ [] := fun _ _ hs hd => by
   cases hd; exact ⟨_, gives_nil, .next (.refl hs fun _ h => by simp [giving] at h)⟩
 theorem sequence_ok {s : JS} {b0 : List JS} {o1} {more : Code} (hs : At W N c ρ σ) (hb : DSel K ρ s b0) (hj : Joins K ρ rest o1 o)
