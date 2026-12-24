@@ -22,7 +22,7 @@ namespace Leanto.Host
 open Lean System
 
 /-- leanto's version (as in lakefile.toml). -/
-def version : String := "0.10.2"
+def version : String := "0.10.3"
 
 /-- The Lean release leanto is written against (as in lean-toolchain). -/
 def leanVersion : String := "4.36.0"

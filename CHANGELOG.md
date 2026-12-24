@@ -20,6 +20,34 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 Written at release, from `git log` since the last tag.
 
+## [0.10.3] - 2026-12-24
+
+Fixes in the checks around the proofs, and less work for `gen` on a model that
+uses another. In generated files only a comment in Ruby changes.
+
+### Changed
+
+- **`gen` of a model that uses another no longer proves the other by itself.**
+  What it uses of it is proved as part of its own files, as before, so that was
+  time for nothing, and it was spent even when the result came from the cache.
+  A change to the other model's generated files is still refused.
+
+### Fixed
+
+- **Ruby: the comment of an `unchecked_...` method said that it checks the
+  argument types.** It checks nothing, and says so.
+- The audit of axioms could miss a bad axiom that it had already reported, when
+  asked about a second theorem. `gen` stops at the first, so nothing was
+  accepted that shouldn't have been.
+- Go and Rust: `gen` refuses some text in a generated file that it used to take
+  without looking (in Go's enum constants; `_` as a value in Rust). It never
+  wrote such text.
+
+### Tests
+
+- leanto's reader of Rust is compared with `syn`, the parser that Rust's macros
+  use. The other five already were compared with a parser that isn't leanto's.
+
 ## [0.10.2] - 2026-12-24
 
 The runtime that ships with generated code is proved from its own files in all
