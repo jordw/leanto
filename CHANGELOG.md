@@ -18,6 +18,37 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## Unreleased
 
+## [0.12.1] - 2026-12-25
+
+Fixes a check that TypeScript could skip. If you generate more than one model to
+TypeScript, regenerate all of them: only the text of the types' marks changes, in
+the calls of `rt.made` and `rt.asked`. Code that was right in the other languages
+is the same.
+
+### Fixed
+
+- **TypeScript: a value of another model's type could go unchecked.** If two models
+  each had a type of the same name in a namespace of the same name
+  (`Domain.State`), one took a value that the other had returned as its own, so a
+  negative number could reach a `Nat`. A type is now known by its module too.
+- **Rust: a constructor with the name of another model's type** (`item` where a used
+  model has the type `Item`) gave code that didn't compile, though gen said that it
+  was proved, or was refused, in a type made of itself. In Ruby and Java it is
+  still refused.
+- Java: gen overflowed its stack on a type that never has a value of its parameter,
+  such as `inductive T (α) | node (kids : List (T α)) | leaf`.
+- A leanto binary that isn't of the same sources as the leanto that the project was
+  built with is refused, with what to run. It gave a missing `.olean`, a feature
+  that isn't supported or a type mismatch in the kernel.
+- A `match` on the constructor of an array (`⟨xs⟩`) is refused with what to write
+  instead.
+
+### Documentation
+
+- How to call the generated code in each language, and how to write a value of each
+  type: [the guide](docs/guide.md#call-the-generated-code).
+- Rust 1.88 or later is needed, as it was for 0.12.0.
+
 ## [0.12.0] - 2026-12-25
 
 Types can be made of themselves in more ways, `for` works over lists and arrays,

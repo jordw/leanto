@@ -473,7 +473,7 @@ These limits don't apply to your proofs, which can use all of Lean.
 From your application's root:
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.12.0/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.12.1/init.sh | sh
 ```
 
 or, from a local checkout of leanto:
@@ -606,7 +606,7 @@ generated text, and the change has to be refused.
 
 This can go wrong. Up to 0.11.1, a type of your own named `Pair` could be
 mistaken for Lean's built-in pair, and the generated code gave wrong answers with
-its proofs checked. 0.12.0 [refuses it](CHANGELOG.md#0120---2026-12-25).
+its proofs checked. Since 0.12 leanto [refuses it](CHANGELOG.md#0120---2026-12-25).
 
 The guide has [the full list](docs/guide.md#what-is-trusted). If generated code
 ever gives a different answer from Lean, please report it with the "Wrong output"
