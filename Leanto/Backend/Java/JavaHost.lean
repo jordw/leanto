@@ -17,11 +17,27 @@ attribute [local instance] javaLang javaDy javaHold
 /-! ## The checks -/
 
 def isBad (qs : List X) (q : X) : Bool := match orAll qs with | some p => sameX p q | none => false
+/-- The class that Java casts to, of a `Boolean` or of a record. -/
+def classed (W : W) (t : Ty) : Option String :=
+  if t = boolTy then some "Boolean" else (W.data t).bind fun d => if d.shape = .struct then some d.base else none
+/-- `((C) (Object) e)` -/
+def casted (c : String) (e : X) : X := .cast c (.cast "Object" e)
+/-- The checks of `e`, seen as of its class. -/
+def castBad (W : W) (deep : Bool) (e : X) (t : Ty) (q : X) : Option String → Bool
+  | some c => isBad (bad W 100 eachs deep false (casted c e) t) q || isBad (bad W 100 eachs deep true (casted c e) t) q
+  | none => false
+/-- The check of the elements of an array, each seen as of its class. -/
+def elemsBad (W : W) (e : X) (q : X) (u : Ty) : Option String → Bool
+  | some c => match orAll (bad W 100 eachs.tail true true (casted c (.id "each")) u) with
+    | some p => sameX (rt "badArray" [e, .obj "lambda" [("each", p)]]) q
+    | none => false
+  | none => false
 /-- What is done with an argument, or with a record's field, before it is used: its check, where a field may be of one of the record's
 type parameters; what Java does with one that is declared a number or a boolean; and a list of the host's is made an array. -/
 def badArg (W : W) (deep : Bool) (e : X) (t : Ty) : S → Bool
   | .ifS q _ [] => isBad (bad W 100 eachs deep false e t) q || isBad (bad W 100 eachs deep true e t) q || isBad (bad W 100 eachs false false e t) q ||
-    match boxOf W t with | some b => isBad (bad W 100 eachs deep false (.cast b (.cast "Object" e)) t) q | none => false
+    castBad W deep e t q (boxOf W t) || castBad W deep e t q (classed W t) ||
+    match t with | .arr u => elemsBad W e q u ((boxOf W u).or (classed W u)) | _ => false
   | .run q => (match prim t with | some (p, _) => sameX q (.call (.id p) [e]) | none => false) || (match t with | .arr _ => sameX q (.call (.id "Rt.Array.copyOf") [e]) | _ => false)
   | _ => false
 /-- That of a record's field. -/
@@ -49,6 +65,16 @@ def taken (fns : List Fun) (cs : List Cls) : List String := builtins ++ (fns.map
 
 variable [JHost] {W : W} {M : Module}
 omit [JHost] in
+theorem classed_is (hW : W.okTypes = true) {t w v c} (h : classed W t = some c) (hv : Same W t w v) : Model.cast c v = some v := by
+  unfold classed at h; split at h
+  · rename_i e; cases h; obtain ⟨b, _, rfl⟩ := same_bool hW (e ▸ hv); rfl
+  · obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.1 h
+    split at h <;> cases h
+    rename_i hs
+    obtain ⟨_, _, _, _, _, _, _, rfl⟩ := same_struct hW hv hd hs
+    exact cast_cls
+
+omit [JHost] in
 theorem arg_ok {R} (hE : Env0 W R M) {deep e t s} {σ : Dyn.Env} {w v} (h : badArg W deep e t s = true) (hc : Free σ) (hx : Evals M σ e v) (hv : Same W t w v) : Gives (stmt · M σ s) (.next σ) := by
   have args : EvalsL M σ [e] [v] := evl_cons hx (not_dots hx) evl_nil
   have no : ∀ {deep box x q}, Evals M σ x v → isBad (bad W 100 eachs deep box x t) q = true → Evals M σ q (.bool false) := fun hx hq =>
@@ -56,12 +82,39 @@ theorem arg_ok {R} (hE : Env0 W R M) {deep e t s} {σ : Dyn.Env} {w v} (h : badA
   unfold badArg at h; split at h
   · refine check_if ?_
     simp only [Bool.or_eq_true] at h
-    rcases h with ((h | h) | h) | h
+    have seen : ∀ {deep q c}, (∀ b, c = some b → Model.cast b v = some v) → castBad W deep e t q c = true → Evals M σ q (.bool false) := by
+      intro deep q c hc' h
+      unfold castBad at h; split at h
+      · rename_i b
+        have hx' : Evals M σ (casted b e) v := ev_cast (ev_cast hx (w := v) (cast_object v)) (hc' b rfl)
+        rcases Bool.or_eq_true_iff.1 h with h | h <;> exact no hx' h
+      · cases h
+    rcases h with ((((h | h) | h) | h) | h) | h
     · exact no hx h
     · exact no hx h
     · exact no hx h
+    · exact seen (fun b hb => box_is hE.types hb hv) h
+    · exact seen (fun b hb => classed_is hE.types hb hv) h
     · split at h
-      · rename_i b hb; exact no (ev_cast (ev_cast hx (w := v) (cast_object v)) (box_is hE.types hb hv)) h
+      · rename_i u
+        unfold elemsBad at h; split at h
+        · rename_i c hcl
+          split at h
+          case h_2 => cases h
+          rename_i p hp
+          rw [← sameX_eq h]
+          obtain ⟨js, vs, _, rfl, sv⟩ := same_arr hv
+          refine ev_with hx (show Dy.parts ("Rt." ++ "badArray") (.tup vs) = some vs from rfl)
+            (maps_all (f := fun _ => .bool false) fun a ha => ?_) (show (bools? _).bind _ = _ by rw [no_any, Option.bind_some]; simp only [no_any']; rfl)
+          obtain ⟨_, s⟩ := alls_mem sv a ha
+          have cast : Model.cast c a = some a := by
+            rcases Option.or_eq_some_iff.1 hcl with h | ⟨_, h⟩
+            · exact box_is hE.types h s
+            · exact classed_is hE.types h s
+          have each : Evals M (("each", a) :: σ) (casted c (.id "each")) a :=
+            ev_cast (ev_cast (ev_var look_cons_eq (same_held s)) (w := a) (cast_object a)) cast
+          exact all_no hp (bad_no hE (fun _ h => List.mem_of_mem_tail h) (free_each (by decide) hc) each s)
+        · cases h
       · cases h
   · simp only [Bool.or_eq_true] at h
     rcases h with h | h
@@ -95,7 +148,9 @@ theorem Known'.at {fns cs} (h : Known' W fns cs) (fs) : Known' (W.names fs) fns 
       intro ys deep box x t
       have : bad (W.names fs) n ys true true = bad W n ys true true := by funext x t; exact ih _ _ _ _ _
       unfold bad; simp only [ih, this]; rfl
-  have e' : badArg (W.names fs) = badArg W := by funext deep x t s; unfold badArg; simp only [e]; rfl
+  have c : castBad (W.names fs) = castBad W := by funext deep x t q c; unfold castBad; cases c <;> simp only [e]
+  have el : elemsBad (W.names fs) = elemsBad W := by funext x q u c; unfold elemsBad; cases c <;> simp only [e]
+  have e' : badArg (W.names fs) = badArg W := by funext deep x t s; unfold badArg; rw [c, el]; simp only [e]; rfl
   have := h.classes
   unfold classesOk classOk badField at this ⊢; rw [e']; exact this
 omit [JHost] in

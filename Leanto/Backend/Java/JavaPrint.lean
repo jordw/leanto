@@ -426,14 +426,39 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) 
   -- a type with parameters is written once: a field is checked if every use of the type asks the same
   let all := st.types.toList.filter (·.lean.isAppOf c)
   let open_ ← Dyn.Tree.ofParams c
+  -- the types that a cast from `Object` to is checked by Java, so that a check can ask it
+  let castable (t : Ty) : Bool := match t with
+    | .nat | .int | .str | .char | .u _ => true
+    | .data l => l == "Bool" || (data.lookup l).any fun d => d.kind == .user && d.shape == .struct && d.args.isEmpty
+    | _ => false
+  let cast (t : Ty) (x : String) : String := s!"(({text data true t}) (Object) {x})"
   let checked (k i : Nat) (f ty : String) : Option (Text × String) :=
     let deep := deep && !open_ k i
-    let cs := all.map fun t => do
-      let (_, fs) ← t.ctors[k]?; let (_, t) ← fs[i]?
+    -- the check of the field as a use of the type has it
+    let plain (t : Ty) : Option (Text × String) :=
       -- a field of one of the type's parameters is what the uses say it is
       let q := check data deep false 0 f t
-      if params.contains ty && q.any (·.1.1 != s!"{f} == null") then check data deep false 0 s!"(({text data true t}) (Object) {f})" t else q
-    match cs with | a :: r => if r.all (· == a) then a else none | [] => none
+      if params.contains ty && q.any (·.1.1 != s!"{f} == null") then check data deep false 0 (cast t f) t else q
+    -- the same, asking also what only a cast or a walk of an array's elements can tell
+    let closer (t : Ty) : Option (Text × String) :=
+      if !open_ k i then
+        if params.contains ty && castable t then (check data deep true 0 (cast t f) t).orElse fun _ => plain t else plain t
+      else match t with
+        -- where the field's type is made of the type's parameters, only the elements of an array are asked about, each as what
+        -- it is said to be
+        | .arr u =>
+          if !castable u then plain t else
+          match check data true true 1 (cast u "each") u with
+          | some (b, w) => some ((s!"Rt.badArray({f}, each -> {b.1})", 12), s!"an array of: {w}")
+          | none => plain t
+        | _ => plain t
+    -- one check for all the uses, or none
+    let agreed (of : Ty → Option (Text × String)) : Option (Text × String) :=
+      let cs := all.map fun t => do
+        let (_, fs) ← t.ctors[k]?; let (_, t) ← fs[i]?
+        of t
+      match cs with | a :: r => if r.all (· == a) then a else none | [] => none
+    (agreed closer).orElse fun _ => agreed plain
   let body (k : Nat) (n shown impl vis : String) (cn : Name) : MetaM (List String) := do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
       let ts ← (← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then javaHostType m false mirrors (← inferType y) else javaType m false (← inferType y) mirrors

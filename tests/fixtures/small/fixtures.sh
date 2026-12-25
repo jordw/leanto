@@ -15,6 +15,7 @@ dev_build leanto tests.fixtures.small.Fixtures.Negative tests.fixtures.small.Fix
 gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); }
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
+dev_build tests.fixtures.small.Fixtures.RecursiveElements tests.fixtures.small.Fixtures.RecursiveElementsCheck.Answers
 # each gen does all six languages at once (the shared proofs once); the chain
 # into one directory per language keeps its order, Names runs beside it
 # Negative then Pricing then Negative again into one directory (a
@@ -91,6 +92,7 @@ models: a chain of three, and types that only a function's inside has: java | ba
 models: a chain of three, and types that only a function's inside has: rs | bash tests/fixtures/small/Fixtures/Models/chain-check.sh "$out" rs
 models: a function with the name of an import | bash tests/fixtures/small/Fixtures/Models/clash-check.sh "$out"
 Rust: the crate's name, by the module's and by --crate-name | bash tests/fixtures/small/Fixtures/CrateName-check.sh "$out"
+Java: what is in a type made of itself, with a type parameter | bash tests/fixtures/small/Fixtures/RecursiveElements-check.sh "$out"
 nested options, built by a host | bash tests/fixtures/small/Fixtures/host-run.sh nested_option tests.fixtures.small.Fixtures.NestedOptionCheck.Answers "$root/tests/fixtures/small/Fixtures/NestedOptionCheck/host" "$out/gen" NestedOption_
 recursive types, built by a host | bash tests/fixtures/small/Fixtures/host-run.sh recursive_types tests.fixtures.small.Fixtures.RecursiveTypesCheck.Answers "$root/tests/fixtures/small/Fixtures/RecursiveTypesCheck/host" "$out/gen" RecursiveTypes_
 types inside of lists, arrays and options of themselves, and made of each other, built by a host | bash tests/fixtures/small/Fixtures/host-run.sh nested_types tests.fixtures.small.Fixtures.NestedTypesCheck.Answers "$root/tests/fixtures/small/Fixtures/NestedTypesCheck/host" "$out/gen" NestedTypes_
