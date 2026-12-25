@@ -14,7 +14,7 @@ namespace Leanto.Backend.Go
 open Lean (Name)
 
 /-- The oldest Go generated code builds with (its go.mod's `go` line). -/
-def goVersion : String := "1.23"
+def goVersion : String := "1.24"
 
 /-- `s` with every character but letters, digits and `_` replaced by `_`. -/
 def sanitize (s : String) : String :=

@@ -333,6 +333,9 @@ def callee (M : Module) (ρ : Env) (f : X) : Callee :=
   | .mem e f => .method e f
   | _ => .bad
 
+/-- What `rt.asked` is given: a type's name, a value, and a function of the module. -/
+def asksOf : List X → Option (X × X × String) | [k, e, .id g] => some (k, e, g) | _ => none
+
 mutual
 def eval (n : Nat) (M : Module) (ρ : Env) (e : X) : Res Val :=
   match n with
@@ -360,7 +363,15 @@ def eval (n : Nat) (M : Module) (ρ : Env) (e : X) : Res Val :=
     | .idx e i => (eval n M ρ e).bind fun v => (eval n M ρ i).bind fun w => element v w
     | .dots _ => .none
     | .call f es => match callee M ρ f with
-      | .rt f => (evals n M ρ es).bind fun vs => call n { M with own := M.rt, rt := [], files := [] } f vs
+      | .rt f => if (find M.rt f).isSome then (evals n M ρ es).bind fun vs => call n { M with own := M.rt, rt := [], files := [] } f vs
+        -- `rt.made(v, …)` gives `v`
+        else if f = "made" then (evals n M ρ es).bind fun vs => .of vs.head?
+        -- `rt.asked(k, e, is)`: `is(e)`, or `true` with no question. So it is `true` where `is(e)` is, and what else it gives isn't said
+        else if f = "asked" then match asksOf es with
+          | some (k, e, g) => if (ρ.lookup g).isSome then .none else
+            (eval n M ρ k).bind fun _ => (eval n M ρ e).bind fun v => (call n M g [v]).bind fun | .bool true => .ok (.bool true) | _ => .none
+          | none => .none
+        else .none
       | .other F f => (evals n M ρ es).bind fun vs => if F.exports.contains f then call n { M with own := F.own, files := F.files } f vs else .none
       | .own f => (evals n M ρ es).bind fun vs => call n M f vs
       | .global f => (evals n M ρ es).bind fun vs => global f vs

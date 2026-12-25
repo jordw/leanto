@@ -161,12 +161,15 @@ const is = (f, args, w) => {
 };
 const host = (n: bigint) => n * n + 1n;
 function twice(a: bigint): bigint { return a + a; }
+function few(a: number): boolean { return a < 1000; }
 const other = { twice };"#
 
 /-- The function of the host: `host` in `start`. -/
 def host : Nat → List Val → Option Val | 0, [.big n] => some (.big (n * n + 1)) | _, _ => none
 /-- A function that the chosen ones call: as one of this file, and as one of another (`other` in `start`). -/
 def twice : String := "function twice(a: bigint): bigint { return a + a; }"
+/-- One that `rt.asked` asks. -/
+def fewer : String := "function few(a: number): boolean { return a < 1000; }"
 /-- The bodies of functions that take the branches of the model that the random ones don't. They have types, which node leaves out. -/
 def chosen : List String := [
   "return h(a);",
@@ -180,7 +183,9 @@ def chosen : List String := [
   "return other.twice(b) - a;",
   "return xs[0]!;",
   "return xs.slice(1, Number(1180591620717411303424n));",
-  "const ys = [c, 1].slice(0, 2); ys.push(2); return ys;"]
+  "const ys = [c, 1].slice(0, 2); ys.push(2); return ys;",
+  "return rt.made(o, [\"\", \"O\"]);",
+  "return rt.asked(\"N\", c, few);"]
 /-- The branches of the model that nothing here can take, and why. -/
 def never : List (String × String) :=
   let long := "an array or a string of over 2 ^ 32 - 1 elements"
@@ -212,14 +217,14 @@ def main (args : List String) : IO UInt32 := do
           known := known + 1
           IO.println s!"is({f.name}, [{", ".intercalate us}], {w});"
   let read (text : String) : IO Func := match Leanto.Backend.TypeScript.read text with | .ok f => pure f | .error e => throw (.userError s!"not read: {e}\n{text}")
-  let also ← read twice
+  let also ← read twice; let asked ← read fewer
   for (body, i) in chosen.zipIdx do
     let text := s!"function c{i}(a: bigint, b: bigint, c: number, d: boolean, s: string, xs: number[], o: any, h: (n: bigint) => bigint): any \{ {body} }"
     let f ← read text
     IO.println text
     let (argss, g') := ((List.range 12).mapM fun _ => params.mapM (value ·.2) : G (List (List Val))).run g
     g := g'
-    let M : Module := ⟨[f, also], rt, host, [("other", .mk [also] ["twice"] [])]⟩
+    let M : Module := ⟨[f, also, asked], rt, host, [("other", .mk [also] ["twice"] [])]⟩
     for vs in argss do
       if let .ok v := call 200 M f.name (vs ++ [.fn 0]) then
         if let (some w, some us) := (js v, vs.mapM js) then

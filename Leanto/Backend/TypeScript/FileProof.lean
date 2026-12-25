@@ -247,11 +247,40 @@ What the host calls, under an exported function's own name, asks whether each ar
 function that the proofs are about, `<f>Core`; or, of a function that takes or gives lists, the host's twin, which Lean has too
 (Leanto/Frontend/HostTwin.lean). -/
 
+/-- `return t(…)`, or `return rt.made(t(…), ["…", "…"], …)`, which gives the same. -/
+def isLast (t : String) (xs : List String) : S → Bool
+  | .ret (.call (.mem (.id r) m) (c :: ps)) => Names.same r "rt" && Names.same m "made" && S.sameL [.ret c] [.ret (.call (.id t) (xs.map .id))] &&
+      ps.all fun | .arr [.str _, .str _] => true | _ => false
+  | s => S.sameL [s] [.ret (.call (.id t) (xs.map .id))]
+theorem last_runs {M : Module} {ρ t xs s u} (h : isLast t xs s = true) (hM : M.rt = rt) (hρ : ρ.lookup "rt" = none) (hc : Evals M ρ (.call (.id t) (xs.map .id)) u) :
+    Runs M ρ [s] (.ret u) := by
+  unfold isLast at h
+  split at h
+  · simp only [Bool.and_eq_true, Names.same_eq, beq_iff_eq] at h
+    obtain ⟨⟨⟨rfl, rfl⟩, hs⟩, hp⟩ := h
+    cases S.sameL_eq _ _ hs
+    rename_i ps
+    have : ∃ vs, EvalsAll M ρ ps vs := by
+      clear hs
+      induction ps with
+      | nil => exact ⟨[], evs_nil⟩
+      | cons p ps ih =>
+        simp only [List.all_cons, Bool.and_eq_true] at hp
+        obtain ⟨vs, h⟩ := ih hp.2
+        have hp := hp.1
+        split at hp
+        · exact ⟨_ :: vs, evs_cons (ev_arr (evs_cons ev_str (evs_cons ev_str evs_nil))) h⟩
+        · cases hp
+    obtain ⟨vs, h⟩ := this
+    exact runs_ret (ev_made (by simp only [callee, hρ, ite_true]) (by rw [hM]; rfl) (evs_cons hc h))
+  · cases S.sameL_eq _ _ h
+    exact runs_ret hc
+
 /-- `f` takes arguments of the types `ts`, asks whether they are, and is `return t(…)` of them. -/
 def isWrapper (F : File) (T : Checkers) (ts : List Ty) (f t : String) : Bool :=
   match findN F.own f with
   | some g => Nat.beq g.params.length ts.length && !Names.has g.params t && (findN F.own t).isSome && g.params.all (fun x => !Names.has (reserved F) x) &&
-      guarded T (fun s => S.sameL [s] [.ret (.call (.id t) (g.params.map .id))]) (g.params.zip ts) g.body && Func.ok (F.at fun _ _ => none) g
+      guarded T (isLast t g.params) (g.params.zip ts) g.body && Func.ok (F.at fun _ _ => none) g
   | none => false
 /-- Each function of `T` is one of the file's, and asks for its type. -/
 def checkerOk (D : Types) (T : Checkers) (F : File) (p : Ty × String) : Bool :=
@@ -323,9 +352,7 @@ theorem wrapper_calls [JHost] {D : Types} {T : Checkers} {F : File} {ts f t h vs
       refine List.mem_append_left _ (List.mem_append_right _ (hn ▸ List.mem_map_of_mem (List.mem_of_find?_eq_some hg')))
     refine runs_guarded K apart (fun s h => ?_) h4 (by rw [List.map_snd_zip (by omega)]; exact hr) hs
       (by rw [List.map_fst_zip (by omega)]; exact zip_lookup hd)
-    have := S.sameL_eq _ _ h
-    rw [this]
-    refine runs_ret (ev_own ?_ (evs_ids hl (zip_lookup hd)) hc)
+    refine last_runs h rfl apart.1 (ev_own ?_ (evs_ids hl (zip_lookup hd)) hc)
     simp only [callee, none_at h2]; rw [ite_eq_left h3]
 
 /-- `isWrapper` of each: the types of its arguments, the function, and what it calls. -/

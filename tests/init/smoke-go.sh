@@ -12,7 +12,7 @@ rm -rf "$t" && mkdir -p "$t/host/cmd/shop"
 fail() { echo "smoke-go: $*" >&2; exit 1; }
 [ -x "$root/.lake/build/bin/leanto" ] || fail "leanto was not built"
 h="$t/host"
-printf 'module example.com/shop\n\ngo 1.23\n' > "$h/go.mod"
+printf 'module example.com/shop\n\ngo 1.24\n' > "$h/go.mod"
 (cd "$h" && "$root/.lake/build/bin/leanto" init --leanto-path "$root") > "$t/init.out" 2>&1 \
   || { cat "$t/init.out"; fail "leanto init (go)"; }
 grep -q '^  1\. Generate the code: `bin/logic gen`$' "$t/init.out" \

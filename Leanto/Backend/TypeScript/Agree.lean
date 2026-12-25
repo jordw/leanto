@@ -12,6 +12,12 @@ open Correctness.Runtime
 attribute [local instance high] Leanto.Core.Names.dec
 
 def X.isId : X → Bool | .id _ => true | _ => false
+/-- That `rt.asked` is given the same function. -/
+def asksSame (f : X) (es fs : List X) : Bool :=
+  match f with
+  | .mem (.id r) m => !(decide (m = "asked") && decide (r = "rt")) || decide ((asksOf es).map (·.2.2) = (asksOf fs).map (·.2.2))
+  | _ => true
+theorem asksSame_refl (f es) : asksSame f es es = true := by unfold asksSame; split <;> simp
 mutual
 /-- `y` is `x`, with types. -/
 def X.agrees (x y : X) : Bool :=
@@ -45,7 +51,7 @@ def X.agrees (x y : X) : Bool :=
       | .id b => match f with | .id a => decide (a = b) | _ => false
       -- (`rt.f` is no method of a value `rt`, so a name stays one)
       | .mem b g => match f with | .mem a f => decide (f = g) && a.isId == b.isId && X.agrees a b | _ => false
-      | g => match f with | .id _ | .mem .. => false | f => X.agrees f g) && X.agreesL es fs
+      | g => match f with | .id _ | .mem .. => false | f => X.agrees f g) && asksSame f es fs && X.agreesL es fs
     | _ => false
 def X.agreesL (xs ys : List X) : Bool :=
   match ys with
@@ -97,9 +103,9 @@ theorem X.agrees_refl (x : X) : X.agrees x x = true := by
   | call f es =>
     have := X.agrees_refl f
     cases f <;> first
-      | simp only [X.agrees, X.agreesL_refl, decide_true, Bool.and_true]; done
-      | (rename_i a g; simp only [X.agrees, X.agreesL_refl, X.agrees_refl a, decide_true, Bool.and_true, beq_self_eq_true]; done)
-      | (simp only [X.agreesL_refl, Bool.and_true, X.agrees] at this ⊢; exact this)
+      | simp only [X.agrees, X.agreesL_refl, asksSame_refl, decide_true, Bool.and_true]; done
+      | (rename_i a g; simp only [X.agrees, X.agreesL_refl, asksSame_refl, X.agrees_refl a, decide_true, Bool.and_true, beq_self_eq_true]; done)
+      | (simp only [X.agreesL_refl, asksSame_refl, Bool.and_true, X.agrees] at this ⊢; exact this)
   | _ => first
     | simp only [X.agrees, decide_true, beq_self_eq_true, X.agreesF_refl, X.agreesL_refl]; done
     | (simp only [X.agrees, decide_true, Bool.true_and, Bool.and_eq_true]; first
@@ -254,6 +260,28 @@ theorem callee_agrees {M ρ f g} (h : (match (generalizing := false) g with
     · cases a <;> first | rfl | exact absurd ⟨_, rfl⟩ ha
     · cases b <;> first | rfl | exact absurd ⟨_, rfl⟩ hb
 
+theorem callee_is_rt {M ρ f n} (h : callee M ρ f = .rt n) : f = .mem (.id "rt") n := by
+  unfold callee at h
+  split at h
+  · split at h
+    · cases h
+    · cases h
+    · split at h <;> cases h
+  · split at h
+    · cases h
+    · split at h
+      · rename_i e; cases h; rw [e]
+      · split at h
+        · cases h
+        · split at h <;> cases h
+  · cases h
+  · cases h
+theorem asksOf_some {es g} (h : (asksOf es).map (·.2.2) = some g) : ∃ k e, es = [k, e, .id g] := by
+  unfold asksOf at h
+  split at h
+  · cases h; exact ⟨_, _, rfl⟩
+  · cases h
+
 theorem more_eval {n} (H : More n) {M ρ r} (x y : X) (h : X.agrees x y = true) (e : eval (n + 1) M ρ x = r) (hr : r ≠ .none) : Soon fun m => eval m M ρ y = r := by
   refine .succ ?_
   match y with
@@ -355,15 +383,42 @@ theorem more_eval {n} (H : More n) {M ρ r} (x y : X) (h : X.agrees x y = true) 
     unfold X.agrees at h
     cases x <;> dsimp only at h <;> first | (cases h; done) | skip
     rename_i f es
-    rw [Bool.and_eq_true] at h
-    obtain ⟨hc, h⟩ := h
+    rw [Bool.and_eq_true, Bool.and_eq_true] at h
+    obtain ⟨⟨hc, ha⟩, h⟩ := h
     simp only [eval] at e ⊢
     rcases callee_agrees (M := M) (ρ := ρ) hc with hc | ⟨a, b, m, h1, h2, hc⟩
     · rw [hc] at e
       cases hg : callee M ρ g <;> rw [hg] at e <;> dsimp only at e ⊢
       case bad => exact absurd e.symm hr
       case method a f => exact soon_bind e hr (fun hr => H.eval (X.agrees_refl a) rfl hr) fun v e => soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => soon_same e
-      case rt f => exact soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => H.call e hr
+      case rt f' =>
+        split at e
+        · rename_i hf; simp only [hf, ite_true]; exact soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => H.call e hr
+        rename_i hf; simp only [hf, Bool.false_eq_true, ite_false]
+        split at e
+        · rename_i hf; simp only [ite_eq_left hf]; exact soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => soon_same e
+        rename_i hm; simp only [ite_eq_right hm]
+        split at e
+        · rename_i ha'; subst ha'; simp only [ite_true]
+          obtain rfl := callee_is_rt (hc.trans hg)
+          simp only [asksSame, decide_true, Bool.and_true, Bool.not_true, Bool.false_or, decide_eq_true_eq] at ha
+          cases ho : asksOf es with
+          | none => rw [ho] at e; exact absurd e.symm hr
+          | some p =>
+            obtain ⟨k, x, i⟩ := p
+            rw [ho] at e ha
+            obtain ⟨k0, x0, rfl⟩ := asksOf_some (congrArg (Option.map (·.2.2)) ho)
+            cases ho
+            obtain ⟨k', x', rfl⟩ := asksOf_some ha.symm
+            simp only [X.agreesL, Bool.and_eq_true] at h
+            simp only [asksOf]
+            dsimp only at e
+            split at e
+            · exact absurd e.symm hr
+            · rename_i hi; simp only [hi, Bool.false_eq_true, ite_false]
+              exact soon_bind e hr (fun hr => H.eval h.1.2 rfl hr) fun v e => soon_bind e hr (fun hr => H.eval h.2.1.2 rfl hr) fun v e =>
+              soon_bind e hr (fun hr => H.call rfl hr) fun v e => soon_same e
+        · exact absurd e.symm hr
       case own f => exact soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => H.call e hr
       case other F f =>
         refine soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => ?_

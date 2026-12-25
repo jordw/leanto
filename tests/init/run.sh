@@ -322,7 +322,7 @@ grep -q '^package = "org.shop"$' "$h/logic/leanto.toml" || { cat "$h/logic/leant
 
 echo "== init: Go host, through init.sh (the packages join the host's module)"
 h="$t/go"; mkdir -p "$h/cmd/shop"
-printf 'module example.com/shop\n\ngo 1.23\n' > "$h/go.mod"
+printf 'module example.com/shop\n\ngo 1.24\n' > "$h/go.mod"
 cat > "$h/cmd/shop/main.go" <<'EOF'
 package main
 
@@ -359,7 +359,7 @@ grep -qx 'example.com/shop/gen/logic/logic/api' "$t/go.list" && grep -qx 'exampl
 
 echo "== init: Go, a module of its own (--go-module), and an old go version"
 h="$t/gomod"; mkdir -p "$h/cmd/shop"
-printf 'module example.com/shop\n\ngo 1.23\n' > "$h/go.mod"
+printf 'module example.com/shop\n\ngo 1.24\n' > "$h/go.mod"
 sed 's|example.com/shop/gen/logic/|logic/|' "$t/go/cmd/shop/main.go" > "$h/cmd/shop/main.go"
 (cd "$h" && "$leanto" init --build --leanto-path "$root" --go-module logic) > "$t/gomod.out" 2>&1 || { cat "$t/gomod.out"; fail "leanto init --go-module failed"; }
 grep -qF 'run gen exe leanto --root "$dir" models update ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (--go-module logic)"; }
@@ -380,7 +380,7 @@ h="$t/goold"; mkdir -p "$h"
 printf 'module "example.com/old" // comment\n\ngo 1.21.4\n' > "$h/go.mod"
 (cd "$h" && "$leanto" init --leanto-path "$root" --no-build --out internal/rules/) > "$t/goold.out" 2>&1 || { cat "$t/goold.out"; fail "leanto init (go 1.21) failed"; }
 grep -q '^go-module = "example.com/old/internal/rules"$' "$h/logic/leanto.toml" && grep -q '^no-go-mod = true$' "$h/logic/leanto.toml" || { cat "$h/logic/leanto.toml"; fail "leanto.toml (--out internal/rules)"; }
-grep -qF 'go.mod says go 1.21.4, and the generated code needs go 1.23 or later: run `go mod edit -go=1.23`' "$t/goold.out" || { cat "$t/goold.out"; fail "no go-version hint"; }
+grep -qF 'go.mod says go 1.21.4, and the generated code needs go 1.24 or later: run `go mod edit -go=1.24`' "$t/goold.out" || { cat "$t/goold.out"; fail "no go-version hint"; }
 if (cd "$h" && "$leanto" init --leanto-path "$root" --no-build --out ../elsewhere) > "$t/goout.out" 2>&1; then fail "--out outside the Go module was accepted"; fi
 grep -q 'is not inside go.mod' "$t/goout.out" || { cat "$t/goout.out"; fail "the --out ../elsewhere refusal"; }
 

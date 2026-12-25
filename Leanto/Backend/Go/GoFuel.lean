@@ -53,7 +53,12 @@ theorem up {M : Module} : ∀ n, Up M n
       · exact (ih.evs _ _).bind fun _ => .refl _
       · exact (ih.ev _ _).bind fun _ => .refl _
       · exact (ih.ev _ _).bind fun _ => .refl _
-      · exact (ih.ev _ _).bind fun _ => (ih.evs _ _).bind fun _ => .refl _
+      · split
+        · refine (ih.ev _ _).bind fun _ => ?_
+          split
+          · split; exact .refl _; exact (Le.refl _).bind fun _ => (ih.cl _ _).bind fun _ => .refl _
+          · exact .refl _
+        · exact (ih.ev _ _).bind fun _ => (ih.evs _ _).bind fun _ => .refl _
       · split
         · exact (ih.ev _ _).bind fun _ => .refl _
         · refine (ih.evs _ _).bind fun vs => ?_

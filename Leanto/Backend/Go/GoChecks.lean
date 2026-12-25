@@ -16,11 +16,13 @@ open TypeScript (Ty.same)
 
 /-- The function that asks it of a type. -/
 abbrev Checkers := List (Ty × String)
+/-- `Map<…>`: the runtime remembers which it asked about (`Map.Asked`, rt.go). -/
+def isMap : Ty → Bool | .data l => l.toList.take 4 == ['M', 'a', 'p', '<'] | _ => false
 /-- Whether `e` is one of `t`'s values, if that has to be asked. -/
 def ask (T : Checkers) (t : Ty) (e : X) : Option X := match t with
   | .str => some (rt "IsStr" [e])
   | .char => some (rt "IsChar" [e])
-  | t => (T.find? fun p => Ty.same p.1 t).map fun p => .call (.id p.2) [e]
+  | t => (T.find? fun p => Ty.same p.1 t).map fun p => if isMap t then .call (.mem e "Asked") [.id p.2] else .call (.id p.2) [e]
 def vX : X := .id "v"
 def ands : List X → X | [] => .id "true" | a :: xs => xs.foldl (.bin "&&") a
 def ors : List X → X | [] => .id "false" | a :: xs => xs.foldl (.bin "||") a

@@ -110,6 +110,15 @@ theorem cases_agree {v c d} (hd : agreesD c d = true) : ∀ {xs ys}, agreesC xs 
       | false => exact cases_agree hd h.2
   | [], _ :: _, h | _ :: _, [], h => absurd h (by rw [agreesC.eq_def]; simp)
 
+theorem askedBy_agrees : ∀ {xs ys}, agreesL xs ys = true → askedBy xs = askedBy ys
+  | [], [], _ => rfl
+  | [x], [y], h => by
+    simp only [agreesL, List.isEmpty_nil, Bool.and_true] at h
+    cases y <;> cases x <;> first | rfl | (simp only [agrees, Bool.false_eq_true, decide_eq_true_eq] at h; try rw [h])
+  | _ :: _ :: _, _ :: _ :: _, _ => by simp [askedBy]
+  | [], _ :: _, h | _ :: _, [], h => absurd h (by rw [agreesL.eq_def]; simp)
+  | [_], _ :: _ :: _, h | _ :: _ :: _, [_], h => absurd h (by simp [agreesL])
+
 /-- With the same fuel they do the same. -/
 structure Agree (M : Module) (n : Nat) : Prop where
   eval : ∀ {x y}, agrees x y = true → ∀ ρ, eval n M ρ x = eval n M ρ y
@@ -152,7 +161,7 @@ theorem agree (M : Module) (n : Nat) : Agree M n := by
             cases y <;> cases x <;> simp only [agrees, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hs'
             case dots.dots => simp only [Model.eval, ih.eval hs' ρ]
             all_goals simp only [Model.eval, e]
-        case mem.mem => rw [Model.eval, Model.eval, ih.eval h.2 ρ, e, h.1]
+        case mem.mem => rw [Model.eval, Model.eval, ih.eval h.2 ρ, e, h.1, askedBy_agrees hs]
         all_goals simp [Model.eval]
       | obj u gs =>
         cases x <;> simp only [agrees, Bool.false_eq_true, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h

@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../../../.."
 dev() { (cd dev && "$@"); }
 out=.lake/go-new; rm -rf $out/rt $out/check; mkdir -p $out/rt $out/check
 cp Leanto/Backend/Go/rt/*.go $out/rt/; cp tests/fixtures/small/go/check/*.go $out/check/
-printf 'module leanto\n\ngo 1.23\n' > $out/go.mod
+printf 'module leanto\n\ngo 1.24\n' > $out/go.mod
 if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
   rm -f dev/.lake/build/lib/lean/tests/fixtures/small/ShowGo.{trace,olean}  # so that it writes its files again
   dev lake build Proofs Leanto.Backend.Go.GoOps tests.fixtures.small.ShowGo > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }

@@ -105,7 +105,9 @@ def Func.quote (f : Func) : Expr :=
 def readFunctions (text : String) : List Func × List String :=
   (functionTexts text).foldr (fun t (fs, no) => match read t with | .ok f => (f :: fs, no) | .error _ => (fs, nameIn t :: no)) ([], [])
 
-elab "rt_functions" : term => return X.quote.list (mkConst ``Func) ((readFunctions rtText).1.map Func.quote)
+/-- The two that the model itself has a meaning for (`eval`): what they do with an object's mark isn't in it. -/
+def ofModel : List String := ["made", "asked"]
+elab "rt_functions" : term => return X.quote.list (mkConst ``Func) (((readFunctions rtText).1.filter (!ofModel.contains ·.name)).map Func.quote)
 
 /-- The functions of rt.ts. -/
 def rt : List Func := rt_functions

@@ -251,7 +251,12 @@ theorem over {M : Module} : ∀ n, Over M n
       · exact (ih.evs _ _).bind fun _ => .refl _
       · exact (ih.ev _ _).bind fun _ => .refl _
       · exact (ih.ev _ _).bind fun _ => .refl _
-      · exact (ih.ev _ _).bind fun _ => (ih.evs _ _).bind fun _ => method_le _ _ _
+      · split
+        · refine (ih.ev _ _).bind fun _ => ?_
+          split
+          · split; exact .refl _; exact (Le.refl _).bind fun _ => (ih.cl _ _).bind fun _ => .refl _
+          · exact .refl _
+        · exact (ih.ev _ _).bind fun _ => (ih.evs _ _).bind fun _ => method_le _ _ _
       · split
         · refine (ih.ev _ _).bind fun v => ?_
           split

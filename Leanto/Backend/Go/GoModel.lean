@@ -223,6 +223,9 @@ structure Module where
   fns : List Fun
   host : Nat → List Val → Option Val := fun _ _ => none
 
+/-- What `Asked` is given: a function of the file. -/
+def askedBy : List X → Option String | [.id g] => some g | _ => none
+
 variable [R : RtGo]
 mutual
 def eval : Nat → Module → Env → X → Option Val
@@ -249,7 +252,12 @@ def eval : Nat → Module → Env → X → Option Val
     | .isA e ts none => (eval n M ρ e).bind fun v => (isOf v ts).map .bool
     -- `e.(T)`, which panics if it isn't
     | .cast t e => (eval n M ρ e).bind fun v => (isOf v [t]).bind fun is => if is then some v else none
-    | .call (.mem e m) es => (eval n M ρ e).bind fun v => (evals n M ρ es).bind fun vs => R.method v m vs
+    | .call (.mem e m) es =>
+      -- `v.Asked(is)`: `is(v)`, or `true` with no question. So it is `true` where `is(v)` is, and what else it gives isn't said
+      if m = "Asked" then (eval n M ρ e).bind fun v => match askedBy es with
+        | some g => if (ρ.lookup g).isSome then none else (held v).bind fun v => (call n M g [v]).bind fun | .bool true => some (.bool true) | _ => none
+        | none => none
+      else (eval n M ρ e).bind fun v => (evals n M ρ es).bind fun vs => R.method v m vs
     | .call (.id f) es => match es with
       -- `rt.CharsOf(xs...)`
       | [.dots e] => (eval n M ρ e).bind fun v => match v with

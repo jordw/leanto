@@ -1,6 +1,6 @@
 module billing.check
 
-go 1.23
+go 1.24
 
 require leanto.gen v0.0.0
 

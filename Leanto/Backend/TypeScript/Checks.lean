@@ -102,11 +102,15 @@ def checkBody (D : Types) (T : Checkers) (t : Ty) : Option (List S) :=
       | _ => plain
     | _ => none
   | _ => none
+/-- `isT(x)`, asked by way of `rt.asked("T", x, isT)`: a value that a function of the program gave isn't asked about again. -/
+def isAsked (T : Checkers) (t : Ty) (x : String) : X → Bool
+  | .call (.mem (.id r) m) [.str _, .id y, .id c] => Names.same r "rt" && Names.same m "asked" && Names.same y x && (rtCheck t).isNone && T.any fun p => Ty.same p.1 t && Names.same p.2 c
+  | _ => false
 /-- `if (!isT(x)) { return …; }`, for each argument, and then `last`. -/
 def guarded (T : Checkers) (last : S → Bool) : List (String × Ty) → List S → Bool
   | [], b => match b with | [s] => last s | _ => false
   | (x, t) :: ps, b => match b with
-    | .ifS (.not q) [.ret _] none :: ss => (match ask T t (.id x) with | some p => X.same p q | none => false) && guarded T last ps ss
+    | .ifS (.not q) [.ret _] none :: ss => (isAsked T t x q || match ask T t (.id x) with | some p => X.same p q | none => false) && guarded T last ps ss
     | _ => false
 
 end Leanto.Backend.TypeScript

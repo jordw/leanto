@@ -663,6 +663,21 @@ theorem Checked.below (H : Checked D T M) : ∀ n, Below D T M n := by
 theorem Checked.passes (H : Checked D T M) {t v w u e q ρ} (hr : Rep D t v w) (hs : Same w u) (hq : ask T t e = some q) (hρ : Apart T ρ) (he : Evals M ρ e u) :
     Evals M ρ q (.bool true) := H.below (sizeOf v + 1) (Nat.lt_succ_self _) hr hs hq hρ he
 
+/-- … also where it is asked for by way of `rt.asked`. -/
+theorem Checked.asked (H : Checked D T M) {t v w u x q ρ} (hr : Rep D t v w) (hs : Same w u) (hq : isAsked T t x q = true) (hρ : Apart T ρ) (hx : ρ.lookup x = some u) :
+    Evals M ρ q (.bool true) := by
+  unfold isAsked at hq
+  split at hq
+  · simp only [Bool.and_eq_true, Names.same_eq, beq_iff_eq, List.any_eq_true, Option.isNone_iff_eq_none] at hq
+    obtain ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, hb⟩, p, hp, ht, rfl⟩ := hq
+    obtain ⟨g, b, hg, h1, h2, h3, h4, _⟩ := H.own p hp
+    refine ev_asked (by simp only [callee, hρ.1, ite_true]) (by rw [H.rt]; rfl) (hρ.2.2 p hp) ev_str (ev_id hx) (calls hg (by rw [h1]; rfl) h4 ?_)
+    rw [h1, h3]
+    rw [Ty.same_eq ht] at h2
+    refine body_passes H h2 (H.below _) hr hs ?_
+    rintro rfl; simp [rtCheck] at hb
+  · cases hq
+
 theorem runs_guarded (H : Checked D T M) {ρ r} (hρ : Apart T ρ) {last : S → Bool} (hl : ∀ s, last s = true → Runs M ρ [s] r) :
     ∀ {ps : List (String × Ty)} {b vs js us}, guarded T last ps b = true → RepL D (ps.map (·.2)) vs js → SameAll js us →
       (∀ p ∈ (ps.map (·.1)).zip us, ρ.lookup p.1 = some p.2) → Runs M ρ b r := by
@@ -683,6 +698,8 @@ theorem runs_guarded (H : Checked D T M) {ρ r} (hρ : Apart T ρ) {last : S →
       cases hs with | cons s1 hs =>
       simp only [Bool.and_eq_true] at h
       obtain ⟨h1, h2⟩ := h
+      rcases Bool.or_eq_true_iff.1 h1 with h1 | h1
+      · exact runs_ifF (ev_not (b := true) (H.asked r1 s1 h1 hρ (hp (x, _) (.head _)))) (ih h2 hr hs fun p hp' => hp p (.tail _ hp'))
       split at h1
       · rename_i p hq
         rw [X.same_eq _ _ h1] at hq

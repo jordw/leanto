@@ -114,7 +114,14 @@ theorem without : ∀ n, Without y m M n
             rw [ih.ev h this]
           · rw [he, h.lookup hg]
         · have := hu.1; simp only [uses] at this
+          have hk : ∀ g, askedBy es = some g → σ.lookup g = σ'.lookup g := fun g e => h.lookup (by
+            unfold askedBy at e; split at e
+            · cases e; have := hu.2; simpa [usesL, uses] using this
+            · cases e)
           simp only [ih.ev h this, ih.evs h hu.2]
+          cases ha : askedBy es with
+          | none => rfl
+          | some g => simp only [hk g ha]
       | _ => rfl
     · intro σ σ' xs h hu
       cases xs with

@@ -83,8 +83,23 @@ theorem evf_spread {acc e fs new r} (h : Evals M ρ e (.obj new)) (h' : EvalsF M
 /-! ## Calls -/
 
 theorem ev_rt {f g es vs w} (hc : callee M ρ f = .rt g) (h : EvalsAll M ρ es vs) (h' : Calls { M with own := M.rt, rt := [], files := [] } g vs w) :
-    Evals M ρ (.call f es) w :=
-  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [eval, hc]; exact gives_bind h h')
+    Evals M ρ (.call f es) w := by
+  have hf : (find M.rt g).isSome = true := by
+    obtain ⟨n, h'⟩ := h'
+    have := h' 1
+    rw [Nat.add_comm] at this
+    cases hf : find M.rt g with
+    | some _ => rfl
+    | none => simp only [call, hf] at this; rcases this with h | h <;> cases h
+  exact .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [eval, hc, hf, ite_true]; exact gives_bind h h')
+theorem ev_made {f es v vs} (hc : callee M ρ f = .rt "made") (hf : find M.rt "made" = none) (h : EvalsAll M ρ es (v :: vs)) : Evals M ρ (.call f es) v :=
+  .succ (h.mono fun _ h => by
+    simp only [eval, hc, hf, Option.isSome_none, Bool.false_eq_true, ite_false, ite_true]; exact gives_bind h gives_ok)
+theorem ev_asked {f k e g u v} (hc : callee M ρ f = .rt "asked") (hf : find M.rt "asked" = none) (hg : ρ.lookup g = none) (hk : Evals M ρ k u) (h : Evals M ρ e v)
+    (h' : Calls M g [v] (.bool true)) : Evals M ρ (.call f [k, e, .id g]) (.bool true) :=
+  .succ (((hk.and h).and h').mono fun _ ⟨⟨hk, h⟩, h'⟩ => by
+    simp only [eval, hc, hf, hg, asksOf, Option.isSome_none, Bool.false_eq_true, ite_false, ite_true, show ("asked" = "made") = False by decide]
+    exact gives_bind hk (gives_bind h (gives_bind h' gives_ok)))
 theorem ev_own {f g es vs w} (hc : callee M ρ f = .own g) (h : EvalsAll M ρ es vs) (h' : Calls M g vs w) : Evals M ρ (.call f es) w :=
   .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [eval, hc]; exact gives_bind h h')
 theorem ev_other {f F g es vs w} (hc : callee M ρ f = .other F g) (h : EvalsAll M ρ es vs) (he : F.exports.contains g = true)

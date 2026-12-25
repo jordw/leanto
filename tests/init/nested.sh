@@ -38,7 +38,7 @@ echo "ok: refused by name, nothing written, with and without --lang"
 echo "== nested: two levels down, two candidates named"
 r2="$t/repo2"; mkdir -p "$r2/apps/web" "$r2/apps/api"
 printf '{"name": "web"}\n' > "$r2/apps/web/package.json"
-printf 'module api\n\ngo 1.23\n' > "$r2/apps/api/go.mod"
+printf 'module api\n\ngo 1.24\n' > "$r2/apps/api/go.mod"
 if (cd "$r2" && "$leanto" init --lang ts --leanto-path "$root") > "$t/c.out" 2>&1; then
   fail "init at the repository root (apps/ shape) exited 0"
 fi

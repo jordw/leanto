@@ -4,7 +4,13 @@
 // the operation of Leanto/Core/Core.lean. Nothing here changes a value it was given.
 package rt
 
-import "unicode/utf8"
+import (
+	"reflect"
+	"sync/atomic"
+	"unicode/utf8"
+	"unsafe"
+	"weak"
+)
 
 // List is a list: nil is empty.
 type List[T any] struct {
@@ -38,6 +44,36 @@ type Map[K, V any] struct {
 	Val   V
 	Left  *Map[K, V]
 	Right *Map[K, V]
+}
+
+// A yes is a map, as a weak pointer, and the function that said yes of it: two
+// types of Lean's can be one of Go's.
+type yes struct {
+	of any
+	is uintptr
+}
+
+// asked is what Asked had a yes for, each at a place by its address. It keeps
+// no map alive, and two that share a place are asked about in turn.
+var asked [4096]atomic.Pointer[yes]
+
+// Asked reports whether is(m), which it doesn't ask twice of a map of 64
+// entries or more, nor of the parts of that size: of a map with a new entry,
+// only what is new is gone through. No map is changed after it is made.
+func (m *Map[K, V]) Asked(is func(*Map[K, V]) bool) bool {
+	if m == nil || m.Size.big == "" && m.Size.small < 64 {
+		return is(m)
+	}
+	place := &asked[uint32(uintptr(unsafe.Pointer(m))>>4)*0x9E3779B1>>20]
+	this := yes{weak.Make(m), reflect.ValueOf(is).Pointer()}
+	if x := place.Load(); x != nil && *x == this {
+		return true
+	}
+	if !is(m) {
+		return false
+	}
+	place.Store(&this)
+	return true
 }
 
 // Set is a set: a map's keys, in order.

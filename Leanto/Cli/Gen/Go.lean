@@ -25,7 +25,7 @@ def go : Target where
       "\n".intercalate (ls.take (idx + 1) ++ [""] ++ depImports ++ ls.drop (idx + 1))
     return ([(path (m ++ [p]) ++ ".go", text), ("rt/rt.go", include_str "../../Backend/Go/rt/rt.go"),
       ("rt/num.go", include_str "../../Backend/Go/rt/num.go"), ("rt/chars.go", include_str "../../Backend/Go/rt/chars.go")] ++
-      if o.noGoMod then [] else [("go.mod", s!"module {o.goModule}\n\ngo 1.23\n")], pub)
+      if o.noGoMod then [] else [("go.mod", s!"module {o.goModule}\n\ngo 1.24\n")], pub)
   prove f := Go.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (runtime := f.o.goModule ++ "/rt")
   leavesOutTwins := true
   names _ _ st roots _ := return namesOf (← Go.worldOf st roots) (·.used)

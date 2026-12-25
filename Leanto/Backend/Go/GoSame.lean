@@ -134,7 +134,14 @@ theorem ev_is {x ts v b} (h : Evals M σ x v) (hb : isOf v ts = some b) : Evals 
 theorem ev_cast {x t v} (h : Evals M σ x v) (hb : isOf v [t] = some true) : Evals M σ (.cast t x) v :=
   (h.bind (k := fun _ v => (isOf v [t]).bind fun is => if is then some v else none) (.const (by rw [hb]; rfl))).succ fun _ => by rw [eval]
 theorem ev_method {m x xs v vs w} (h : Evals M σ x v) (hs : EvalsL M σ xs vs) (hv : method v m vs = some w) : Evals M σ (.call (.mem x m) xs) w :=
-  (h.bind (k := fun n v => (evals n M σ xs).bind fun vs => method v m vs) (Gives.bind hs (k := fun _ => method v m) (.const hv))).succ fun _ => by rw [eval]; rfl
+  (h.bind (k := fun n v => (evals n M σ xs).bind fun vs => method v m vs) (Gives.bind hs (k := fun _ => method v m) (.const hv))).succ fun _ => by
+    rw [eval, ite_eq_right (by rintro rfl; unfold method at hv; split at hv <;> first | (simp at hv; done) | (rename_i cs; cases cs <;> simp at hv))]; rfl
+/-- `x.Asked(g)`, where `g(x)` is `true`. -/
+theorem ev_asked {x g v} (h : Evals M σ x v) (hg : σ.lookup g = none) (hh : held v = some v) (hc : Gives (Model.call · M g [v]) (.bool true)) :
+    Evals M σ (.call (.mem x "Asked") [.id g]) (.bool true) :=
+  (h.bind (k := fun n v => (held v).bind fun v => (Model.call n M g [v]).bind fun (u : Val) => match u with | .bool true => some (Val.bool true) | _ => none)
+    (by rw [hh]; exact Gives.bind hc (k := fun _ (u : Val) => match u with | .bool true => some (Val.bool true) | _ => none) (.const rfl))).succ fun _ => by
+      rw [eval]; simp only [ite_true, askedBy, hg, Option.isSome_none, Bool.false_eq_true, ite_false]; rfl
 
 /-- What calls the name `f` with values (`x...` is written of `rt.CharsOf` alone). -/
 def callId (n : Nat) (M : Module) (σ : Model.Env) (f : String) (vs : List Val) : Option Val := match σ.lookup f with

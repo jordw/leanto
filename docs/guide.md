@@ -125,7 +125,7 @@ a model's Api module (e.g. `Logic.Api`), not the model folder.
 write several languages in one run: the proofs they share are done once.
 The Rust code needs the crates `num-bigint` (0.5.1), `num-integer` and
 `num-traits`, which its `Cargo.toml` names; the others need nothing but the
-language. The crate is named for the last part of the module's name, or the
+language (Go 1.24 or later). The crate is named for the last part of the module's name, or the
 part before a last `Api` (`Company.Billing.Api` gives `billing`), and
 `--crate-name <name>` names it otherwise. `leanto models` calls the one crate
 that holds several models `api`.
@@ -617,7 +617,9 @@ What stays trusted, for each language:
 - the reader of the text; the tests compare it with the language's own parser
   (for Rust with `syn`, which Rust's macros use);
 - what the runtime is written in. TypeScript's `rt.ts` needs no more than the
-  model above. Python's `rt.py`, Ruby's `rt.rb`, Java's `Rt.java`, Go's
+  model above, but for `made` and `asked`, which remember what a function
+  returned; Go's `Asked` remembers which maps were checked. The models say what
+  these give, and tests compare. Python's `rt.py`, Ruby's `rt.rb`, Java's `Rt.java`, Go's
   `rt/*.go` and Rust's `rt.rs` and `num.rs` use more of their language, so each
   has a second model (`PyRt.lean`, `RbRt.lean`, `JavaRt.lean`, `GoRt.lean`,
   `RustRt.lean`), which the tests compare with the language as well. Trusted
@@ -665,11 +667,24 @@ is no character). Rust's compiler leaves none. That a right argument gets
 through is proved; that every wrong one is refused is tested. Not looked at: the
 order and the sizes in a `Map` or `Set` that you built yourself, instead of getting
 it from a generated function, the elements of Go's `rt.Chars`, and a Go function that is nil.
-Looking goes through the whole argument at every call: 10,000 calls that each
-pass a map of 10,000 entries look at 100 million, and a value whose parts are
-shared is gone through once for each way to them. So TypeScript also exports
-each function without its checks, as `<name>Core`, and Go does for those that
-check. Use it for state that came from the generated code itself. It is what another model's code calls, and its lists are linked lists.
+
+A check goes through the whole argument, except for what is known to be right:
+
+- TypeScript doesn't check again what a generated function returned, if you pass
+  it back as it is, or as the `state` it returned beside something else. A copy
+  (`{ ...s }`), a value that you built, and an array are checked at every call.
+- Go checks a map of 64 entries or more once. After an insertion it checks
+  only the new nodes.
+
+So don't change a value in place after passing it in or getting it back: the
+change isn't seen. To make a `Map` or a `Set`, export a function that calls
+`Map.ofList` or `Set.ofList`, instead of building the nodes yourself.
+
+Both languages also export the functions without their checks, as `<name>Core`
+(Go only for those that check). It is what another model's code calls, and its
+lists are linked lists. You need it only for large values that are checked at every call, such as
+long lists in Go, or arrays of states. There, a value whose parts are shared is
+gone through once for each way to them.
 
 In Python, Ruby and Java a record or a variant checks its fields when it is made,
 with what is in their lists. If generated code makes objects of that type too, as

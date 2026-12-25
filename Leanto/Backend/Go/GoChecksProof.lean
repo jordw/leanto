@@ -115,7 +115,7 @@ theorem kept (h : ∀ y ∈ σ.map (·.1), y = "v" ∨ y = "i") {b : String} (hv
 theorem pass_of (H : Checked W T M) {t v} (hs : t ≠ .str) (hc : t ≠ .char) (hh : held v = some v)
     (h : ∀ b, checkBody W T t = some b → Gives (stmts · M [("v", v)] b) (.ret (.bool true))) : Pass T M t v := by
   intro e q σ hq hσ he
-  have hq : (T.find? fun p => Ty.same p.1 t).map (fun p => X.call (.id p.2) [e]) = some q := by
+  have hq : (T.find? fun p => Ty.same p.1 t).map (fun p => if isMap t then X.call (.mem e "Asked") [.id p.2] else .call (.id p.2) [e]) = some q := by
     unfold ask at hq; split at hq
     · exact absurd rfl hs
     · exact absurd rfl hc
@@ -124,13 +124,18 @@ theorem pass_of (H : Checked W T M) {t v} (hs : t ≠ .str) (hc : t ≠ .char) (
   have hm := List.mem_of_find?_eq_some hp
   have e' := Ty.same_eq (a := p.1) (b := t) (by simpa using List.find?_some hp); subst e'
   obtain ⟨g, b, hg, hps, hb, rfl, _, _⟩ := H.own p hm
-  refine ev_call (EvalsL.dots (evl_one he)) (evl_one he) ?_
+  suffices hc : Gives (Model.call · M p.2 [v]) (.bool true) by
+    split
+    · exact ev_asked he (hσ.2 p hm) hh hc
+    · exact ev_call (EvalsL.dots (evl_one he)) (evl_one he) (hc.imp fun n hc k hk => by
+        have := hc k hk; dsimp only at this ⊢
+        simp only [callId, hσ.2 p hm, hg, Option.isSome_some, ite_true, List.mapM_cons, List.mapM_nil, hh, Option.pure_def, Option.bind_eq_bind, Option.bind_some, this])
   obtain ⟨n, h⟩ := h _ hb
   refine ⟨n + 1, fun i hi => ?_⟩
   obtain ⟨i, rfl⟩ : ∃ k, i = k + 1 := ⟨i - 1, by omega⟩
   have h := h i (by omega); dsimp only at h ⊢
   have hl : g.params.length = 1 := by have := congrArg List.length hps; simpa using this
-  simp only [callId, hσ.2 p hm, hg, Option.isSome_some, ite_true, List.mapM_cons, List.mapM_nil, hh, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Model.call, hl, hps,
+  simp only [Model.call, hg, hl, hps,
     List.length_cons, List.length_nil, ne_eq, not_true_eq_false, ite_false, List.zip_cons_cons, List.zip_nil_right, List.reverse_cons, List.reverse_nil, List.nil_append, h]
 
 theorem zip_at {fs : List String} : ∀ {vs : List Val} {k : Nat} {f v}, fs.Nodup → fs[k]? = some f → vs[k]? = some v → (fs.zip vs).lookup f = some v := by

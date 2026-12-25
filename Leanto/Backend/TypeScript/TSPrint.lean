@@ -353,6 +353,30 @@ def checkers (st : St) (roots : List Name) : Checkers :=
     let base := "is" ++ checkedName t.key
     let used (n : String) := taken.contains n || T.any fun p => p.2 == n
     T ++ [(t, ((base :: (List.range (T.length + taken.length)).map fun i => s!"{base}{i + 2}").find? (!used ·)).getD base)]
+/-- Whether how much there is of a value has no end: a list, an array, a map or a type made of itself is in it. -/
+partial def grows (st : St) (seen : List String) : Ty → Bool
+  | .arr _ => true
+  | .data l => seen.contains l || match st.types.find? (·.label == l) with
+    | some t => t.ctors.any fun (_, fs) => fs.any fun (_, t) => grows st (l :: seen) t
+    | none => false
+  | _ => false
+/-- What `rt.made` is told of what a function gives, a `t`: by the way to each part that isn't to be asked about again, its type. Those are the
+whole, or the parts of a pair or an option, and those that a function of the file takes (`taken`). An array is none of them: the host may change it. -/
+partial def madeOf (st : St) (taken : List Ty) (path : List String) (t : Ty) (n : Nat := 3) : List (List String × String) :=
+  match n, t with
+  | n + 1, .data l => match st.types.find? (·.label == l) with
+    | none => []
+    | some ti => if !grows st [] t then [] else
+      let at_ (path : List String) (fs : List (String × Ty)) := fs.flatMap fun (f, a) => madeOf st taken (path ++ [f]) a n
+      let me := if path.isEmpty || taken.any (Ty.same t) then [(path, l)] else []
+      match shapeOf ti, ti.ctors with
+      | .opt, [_, (_, [(_, a)])] => madeOf st taken path a (n + 1)
+      | .pair, [(_, [(_, a), (_, b)])] => (if path.isEmpty then [] else me) ++ madeOf st (a :: b :: taken) (path ++ ["0"]) a n ++ madeOf st (a :: b :: taken) (path ++ ["1"]) b n
+      | .struct, [(_, fs)] => me ++ at_ path fs
+      -- (a field of two constructors can have two types)
+      | .union, cs => me ++ at_ path ((cs.flatMap (·.2)).eraseDups.filter fun (f, a) => cs.all fun c => c.2.all fun (g, b) => f != g || Ty.same a b)
+      | _, _ => me
+  | _, _ => []
 /-- What a type's values are, in words. -/
 def inWords (st : St) : Nat → Ty → String
   | 0, _ => "a value of its type"
@@ -438,8 +462,16 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
       if let some (target, ts, _) := wrappersB.find? (·.2.2 == f.name) then
         let checks ← (fn.params.zip ts).mapM fun (p, t) => do
           let some q := ask checkersB t (.id p) | throwError "{f.name}: leanto can't check the argument {p}, {Leanto.withArticle t.key}"
+          let q := match t, q with
+            | .data l, .call (.id c) [_] => if grows st [] t then .call (.mem (.id "rt") "asked") [.str l, .id p, .id c] else q
+            | _, _ => q
           return S.ifS (.not q) [.ret (.call (.mem (.id "rt") "refused") [.str s!"{f.name}: {p}", .str (inWords st 4 t), .id p])] none
-        let text ← ofExcept (funcText s!"{exp}function {f.name}({psH}): {retH}" ⟨f.name, fn.params, checks ++ [.ret (.call (.id target) (fn.params.map .id))]⟩)
+        let result : X := .call (.id target) (fn.params.map .id)
+        let made := match st.fns.toList.find? (·.name == target) <|> st.fns.toList.find? (·.name == f.name) with
+          | some g => madeOf st (wrappersB.flatMap fun (w : String × List Ty × String) => w.2.1) [] g.sig.2
+          | none => []
+        let result := if made.isEmpty then result else .call (.mem (.id "rt") "made") (result :: made.map fun (path, l) => .arr [.str (".".intercalate path), .str l])
+        let text ← ofExcept (funcText s!"{exp}function {f.name}({psH}): {retH}" ⟨f.name, fn.params, checks ++ [.ret result]⟩)
         out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
     else
       let text ← ofExcept (funcText s!"{exp}function {f.name}({psC}): {retC}" g)

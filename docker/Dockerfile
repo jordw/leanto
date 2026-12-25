@@ -44,7 +44,7 @@ RUN apt-get update \
  && chmod -R a+rwX /opt/cargo /opt/rustup
 # --- end rust ---
 # --- go toolchain ---
-# Go (the generated module says `go 1.23`; any newer toolchain builds it) and
+# Go (the generated module says `go 1.24`; any newer toolchain builds it) and
 # staticcheck. GOTOOLCHAIN=local: never download another toolchain. The
 # standard library is compiled once into GOCACHE here, so `go vet`/`go test`
 # in a fresh container do not rebuild it.

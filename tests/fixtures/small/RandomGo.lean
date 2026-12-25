@@ -374,7 +374,11 @@ def chosen : List (T × List String) := [
   (.arr, ["xss := rt.Push(rt.Push([][]rt.Nat{}, xs), rt.OfList(l0))", "if q {", "\treturn xss[0]", "}", "return xss[1]"]),
   (.nat, ["t := rt.PairOf(a, s)", "if t.B == \"a\" {", "\treturn b", "}", "return t.A"]),
   (.str, ["x := &Rec{A: a, S: s}", "return x.S + x.A.String()"]),
-  (.nat, ["var x rt.Nat", "if q {", "\tx = a", "} else {", "\tx = b", "}", "return x"])]
+  (.nat, ["var x rt.Nat", "if q {", "\tx = a", "} else {", "\tx = b", "}", "return x"]),
+  (.bool, ["x := &rt.Map[rt.Nat, rt.Nat]{Size: rt.NatOf(1), Key: a, Val: b, Left: nil, Right: nil}",
+    "y := &rt.Map[rt.Nat, rt.Nat]{Size: rt.NatOf(70), Key: b, Val: b, Left: x, Right: nil}", "return y.Asked(isFew) && x.Asked(isFew) && y.Asked(isFew)"])]
+/-- One that `Asked` asks. -/
+def isFew : String := "func isFew(v *rt.Map[rt.Nat, rt.Nat]) bool {\n\treturn v == nil || v.Key.Lt(rt.NatOf(1000)) && v.Left.Asked(isFew) && v.Right.Asked(isFew)\n}"
 /-- The branches of the model that nothing can take, and why. -/
 def never : List (String × String) := [("set: []", "`stmt` gives a value only to a variable, or a field, that there is")]
 
@@ -385,6 +389,8 @@ def main (args : List String) : IO UInt32 := do
   let mut taken : Std.HashSet Nat := {}
   let mut calls : Array String := #[]
   IO.println start
+  IO.println isFew
+  let few ← match Read.readFn isFew with | .ok f => pure f | .error e => throw (.userError s!"not read: {e}\n{isFew}")
   let head (i : Nat) (t : T) := s!"func f{i}({", ".intercalate (params.map fun (x, t) => s!"{x} {t.go}")}, {callbacks}) {t.go} \{"
   for i in List.range (n + chosen.length) do
     let make : G (List String × List (List (Val × String) × List Nat)) := do
@@ -396,7 +402,7 @@ def main (args : List String) : IO UInt32 := do
       return (loops.map (·.2.1) ++ ["\n".intercalate (head i t :: inner b ++ ["}"])], ← (List.range 5).mapM fun _ => return (← params.mapM (value ·.2), [← upto 2, 2 + (← upto 2)]))
     let ((texts, argss), g') := make.run g
     g := g'
-    let mut fns := []
+    let mut fns := [few]
     for t in texts do
       match Read.readFn t with
       | .ok f => fns := fns ++ [f]
