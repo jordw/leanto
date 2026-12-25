@@ -18,6 +18,37 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## Unreleased
 
+## [0.12.2] - 2026-12-25
+
+Fixes code that didn't compile, and models that were refused, mostly where one model
+uses another's types. Code that was right is the same.
+
+### Fixed
+
+- **A type that only an unused parameter mentions is declared.** Of
+  `structure Id (α) where n : Nat`, code for `Id Pt` named a type `Pt` that no file
+  declared: TypeScript, Java and Go didn't compile. Rust has no such types, and
+  still refuses them.
+- **Go: a field with the name of its type, from another model** (`order : Order`)
+  was refused, or gave a file that didn't compile.
+- Ruby and Java: a constructor with the name of another model's type is no longer
+  refused.
+- Rust: another model's type whose name is Rust's own (`Box`) is no longer refused if
+  it has a list.
+- Python, Ruby and Java: a type like `Id (List Pt)`, with an unused parameter, is no
+  longer refused in a field.
+- A refusal, where gen writes several languages at once, names the functions that it
+  is about. It could name all of them.
+- The schema says what a type of yours is applied to (`"args"`), so `leanto schema
+  diff` sees `Step A` become `Step B`. A schema from before is not a difference.
+- The `AGENTS.md` that `leanto init` writes said that a `List` is a linked list in
+  TypeScript; it is a readonly array.
+
+### Documentation
+
+- All of the keys of `[defaults]` in `leanto.toml` are in
+  [the guide](docs/guide.md).
+
 ## [0.12.1] - 2026-12-25
 
 Fixes a check that TypeScript could skip. If you generate more than one model to
