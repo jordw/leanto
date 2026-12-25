@@ -141,7 +141,7 @@ theorem ofNat_does (hr : Good W R K M r) (hs : State W R c ρ σ) {k : Nat} (hk 
   · rename_i m; cases h; cases hw
     have ho : some (J.num (((m.toNat : Nat) : Int) % 2 ^ k).toNat) = some w := ho
     cases ho
-    exact ⟨_, lt _, congrArg J.num (low_bits _ _), long_ev (Nat.lt_of_lt_of_le (lt _) le)⟩
+    exact ⟨_, lt _, rfl, long_ev (Nat.lt_of_lt_of_le (lt _) le)⟩
   · split at h
     · cases h
     rename_i hv
@@ -150,8 +150,8 @@ theorem ofNat_does (hr : Good W R K M r) (hs : State W R c ρ σ) {k : Nat} (hk 
     cases hw with | prim h1 h2 =>
     obtain ⟨_, _, rfl, sa, ha⟩ := one_does hr hs hy h1
     obtain ⟨n, hn, rfl, rfl⟩ := same_u sa
-    cases h2; simp only [javaop, Option.some.injEq] at ho; subst ho
-    refine ⟨_, lt n, congrArg J.num (low_bits _ _), ?_⟩
+    cases h2; cases ho
+    refine ⟨_, lt n, rfl, ?_⟩
     split <;> rename_i hb
     · rw [Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hn (Nat.pow_le_pow_right (by decide) hb))]; exact ha
     · exact low_ev hk (by rw [Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hn (Nat.pow_le_pow_right (by decide) (Nat.not_lt.1 hv)))]; exact ha)
@@ -161,8 +161,8 @@ theorem ofNat_does (hr : Good W R K M r) (hs : State W R c ρ σ) {k : Nat} (hk 
     obtain ⟨_, _, rfl, sa, ha⟩ := one_does hr hs hy h1
     obtain ⟨n, hn, rfl, rfl⟩ := same_chr sa
     have hs := char_small hn
-    cases h2; simp only [javaop, Option.some.injEq] at ho; subst ho
-    refine ⟨_, lt n, congrArg J.num (low_bits _ _), ?_⟩
+    cases h2; cases ho
+    refine ⟨_, lt n, rfl, ?_⟩
     split
     · rename_i hb
       rw [Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le hs (by decide : 2 ^ 31 ≤ 2 ^ 32)) (Nat.pow_le_pow_right (by decide) hb))]
@@ -179,8 +179,8 @@ theorem ofNat_does (hr : Good W R K M r) (hs : State W R c ρ σ) {k : Nat} (hk 
     obtain ⟨y, hy, rfl⟩ := h
     obtain ⟨_, ha, sa⟩ := hr hs hy hw
     obtain ⟨n, rfl, rfl⟩ := same_nat sa
-    simp only [javaop, Option.some.injEq] at ho; subst ho
-    refine ⟨_, lt n, congrArg J.num (low_bits _ _), low_ev hk (dot_ev (by decide) ha nofun ?_)⟩
+    cases ho
+    refine ⟨_, lt n, rfl, low_ev hk (dot_ev (by decide) ha nofun ?_)⟩
     show some (Val.fix 64 (((n : Int) % 2 ^ 64).toNat)) = _
     rw [low_bits]
 theorem by_does (hr : Good W R K M r) (hs : State W R c ρ σ) {k : Nat} (hk : ToJS.width k = true) {e : JE} {m : Nat} (h : exBy r c k e = some x) (hw : DEv K ρ e (.num m)) :
@@ -327,7 +327,7 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
   · cases ty_is rfl ht rfl; fn_nats; cases ho; exact ⟨_, hx _ rfl, by rw [natSub_correct]; exact .nat⟩
   · cases ty_is rfl ht rfl; fn_nats; cases ho; exact ⟨_, hx _ (ite_eq_left ⟨Int.natCast_nonneg _, Int.natCast_nonneg _⟩), by rw [natDiv_correct]; exact .nat⟩
   · cases ty_is rfl ht rfl; fn_nats; cases ho; exact ⟨_, hx _ (ite_eq_left ⟨Int.natCast_nonneg _, Int.natCast_nonneg _⟩), by rw [natMod_correct]; exact .nat⟩
-  · cases ty_is rfl ht rfl; fn_ints; cases ho; exact ⟨_, hx _ rfl, .int⟩
+  · cases ty_is rfl ht rfl; fn_ints; cases ho; exact ⟨_, hx _ rfl, by rw [intDiv_correct]; exact .int⟩
   · -- intMod
     cases ty_is rfl ht rfl
     split at h
@@ -337,8 +337,8 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
       cases hw with | cons _ h2 => cases h2 with | cons h2 _ =>
       obtain ⟨i, e, hi⟩ := hp h2; cases e
       cases ho
-      exact ⟨_, hx _ nofun (show (if 0 < m then some (Val.int (n % m)) else none) = _ from ite_eq_left hi), by rw [intMod_correct]; exact .int⟩
-    · fn_ints; cases ho; exact ⟨_, hx _ rfl, .int⟩
+      exact ⟨_, hx _ nofun (show (if 0 < m then some (Val.int (n % m)) else none) = _ from ite_eq_left hi), .int⟩
+    · fn_ints; cases ho; exact ⟨_, hx _ rfl, by rw [intMod_correct]; exact .int⟩
   iterate 6
     · cases ty_is rfl ht rfl; obtain ⟨i, j, rfl, hx⟩ := big_does hr hs (by simp) h hw; cases ho; exact ⟨_, by simpa [cmpInt] using hx, .bool⟩
   · -- strEq
@@ -347,7 +347,7 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
   · -- strLt
     cases ty_is rfl ht rfl; obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw
     obtain ⟨_, _, _, _, rfl, rfl, sa, sb⟩ := args2 sv; obtain ⟨n, rfl, rfl⟩ := same_str sa; obtain ⟨m, rfl, rfl⟩ := same_str sb
-    cases ho; exact ⟨_, hx _ rfl, .bool⟩
+    cases ho; exact ⟨_, hx _ rfl, by rw [Go.runeLt_eq, decide_eq_decide.2 String.lt_iff.symm]; exact .bool⟩
   · -- strAppend
     cases ty_is rfl ht rfl; obtain ⟨_, _, _, _, rfl, sa, sb, hx⟩ := two_does hr hs ⟨by decide, by decide⟩ h hw; obtain ⟨n, rfl, rfl⟩ := same_str sa; obtain ⟨m, rfl, rfl⟩ := same_str sb
     cases ho; exact ⟨_, hx _ rfl, .str⟩
@@ -380,7 +380,7 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
   · -- intToNat
     cases ty_is rfl ht rfl; obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw
     obtain ⟨_, _, rfl, rfl, sa⟩ := args1 sv; obtain ⟨n, rfl, rfl⟩ := same_int sa
-    cases ho; exact ⟨_, hx _ rfl, nat_same (by split <;> omega)⟩
+    cases ho; exact ⟨_, hx _ rfl, by rw [toNat_eq]; exact .nat⟩
   · -- uOfNat
     cases ty_is rfl ht rfl
     split at h
@@ -473,7 +473,7 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
   · -- charOfNat
     cases ty_is rfl ht rfl; obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw
     obtain ⟨_, _, rfl, rfl, sa⟩ := args1 sv; obtain ⟨n, rfl, rfl⟩ := same_nat sa
-    cases ho; exact ⟨_, hx _ (ite_eq_left (by omega)), .chr (by rw [charOfNat_eq]; exact valid_char _)⟩
+    cases ho; exact ⟨_, hx _ (ite_eq_left (by omega)), by rw [charOfNat_eq]; exact .chr (valid_char _)⟩
   · -- arrEmpty
     cases ty_is rfl ht rfl; cases h; cases hw; cases ho; exact ⟨_, fn_ev hE hs.clear (by decide) evl_nil rfl, .arr .nil⟩
   · -- arrSize
