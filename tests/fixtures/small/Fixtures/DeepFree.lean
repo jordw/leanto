@@ -58,6 +58,20 @@ inductive Even (α : Type) where
   | both (x : α) (a b : Even α)
 end
 
+mutual
+/-- Made of each other, with no constructor of `Ask` or `Tell` that has none of them inside: what is left in the place of a part has
+parts itself, whose places are filled again. -/
+inductive Ask where
+  | tell (t : Tell)
+  | last (e : End)
+inductive Tell where
+  | ask (a : Ask)
+  | last (e : End)
+inductive End where
+  | done
+  | more (a : Ask)
+end
+
 /-- A structure that is made of itself: its updates copy each field, as one with `impl Drop` can't be moved out of. -/
 structure Account where
   name : String
@@ -73,6 +87,8 @@ structure Account where
 @[leanto] def isDone (s : Stmt) : Bool := match s with | .done => true | _ => false
 @[leanto] def isLast (c : Chain String) : Bool := match c with | .last _ => true | _ => false
 @[leanto] def alone (r : Rose Nat) : Bool := match r with | .node _ [] => true | _ => false
+@[leanto] def tells (a : Ask) : Bool := match a with | .tell _ => true | .last _ => false
+@[leanto] def asks (t : Tell) : Bool := match t with | .ask _ => true | .last _ => false
 @[leanto] def isOne (o : Odd Nat) : Bool := match o with | .one _ => true | _ => false
 
 def nots : Nat → Rule → Rule

@@ -94,27 +94,34 @@ def relevant (ns : List Node) (group : List String) (s : Slot) : Bool :=
 
 /-! ## What is left in a part's place -/
 
-/-- A value of `s` that can be written down, with no call that could nest; `seen`: the types that it is inside of. -/
-partial def hollow (ns : List Node) (here : Bool) (seen : List String) : Slot → Option String
+/-- A value of `s` that can be written down, with no call that could nest, made of those that there are of the types (`known`). -/
+partial def hollow (known : List (String × String)) : Slot → Option String
   | .leaf _ h => h
-  | .boxed s => (hollow ns here seen s).map fun h => s!"std::sync::Arc::new({h})"
+  | .boxed s => (hollow known s).map fun h => s!"std::sync::Arc::new({h})"
   | .option _ => some "None"
-  | .pair a b => do some s!"({← hollow ns here seen a}, {← hollow ns here seen b})"
+  | .pair a b => do some s!"({← hollow known a}, {← hollow known b})"
   | .list _ => some "rt::List::new()"
   | .array _ => some "rt::Array::new()"
   | .vec _ => some "Vec::new()"
   | .map .. => some "rt::Map::new()"
   | .set _ => some "rt::Set { tree: rt::Map::new() }"
-  | .data k => do
-    let n ← node? ns k
-    if seen.contains k || n.here != here then none else
-    let all := n.ctors.filterMap fun c => do
-      let fs ← c.fields.mapM fun (f, s) => do some s!"{f}: {← hollow ns here (k :: seen) s}"
-      let path := if n.struct then n.path else s!"{n.path}::{c.name}"
-      some (if fs.isEmpty then path else s!"{path} \{ {", ".intercalate fs} }")
-    -- one that allocates nothing, if there is one
-    let without (t s : String) : Bool := (t.splitOn s).length == 1
-    (all.find? fun t => without t "Arc::new" && without t "Array::new") <|> all.head?
+  | .data k => known.lookup k
+
+/-- One such value of each type that has one. What is left in a part's place is freed in turn, and what it has inside is given
+such a value again: so that this ends, a value has only types in it that had theirs in an earlier round. -/
+def hollows (ns : List Node) (here : Bool) : List (String × String) :=
+  let round (known : List (String × String)) : List (String × String) :=
+    known ++ ns.filterMap fun n => do
+      if n.here != here || (known.lookup n.key).isSome then none else
+      let all := n.ctors.filterMap fun c => do
+        let fs ← c.fields.mapM fun (f, s) => do some s!"{f}: {← hollow known s}"
+        let path := if n.struct then n.path else s!"{n.path}::{c.name}"
+        some (if fs.isEmpty then path else s!"{path} \{ {", ".intercalate fs} }")
+      -- one that allocates nothing, if there is one
+      let without (t s : String) : Bool := (t.splitOn s).length == 1
+      let t ← (all.find? fun t => without t "Arc::new" && without t "Array::new") <|> all.head?
+      some (n.key, t)
+  (List.range ns.length).foldl (fun known _ => round known) []
 
 inductive Mode where
   | value (text : String)
@@ -124,7 +131,7 @@ inductive Mode where
   deriving Inhabited, BEq
 
 def mode (ns : List Node) (group : List String) (n : Node) : Mode :=
-  match hollow ns n.here [] (.data n.key) with
+  match (hollows ns n.here).lookup n.key with
   | some t => .value t
   | .none =>
     let down := (n.ctors.filter fun c => c.fields.any fun f => relevant ns group f.2).map fun c =>

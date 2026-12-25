@@ -89,6 +89,18 @@ fn main() {
         drop(deep(Expr::Lit { n: nat() }, expr));
         drop(deep(StmtCore::Done, |_, s| StmtCore::Add { e: Arc::new(ExprCore::Lit { n: nat() }), rest: Arc::new(s) }));
     });
+    small_stack("types made of each other, with parts in every constructor of two", || {
+        let end = || Arc::new(End::Done);
+        drop(Ask::Last { e: end() });
+        drop(Tell::Last { e: end() });
+        drop(Ask::Tell { t: Arc::new(Tell::Last { e: end() }) });
+        drop(Tell::Ask { a: Arc::new(Ask::Last { e: end() }) });
+        drop(deep(Ask::Last { e: end() }, |i, a| match i % 3 {
+            0 => Ask::Tell { t: Arc::new(Tell::Ask { a: Arc::new(a) }) },
+            1 => Ask::Last { e: Arc::new(End::More { a: Arc::new(a) }) },
+            _ => Ask::Tell { t: Arc::new(Tell::Last { e: Arc::new(End::More { a: Arc::new(a) }) }) },
+        }));
+    });
     small_stack("a parameter, with a value of it in every constructor", || {
         drop(deep(Chain::Last { x: "a".to_string() }, |i, c| Chain::Link { x: i.to_string(), next: Arc::new(c) }));
         drop(deep(Chain::Last { x: "a".to_string() }, |i, c| {
