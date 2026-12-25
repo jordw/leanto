@@ -89,7 +89,7 @@ elab "#rust_runs " id:ident wrong:(" writing " str " for " str)? " on " xss:term
     | some w => match w.raw[1].isStrLit?, w.raw[3].isStrLit? with | some a, some b => pure (some (a, b)) | _, _ => throwUnsupportedSyntax
     | none => pure none
   let root ← realizeGlobalConstNoOverloadWithInfo id.raw
-  let st ← translateAll [root] true
+  let (st, _) ← Leanto.Frontend.HostTwin.translateWith (root ++ `modelRust) [root] true
   let fns ← IO.mkRef ([] : List Read.Fn)
   let world ← IO.mkRef (none : Option World)
   let changed ← IO.mkRef 0

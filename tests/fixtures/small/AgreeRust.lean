@@ -54,7 +54,7 @@ end
 
 elab "#agree_rust " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
-  let st ← translateAll roots true
+  let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `agreeRust) roots true
   let n ← IO.mkRef 0
   discard <| moduleText st roots fun _ name _ text => do
     let f ← Lean.ofExcept (readFn text)

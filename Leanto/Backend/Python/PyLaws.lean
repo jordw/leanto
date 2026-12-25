@@ -262,7 +262,7 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
   · cases ty_is rfl ht rfl; two_nats; cases ho; exact ⟨_, hx _ rfl, .bool⟩
   · cases ty_is rfl ht rfl; two_ints; cases ho; exact ⟨_, hx _ rfl, .bool⟩
   · cases ty_is rfl ht rfl; two_strs; cases ho; exact ⟨_, hx _ rfl, .bool⟩
-  · cases ty_is rfl ht rfl; two_strs; cases ho; exact ⟨_, hx _ rfl, by rw [Go.runeLt_eq, decide_eq_decide.2 String.lt_iff.symm]; exact .bool⟩
+  · cases ty_is rfl ht rfl; two_strs; cases ho; exact ⟨_, hx _ rfl, by rw [Go.runeLt_eq, decide_eq_decide.2 String.toList_lt_toList_iff]; exact .bool⟩
   · cases ty_is rfl ht rfl; two_strs; cases ho; exact ⟨_, hx _ rfl, .str⟩
   · -- intOfNat
     cases ty_is rfl ht rfl; obtain ⟨_, _, rfl, sa, ha⟩ := one_does hr hs h hw

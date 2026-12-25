@@ -24,7 +24,7 @@ deriving instance Repr for Read.RE, Read.St, Read.B
 
 elab "#write_rust " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
-  let st ← translateAll roots true
+  let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `writeRust) roots true
   let n ← IO.mkRef 0; let same ← IO.mkRef 0
   discard <| moduleText st roots fun _ name _ text => do
     let f ← Lean.ofExcept (Read.readFn text)

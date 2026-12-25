@@ -240,7 +240,7 @@ fn op(f: &str, a: &[Value]) -> Value {
         "stockUp" => ops::stock_up(g(a, 0)).out(),
         "notes" => ops::notes(g(a, 0)).out(),
         "lists" => ops::lists(g(a, 0), g(a, 1)).out(),
-        "arrays" => ops::arrays(&g(a, 0)).out(),
+        "arrays" => ops::arrays(&g::<Vec<Nat>>(a, 0)).out(),
         "churn" => churn(s(0).parse().unwrap()).out(),
         "stockTotal" => ops::stock_total(g(a, 0)).out(),
         "stock" => ops::stock(&g(a, 0), g(a, 1), g(a, 2)).out(),
@@ -384,25 +384,25 @@ fn main() {
     {
         use ops::*;
         let n = |v: u64| Nat::from(v);
-        assert_eq!(total_bag(&Bag { items: vec![n(1), n(2), n(3)], label: "x".to_string() }), n(6));
-        assert_eq!(total_bag(&Bag { items: vec![], label: String::new() }), n(0));
+        assert_eq!(total_bag(&Bag { items: vec![n(1), n(2), n(3)].into(), label: "x".to_string() }), n(6));
+        assert_eq!(total_bag(&Bag { items: vec![].into(), label: String::new() }), n(0));
         let bag = bag_of(vec![n(4), n(5)], "y".to_string());
         assert_eq!(bag.label, "y");
-        assert_eq!(bag.items, vec![n(4), n(5)]);
-        assert_eq!(shifted(vec![(n(10), vec![n(1), n(2)]), (n(100), vec![n(3)])]), vec![n(11), n(12), n(103)]);
+        assert_eq!(bag.items, vec![n(4), n(5)].into());
+        assert_eq!(shifted(vec![(n(10), vec![n(1), n(2)].into()), (n(100), vec![n(3)].into())]), vec![n(11), n(12), n(103)]);
         assert!(shifted(vec![]).is_empty());
-        assert_eq!(sum_opt(&Some(vec![n(1), n(2)])), n(3));
+        assert_eq!(sum_opt(&Some(vec![n(1), n(2)].into())), n(3));
         assert_eq!(sum_opt(&None), n(0));
-        assert_eq!(cmd_size(&Cmd::Login { sessions: Some(vec!["a".to_string(), "b".to_string()]) }), n(2));
+        assert_eq!(cmd_size(&Cmd::Login { sessions: Some(vec!["a".to_string(), "b".to_string()].into()) }), n(2));
         assert_eq!(cmd_size(&Cmd::Login { sessions: None }), n(0));
         assert_eq!(cmd_size(&Cmd::Ping), n(1));
-        assert_eq!(cmd_size(&Cmd::Store { inner: Inner { tags: vec!["x".to_string(), "y".to_string()], n: n(2) } }), n(4));
+        assert_eq!(cmd_size(&Cmd::Store { inner: Inner { tags: vec!["x".to_string(), "y".to_string()].into(), n: n(2) } }), n(4));
         assert!(matches!(cmd_of(&n(0)), Cmd::Ping));
         assert!(matches!(cmd_of(&n(5)), Cmd::Login { sessions: Some(ref v) } if v.len() == 2));
         let inn = inner_of(vec!["t".to_string()], n(3));
-        assert_eq!(inn.tags, vec!["t".to_string()]);
+        assert_eq!(inn.tags, vec!["t".to_string()].into());
         assert_eq!(inn.n, n(3));
-        assert!(matches!(wrap_cmd(Inner { tags: vec!["x".to_string()], n: n(2) }), Cmd::Store { inner } if inner.n == n(2)));
+        assert!(matches!(wrap_cmd(Inner { tags: vec!["x".to_string()].into(), n: n(2) }), Cmd::Store { inner } if inner.n == n(2)));
         assert_eq!(cmd_total(&Cmd::Ping), n(4));
     }
 

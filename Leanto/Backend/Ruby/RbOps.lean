@@ -74,8 +74,5 @@ theorem bytesLt_eq (a b : List Char) : bytesLt (bytes a) (bytes b) = decide (a <
         rw [List.cons_lt_cons_iff, hl, he]; omega
 
 theorem toNat_eq (a : Int) : (if a < 0 then 0 else a) = ((a.toNat : Nat) : Int) := by split <;> omega
-theorem low_bits (w n : Nat) : (HostRbBitAnd (n : Int) (2 ^ w - 1)).toNat = n % 2 ^ w := by
-  unfold HostRbBitAnd
-  rw [Int.sub_add_cancel, show (2 : Int) ^ w = ((2 ^ w : Nat) : Int) by simp, ← Int.natCast_emod, Int.toNat_natCast]
 
 end Leanto.Backend.Ruby

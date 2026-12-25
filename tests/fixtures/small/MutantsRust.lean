@@ -40,7 +40,7 @@ def mutants (toks : Array Read.Tok) : List (Nat × String × Array Read.Tok) :=
 
 elab "#mutants " ids:ident+ : command => liftTermElabM do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
-  let st ← Leanto.Frontend.translateAll roots true
+  let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `mutantsRust) roots true
   let some js := ToJS.toJS (cfgOf st) (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Rust"
   let refused ← IO.mkRef 0
   let kept ← IO.mkRef ([] : List String)

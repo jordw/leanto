@@ -24,7 +24,7 @@ open Leanto.Backend.Go (freeName)
 
 elab "#tree_py " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
-  let st ← translateAll roots true
+  let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `treePy) roots true
   let n ← IO.mkRef (0 : Nat)
   let bad ← IO.mkRef ([] : List MessageData)
   discard <| moduleText st roots "." (look := fun w name f text => do

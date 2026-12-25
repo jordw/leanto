@@ -22,7 +22,7 @@ open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Go
 
 elab "#tree_go " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
-  let st ← translateAll roots false
+  let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `treeGo) roots false
   let n ← IO.mkRef (0 : Nat)
   let bad ← IO.mkRef ([] : List MessageData)
   discard <| moduleText st roots "p" (look := fun w name f text => do

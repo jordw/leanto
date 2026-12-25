@@ -16,7 +16,7 @@ open Lean Meta Elab Command Leanto.Core Leanto.Verification Leanto.Verification.
 
 elab "#mutants_rb " ids:ident+ : command => liftTermElabM do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
-  let st ← Leanto.Frontend.translateAll roots true
+  let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `mutantsRb) roots true
   let cfg := Leanto.Backend.TypeScript.cfgOf st
   let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Ruby"
   let refused ← IO.mkRef 0

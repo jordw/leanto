@@ -23,7 +23,7 @@ open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Rust
 
 elab "#tree_rust " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
-  let st ← translateAll roots true
+  let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `treeRust) roots true
   let n ← IO.mkRef (0 : Nat)
   let bad ← IO.mkRef ([] : List MessageData)
   discard <| moduleText st roots fun w name f text => do

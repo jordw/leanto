@@ -172,14 +172,14 @@ open Elab Command in
 /-- `#small_rb "file.rb" f g`: prove `f`, `g` and what they call, Lean to Ruby, and write the Ruby, and its signatures in `sig/` beside it. -/
 elab "#small_rb " file:str ids:ident+ : command => liftTermElabM <| (withTheReader Core.Context ({ · with maxHeartbeats := 2000000 * 1000 }) : TermElabM Unit → TermElabM Unit) do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
-  let st ← translateAll roots true
+  let base := roots.head! ++ `rbModule
+  let (st, all) ← HostTwin.translateWith base roots true
   let path : System.FilePath := file.getString
   let mod := constant (path.fileStem.getD "generated")
   let (text, pub) ← moduleTexts st roots mod
   let sig ← moduleSig st roots mod pub
-  let base := roots.head! ++ `rbModule
   proveAll base st false
-  let thms ← TypeScript.proveLang ``rbLang ``rbOK `ruby (TypeScript.cfgOf st) base st roots
+  let thms ← TypeScript.proveLang ``rbLang ``rbOK `ruby (TypeScript.cfgOf st) base st all
   if let some d := path.parent then IO.FS.createDirAll d
   IO.FS.writeFile path text
   let sigPath := (path.parent.getD ".") / "sig" / s!"{path.fileStem.getD "generated"}.rbs"

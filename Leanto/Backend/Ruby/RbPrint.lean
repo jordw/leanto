@@ -307,188 +307,13 @@ partial def called : JS → List String
   | _ => []
 end
 
-/-! ## Host-shaped boundaries (see TSPrint's boundary section) -/
-
-def shortRbB (l : String) : String := typeName (TypeScript.headOfB l)
-
-partial def toCoreERb (st : St) (all : List Ty) (mirrors : List String) (t : Ty) (v : String) : String :=
-  match t with
-  | .arr α => if TypeScript.needsConvB st all mirrors α then s!"{v}.map \{ |a| {toCoreERb st all mirrors α "a"} }" else v
-  | .data l =>
-    if TypeScript.headOfB l == "List" then
-      let α := TypeScript.elemTyB st all l 0
-      if TypeScript.needsConvB st all mirrors α then s!"Rt.list_map({v}) \{ |a| {toCoreERb st all mirrors α "a"} }" else s!"Rt.list({v})"
-    else if TypeScript.headOfB l == "Option" then
-      let α := TypeScript.elemTyB st all l 0
-      if TypeScript.nullableTyB α then s!"{v}.nil? ? nil : Rt::Some.new({toCoreERb st all mirrors α v})"
-      else s!"{v}.nil? ? nil : {toCoreERb st all mirrors α v}"
-    else if TypeScript.headOfB l == "Pair" then
-      s!"[{toCoreERb st all mirrors (TypeScript.elemTyB st all l 0) (v ++ "[0]")}, {toCoreERb st all mirrors (TypeScript.elemTyB st all l 1) (v ++ "[1]")}]"
-    else if mirrors.contains l then s!"__{shortRbB l}FromHost({v})"
-    else if TypeScript.needsConvB st all mirrors t then
-      match TypeScript.tyInfoOfB st l with
-      | some ti => if TypeScript.shapeOf ti matches .struct | .union then s!"__toCore{TypeScript.convKeyB t}({v})" else v
-      | none => v
-    else v
-  | _ => v
-
-partial def toHostERb (st : St) (all : List Ty) (mirrors : List String) (t : Ty) (v : String) : String :=
-  match t with
-  | .arr α => if TypeScript.needsConvB st all mirrors α then s!"{v}.map \{ |a| {toHostERb st all mirrors α "a"} }" else v
-  | .data l =>
-    if TypeScript.headOfB l == "List" then
-      let α := TypeScript.elemTyB st all l 0
-      if TypeScript.needsConvB st all mirrors α then s!"Rt.array_map({v}) \{ |a| {toHostERb st all mirrors α "a"} }" else s!"Rt.array({v})"
-    else if TypeScript.headOfB l == "Option" then
-      let α := TypeScript.elemTyB st all l 0
-      if TypeScript.nullableTyB α then s!"{v}.nil? ? nil : {toHostERb st all mirrors α (v ++ ".val")}"
-      else s!"{v}.nil? ? nil : {toHostERb st all mirrors α v}"
-    else if TypeScript.headOfB l == "Pair" then
-      s!"[{toHostERb st all mirrors (TypeScript.elemTyB st all l 0) (v ++ "[0]")}, {toHostERb st all mirrors (TypeScript.elemTyB st all l 1) (v ++ "[1]")}]"
-    else if mirrors.contains l then s!"__{shortRbB l}ToHost({v})"
-    else if TypeScript.needsConvB st all mirrors t then
-      match TypeScript.tyInfoOfB st l with
-      | some ti => if TypeScript.shapeOf ti matches .struct | .union then s!"__toHost{TypeScript.convKeyB t}({v})" else v
-      | none => v
-    else v
-  | _ => v
-
-def convOneRb (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : List String :=
-  let k := TypeScript.convKeyB t
-  match t with
-  | .data l =>
-    if TypeScript.headOfB l == "Except" then
-      let eCore := "Except" ++ (if mirrors.contains ((l.splitOn "<").headD l) then "Core" else "")
-      [s!"def __toCore{k}(v)",
-        s!"  v.is_a?(Except::Ok) ? {eCore}::Ok.new({toCoreERb st all mirrors (TypeScript.elemTyB st all l 1) "v.a"}) : {eCore}::Error.new(v.a)",
-        "end", "",
-        s!"def __toHost{k}(v)",
-        s!"  v.is_a?({eCore}::Ok) ? Except::Ok.new({toHostERb st all mirrors (TypeScript.elemTyB st all l 1) "v.a"}) : Except::Error.new(v.a)",
-        "end", ""]
-    else
-      match TypeScript.tyInfoOfB st l with
-      | some ti =>
-        if !(mirrors.contains l) && (TypeScript.shapeOf ti matches .struct | .union) then
-          match TypeScript.shapeOf ti with
-          | .struct =>
-            let fs := ti.ctors.head!.2
-            let coreNm := shortRbB l ++ (if mirrors.contains ((l.splitOn "<").headD l) then "Core" else "")
-            let fh := ", ".intercalate (fs.map fun (f, ft) => toCoreERb st all mirrors ft (s!"v.{fieldName f}"))
-            let fc := ", ".intercalate (fs.map fun (f, ft) => toHostERb st all mirrors ft (s!"v.{fieldName f}"))
-            [s!"def __toCore{k}(v)",
-              s!"  {coreNm}.new({fh})",
-              "end", "",
-              s!"def __toHost{k}(v)",
-              s!"  {shortRbB l}.new({fc})",
-              "end", ""]
-          | .union =>
-            let coreNm := shortRbB l ++ (if mirrors.contains ((l.splitOn "<").headD l) then "Core" else "")
-            let fh := ti.ctors.map fun (cn, fs) =>
-              s!"v.is_a?({shortRbB l}::{constant cn}) ? {coreNm}::{constant cn}.new({", ".intercalate (fs.map fun (f, ft) => toCoreERb st all mirrors ft (s!"v.{fieldName f}"))})"
-            let fc := ti.ctors.map fun (cn, fs) =>
-              s!"v.is_a?({coreNm}::{constant cn}) ? {shortRbB l}::{constant cn}.new({", ".intercalate (fs.map fun (f, ft) => toHostERb st all mirrors ft (s!"v.{fieldName f}"))})"
-            [s!"def __toCore{k}(v)",
-              s!"  {" : ".intercalate (fh ++ ["raise(\"tag\")"])}",
-              "end", "",
-              s!"def __toHost{k}(v)",
-              s!"  {" : ".intercalate (fc ++ ["raise(\"tag\")"])}",
-              "end", ""]
-          | _ =>
-            [s!"def __toCore{k}(v)",
-              s!"  {toCoreERb st all mirrors t "v"}",
-              "end", "",
-              s!"def __toHost{k}(v)",
-              s!"  {toHostERb st all mirrors t "v"}",
-              "end", ""]
-        else
-          [s!"def __toCore{k}(v)",
-            s!"  {toCoreERb st all mirrors t "v"}",
-            "end", "",
-            s!"def __toHost{k}(v)",
-            s!"  {toHostERb st all mirrors t "v"}",
-            "end", ""]
-      | none =>
-        [s!"def __toCore{k}(v)",
-          s!"  {toCoreERb st all mirrors t "v"}",
-          "end", "",
-          s!"def __toHost{k}(v)",
-          s!"  {toHostERb st all mirrors t "v"}",
-          "end", ""]
-  | _ =>
-      [s!"def __toCore{k}(v)",
-        s!"  {toCoreERb st all mirrors t "v"}",
-        "end", "",
-        s!"def __toHost{k}(v)",
-        s!"  {toHostERb st all mirrors t "v"}",
-        "end", ""]
-
-def convDeclsRb (st : St) (all : List Ty) (mirrors : List String) (boundary : List Ty) : List String :=
-  let needs := (TypeScript.walkTysB st boundary).filter fun t =>
-    TypeScript.needsConvB st all mirrors t &&
-    !(match t with | .data l => mirrors.contains l | _ => false)
-  (needs.foldl (fun (seen, out) t =>
-    let k := TypeScript.convKeyB t
-    if seen.contains k then (seen, out)
-    else (k :: seen, out ++ convOneRb st all mirrors t)) ([], [])).2
-
-def mirrorConvDeclRb (st : St) (all : List Ty) (mirrors : List String) (l : String) : List String :=
-  match TypeScript.tyInfoOfB st l with
-  | none => []
-  | some ti =>
-    let nm := shortRbB l
-    match TypeScript.shapeOf ti with
-    | .struct =>
-      let fs := ti.ctors.head!.2
-      let fh := ", ".intercalate (fs.map fun (f, ft) => s!"{toCoreERb st all mirrors ft (s!"v.{fieldName f}")}")
-      let fc := ", ".intercalate (fs.map fun (f, ft) => s!"{toHostERb st all mirrors ft (s!"v.{fieldName f}")}")
-      [s!"def __{nm}FromHost(v)",
-        s!"  {nm}Core.new({fh})",
-        "end", "",
-        s!"def __{nm}ToHost(v)",
-        s!"  {nm}.new({fc})",
-        "end", ""]
-    | .union =>
-      let fh := ti.ctors.map fun (cn, fs) =>
-        s!"v.is_a?({nm}::{constant cn}) ? {nm}Core::{constant cn}.new({", ".intercalate (fs.map fun (f, ft) => toCoreERb st all mirrors ft (s!"v.{fieldName f}"))})"
-      let fc := ti.ctors.map fun (cn, fs) =>
-        s!"v.is_a?({nm}Core::{constant cn}) ? {nm}::{constant cn}.new({", ".intercalate (fs.map fun (f, ft) => toHostERb st all mirrors ft (s!"v.{fieldName f}"))})"
-      [s!"def __{nm}FromHost(v)",
-        s!"  {" : ".intercalate (fh ++ ["raise(\"tag\")"])}",
-        "end", "",
-        s!"def __{nm}ToHost(v)",
-        s!"  {" : ".intercalate (fc ++ ["raise(\"tag\")"])}",
-        "end", ""]
-    | _ => []
-
-def mirrorConvDeclsRb (st : St) (all : List Ty) (mirrors : List String) : List String :=
-  mirrors.flatMap (mirrorConvDeclRb st all mirrors)
-
-def mirrorDeclRb (_st : St) (ti : TyInfo) : List String :=
-  let nm := shortRbB ti.label
-  let plainBody (_nm : String) (fs : List String) (more : List String) : List String :=
-    if fs.isEmpty then more
-    else more ++ [s!"attr_reader {", ".intercalate (fs.map (":" ++ ·))}"] ++
-      [s!"def initialize({", ".intercalate fs})"] ++ inner (fs.map fun f => s!"@{f} = {f}") ++ ["end"]
-  match TypeScript.shapeOf ti with
-  | .struct =>
-    let fs := ti.ctors.head!.2.map (fieldName ·.1)
-    let b := plainBody nm fs []
-    let ps := fs.map fun f => s!"{f}: @{f}"
-    let copy := if fs.isEmpty then [] else ["", "# A copy with other values for some fields."] ++ lines (call "def with" ps) ++
-      inner (lines (call s!"{nm}.new" fs)) ++ ["end"]
-    [s!"class {nm} < Rt::Record"] ++ inner (b ++ copy) ++ ["end"]
-  | .union =>
-    let ds := ti.ctors.map fun (cn, fs) =>
-      let b := plainBody (constant cn) (fs.map (fieldName ·.1)) [s!"include {nm}"]
-      [s!"class {constant cn} < Rt::Record"] ++ inner (match b with | i :: r@(_ :: _) => i :: "" :: r | b => b) ++ ["end"]
-    [s!"# {nm} is one of {", ".intercalate (ti.ctors.map (constant ·.1))}.", s!"module {nm}"] ++ inner (["", ""].tail.intercalate ds) ++ ["end"]
-  | _ => []
+/-! ## Modules -/
 
 /-- The Ruby of a translated program, and the public methods in it: each function that others can call, with the
 name that it has there. `look` sees each method's text, without the checks of what other code passes in. -/
 def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String := "rt") (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (Fn × String)) := do
   let plan ← plan st roots "Ruby" (TypeScript.cfgOf st)
-  let allTysB := plan.tys; let mirrorsB := plan.mirrors; let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
+  let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let (data, deep) ← Dyn.Tree.lookInside st data
@@ -496,10 +321,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let ds ← types.toList.mapM fun c => do
     let (d, ns) ← declType st modName data (deep c) c mirrorNamesB
     if d.isEmpty then return (d, ns)
-    let md := if mirrorNamesB.contains c && !st.twinTypes.contains c then
-      ((st.types.find? (·.lean.isAppOf c)).map fun ti => (mirrorDeclRb st ti, [shortRbB ti.label])).getD ([], [])
-      else ([], [])
-    return (comment (← TypeScript.docOf c) ++ d ++ md.1, ns ++ md.2)
+    return (comment (← TypeScript.docOf c) ++ d, ns)
   distinct "types" ("Rt" :: ds.flatMap (·.2))
   let isRoot := isRoot st roots
   let mut fns : List (String × String) := []
@@ -514,8 +336,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
     acc ++ [(f.name, freeName (reserved ++ fns.map (·.2) ++ acc.map (·.2)) (fieldName f.name))]) []
   fns := fns.map fun (f, n) => if (shared.lookup f).isSome then (f, freeName (reserved ++ fns.map (·.2)) ("unchecked_" ++ n)) else (f, n)
   let mut shown : List (List String) := []
-  let convLinesB := convDeclsRb st allTysB mirrorsB (TypeScript.untwinnedSigTys st isRoot) ++ mirrorConvDeclsRb st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
-  let mut hidden : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
+  let mut hidden : List (List String) := []
   let world : Check.World := { types := ("Bool", { kind := .bool, shape := .bool, base := "", args := "", ctors := boolDef.ctors }) :: data, sigs := cfg.S, fns, field := fieldName, variant := fun k => "::" ++ constant k }
   let types' := Dyn.Tree.optional world.types
   let cx : Dyn.Tree.Cx := { types := .of types', sigs := .of cfg.S, fns := .of fns, field := fieldName, variant := world.variant, word := snake, free := fun _ x => x }
@@ -538,29 +359,10 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
       match shared.lookup f.name with
       | none =>
         if wrappedB.contains f.name then
-          let toCoreName (ty : Ty) : String := match ty with
-            | .data l => if mirrorsB.contains l then s!"__{shortRbB l}FromHost" else s!"__toCore{TypeScript.convKeyB ty}"
-            | _ => s!"__toCore{TypeScript.convKeyB ty}"
-          let toHostName (ty : Ty) : String := match ty with
-            | .data l => if mirrorsB.contains l then s!"__{shortRbB l}ToHost" else s!"__toHost{TypeScript.convKeyB ty}"
-            | _ => s!"__toHost{TypeScript.convKeyB ty}"
-          -- the host's arguments converted (or refused where they have another form), then
-          -- checked like any other function's
-          let conv := (ps.zip f.sig.1).filterMap fun (p, ty) =>
-            if TypeScript.needsConvB st allTysB mirrorsB ty then some s!"{p} = Rt.from_host({p}, {quote p}) \{ {toCoreName ty}({p}) }" else none
-          let call := s!"{n}({", ".intercalate ps})"
-          let ret := if TypeScript.needsConvB st allTysB mirrorsB f.sig.2 then s!"{toHostName f.sig.2}({call})" else call
           let pubN := (pubB.lookup f.name).getD n
-          -- with a host twin (proved, over arrays), the wrapper checks the arguments as the
-          -- twin's and calls it
-          let twin := (st.twins.lookup f.name).bind fun tw =>
-            match fns.lookup tw, st.fns.toList.find? (·.name == tw) with
-            | some twN, some twF => some (twN, twF.sig.1)
-            | _, _ => none
-          match twin with
-          | some (twN, twTs) =>
-            return ([whole n [] body, whole pubN ((ps.zip twTs).map fun (p, t) => check data true p p t) [s!"{twN}({", ".intercalate ps})"]], whole n [] body)
-          | none => return ([whole n [] body, whole pubN (conv ++ checks) [ret]], whole n [] body)
+          -- the wrapper checks the arguments as those of the host twin (proved, over arrays), and calls it
+          let some (twN, twTs) := (st.twins.lookup f.name).bind fun tw => return (← fns.lookup tw, (← st.fns.toList.find? (·.name == tw)).sig.1) | throw f.name
+          return ([whole n [] body, whole pubN ((ps.zip twTs).map fun (p, t) => check data true p p t) [s!"{twN}({", ".intercalate ps})"]], whole n [] body)
         else return ([whole n checks body], whole n [] body)
       | some shownAs => return ([whole n [] body, whole shownAs checks [if ps.isEmpty then n ++ "()" else call n ps]], whole n [] body)
     let says ← TypeScript.fnDoc st roots f

@@ -347,7 +347,7 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
   · -- strLt
     cases ty_is rfl ht rfl; obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw
     obtain ⟨_, _, _, _, rfl, rfl, sa, sb⟩ := args2 sv; obtain ⟨n, rfl, rfl⟩ := same_str sa; obtain ⟨m, rfl, rfl⟩ := same_str sb
-    cases ho; exact ⟨_, hx _ rfl, by rw [Go.runeLt_eq, decide_eq_decide.2 String.lt_iff.symm]; exact .bool⟩
+    cases ho; exact ⟨_, hx _ rfl, by rw [Go.runeLt_eq, decide_eq_decide.2 String.toList_lt_toList_iff]; exact .bool⟩
   · -- strAppend
     cases ty_is rfl ht rfl; obtain ⟨_, _, _, _, rfl, sa, sb, hx⟩ := two_does hr hs ⟨by decide, by decide⟩ h hw; obtain ⟨n, rfl, rfl⟩ := same_str sa; obtain ⟨m, rfl, rfl⟩ := same_str sb
     cases ho; exact ⟨_, hx _ rfl, .str⟩

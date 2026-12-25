@@ -249,11 +249,6 @@ partial def walkMentionedB (st : St) (all : List Ty) (seen todo : List Ty) : Lis
   | t :: r => if seen.contains t then walkMentionedB st all seen r else
     walkMentionedB st all (seen ++ [t]) (r ++ match t with | .arr α => [α] | .data l => mentionedB st all l | _ => [])
 
-def nullableTyB (t : Ty) : Bool :=
-  match t with
-  | .data l => ["Option", "List", "Map"].contains (headOfB l)
-  | _ => false
-
 partial def mentionsListB (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : Bool :=
   let rec go (seen : List String) (t : Ty) : Bool :=
     match t with
@@ -297,20 +292,10 @@ partial def mirrorLabelsB (st : St) (all : List Ty) (sigs : List Ty) : List Stri
       if add.isEmpty then mirrors else fix (fuel - 1) (mirrors ++ add)
   fix (reach.length + 1) []
 
-def convKeyB (t : Ty) : String :=
-  "__" ++ String.ofList (t.key.toList.map fun c => if c.isAlpha || c.isDigit then c else '_')
-
 /-- The exported functions' signature types that keep a printed conversion: those of the
 functions without a host twin (a twin's wrapper converts nothing). -/
 def untwinnedSigTys (st : St) (isExp : Fn → Bool) : List Ty :=
   (st.fns.toList.filter fun f => isExp f && (st.twins.lookup f.name).isNone).flatMap fun f => f.sig.1 ++ [f.sig.2]
-
-/-- The mirrored types that keep printed converters: those without a host twin. -/
-def untwinnedMirrors (st : St) (mirrors : List String) : List String :=
-  mirrors.filter fun l =>
-    match (tyInfoOfB st l).bind (·.lean.getAppFn.constName?) with
-    | some c => !st.twinTypes.contains c
-    | none => true
 
 def isExported (st : St) (roots : List Name) (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
 /-- The exported functions whose signatures hold lists. -/

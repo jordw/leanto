@@ -16,7 +16,7 @@ structure Plan where
   bases : List Name
   /-- their names, and those of types with a host twin: these print as `<Name>Core` -/
   mirrorNames : List Name
-  /-- the exported functions that convert what they are given or return -/
+  /-- the exported functions that the host calls by way of their twins, for the lists that they take or return -/
   wrapped : List String
   cfg : Cfg
   js : JProg
@@ -39,9 +39,13 @@ def plan (st : St) (roots : List Name) (lang : String) (cfg : Cfg) (generic : Na
     let bad := prog.find? fun (f, ps, e) => (fnJS cfg 200 f ps e).isNone
     let badT := cfg.D.filter fun (_, d) => !okShape cfg.D d
     throwError "no {lang} for {bad.map (·.1)}; types {repr badT}"
+  let wrapped := (st.fns.toList.filter fun f => isRoot st roots f && (f.sig.1 ++ [f.sig.2]).any (converts st tys mirrors)).map (·.name)
+  -- a function whose lists the host has as arrays is given to it by its twin, and gen refuses one that has none
+  if let f :: _ := TypeScript.untwinned st wrapped then throwError "{f}: its lists have no form for the host, which is a bug in leanto"
+  if let c :: _ := names.filter fun c => !(st.twinTypes ++ st.coreTypes).contains c then throwError "{c}: it has no form for the host, which is a bug in leanto"
   return { tys, mirrors, bases, cfg, js
            mirrorNames := names ++ (st.twinTypes ++ st.coreTypes).eraseDups.filter (!names.contains ·)
-           wrapped := (st.fns.toList.filter fun f => isRoot st roots f && (f.sig.1 ++ [f.sig.2]).any (converts st tys mirrors)).map (·.name) }
+           wrapped }
 
 /-- The user's types that the functions' types and the translated types mention, each after those it mentions. -/
 def usedTypes (st : St) : MetaM (Array Name) := do
