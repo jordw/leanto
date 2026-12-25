@@ -17,7 +17,9 @@ a panic, or code that the runtime doesn't have.
   returns. `==` of a type that derives it is of all its parts, and `clone` gives the same value.
 * What num-bigint, `Vec`, `Option`, iterators and the integers do is said by `method`, `binop` and `static`. An iterator is what it has
   still to give; one of the file's own (`Iter`) is run until it gives `None`.
-* `Debug`, `Hash` and `Drop` are not read: nothing is said of what they do.
+* `Debug`, `Hash` and `Drop` are not read: nothing is said of what they do. That freeing a value changes no answer is taken for
+  granted, of the `impl Drop` that gen writes for a generated type too (RustFree.lean) and of what only it calls here (`List::alone`,
+  `List::pop_alone`, `Array::vec_alone`, `Map::alone`, `Map::into_node`): these are read with the rest, but no theorem is about them.
 -/
 namespace Leanto.Backend.Rust.Rt
 open Lean Check.Read

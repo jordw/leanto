@@ -545,7 +545,7 @@ def declareCfg (cfg : Cfg) (kb : Name) : MetaM Unit := do
   let tyNames := Name.num (kb ++ `types) 0
   addDecl <| .defnDecl { name := kb ++ `types, levelParams := [], type := mkConst ``Types, value := toExpr cfg.D, hints := .abbrev, safety := .safe }
   addDecl <| .defnDecl { name := kb ++ `sigs, levelParams := [], type := mkConst ``Sigs, value := toExpr cfg.S, hints := .abbrev, safety := .safe }
-  addDecl <| .defnDecl { name := kb ++ `cfg, levelParams := [], type := mkConst ``Cfg, value := mkApp5 (mkConst ``Cfg.mk) D S (toExpr cfg.forms) (toExpr cfg.sigT) (toExpr cfg.tyT), hints := .abbrev, safety := .safe }
+  addDecl <| .defnDecl { name := kb ++ `cfg, levelParams := [], type := mkConst ``Cfg, value := mkApp6 (mkConst ``Cfg.mk) D S (toExpr cfg.forms) (toExpr cfg.whole) (toExpr cfg.sigT) (toExpr cfg.tyT), hints := .abbrev, safety := .safe }
   -- the search tree of the types holds the types: each entry, at its place in the list
   let tDef := mkConst ``TyDef
   addNames tyNames tDef D (cfg.D.map (·.1))

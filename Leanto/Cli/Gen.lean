@@ -140,7 +140,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     if let some r := stage then r.set (some (t, true))
     cores := (t.forms, st, base) :: cores
     checkNameCollisions t st pubRoots twinTypes
-    let deep ← Leanto.Frontend.Deep.notes st pubRoots t.code
+    let deep ← Leanto.Frontend.Deep.notes st pubRoots t.code (← t.nests st pubRoots)
     let contract := notes t.code
     let said := deep.map (fun (r, ls) => (r, ls ++ (match contract.lookup r with | some c => "" :: c | none => []))) ++
       contract.filter fun (r, _) => (deep.lookup r).isNone

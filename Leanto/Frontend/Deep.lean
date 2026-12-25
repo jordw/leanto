@@ -6,9 +6,10 @@ A function that calls itself last is a loop in every language (`nonTailCall` is 
 argument makes it, and the engine's stack ends somewhere: in Go and Rust that ends the process. What gen writes says of each function
 that the host calls whether it gets to one, and which argument to limit.
 
-An argument of a type made of itself is gone through before the function starts, or after it: by what checks it (TypeScript, Go; in
-TypeScript a loop does it where the parts are fields, and only what is inside of a list or of another type is a call), by
-what converts it (a type with a host twin, a result too), or by what frees it (Rust, where that holds for what a loop builds too).
+An argument of a type made of itself is gone through before the function starts, or after it: by what checks it (Go, and TypeScript
+where values are inside of a list or of another type: a loop does it where they are fields), by what converts it (a type with a host
+twin, a result too), or by what frees it. That last is so in Rust alone, and there only of the types that get no `impl Drop`
+(Leanto/Backend/Rust/RustFree.lean), for what a loop builds too: the others are freed in a loop.
 -/
 open Lean Meta Leanto.Core
 
@@ -67,7 +68,7 @@ def recursiveIn (t : Expr) : MetaM (List Name) := do
   return (← nestedIn t).filter fun t => env.find? t matches some (.inductInfo { isRec := true, .. })
 
 /-- Whether values of the type `c` are inside of its own fields in another way than as the field itself: in a list, or by way of another type. -/
-def nests (c : Name) : MetaM Bool := do
+def inOthers (c : Name) : MetaM Bool := do
   let some (.inductInfo iv) := (← getEnv).find? c | return false
   iv.ctors.anyM fun k => do forallTelescope (← getConstInfo k).type fun xs _ => xs.anyM fun x => do
     let t ← inferType x
@@ -75,8 +76,8 @@ def nests (c : Name) : MetaM Bool := do
 
 /-- What goes through whole values besides the functions: an argument of `r` that is checked, converted or freed, a result that is
 converted, and in Rust the values that a loop builds, which are freed. `own`: what is said of `r` already; `reached`: the functions
-that it gets to. -/
-def around (st : St) (r : Name) (p lang : String) (own : Option String) (reached : List Fn) : MetaM (List String) := do
+that it gets to; `nests`: the types whose freeing nests. -/
+def around (st : St) (r : Name) (p lang : String) (own : Option String) (reached : List Fn) (nests : List Name) : MetaM (List String) := do
   let me := r.eraseMacroScopes.getString!
   let twin := (st.twins.lookup p).isSome
   let (args, out) ← forallTelescope (← getConstInfo r).type fun xs t => do
@@ -84,7 +85,7 @@ def around (st : St) (r : Name) (p lang : String) (own : Option String) (reached
       let n := (← x.fvarId!.getUserName).eraseMacroScopes.getString!
       let within ← recursiveIn (← inferType x)
       let what := (if twin && within.any st.twinTypes.contains then ["converts"] else []) ++
-        (if lang == "ts" && !(← within.anyM nests) then [] else if lang == "ts" || lang == "go" then ["checks"] else if lang == "rs" then ["frees"] else [])
+        (if lang == "go" || (lang == "ts" && (← within.anyM inOthers)) then ["checks"] else if lang == "rs" && within.any nests.contains then ["frees"] else [])
       if within.isEmpty || what.isEmpty || own.any (fun s => (s.splitOn s!"`{n}`").length > 1) then return none
       return some (within, s!"what {" and ".intercalate what} `{n}` of `{me}` calls itself as deep as `{n}` goes")
     let out ← recursiveIn t
@@ -94,13 +95,13 @@ def around (st : St) (r : Name) (p lang : String) (own : Option String) (reached
     lambdaTelescope fn.lean fun ys b => do
       let ts := (← recursiveIn (← inferType b)) ++ (← ys.toList.flatMapM fun y => do recursiveIn (← inferType y))
       -- (what the host passes is said already)
-      let some t := ts.find? fun t => !args.any (·.1.contains t) | return none
+      let some t := ts.find? fun t => nests.contains t && !args.any (·.1.contains t) | return none
       let some f := b.getAppFn.constName? | return none
       return some s!"what frees a `{t.getString!}` that `{f.eraseMacroScopes.getString!}` has calls itself as deep as the `{t.getString!}` goes"
   return args.map (·.2) ++ out ++ built.eraseDups
 
-/-- For each of `roots` that gets to such a function, the lines that its comment has. -/
-def notes (st : St) (roots : List Name) (lang : String) : MetaM (List (Name × List String)) := do
+/-- For each of `roots` that gets to such a function, the lines that its comment has. `nests`: the types whose freeing nests. -/
+def notes (st : St) (roots : List Name) (lang : String) (nests : List Name := []) : MetaM (List (Name × List String)) := do
   let groups := callGroups st.fns
   let graph := callGraph st.fns
   let mut deep : Std.HashMap String String := {}
@@ -114,7 +115,7 @@ def notes (st : St) (roots : List Name) (lang : String) : MetaM (List (Name × L
     while !next.isEmpty do
       next := (next.flatMap (graph.getD · [])).eraseDups.filter (!seen.contains ·)
       seen := seen ++ next
-    let found := (seen.filterMap (deep[·]?) ++ (← around st r p lang deep[p]? (st.fns.toList.filter (seen.contains ·.name)))).eraseDups
+    let found := (seen.filterMap (deep[·]?) ++ (← around st r p lang deep[p]? (st.fns.toList.filter (seen.contains ·.name)) nests)).eraseDups
     if found.isEmpty then return none
     return some (r, found.map (s!"Not a loop: {·}.") ++ [s!"Limit what a user can pass: a stack overflow {ends}."])
 

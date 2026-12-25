@@ -122,6 +122,8 @@ structure Target where
   /-- The language's own options: what the first argument, and those that belong to it, set, and the arguments after them. -/
   option : List String → Opts → Option (Opts × List String) := fun _ _ => none
   usage : String := ""
+  /-- The types made of themselves whose freeing nests, of those that the roots' file has. -/
+  nests : St → List Name → MetaM (List Name) := fun _ _ => pure []
 
 def up (parts : List String) : String := String.join (parts.drop 1 |>.map fun _ => "../")
 def path (parts : List String) : String := "/".intercalate parts

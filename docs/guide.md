@@ -134,6 +134,12 @@ part before a last `Api` (`Company.Billing.Api` gives `billing`), and
 `--crate-name <name>` names it otherwise. `leanto models` calls the one crate
 that holds several models `api`.
 
+In Rust, a type that is made of itself has an `impl Drop`, so that a deep
+value is freed without overflowing the stack. So you can't move a field out of
+a value of it that you own (`let Rule::Not { r } = rule;`), or with `..old`
+take one out of `old` in a struct update: match on `&rule` and `clone()` what
+you keep, and in a struct update name the fields and clone them.
+
 Every exported function is translated and **proved** to return what the Lean
 returns, or refused. Nothing is written unless every function is proved. A
 successful gen prints one summary line; set `LEANTO_VERBOSE=1` for the
@@ -632,6 +638,12 @@ What stays trusted, for each language:
   atomics and `unsafe` views of bytes do, and what Rust's `num-bigint` and `Arc`
   do; of the errors nothing else is said, nor of a value that is too long (2^31
   or more in Java, 2^60 or more in Go, 2^63 or more in Rust);
+- that freeing a value changes no answer, which in Rust includes leanto's own
+  code for it: the `impl Drop` of each type that is made of itself, the lists of
+  parts that it takes apart, and the functions of `rt.rs` that only it calls.
+  gen reads each back and accepts it only as it writes it for that type, but no
+  theorem is about what it does; tests free values a million deep, shared parts
+  included;
 - the declarations of types in TypeScript, Rust and Go, and Python's `type`
   lines and annotations. gen checks only that they are declarations, not what
   they say; that is left to the compiler or type checker;
@@ -654,10 +666,13 @@ Its comment in the generated code says so and names the argument to limit, and
 `gen` prints the same as a note.
 
 A value of a type made of itself is as deep as whoever built it made it. Besides
-the functions that go through it, so does the check of an argument in Go, in
+the functions that go through it, so does the check of an argument in Go, and in
 TypeScript where the type is inside of a list or another type of its own (its own
-fields are checked by a loop), and Rust when it frees the value, one that a loop
-built inside too.
+fields are checked by a loop). In every language, so does the conversion of an
+argument or a result whose type holds a list. Rust frees values in a loop, but for a
+few types with a parameter, where every constructor holds a value and leanto has none
+to leave in its place: two such types made of each other, or one made of itself through
+a pair. gen says so of a function that these reach.
 
 The theorem also takes for granted that arguments are of the declared types, that a
 function you pass in returns what the Lean one does, and that nothing has

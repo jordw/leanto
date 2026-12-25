@@ -66,6 +66,25 @@ impl<T> List<T> {
         Iter { items: self.items().iter().rev(), list: self }
     }
 
+    /// Whether the list has a block that nothing else holds: freeing can move its elements out.
+    pub fn alone(&mut self) -> bool {
+        self.0.as_mut().and_then(Arc::get_mut).is_some()
+    }
+
+    /// For freeing: moves an element out of a block that nothing else holds. What is left is what there is still
+    /// to free, and need not be the tail: elements that the list no longer showed come out too.
+    pub fn pop_alone(&mut self) -> Option<T> {
+        let block = self.0.as_mut().and_then(Arc::get_mut)?;
+        let x = block.items.pop()?;
+        if block.items.is_empty() {
+            let tail = std::mem::take(&mut block.tail);
+            *self = tail;
+        } else {
+            self.1 = block.items.len();
+        }
+        Some(x)
+    }
+
     fn block(&self) -> &Block<T> {
         self.0.as_ref().expect("a list that is not empty")
     }
@@ -169,6 +188,11 @@ impl<T> Array<T> {
     pub fn size(&self) -> Nat {
         Nat::from_usize(self.0.len())
     }
+
+    /// For freeing: the elements, if nothing else holds them.
+    pub fn vec_alone(&mut self) -> Option<&mut Vec<T>> {
+        Arc::get_mut(&mut self.0)
+    }
 }
 
 impl<T> Clone for Array<T> {
@@ -222,6 +246,16 @@ impl<K, V> Map<K, V> {
 
     pub fn is_empty(&self) -> bool {
         self.0.is_none()
+    }
+
+    /// Whether the map has a root that nothing else holds: freeing can move it out.
+    pub fn alone(&mut self) -> bool {
+        self.0.as_mut().and_then(Arc::get_mut).is_some()
+    }
+
+    /// For freeing: the root, moved out, if nothing else holds it.
+    pub fn into_node(self) -> Option<Node<K, V>> {
+        Arc::into_inner(self.0?)
     }
 
     /// The root, of a map that is not empty.

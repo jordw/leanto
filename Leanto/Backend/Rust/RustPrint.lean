@@ -3,6 +3,7 @@ import Leanto.Backend.Rust.RustRead
 import Leanto.Backend.Rust.RustSyntax
 import Leanto.Backend.Ruby.RbPrint
 import Leanto.Backend.Rust.RustOps
+import Leanto.Backend.Rust.RustFree
 /-!
 # The same trees to Rust text, and modules
 
@@ -108,6 +109,14 @@ def copy (c : Env) (t : Ty) : Bool :=
   | .fn .. => true
   | .char | .u _ => true
   | .data l => l == "Bool" || ((c.go.types.lookup l).map (·.shape == .enum)).getD false
+  | _ => false
+
+/-- An option or a pair of values that are copied: Rust copies it too. A parameter of such a type is passed as before. -/
+partial def copyInside (c : Env) (t : Ty) : Bool :=
+  match t with
+  | .data l => match c.go.types.lookup l with
+    | some d => (d.kind == .opt || d.kind == .pair) && d.ctors.all fun k => k.2.all fun f => copy c f.2 || copyInside c f.2
+    | none => false
   | _ => false
 
 /-- The variables that `e` reads. -/
@@ -416,7 +425,7 @@ partial def pointer (c : Env) (e : JE) : P (Option RE) := do
 partial def value (c : Env) (t : Ty) (e : JE) : P RE := do
   let r ← expr c t e
   if r.k == .temp then return r.e
-  if copy c t then return r.read
+  if copy c t || copyInside c t then return r.read
   if let .var x := e then
     if r.k == .place && !c.busy.contains x then return r.e
   return method r.e (if t == .str && r.k == .ref then "to_owned" else "clone")
@@ -821,7 +830,6 @@ def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := 
     | none => pure []
   return { kind, shape := s, base, args, ctors := t.ctors, boxed }
 
-
 /-! ## Host-shaped boundaries (see TSPrint's boundary section) -/
 
 partial def exprNeedsConvRs (mirrors : List Name) (t : Expr) : Bool :=
@@ -855,6 +863,89 @@ partial def rustHostType (t : Expr) (mirrors : List Name) : MetaM String := do
     if t.isFVar then return TypeScript.tyVar (← t.fvarId!.getUserName)
     return ← rustType t mirrors
 
+/-! ## What freeing has to know of the types -/
+
+structure Typed where
+  nodes : List Free.Node := []
+  /-- the Lean types of the nodes, by their keys -/
+  lean : List (String × Name) := []
+
+mutual
+/-- What a field of type `t` holds, as `rustType` writes it, and as `rustHostType` does if `host`. -/
+partial def slotOf (st : St) (mirrors : List Name) (host : Bool) (t : Expr) : StateT Typed MetaM Free.Slot := do
+  let t ← whnfR (noId t)
+  let args := t.getAppArgs
+  let at_ (i : Nat) := slotOf st mirrors host args[i]!
+  -- (the host's maps and sets are the runtime's)
+  let core (i : Nat) := slotOf st mirrors false args[i]!
+  if t.isForall then return .leaf "fn" none
+  let text : StateT Typed MetaM String := do if host then rustHostType t mirrors else rustType t mirrors
+  match t.getAppFn.constName? with
+  | some ``Nat => return .leaf "Nat" (some "Nat::ZERO")
+  | some ``Int => return .leaf "Int" (some "Int::ZERO")
+  | some ``UInt64 | some ``UInt8 | some ``UInt16 | some ``UInt32 => return .leaf (← text) (some "0")
+  | some ``Char => return .leaf "char" (some "'\\0'")
+  | some ``String => return .leaf "String" (some "String::new()")
+  | some ``Bool => return .leaf "bool" (some "false")
+  | some ``List => do
+    let a ← at_ 0
+    return if host then .vec a else .list a
+  | some ``Array => do
+    let a ← at_ 0
+    return if host && exprNeedsConvRs mirrors args[0]! then .vec a else .array a
+  | some ``Option => return .option (← at_ 0)
+  | some ``Prod => return .pair (← at_ 0) (← at_ 1)
+  | some ``Map => return .map (← core 0) (← core 1)
+  | some ``Set => return .set (← core 0)
+  | some c => nodeOf st mirrors host c t (← text) false
+  | none => return .leaf (← text) none
+/-- The node of the type `t`, which is `c` at some arguments, written `key`; `decl`: at its own parameters. -/
+partial def nodeOf (st : St) (mirrors : List Name) (host : Bool) (c : Name) (t : Expr) (key : String) (decl : Bool) : StateT Typed MetaM Free.Slot := do
+  let some (.inductInfo iv) := (← getEnv).find? c | return .leaf key none
+  let some ti := st.types.find? (·.lean.isAppOf c) | return .leaf key none
+  if let some n := Free.node? (← get).nodes key then
+    if decl && !n.decl then modify fun d => { d with nodes := d.nodes.map fun m => if m.key == key then { m with decl := true } else m }
+    return .data key
+  let path := (key.splitOn "<").headD key
+  let struct := TypeScript.shapeOf ti matches .struct
+  let n : Free.Node := { key, path, generics := (key.drop path.length).toString, struct, ctors := [], decl, here := !st.omitTypes.contains c }
+  modify fun d => { nodes := d.nodes ++ [n], lean := d.lean ++ [(key, c)] }
+  let params := t.getAppArgs.extract 0 iv.numParams
+  let ctors ← (iv.ctors.zip (ti.ctors.zip (← pointers c))).mapM fun (cn, (k, fs), bs) => do
+    let ci ← getConstInfo cn
+    let type ← instantiateForall (ci.instantiateTypeLevelParams t.getAppFn.constLevels!) params
+    let types ← (forallTelescope type fun ys _ => do (← Leanto.Frontend.dataOf cn ys.toList).mapM fun y => inferType y : MetaM (List Expr))
+    -- (the fields' types name no other field)
+    let fields ← (fs.zip (types.zip bs)).mapM fun ((f, _), y, b) => do
+      let s ← slotOf st mirrors host y
+      return (safe f, if b then Free.Slot.boxed s else s)
+    return ({ name := if struct then "" else variantName k, fields } : Free.Ctor)
+  modify fun d => { d with nodes := d.nodes.map fun m => if m.key == key then { m with ctors } else m }
+  return .data key
+end
+
+/-- The types that the file declares, those that it takes from another, and all that they name. -/
+def typed (st : St) (mirrors : List Name) : MetaM Typed := do
+  let one (c : Name) (host : Bool) : StateT Typed MetaM Unit := do
+    let some (.inductInfo iv) := (← getEnv).find? c | return
+    let some _ := st.types.find? (·.lean.isAppOf c) | return
+    forallBoundedTelescope iv.type iv.numParams fun xs _ => do
+      let t := mkAppN (mkConst c (iv.levelParams.map mkLevelParam)) xs
+      let key ← if host then rustHostType t mirrors else rustType t mirrors
+      discard <| nodeOf st mirrors host c t key true
+  let here ← usedTypes st
+  let omitted := st.omitTypes.filter fun c => st.types.any (·.lean.isAppOf c)
+  let all : StateT Typed MetaM Unit := do
+    for c in here.toList ++ omitted do
+      one c false
+      if mirrors.contains c && !st.twinTypes.contains c then one c true
+  return (← all.run {}).2
+
+/-- The items that free the file's values without nesting, and the Lean types whose freeing nests all the same. -/
+def freeing (st : St) (mirrors : List Name) : MetaM (List (List String) × List Name) := do
+  let d ← typed st mirrors
+  return (Free.blocks d.nodes, (Free.nesting d.nodes).filterMap fun k => d.lean.lookup k)
+
 /-- The Rust declaration of a user's type. -/
 def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := false) : MetaM (List String) := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
@@ -879,8 +970,29 @@ def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := fa
   | .struct => return [derive false, s!"pub struct {n}{ps} \{"] ++ ((ctors.map (·.2)).headD []).map (fun f => s!"    pub {f},") ++ ["}"]
   | _ => return [derive false, s!"pub enum {n}{ps} \{"] ++ ctors.flatMap (fun (k, fs) => if fs.isEmpty then [s!"    {k},"] else inner (lines ((fun h as => Read.list (h ++ " ") "{" "}" as " ") k fs ++ ","))) ++ ["}"]
 
-/-- Every option is `None` or `Some`, and Rust has both `if` as an expression and a copy with changes. -/
-def cfgOf (st : St) (wrapped : List String := []) : Cfg := { Go.cfgOf st wrapped with forms := true }
+/-- The types that a type's fields name. -/
+partial def labelsIn : Ty → List String
+  | .data l => [l]
+  | .arr t => labelsIn t
+  | _ => []
+
+/-- The types of `D` that are made of themselves. -/
+def cyclic (D : Types) : List String :=
+  let next (l : String) : List String := ((D.lookup l).map fun d => d.ctors.flatMap fun c => c.2.flatMap fun f => labelsIn f.2).getD []
+  -- (each step adds what is one further; there are no more steps than types)
+  let reach (l : String) : List String :=
+    (List.range D.length).foldl (fun seen _ => (seen ++ seen.flatMap next).eraseDups) (next l).eraseDups
+  (D.map (·.1)).filter fun l => (reach l).contains l
+
+/-- Every option is `None` or `Some`, and Rust has both `if` as an expression and a copy with changes, but not of a value
+that has an `impl Drop`. -/
+def cfgOf (st : St) (wrapped : List String := []) : Cfg :=
+  let C := Go.cfgOf st wrapped
+  { C with forms := true, whole := cyclic C.D }
+
+/-- The Lean types whose freeing nests, in the file of `roots`. -/
+def nests (st : St) (roots : List Name) : MetaM (List Name) := do
+  return (← freeing st (← plan st roots "Rust" (cfgOf st)).mirrorNames).2
 
 def shortRsB (l : String) : String := typeName (TypeScript.headOfB l)
 
@@ -1255,7 +1367,8 @@ def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ =
     used ++ (convEntriesB.map (·.1)).filter fun n => !used.contains n && mentions keptText n) used0B
   let convLinesB := (convEntriesB.filter (fun e => usedB.contains e.1)).flatMap (·.2)
   out := (if convLinesB.isEmpty then [] else [convLinesB]) ++ out
-  let body := [""].intercalate (ds.filter (!·.isEmpty) ++ out)
+  let (free, _) ← freeing st mirrorNamesB
+  let body := [""].intercalate (ds.filter (!·.isEmpty) ++ free ++ out)
   let code := body.filter fun l => !l.trimAsciiStart.startsWith "//"
   let has (s : String) : Bool := code.any fun l => (l.splitOn s).length > 1
   let word (s : String) : Bool := code.any fun l => (l.split fun c => !(c.isAlphanum || c == '_')).toList.any (·.toString == s)

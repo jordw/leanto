@@ -24,6 +24,9 @@ structure Cfg where
   /-- The language has `c ? a : b` and `{ ...e, f: v }`; without them a choice is statements and a
   copy names every field. -/
   forms : Bool := true
+  /-- The types whose values are built whole, with no `{ ...e }`: Rust can't move fields out of a value of a type that has
+  an `impl Drop` (Leanto/Backend/Rust/RustFree.lean). -/
+  whole : List String := []
   /-- `S` and `D` again, to search: the kernel finds a name here without comparing it with every other. -/
   sigT : Names.Tree (List Ty × Ty) := .ofList S
   tyT : Names.Tree TyDef := .ofList D
@@ -226,7 +229,7 @@ def ex (C : Cfg) : Nat → Sub → E → Option (JE × Ty)
       let d ← C.ty l
       let (c, fs) ← d.ctors[t]?
       let (js, ts) ← exs C n σ es
-      if ts = fs.map (·.2) then some (if C.forms then conE σ l d t c (fs.map (·.1)) es js else buildE d.shape t c (fs.map (·.1)) js, .data l)
+      if ts = fs.map (·.2) then some (if C.forms && !C.whole.contains l then conE σ l d t c (fs.map (·.1)) es js else buildE d.shape t c (fs.map (·.1)) js, .data l)
       else none
     | .field l i e => do
       let d ← C.ty l

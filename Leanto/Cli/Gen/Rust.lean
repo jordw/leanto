@@ -67,5 +67,6 @@ def rust : Target where
   typeName c := Rust.typeName c.getString!
   shared := crateFiles
   usage := "[--crate-name <name>]"
+  nests := Rust.nests
 
 end Leanto.Cli.Gen
