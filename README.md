@@ -471,22 +471,59 @@ prove the weaker version.
 The runtime that generated code calls is written next to it, so there is no
 leanto package to install.
 
+## How it works
+
+```text
+                    ┌───────────────────────────┐
+                    │    Your Lean functions    │
+                    └─────────────┬─────────────┘
+                                  │  1. translate
+                                  ▼
+                    ┌───────────────────────────┐
+                    │           Core            │  functional: calls, match,
+                    │                           │  records, ~40 operations
+                    └─────────────┬─────────────┘
+                                  │  2. lower
+                                  ▼
+                    ┌───────────────────────────┐
+                    │        Shared tree        │  imperative: statements,
+                    │                           │  loops, objects
+                    └─────────────┬─────────────┘
+                                  │  3. print
+     ┌──────────┬──────────┬──────┴───┬──────────┬──────────┐
+     ▼          ▼          ▼          ▼          ▼          ▼
+┌─────────┐┌─────────┐┌─────────┐┌─────────┐┌─────────┐┌─────────┐
+│  .ts    ││  .py    ││  .rb    ││  .go    ││  .java  ││  .rs    │
+│ + rt.ts ││ + rt.py ││ + rt.rb ││ + rt/   ││ + Rt    ││ + rt.rs │
+└─────────┘└─────────┘└─────────┘└─────────┘└─────────┘└─────────┘
+                                  │  4. read back and compare
+                                  ▼
+                       written only if it matches
+```
+
+1. **Translate.** Each function, and everything it calls, becomes
+   [Core](Leanto/Core/Core.lean), a small language with no loops and no
+   assignment. *Proved for each function:* Core gives Lean's answer.
+2. **Lower.** Core becomes [a tree of statements](Leanto/Verification/JS.lean)
+   that all six languages share. Recursion turns into loops here, where it can.
+   *Proved once, for every program:* the tree gives Core's answer.
+3. **Print.** Each language writes the tree in its own syntax, and calls the
+   runtime (`rt`) for what the language doesn't have built in. *Proved once for
+   each language:* the runtime and the language's own form of the tree give the
+   same answers.
+4. **Read back.** gen parses the text it is about to write, and compares it with
+   the tree it should be. *Proved for each function,* so a bug in the printer is
+   an error, not wrong code.
+
+Together these give one theorem for each exported function: what the file returns
+is what the Lean function returns.
+
 ## How it is verified
 
-Each time you run `leanto gen`, it proves that every exported function in the
-file returns what the Lean function returns, and Lean's kernel checks the proof.
+Lean's kernel checks the proof of every function each time you run `leanto gen`.
 If a function can't be translated or proved, you get an error and no files.
 
-1. **Lean to a small language.** Your function is translated into calls,
-   branches, loops, records, lists and about 40 operations. gen proves that both
-   versions give the same answers.
-2. **The small language to yours.** Each operation is built into the target
-   language or is in the runtime that gen writes next to your code. Each is
-   proved, once per language, to give Lean's answer.
-3. **The text of the file.** gen reads back the text that it is about to write,
-   and proves that it is the program from step 2.
-
-`leanto verify` does all of this again and compares the files with the result.
+`leanto verify` proves everything again and compares the files with the result.
 With `--independent`, two more proof checkers have to agree, con-ron and nanoda,
 which share no code with Lean's kernel.
 
