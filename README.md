@@ -342,10 +342,11 @@ a proof covers every case. Both are about the function that leanto compiles,
 which you can [run in your browser](https://jordw.github.io/leanto/paxos.html).
 [The guide](docs/guide.md#state-machines) explains how to write a machine.
 
-## Workflows that call other services
+## Workflows
 
-A refund has to read a database, call a payment provider and send an email.
-Generated code does none of that itself. [The refund
+A workflow is a state machine that asks your application to do things. A refund
+has to read a database, call a payment provider and send an email. Generated
+code does none of that itself. [The refund
 workflow](apps/refund/Refund/Workflow.lean) returns the next request for your
 application to carry out, with the state to go on from, and your application
 passes the answer back. Here the provider fails twice:
