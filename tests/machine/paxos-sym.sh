@@ -40,6 +40,11 @@ done
 grep -q 'paxosSym31: OK' "$d/cli.txt" || bad "paxosSym31 did not pass"
 grep -q 'paxosTwoProposersOwnValue: FAIL invariant "agreement"' "$d/cli.txt" || bad "the mutant did not fail agreement"
 grep -q 'paxosTwoProposersOwnValue: mutant of Examples.PaxosSymmetric.paxosTwoProposers: FAILS as expected' "$d/cli.txt" || bad "mutant verdict missing"
+# README.md shows the end of the mutant's run: the inputs, without the states
+sed -n 's/^  Input "\([^"]*\)".*/\1/p' "$d/mutant.want" > "$d/run"
+[ "$(wc -l < "$d/run")" -eq 18 ] || bad "the mutant's run isn't 18 steps, as README.md says"
+{ echo '```text'; tail -n 9 "$d/run"; echo '```'; } > "$d/readme.want"
+contains_block "$d/readme.want" README.md || { bad "README.md doesn't show the mutant's run as Lean gives it:"; cat "$d/readme.want"; }
 read -r sym plain < <(sed -n 's/^sym=\([0-9]*\) plain=\([0-9]*\) .*$/\1 \2/p' "$d/lean.txt")
 [ -n "${sym:-}" ] && [ "$sym" -lt "$plain" ] || bad "reduced ${sym:-?} states, not fewer than plain ${plain:-?}"
 grep -q ' symOk=true plainOk=true mutantOk=false$' "$d/lean.txt" || bad "verdicts: reduced and plain differ, or the mutant passed"

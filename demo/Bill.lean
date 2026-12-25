@@ -1,8 +1,7 @@
 import Examples.SplitBill
 
-/-! README.md's bill: why "the shares add up" is not
-enough, and a bug that needs three steps, found by the checker. demo/record
-writes the output; demo/check fails if README.md shows anything else. -/
+/-! README.md's bill: why "the shares add up" is not enough, and the theorem
+that says the split is fair. demo/record checks the proofs. -/
 
 namespace Demo.Bill
 open Examples.SplitBill
@@ -51,69 +50,5 @@ theorem split_even (cents people : Nat) :
     have := near hi a ha
     have := near hi b hb
     omega
-
-/-- $100, in cents. -/
-def bill : Nat := 10000
-
-structure Table where
-  people : Nat   -- sharing the bill
-  waiting : Nat  -- of those, still to pay
-  paid : Nat     -- cents collected
-  deriving Repr, DecidableEq, Hashable, Leanto.EncodeJson, Leanto.DecodeJson
-
-inductive Event where
-  | pay
-  | leave
-  deriving Repr, DecidableEq, Leanto.EncodeJson, Leanto.DecodeJson
-
-/-- Someone leaves without paying. The last person to pay has to stay. -/
-def leave (t : Table) : Option Table :=
-  if t.waiting ≤ 1 then none
-  else some { t with people := t.people - 1, waiting := t.waiting - 1 }
-
-/-- Pay `share`. -/
-def pay (t : Table) (share : Nat) : Option Table :=
-  if t.waiting = 0 then none
-  else some { t with waiting := t.waiting - 1, paid := t.paid + share }
-
-/-- The bug: split the whole bill again between whoever is here now. -/
-def splitAgain (t : Table) : Event → Option Table
-  | .leave => leave t
-  | .pay => pay t ((split bill t.people).getD (t.people - t.waiting) 0)
-
-/-- The fix: split what is left between whoever still has to pay. -/
-def splitWhatIsLeft (t : Table) : Event → Option Table
-  | .leave => leave t
-  | .pay => pay t ((split (bill - t.paid) t.waiting).headD 0)
-
-def machine (step : Table → Event → Option Table) : Leanto.Machine Table Event where
-  init := ⟨3, 3, 0⟩
-  step := step
-  inputs := [.pay, .leave]
-  invariants := [⟨"billCovered", fun t => t.waiting != 0 || t.paid == bill⟩]
-  settled t := t.waiting == 0
-
--- The checker's shortest failure, and the same events after the fix.
-#eval show IO Unit from do
-  let broken := machine splitAgain
-  let fixed := machine splitWhatIsLeft
-  let bad := broken.check "splitAgain"
-  let good := fixed.check "splitWhatIsLeft"
-  unless bad.failureProp == "billCovered" && good.ok do
-    throw <| IO.userError (bad.text ++ good.text)
-  let some (_, final) := broken.bfs.failure | throw <| IO.userError "missing counterexample"
-  let (events, _) := broken.pathTo broken.bfs final
-  let replay (m : Leanto.Machine Table Event) : IO (List (String × Nat × Nat)) := do
-    let mut t := m.init
-    let mut rows := []
-    for e in events do
-      let some next := m.step t e | throw <| IO.userError "event refused"
-      rows := rows ++ [((if e == .pay then "pay" else "leave"), next.paid - t.paid, next.paid)]
-      t := next
-    return rows
-  for m in [broken, fixed] do
-    let rows ← replay m
-    IO.println (Lean.toJson (rows.map fun (e, share, paid) =>
-      Lean.Json.mkObj [("event", e), ("share", share), ("paid", paid)])).compress
 
 end Demo.Bill

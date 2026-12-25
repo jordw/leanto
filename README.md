@@ -52,7 +52,7 @@ The rest of the file is what makes that work. The recursion became a loop, so a
 large number of people doesn't overflow the stack, and `split` refuses
 arguments that aren't whole numbers from zero up.
 
-<details open>
+<details>
 <summary>TypeScript</summary>
 
 ```ts
@@ -298,25 +298,48 @@ theorems are what to review most carefully.
 
 ## Find the sequence that breaks it
 
-A correct function can still be called at the wrong time. Three friends split
-$100. Ana pays, Ben leaves without paying, and the app splits the whole bill
-again between the two people still there:
+Some bugs need many steps in the wrong order. In
+[Paxos](Examples/Paxos.lean), nodes agree on one value by exchanging messages
+that can arrive late, twice or never. The rule is that no two nodes choose
+different values:
 
-```text
-Ana pays    $33.33   $33.33 collected
-Ben leaves
-Cy pays     $50.00   $83.33 collected
+```lean
+def agreement (s : State) : Bool :=
+  s.nodes.all fun a => s.nodes.all fun b =>
+    match a.chosen, b.chosen with
+    | some v, some w => v == w
+    | _, _ => true
 ```
 
-Everyone has paid, and the bill is $16.67 short. `split` did nothing wrong.
+A node that proposes a value has to ask the others first, and take over a value
+that one of them has already accepted.
+[This version](Examples/Model/PaxosMutant.lean) has a classic bug: it proposes
+its own value anyway. `leanto check` tries every order of events within the
+bounds you give it, here two nodes that each propose once and never time out,
+and prints the shortest run that breaks the rule. It takes 18 steps. These are
+the last nine, where `1.0` is node 0's ballot and `1.1` is node 1's:
 
-`leanto check` found this. You describe your logic as a state machine: where it
-starts, what can happen, and what must always hold. leanto then tries every
-sequence of the inputs you list, and prints the shortest one that breaks a rule.
-The fix is to split what is left to pay, and the same check passes with it.
+```text
+deliver n1→n0 prepare 1.1
+deliver n0→n1 promise 1.1 (accepted 1.0=v0)
+deliver n1→n0 accepted 1.0
+deliver n1→n1 prepare 1.1
+deliver n1→n1 promise 1.1 (accepted 1.0=v0)
+deliver n1→n0 accept 1.1 v1
+deliver n0→n1 accepted 1.1
+deliver n1→n1 accept 1.1 v1
+deliver n1→n1 accepted 1.1
+```
 
-This is a check, not a proof for every bill: it covers one table of three
-people and $100. The step function that it runs can be the one you compile.
+Node 1 was told twice that `v0` had been accepted, and proposed `v1`. Node 0 has
+chosen `v0`, and node 1 now chooses `v1`.
+
+The correct version [passes the same check](Examples/PaxosTwoProposers.lean).
+That covers two nodes and one proposal each, and nothing larger. For any number
+of nodes and proposals there is [a proof](Proofs/Paxos.lean), which assumes that
+nodes don't lose their state. A check is quick to set up and shows you the bug;
+a proof covers every case. Both are about the function that leanto compiles,
+which you can [run in your browser](https://jordw.github.io/leanto/paxos.html).
 [The guide](docs/guide.md#state-machines) explains how to write a machine.
 
 ## Workflows that call other services

@@ -7,7 +7,7 @@ lake build -q tests.fixtures.machine.MachineHumanTrace Proofs.FeatureFlags
 lake build -q Examples.SplitBill
 lake exe leanto --root .. gen Examples.SplitBill $(for l in ts py rb go java rs; do printf -- '--to %s --out %s ' $l "$out/split/$l"; done) > /dev/null
 lake env lean ../demo/Quota.lean > "$out/quota.jsonl"
-lake env lean ../demo/Bill.lean > "$out/bill.jsonl"
+lake env lean ../demo/Bill.lean   # README.md's proofs about the bill
 lake env lean ../demo/Discount.lean > "$out/discount.json"
 # README.md's refund: the runs that the hosts' tests compare with. Compiled into a scratch directory, not
 # with apps/refund's own Lake workspace, which the workflows lane builds at the same time.

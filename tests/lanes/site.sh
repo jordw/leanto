@@ -15,7 +15,7 @@ step "apps/billing (module Billing) to TypeScript"
 # the apps lane builds and regenerates in this Lake workspace: take turns
 flock /work/.lake/billing.lock sh -c "cd /work/apps/billing && lake build -q Billing && lake exe leanto gen Billing --to ts --out $out/billing/ts"
 
-step "Record the quota and bill counterexamples and the refund runs, and check the feature flag proofs"
+step "Record the quota counterexample and the refund runs, and check the bill and feature flag proofs"
 flock /work/.lake/dev-build.lock bash demo/record
 
 step "demo/check: the site builds, every page's script type-checks and parses, README's example is leanto's output"
