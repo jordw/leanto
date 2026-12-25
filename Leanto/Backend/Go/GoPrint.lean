@@ -885,8 +885,7 @@ partial def mentionsListGo (st : St) (all : List Ty) (mirrors : List String) (t 
         | α => true || go seen α
       else if mirrors.contains l then true
       else
-        let ftys := ((TypeScript.tyInfoOfB st l).map fun ti => ti.ctors.flatMap fun (_, fs) => fs.map (·.2)).getD []
-        ftys.any fun ft => !(seen.contains l) && go (l :: seen) ft
+        (TypeScript.mentionedB st all l).any fun ft => !(seen.contains l) && go (l :: seen) ft
     | _ => false
   go [] t
 
@@ -1143,7 +1142,7 @@ def mirrorConvDeclsGo (st : St) (all : List Ty) (mirrors : List String) : List S
   mirrors.flatMap (mirrorConvDeclGo st all mirrors)
 
 partial def mirrorLabelsGo (st : St) (all : List Ty) (sigs : List Ty) : List String :=
-  let reach := (TypeScript.walkTysB st sigs).filterMap fun t => match t with
+  let reach := (TypeScript.walkMentionedB st all [] sigs).filterMap fun t => match t with
     | .data l => if (TypeScript.headOfB l ∈ ["List", "Option", "Pair", "Map", "Set", "Bool"]) || (l.splitOn "<").length > 1 then none else some l
     | _ => none
   let rec fix (fuel : Nat) (mirrors : List String) : List String :=
@@ -1152,8 +1151,7 @@ partial def mirrorLabelsGo (st : St) (all : List Ty) (sigs : List Ty) : List Str
       let add := reach.filter fun l =>
         if mirrors.contains l then false
         else
-          let ftys := ((TypeScript.tyInfoOfB st l).map fun ti => ti.ctors.flatMap fun (_, fs) => fs.map (·.2)).getD []
-          ftys.any (mentionsListGo st all mirrors)
+          (TypeScript.mentionedB st all l).any (mentionsListGo st all mirrors)
       if add.isEmpty then mirrors else fix (fuel - 1) (mirrors ++ add)
   fix (reach.length + 1) []
 

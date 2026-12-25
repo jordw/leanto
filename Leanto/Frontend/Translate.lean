@@ -1189,6 +1189,10 @@ partial def regTy (t : Expr) : M Unit := do
         fs := fs ++ [(n, ← tyOf yt)]
       return (cn.getString!, fs)
   modify fun s => { s with types := s.types.map fun ti => if ti.label == l then { ti with ctors } else ti }
+  -- a parameter that no field has a value of: the host's code names that type too, so it is declared (one that can't be is left out)
+  for a in ← typeArgs t do
+    let s ← get
+    try regTy a catch _ => set s
 
 def label (t : Expr) : M String := do
   regTy t

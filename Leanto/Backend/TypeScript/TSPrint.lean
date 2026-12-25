@@ -231,28 +231,42 @@ def labelArgsB (l : String) : List String :=
 isn't in `all`, and no field says what it is. -/
 def elemTyB (st : St) (all : List Ty) (l : String) (i : Nat) : Ty :=
   let known := all ++ [.nat, .int, .str, .char, .u 8, .u 16, .u 32, .u 64, .data "Bool"] ++ st.types.toList.map (.data ·.label)
+  let rec byKey : Nat → String → Option Ty
+    | 0, _ => none
+    | n + 1, k => known.find? (·.key == k) <|>
+      if k.startsWith "Array<" then (byKey n ((k.drop 6).dropEnd 1).toString).map .arr else none
   match (labelArgsB l)[i]? with
   | none => ((subTysB st (.data l))[i]?).getD .nat
-  | some k => match known.find? (·.key == k) with
+  | some k => match byKey k.length k with
     | some t => t
     | none => match (subTysB st (.data l))[i]? with
       | some t => if (walkTysB st [t]).contains (.data l) then .data k else t
       | none => .nat
+
+/-- What a type mentions: the types of its fields, and its arguments (Lean's twin for the host has another type there too,
+where no field has a value of it). -/
+def mentionedB (st : St) (all : List Ty) (l : String) : List Ty :=
+  subTysB st (.data l) ++ (List.range (labelArgsB l).length).map (elemTyB st all l)
+/-- `walkTysB`, through what the types mention. -/
+partial def walkMentionedB (st : St) (all : List Ty) (seen todo : List Ty) : List Ty :=
+  match todo with
+  | [] => seen
+  | t :: r => if seen.contains t then walkMentionedB st all seen r else
+    walkMentionedB st all (seen ++ [t]) (r ++ match t with | .arr α => [α] | .data l => mentionedB st all l | _ => [])
 
 def nullableTyB (t : Ty) : Bool :=
   match t with
   | .data l => ["Option", "List", "Map"].contains (headOfB l)
   | _ => false
 
-partial def mentionsListB (st : St) (_all : List Ty) (mirrors : List String) (t : Ty) : Bool :=
+partial def mentionsListB (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : Bool :=
   let rec go (seen : List String) (t : Ty) : Bool :=
     match t with
     | .arr α => go seen α
     | .data l =>
       if headOfB l == "List" || mirrors.contains l then true
       else
-        let ftys := ((tyInfoOfB st l).map fun ti => ti.ctors.flatMap fun (_, fs) => fs.map (·.2)).getD []
-        ftys.any fun ft => !(seen.contains l) && go (l :: seen) ft
+        (mentionedB st all l).any fun ft => !(seen.contains l) && go (l :: seen) ft
     | _ => false
   go [] t
 
@@ -275,7 +289,7 @@ def mirrorBaseConstsB (st : St) (all : List Ty) (mirrors : List String) (sigs : 
     | _ => none
 
 partial def mirrorLabelsB (st : St) (all : List Ty) (sigs : List Ty) : List String :=
-  let reach := (walkTysB st sigs).filterMap fun t => match t with
+  let reach := (walkMentionedB st all [] sigs).filterMap fun t => match t with
     | .data l => if (headOfB l ∈ ["List", "Option", "Pair", "Map", "Set", "Bool"]) || (l.splitOn "<").length > 1 then none else some l
     | _ => none
   let rec fix (fuel : Nat) (mirrors : List String) : List String :=
@@ -284,8 +298,7 @@ partial def mirrorLabelsB (st : St) (all : List Ty) (sigs : List Ty) : List Stri
       let add := reach.filter fun l =>
         if mirrors.contains l then false
         else
-          let ftys := ((tyInfoOfB st l).map fun ti => ti.ctors.flatMap fun (_, fs) => fs.map (·.2)).getD []
-          ftys.any (mentionsListB st all mirrors)
+          (mentionedB st all l).any (mentionsListB st all mirrors)
       if add.isEmpty then mirrors else fix (fuel - 1) (mirrors ++ add)
   fix (reach.length + 1) []
 
