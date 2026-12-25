@@ -634,8 +634,15 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := d
   IO.FS.createDirAll scratch
   let cleanup := try IO.FS.removeDirAll scratch catch _ => pure ()
   let exe ← selfExe
-  -- the models' Rust is one crate, which no one of them names: with several, it is `api`
+  -- the models' Rust is one crate, which no one of them names: it keeps the name that it has, which a host's code says, and a new
+  -- one for several models is `api`
   let oneCrate := (found.filter fun m => (cfg.targetsOf m.name).contains "rs").length > 1
+  let had ← match cfg.outOf "rs" with
+    | none => pure none
+    | some out => do
+      let some text ← readText? (outAbs root out / "Cargo.toml") | pure none
+      pure <| ((text.splitOn "\n").find? (·.startsWith "name = \"")).map fun l => ((l.drop 8).takeWhile (· != '"')).toString
+  let crate := (had.filter Leanto.Cli.Gen.crateNameOk).orElse fun _ => if oneCrate then some "api" else none
   let mut schemas : List (String × String) := []
   for mname in order do
     let m := byName mname
@@ -659,7 +666,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := d
       ["--proofs", mname ++ ".Spec", mname ++ ".Proof"] ++
       (if level == "none" then [] else [s!"--require-spec={level}"]) ++
       ["--emit-schema", schemaTmp.toString] ++ genOpts cfg targets ++
-      (if oneCrate && targets.contains "rs" then ["--crate-name", "api"] else [])
+      (match crate with | some n => if targets.contains "rs" then ["--crate-name", n] else [] | none => [])
     let (gc, go, ge) ← runCmd genArgs root
     if gc != 0 then
       showRun go ge

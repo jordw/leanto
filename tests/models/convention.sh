@@ -65,6 +65,10 @@ if models update; then ok "second update"; else bad "second update"; cat "$log";
 [ "$before" = "$(tree)" ] || bad "update is not idempotent"
 if models check; then ok "models check passes after update"; else bad "models check after update"; cat "$log"; fi
 grep -qx 'name = "api"' "$w/gen/rs/Cargo.toml" || bad "the crate of several models is not named api"
+# (one that has a name, as of when it held a single model, keeps it)
+sed -i 's/^name = "api"$/name = "billing"/' "$w/gen/rs/Cargo.toml"
+if models update && grep -qx 'name = "billing"' "$w/gen/rs/Cargo.toml" && models check; then ok "a crate keeps its name"; else bad "a crate keeps its name"; cat "$log"; fi
+sed -i 's/^name = "billing"$/name = "api"/' "$w/gen/rs/Cargo.toml"
 if models check Alpha && grep -q "model Beta" "$log"; then ok "checking Alpha also checks its dependency Beta"; else bad "subset check"; cat "$log"; fi
 if (cd "$w" && lake exe leanto models) > "$log" 2>&1 \
   && grep -q "prefix: App" "$log" && grep -q "depends on: Beta" "$log" \
