@@ -296,7 +296,7 @@ theorem split_even (cents people : Nat) :
 first theorem. A proof covers what the theorem says and nothing else, so the
 theorems are what to review most carefully.
 
-## Find the sequence that breaks it
+## Model checking
 
 Some bugs need many steps in the wrong order. In
 [Paxos](Examples/Paxos.lean), nodes agree on one value by exchanging messages
