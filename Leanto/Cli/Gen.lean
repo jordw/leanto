@@ -373,6 +373,8 @@ def load (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) : 
   let (sysroot, sp) ← Leanto.Host.setup (← Leanto.Cli.rootRef.get)
   initSearchPath sysroot sp
   Leanto.Cli.refreshBuild sysroot #[mod]
+  for (t, _) in targets do
+    Leanto.Host.needs t.imports s!"leanto gen --to {t.code}"
   let env ← importModules (#[{ module := mod }] ++
     (targets.map fun (t, _) => ({ module := t.imports } : Import)).toArray) {} (trustLevel := 0) (loadExts := true)
   -- only this model's own tagged declarations: gen of A does not export B's operations just because A imports B

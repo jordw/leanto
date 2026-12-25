@@ -118,6 +118,48 @@ def setup (root? : Option FilePath) : IO (FilePath × System.SearchPath) := do
       the host Lean project's directory, or pass --root <dir>"
   return (← sysroot root, ← projectSearchPath root)
 
+/-! ## The command and the project's leanto are of one build
+
+gen's proofs are made by the command and are about definitions that it loads from the project's build of leanto. If the two are of
+different sources, Lean says so in its own way: a missing `.olean`, a feature that isn't supported, a type mismatch in the kernel.
+`lake exe leanto` builds both. A binary that is run by itself can be older or newer than the library. -/
+
+/-- What the command was built from (Leanto/Build.lean): each module, and the hashes of its source and its `.olean`. -/
+initialize builtFrom : IO.Ref (List (String × Nat × Nat)) ← IO.mkRef []
+
+/-- The package that the `.olean` was built in. -/
+def packageOf (olean : FilePath) : FilePath := ((olean.toString.splitOn "/.lake/build/lib/lean/").headD "" : String)
+
+/-- The hashes of a module's source and of its `.olean`, as this process finds them. -/
+def hashes (m : Name) : IO (Option (UInt64 × UInt64)) := do
+  try
+    let olean ← findOLean m
+    let src ← IO.FS.readBinFile (packageOf olean / ((m.toString.replace "." "/") ++ ".lean"))
+    let built ← try pure (← IO.FS.readFile (olean.toString ++ ".hash")).hash catch _ => pure (← IO.FS.readBinFile olean).hash
+    return some (src.hash, built)
+  catch _ => return none
+
+/-- Refuses a project whose leanto is of other sources than this command: a module of it with another source and another `.olean`. (Its
+`.olean` alone may differ between machines, and a source alone in what Lean doesn't keep.) What the project hasn't built isn't looked at. -/
+def sameBuild : IO Unit := do
+  let mut differ : List String := []
+  for (m, src, built) in ← builtFrom.get do
+    if let some (s, b) ← hashes m.toName then
+      if s.toNat != src && b.toNat != built then differ := m :: differ
+  let some m := differ.getLast? | return
+  let pkg := packageOf (← findOLean m.toName)
+  let lines ← try IO.FS.lines (pkg / "lakefile.toml") catch _ => pure #[]
+  let theirs := ((lines.find? (·.startsWith "version = \"")).map fun l => (l.splitOn "\"").getD 1 "?").getD "?"
+  let more := if differ.length > 1 then s!" and {differ.length - 1} more" else ""
+  throw <| IO.userError s!"this leanto ({version}, {← IO.appPath}) and the leanto that the project was built with ({theirs}, {pkg}) \
+    are of different sources: {m}{more}. Nothing was done. Run `lake build Leanto leanto`, then `lake exe leanto`, which is always the \
+    project's own; or use the standalone leanto of the version that the project's lakefile requires."
+
+/-- Refuses a project that has no build of `m`, a module of leanto's that `command` loads. -/
+def needs (m : Name) (command : String) : IO Unit := do
+  let built ← try (← findOLean m).pathExists catch _ => pure false
+  unless built do throw <| IO.userError s!"the project has no build of {m}, which `{command}` needs: run `lake build leanto`"
+
 /-- Whether `m` is one of the modules leanto itself or the toolchain builds. -/
 def isToolchainModule (m : Name) : Bool :=
   [`Init, `Std, `Lean, `Leanto, `Lake].contains m.getRoot

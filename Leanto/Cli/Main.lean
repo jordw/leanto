@@ -72,9 +72,10 @@ trusts the `.olean` files `lake build` wrote.) -/
 def trustLevel : UInt32 := 0
 
 /-- Bring the build of `mods` (and what they import) up to date with the source
-before anything is imported: see `Leanto.Host.ensureBuilt`. -/
+before anything is imported: see `Leanto.Host.ensureBuilt`. And refuse a build with another leanto (`Leanto.Host.sameBuild`). -/
 def refreshBuild (sysroot : System.FilePath) (mods : Array Name) : IO Unit := do
   Leanto.Host.ensureBuilt ((← rootRef.get).getD ".") sysroot mods
+  Leanto.Host.sameBuild
 
 /-- Import `mod` with environment extensions loaded: without `loadExts`, the
 `@[leanto]` attribute, matcher info, instances and equation lemmas are missing. -/
