@@ -422,7 +422,9 @@ def prove (j : Job) (cache : Option System.FilePath) (cached : Option Cached)
     return c
   | .error e =>
     if let some (t, inT) ← stage.get then blame j t inT e fun rs => do
-      return (← run1 env (build [t] j.o j.mod rs notes (twinOf.filter (rs.contains ·.1)) twinTypes (noTwin := noTwin))).map fun _ => ()
+      -- (the files of the models that it uses are by the languages' places: of `t` alone, the first)
+      let o := { j.o with cross := j.o.cross.map (·.only ((ts.findIdx? (·.code == t.code)).getD 0)) }
+      return (← run1 env (build [t] o j.mod rs notes (twinOf.filter (rs.contains ·.1)) twinTypes (noTwin := noTwin))).map fun _ => ()
     throw 1
 
 /-- `--emit-schema`: its path and its text, from the public names that the printers recorded and the module's own signatures. -/

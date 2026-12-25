@@ -29,6 +29,9 @@ structure DepBuild where
   /-- Its own dependencies' builds: gen compares the whole closure with disk. -/
   subs : List DepBuild := []
 
+/-- With the files of the target at place `i` alone. -/
+partial def DepBuild.only (i : Nat) (b : DepBuild) : DepBuild := { b with results := (b.results.drop i).take 1, subs := b.subs.map (·.only i) }
+
 structure Opts where
   /-- write nothing: prove without the cache, and compare the files that are there (`leanto verify`) -/
   verify : Bool := false
