@@ -125,7 +125,10 @@ a model's Api module (e.g. `Logic.Api`), not the model folder.
 write several languages in one run: the proofs they share are done once.
 The Rust code needs the crates `num-bigint` (0.5.1), `num-integer` and
 `num-traits`, which its `Cargo.toml` names; the others need nothing but the
-language.
+language. The crate is named for the last part of the module's name, or the
+part before a last `Api` (`Company.Billing.Api` gives `billing`), and
+`--crate-name <name>` names it otherwise. `leanto models` calls the one crate
+that holds several models `api`.
 
 Every exported function is translated and **proved** to return what the Lean
 returns, or refused. Nothing is written unless every function is proved. A

@@ -40,6 +40,8 @@ structure Opts where
   noGoMod : Bool := false
   rbNamespace : List String := []
   javaPackage : List String := []
+  /-- `--crate-name`: the Rust crate's, in place of the one that the module's name gives. -/
+  crateName : Option String := none
   /-- How TypeScript names the file it imports: `ts` (`./rt.ts`), `js` (`./rt.js`, for tsc emitting
   ES modules) or `bare` (`./rt`, for bundlers). -/
   tsImports : String := "ts"
@@ -116,7 +118,7 @@ structure Target where
   /-- The name that a type gives: the printer's own transform (`Schema.typeNames` reads the same functions). -/
   typeName : Name → String
   /-- The files that several modules in one directory share, for all of them. -/
-  shared : Name → System.FilePath → List (String × String) → IO (Except String (List (String × String))) := fun _ _ files => return .ok files
+  shared : Opts → Name → System.FilePath → List (String × String) → IO (Except String (List (String × String))) := fun _ _ _ files => return .ok files
   /-- The language's own options: what the first argument, and those that belong to it, set, and the arguments after them. -/
   option : List String → Opts → Option (Opts × List String) := fun _ _ => none
   usage : String := ""

@@ -634,6 +634,8 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := d
   IO.FS.createDirAll scratch
   let cleanup := try IO.FS.removeDirAll scratch catch _ => pure ()
   let exe ← selfExe
+  -- the models' Rust is one crate, which no one of them names: with several, it is `api`
+  let oneCrate := (found.filter fun m => (cfg.targetsOf m.name).contains "rs").length > 1
   let mut schemas : List (String × String) := []
   for mname in order do
     let m := byName mname
@@ -656,7 +658,8 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := d
       (targets.zip outs).flatMap (fun (l, o) => ["--to", l, "--out", o.toString]) ++
       ["--proofs", mname ++ ".Spec", mname ++ ".Proof"] ++
       (if level == "none" then [] else [s!"--require-spec={level}"]) ++
-      ["--emit-schema", schemaTmp.toString] ++ genOpts cfg targets
+      ["--emit-schema", schemaTmp.toString] ++ genOpts cfg targets ++
+      (if oneCrate && targets.contains "rs" then ["--crate-name", "api"] else [])
     let (gc, go, ge) ← runCmd genArgs root
     if gc != 0 then
       showRun go ge

@@ -1,5 +1,5 @@
-use api::rt::Nat;
-use api::tests::fixtures::small::fixtures::models::{g, h, i};
+use b::rt::Nat;
+use b::tests::fixtures::small::fixtures::models::{g, h, i};
 
 fn main() {
     for n in ["0", "7", "1180591620717411303424"] {

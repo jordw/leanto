@@ -64,6 +64,7 @@ before=$(tree)
 if models update; then ok "second update"; else bad "second update"; cat "$log"; fi
 [ "$before" = "$(tree)" ] || bad "update is not idempotent"
 if models check; then ok "models check passes after update"; else bad "models check after update"; cat "$log"; fi
+grep -qx 'name = "api"' "$w/gen/rs/Cargo.toml" || bad "the crate of several models is not named api"
 if models check Alpha && grep -q "model Beta" "$log"; then ok "checking Alpha also checks its dependency Beta"; else bad "subset check"; cat "$log"; fi
 if (cd "$w" && lake exe leanto models) > "$log" 2>&1 \
   && grep -q "prefix: App" "$log" && grep -q "depends on: Beta" "$log" \

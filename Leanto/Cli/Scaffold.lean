@@ -1342,7 +1342,7 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
       else
         s!"`go mod edit -require={c.goModule}@v0.0.0 -replace={c.goModule}=./{c.out}` in your module, then import \"{c.goImport}\""
     | "rs" =>
-      let krate := if c.convention then "api" else snakeCase c.name
+      let krate := snakeCase c.name
       let modp := if c.convention then s!"{snakeCase c.name}::api" else snakeCase c.name
       s!"add {c.out}/ to Cargo.toml as a path dependency ({krate} = \{ path = \"{c.out}\" }), then `use {krate}::{modp}::\{{", ".intercalate (some3 tys ++ some3 (fns.map snakeCase))}}`"
     | _ =>
@@ -1393,7 +1393,7 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
         s!"\tfmt.Println({alias}.Discounted({alias}.Subtotal(items), rt.NatOf(10)))\n" ++
         "}")
     | "rs" =>
-      let krate := if c.convention then "api" else snakeCase c.name
+      let krate := snakeCase c.name
       let modp := if c.convention then s!"{snakeCase c.name}::api" else snakeCase c.name
       some ("src/main.rs in a binary crate that depends on the generated crate by path", "rust",
         s!"use {krate}::{modp}::\{discounted, subtotal, LineItem};\n" ++

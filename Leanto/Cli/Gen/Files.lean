@@ -89,10 +89,10 @@ def checkDepFiles (targets : List (Target × FilePath)) (mod : Name) (builds : L
 
 /-- The files by directory. Targets that share an `--out` are written at once: one after another, each would take the files of the one
 before (the same owner, not on its own list) for stale, and delete them. -/
-def byDirectory (targets : List (Target × FilePath)) (mod : Name) (results : List Files) : Step (Array (FilePath × Files)) := do
+def byDirectory (targets : List (Target × FilePath)) (o : Opts) (mod : Name) (results : List Files) : Step (Array (FilePath × Files)) := do
   let mut dirs : Array (FilePath × Files) := #[]
   for ((t, out), files) in targets.zip results do
-    let files ← orRefuse mod (t.shared mod out files)
+    let files ← orRefuse mod (t.shared o mod out files)
     let some i := dirs.findIdx? (·.1 == out) | dirs := dirs.push (out, files)
     let mut all := dirs[i]!.2
     for (path, text) in files do

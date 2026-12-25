@@ -470,7 +470,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       let code ← Leanto.Cli.checkBlocksIn out files.toArray (owner := mod.toString)
       if code != 0 then throw code
   else
-    dirs ← byDirectory targets mod files
+    dirs ← byDirectory targets j.o mod files
     let kernel := if ← unchecked then "; NOT checked by Lean's kernel (LEANTO_KERNEL=skip)" else ""
     proved := (targets.zip c.results).map fun ((t, _), (n, _)) =>
       s!"leanto: {mod}: {c.roots} of {c.roots} functions proved from Lean to {t.name} ({n} with what they call){kernel}"
@@ -497,6 +497,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
 partial def opts (ts : List Target) : List String → Opts → Option Opts
   | [], o => some o
   | "--emit-schema" :: v :: r, o => if o.emitSchema.isNone then opts ts r { o with emitSchema := some v } else none
+  | "--crate-name" :: v :: r, o => if o.crateName.isNone then opts ts r { o with crateName := some v } else none
   | "--proofs" :: r, o => names r fun ms => if o.contract.proofs.isEmpty then some { o with contract.proofs := ms } else none
   | "--require-spec" :: r, o | "--require-spec=one" :: r, o => opts ts r { o with contract.requireSpec := some .one }
   | "--require-spec=any" :: r, o => opts ts r { o with contract.requireSpec := some .any }
@@ -536,6 +537,10 @@ unsafe def main : List String → IO UInt32
     let some ts := pairs.mapM target
       | IO.eprintln usage; return 2
     let some o := opts (ts.map (·.1)) rest { verify } | IO.eprintln usage; return 2
+    if let some n := o.crateName then
+      unless codes.contains "rs" do IO.eprintln "error: --crate-name is for Rust: add --to rs --out <dir>"; return 2
+      unless crateNameOk n do
+        IO.eprintln s!"error: --crate-name {n}: a crate's name is of ASCII letters, digits, `-` and `_`, starts with a letter, and is no Rust keyword and no crate that the code needs ({", ".intercalate takenCrates})"; return 2
     if o.certificate.isSome && (← unchecked) then
       IO.eprintln "error: --certificate is of proofs that Lean's kernel checked: unset LEANTO_KERNEL"; return 2
     if o.certificate.isSome && o.contract.checkBlocks then IO.eprintln "error: --check writes nothing: leave out --certificate"; return 2
