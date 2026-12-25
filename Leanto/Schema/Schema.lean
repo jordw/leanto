@@ -81,7 +81,9 @@ partial def schemaTy (t : Expr) : MetaM Json := do
   | some ``Set => one "set"
   | some c =>
     let some (.inductInfo _) := (← getEnv).find? c | throwError "{t}: no schema type for it"
-    return Json.mkObj [("ref", c.toString)]
+    let ref := [("ref", Json.str c.toString)]
+    if args.isEmpty then return Json.mkObj ref
+    return Json.mkObj (ref ++ [("args", Json.arr (← args.toArray.mapM schemaTy))])
   | none => throwError "{t}: no schema type for it"
 
 /-- The built-in types that are not user types of the schema. -/

@@ -65,6 +65,10 @@ def check_ty(t, where):
         if t not in ("nat", "int", "u8", "u16", "u32", "u64", "string", "bool"):
             bad(f"{where}: type spelling {t!r} is not in the grammar")
         return
+    if isinstance(t, dict) and "ref" in t and "args" in t:
+        if not (isinstance(t["args"], list) and t["args"]): bad(f"{where}: {t['ref']} is applied to {t['args']!r}"); return
+        for a in t["args"]: check_ty(a, where)
+        t = {"ref": t["ref"]}
     if not isinstance(t, dict) or len(t) != 1:
         bad(f"{where}: type {t!r} is not one grammar form"); return
     (k, v), = t.items()

@@ -98,6 +98,9 @@ parameter of one or two arguments (a callback) and only call it (see "What is tr
   return none
 ```
 
+If you mean to prove something about the function, write it with `foldl` or as a function that calls itself: a proof
+about a `for` first has to take apart what Lean's `do` makes of it.
+
 `while`, `for h : x in xs`, a range `a...b` beside a list (`for x in xs, i in …`: write `[a:b]`) and `for` in
 another monad aren't supported. A function can call itself for an element, but not at every turn of a range.
 Adding to an array (`out.push x`) copies it at every turn, except in Rust: for thousands of elements, make a list
@@ -238,7 +241,7 @@ resolves to a type in it.
 A type is one small grammar: `"nat"`, `"int"`, `"u8"`–`"u64"`, `"string"`,
 `"bool"`, or `{"list": T}`, `{"array": T}`, `{"option": T}`,
 `{"pair": [T, T]}`, `{"except": [T, T]}`, `{"map": [T, T]}`, `{"set": T}`,
-`{"ref": "<Lean name>"}`, or `{"param": "<type parameter name>"}` for a
+`{"ref": "<Lean name>"}` (with `"args": [T, …]` if the type has parameters), or `{"param": "<type parameter name>"}` for a
 generic type's own parameter in a field. It describes the host interface
 callers see, not the core types: a `List` is an array at the boundary, and
 a record carrying a list is mirrored under its host name and fields. A
@@ -494,6 +497,20 @@ require-spec = "one"
 reason = "checked by host tests for now"   # required when lowering
 ```
 
+All of the keys of `[defaults]`, which are the command's options:
+
+| Key | Value | The same as |
+|---|---|---|
+| `targets` | `["ts", "rs"]` | the languages, `--to` |
+| `ts-imports` | `"ts"`, `"js"` or `"bare"` | `--ts-imports` |
+| `go-module`, `no-go-mod` | `"example.com/app"`, `true` | `--module`, `--no-go-mod` |
+| `package` | `"com.example"` | Java's `--package` |
+| `rb-namespace` | `"A::B"` | `--rb-namespace` |
+| `tier`, `jobs` | `"extended"`, `4` | those of `leanto machines` |
+
+The models' Rust is one crate. It keeps the name that its `Cargo.toml` has, so name it there if `api`, which several
+models get, isn't what you want.
+
 Under the convention, `require-spec` defaults to `"all"`: every exported
 function needs a proved spec (a constant export is exempt — its value is
 in the schema). Lowering it for a model needs a `reason`; the schema
@@ -694,7 +711,7 @@ the only escape is explicit and per-property in the Lean:
 `vacuousAllowed := [("myProperty", "the reason it is intended")]` on the machine
 (a reason of at least 3 words and 12 characters, one entry per property); the
 `machines check` line then reads `OK (routine; vacuous allowed: myProperty)`.
-`leanto.toml` holds only defaults for the command, under `[defaults]`:
+For machines `leanto.toml` holds only defaults for the command, under `[defaults]`:
 `tier = "extended"`, `jobs = 4` (jobs × each child's workers share one core
 budget, so parallel machines do not oversubscribe).
 

@@ -10,6 +10,7 @@ gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh): 
 gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh): a model in a dependency package | bash tests/genout/cache-audit.sh "$S" dependency
 gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh): one cache, two projects | bash tests/genout/cache-audit.sh "$S" shared
 gen --emit-schema: the public interface as JSON, names checked against the generated code (tests/genout/schema.sh) | bash tests/genout/schema.sh "$S"
+the schema says what a type is applied to, and its diff sees a change of it (tests/genout/schema-args.sh) | bash tests/genout/schema-args.sh "$S"
 gen never overwrites a file it did not write; a refusal changes nothing (tests/genout/run.sh) | bash tests/genout/run.sh "$S"
 gen refuses a user's file at a generated subdirectory path (tests/genout/foreign.sh) | bash tests/genout/foreign.sh "$S"
 gen --require-spec: constants are exempt (tests/genout/constant.sh) | bash tests/genout/constant.sh

@@ -41,8 +41,20 @@ def objsOf (j : Json) (k : String) : List Json :=
 /-- Whether two schema JSON values are the same (by their compact text). -/
 def sameJson (a b : Json) : Bool := a.compress == b.compress
 
+/-- Whether two schema types are the same. A schema written before 0.12.2 doesn't say what a type of the user's is applied to
+(`args`): where one side alone says it, that isn't a change. -/
+partial def sameTy (a b : Json) : Bool :=
+  match a, b with
+  | .obj xs, .obj ys =>
+    let ofRef (m : List (String × Json)) := if (m.lookup "ref").isSome then m.filter (·.1 != "args") else m
+    let (x, y) := (ofRef xs.toList, ofRef ys.toList)
+    x.length == y.length && (x.all fun (k, v) => match y.lookup k with | some w => sameTy v w | none => false) &&
+      match objGet a "args", objGet b "args" with | some v, some w => sameTy v w | _, _ => true
+  | .arr xs, .arr ys => xs.size == ys.size && (xs.zip ys).all fun (v, w) => sameTy v w
+  | _, _ => sameJson a b
+
 /-- A schema type as plain text: `"nat"` is `Nat`, `{"list": T}` is `List T`,
-`{"ref": "X"}` is `X`. -/
+`{"ref": "X"}` is `X`, and with `"args"` it is applied to those. -/
 partial def tyText : Json → String
   | .str s => match s with
       | "nat" => "Nat" | "int" => "Int" | "string" => "String" | "bool" => "Bool"
@@ -51,10 +63,12 @@ partial def tyText : Json → String
   | .obj fields =>
     let m := fields.toList
     let get (k : String) : Json := (m.lookup k).getD (.str "?")
-    let one (k : String) : String := tyText (get k)
+    let arg (s : String) : String := if s.contains ' ' && !s.startsWith "(" then s!"({s})" else s
+    let one (k : String) : String := match get k with
+      | t@(.obj _) => if (objGet t "args").isSome then arg (tyText t) else tyText t
+      | t => tyText t
     -- `head` none: a pair, `(A × B)`; else that type applied, `Map K V`
     let two (k : String) (head : Option String := none) : String :=
-      let arg (s : String) : String := if s.contains ' ' && !s.startsWith "(" then s!"({s})" else s
       match get k with
       | .arr xs => match xs.toList with
           | a :: b :: _ => match head with
@@ -62,7 +76,8 @@ partial def tyText : Json → String
             | some h => s!"{h} {arg (tyText a)} {arg (tyText b)}"
           | _ => "?"
       | other => tyText other
-    if m.any (·.1 == "ref") then strGet (.obj fields) "ref"
+    if m.any (·.1 == "ref") then
+      " ".intercalate (strGet (.obj fields) "ref" :: (match m.lookup "args" with | some (.arr xs) => xs.toList.map (arg ∘ tyText) | _ => []))
     else if m.any (·.1 == "list") then s!"List {one "list"}"
     else if m.any (·.1 == "array") then s!"Array {one "array"}"
     else if m.any (·.1 == "option") then s!"Option {one "option"}"
@@ -109,7 +124,7 @@ def fieldDiffs (what : String) (ofs nfs : List Json) (bad good : List String) : 
     | some g =>
       match objGet f "type", objGet g "type" with
       | some t, some t' =>
-        unless sameJson t t' do
+        unless sameTy t t' do
           bad := bad ++ [s!"incompatible: field {what}.{fname} changed type from {tyText t} to {tyText t'}"]
       | _, _ => pure ()
       let (b, g) := nameDiffs s!"field {what}.{fname}" f g bad good
@@ -156,7 +171,7 @@ def diffSchemas (o n : Json) : List String × List String := Id.run do
           bad := bad ++ [s!"incompatible: operation {lean} renamed parameter {i + 1} from {strGet p "name"} to {strGet q "name"}"]
         match objGet p "type", objGet q "type" with
         | some t, some t' =>
-          unless sameJson t t' do
+          unless sameTy t t' do
             bad := bad ++ [s!"incompatible: operation {lean} parameter {strGet p "name"} changed type from {tyText t} to {tyText t'}"]
         | _, _ => pure ()
         for (lang, v) in langVals p "pass" do
@@ -167,7 +182,7 @@ def diffSchemas (o n : Json) : List String × List String := Id.run do
               bad := bad ++ [s!"incompatible: operation {lean} parameter {strGet p "name"} changed its {lang} passing convention from {v.compress} to {v'.compress}"]
       match objGet f "returns", objGet g "returns" with
       | some t, some t' =>
-        unless sameJson t t' do
+        unless sameTy t t' do
           bad := bad ++ [s!"incompatible: operation {lean} changed its result type from {tyText t} to {tyText t'}"]
       | _, _ => pure ()
       let (b, gd) := nameDiffs s!"operation {lean}" f g bad good
