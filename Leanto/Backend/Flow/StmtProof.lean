@@ -41,7 +41,7 @@ structure HowOk (L : Side V) (N : Names) (K : Calls) (T : Ty) (how : How) : Prop
     ∃ r, L.Run σ ss r ∧ Ok L T last c (sets (.decl x u :: b)) (giving · (.decl x u :: b)) ρ σ o r
   seq : ∀ {c a more ss σ last S G ρ o r}, how.seq c a more = some ss → L.Run σ a r → Ok L T last c S G ρ σ o r → ∃ a' r', ss = a' ++ more ∧ L.Run σ a' r' ∧ Ok L T last c S G ρ σ o r'
   within : ∀ {ex go c last qs b ss ρ}, WriteOk L N K ex → GoOk L N K T go → how.within ex go c last qs b = some ss → (∀ p ∈ qs, DEv K ρ p.2 (.bool p.1)) → Right L N K T c last b ρ ss
-  test : ∀ {ex go c last q a a' b' l s ρ σ tt o}, WriteOk L N K ex → GoOk L N K T go → how.test ex go c last q a a' = some (l, s) → (tt = false → Right L N K T c last b' ρ a') →
+  test : ∀ {ex go c last q a a' b' l s ρ σ tt o}, WriteOk L N K ex → GoOk L N K T go → how.test ex go c last q a a' = some (l, s) → (last = true → how.inner = true) → (tt = false → Right L N K T c last b' ρ a') →
     At L N c ρ σ → DEv K ρ q (.bool tt) → DSs K ρ (if tt then a else b') o → (∀ y ∈ c.taken, y ∈ l) ∧ ∃ r, L.Run σ s r ∧ Ok L T last c (sets (if tt then a else b')) (giving · (if tt then a else b')) ρ σ o r
   switch : ∀ {ex go c last k cs d rest ss ρ σ o}, WriteOk L N K ex → GoOk L N K T go → how.switch ex go c last k cs d rest = some ss → At L N c ρ σ → DSs K ρ (.switch k cs d :: rest) o →
     ∃ r, L.Run σ ss r ∧ Ok L T last c (sets (.switch k cs d :: rest)) (giving · (.switch k cs d :: rest)) ρ σ o r
@@ -103,8 +103,8 @@ theorem sub_ok {s : JS} {b0 : List JS} (hs : At L N c ρ σ) (hb : DSel K ρ s b
 /-- After `s`, which isn't known more of than that it has been. -/
 theorem past_ok {s : JS} {b0 : List JS} {l : List String} (ht : ∀ y ∈ c.taken, y ∈ l) (hs : At L N c ρ σ) (hb : DSel K ρ s b0) (hj : Joins K ρ rest o1 o)
     (hf : ∃ r, L.Run σ a r ∧ Ok L T la c (sets b0) (giving · b0) ρ σ o1 r) (hl : la = true → last = true ∧ more = [])
-    (hm : ∀ ρ', Right L N K T (Cx.past { c with taken := l } s) last rest ρ' more) : ∃ r, L.Run σ (a ++ more) r ∧ Ok L T last c (sets (s :: rest)) (giving · (s :: rest)) ρ σ o r := by
-  refine sub_ok hs hb hj hf hl (fun _ _ => ⟨past_less ht hb, fun p t k y m h => List.mem_filter.2 ⟨m, ?_⟩, fun x h => ?_, fun x hx h => past_unset (c := { c with taken := l }) hx (.inr h)⟩) fun _ _ _ => hm _
+    (hm : ∀ ρ', ρ'.map (·.1) = ρ.map (·.1) → Right L N K T (Cx.past { c with taken := l } s) last rest ρ' more) : ∃ r, L.Run σ (a ++ more) r ∧ Ok L T last c (sets (s :: rest)) (giving · (s :: rest)) ρ σ o r := by
+  refine sub_ok hs hb hj hf hl (fun _ _ => ⟨past_less ht hb, fun p t k y m h => List.mem_filter.2 ⟨m, ?_⟩, fun x h => ?_, fun x hx h => past_unset (c := { c with taken := l }) hx (.inr h)⟩) fun _ _ e => hm _ e
   · simp only [Bool.not_eq_true', List.any_eq_false]
     exact fun x hx e => h x (eq_of_beq e) (by simp only [sets, List.mem_append]; exact .inl hx)
   · cases hc : (Cx.past { c with taken := l } s).unset.contains x with
@@ -264,7 +264,7 @@ theorem sts_ok : ∀ n, GoOk L N K T (sts ex how n N T)
       cases hsel
       obtain ⟨r, g, k⟩ := ih _ _ _ _ _ ha _ _ hs h1
       obtain ⟨a', r', rfl, g, k⟩ := hH.seq h g k
-      exact past_ok (fun _ h => h) hs .block hj ⟨r', g, k⟩ (fun h => lst hm (by revert h; cases how.inner <;> simp)) fun _ => ih _ _ _ _ _ hm
+      exact past_ok (fun _ h => h) hs .block hj ⟨r', g, k⟩ (fun h => lst hm (by revert h; cases how.inner <;> simp)) fun _ _ => ih _ _ _ _ _ hm
     · -- `if`
       rename_i q a a' b
       simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
@@ -277,7 +277,7 @@ theorem sts_ok : ∀ n, GoOk L N K T (sts ex how n N T)
         split at h2
         · rename_i e; cases h2; obtain rfl := List.isEmpty_iff.1 e; exact right_nil
         · exact hH.within (hE n) ih h2 fun p hp => by cases List.mem_singleton.1 hp; exact hq
-      obtain ⟨ht, hf⟩ := hH.test (hE n) ih h1 hr hs hq h3
+      obtain ⟨ht, hf⟩ := hH.test (hE n) ih h1 (fun h => by revert h; cases how.inner <;> simp) hr hs hq h3
       have hb : (how.inner && last && b.isEmpty && !a'.isEmpty) = true → (last && b.isEmpty) = true ∧ a'.isEmpty = false := by cases how.inner <;> simp; try exact fun a b c => ⟨⟨a, b⟩, c⟩
       split at hm
       · rename_i hlv
@@ -295,6 +295,6 @@ theorem sts_ok : ∀ n, GoOk L N K T (sts ex how n N T)
         · obtain ⟨rfl, rfl⟩ := tf e
           rw [show Verification.pop ρ' ρ' = ρ' by simp [Verification.pop]]
           exact hH.within (hE n) ih hm fun p hp => by cases List.mem_singleton.1 hp; exact hq
-      · exact past_ok ht hs hsel0 hj hf (fun h => lst hm (hb h).1) fun _ => ih _ _ _ _ _ hm
+      · exact past_ok ht hs hsel0 hj hf (fun h => lst hm (hb h).1) fun _ _ => ih _ _ _ _ _ hm
     · exact hH.switch (hE n) ih h hs hd
 end Leanto.Backend.Flow

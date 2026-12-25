@@ -36,7 +36,7 @@ structure Side (V : Type) where
   own : Prop
 
 variable {V : Type} {L : Side V} {N : Names} {K : Calls} {c c' c1 : Cx} {ρ ρ' ρ1 : JEnv} {σ σ' σ1 : Env V} {T t u : Ty} {w : J} {v : V} {x y : String}
-  {S S1 : List String} {G G1 : String → Bool} {last : Bool}
+  {S S1 l : List String} {G G1 : String → Bool} {last : Bool}
 
 /-- `y` is a name of what `c` knows. -/
 def Held (c : Cx) (y : String) : Prop := (∃ x t, c.vars.lookup x = some (y, t)) ∨ ∃ p t k, (p, t, k, some y) ∈ c.facts
@@ -132,6 +132,27 @@ theorem At.learn (hs : At L N c ρ σ) {e : JE} {b} (h : DEv K ρ e (.bool b)) :
     by unfold Cx.has; rw [a, d]; exact hs.only⟩
 end
 
+section
+variable [Lang] [JHost]
+/-- Tests that came out as said. -/
+theorem At.learns : ∀ {qs : List (Bool × JE)} {c : Cx}, At L N c ρ σ → (∀ p ∈ qs, DEv K ρ p.2 (.bool p.1)) →
+    let c' := qs.foldl (fun c (v, q) => c.learn v q) c
+    At L N c' ρ σ ∧ c'.vars = c.vars ∧ c'.unset = c.unset ∧ ∀ f ∈ c.facts, f ∈ c'.facts
+  | [], c, hs, _ => ⟨hs, rfl, rfl, fun _ h => h⟩
+  | (b, q) :: qs, c, hs, h => by
+    obtain ⟨a1, a2, a3, a4⟩ := At.learns (qs := qs) (hs.learn (h _ (.head _))) fun p hp => h p (.tail _ hp)
+    obtain ⟨b1, _, b2⟩ := learn_rest (e := q) (c := c) (b := b)
+    exact ⟨a1, a2.trans b1, a3.trans b2, fun f hf => a4 f (learn_named.2.1 f hf)⟩
+/-- What a test says is about values that there are. -/
+theorem At.told (hs : At L N c ρ σ) {q b} (h : DEv K ρ q (.bool b)) : ∀ e ∈ ((says b q).1 ++ (says b q).2).map (·.1), ∃ w, DEv K ρ e w := by
+  intro e he
+  obtain ⟨h1, h2⟩ := says_ok (c := c) h
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 he
+  rcases List.mem_append.1 hp with hp | hp
+  · obtain ⟨w, h, _⟩ := hs.kinds.tests (h1 p hp); exact ⟨w, h⟩
+  · obtain ⟨w, h, _⟩ := hs.kinds.tests (h2 p hp); exact ⟨w, h⟩
+end
+
 /-! ## Other names -/
 
 /-- What `σ'` holds for the names that are known is what `σ` holds. -/
@@ -153,6 +174,26 @@ theorem After.swap (h : After L c S G ρ σ ρ' σ1) (hn : ∀ y, Kept c S ρ y 
     still := fun p t k y m a => by rw [hn y (.inr ⟨p, t, k, m, a⟩)]; exact h.still p t k y m a
     bound := fun hb x y t a => by rw [hn y (.inl ⟨x, t, a⟩)]; exact h.bound hb x y t a
     vals := fun x y t w a => by rw [hn y (.inl ⟨x, t, a⟩)]; exact h.vals x y t w a }
+
+/-- Fewer names are in use than was said. -/
+theorem At.less (h : At L N { c with taken := l } ρ σ) (hs : At L N c ρ σ') : At L N c ρ σ :=
+  { h with taken := hs.taken, still := hs.still, knows := ⟨h.knows.facts, h.knows.nots⟩ }
+/-- A value whose constructor is known gets a name. -/
+theorem At.fact [Lang] [JHost] (hs : At L N c ρ σ) {e : JE} {p k} {d : Go.Data} (hy : ¬ Held c y) (hN : ∀ x t, N.lookup x ≠ some (y, t)) (hr : ¬ L.R y) (he : DEv K ρ e w) (hp : key e = some p)
+    (hv : L.Same t w v) (hd : c.data t = some d) (hi : Is d k w) : At L N { c with facts := (p, t, k, some y) :: c.facts, taken := y :: c.taken } ρ ((y, v) :: σ) := by
+  have hl := (key_look he hp).2
+  have h1 := hs.more (σ' := (y, v) :: σ) (l := y :: c.taken) (fun _ h => .tail _ h) (fun z hz => look_cons_ne (by rintro rfl; exact hy hz)) fun z hz => by
+    rw [look_cons_ne (by rintro rfl; exact hr hz)]; exact hs.clear z hz
+  refine { h1 with knows := ⟨fun p' t' k' ns hm w' d' a b e' => ?_, h1.knows.nots⟩, named := fun p' t' k' y' hm w' a => ?_, still := fun p' t' k' y' hm => ?_ }
+  · rcases List.mem_cons.1 hm with h | h
+    · cases h; rw [hl] at a; cases a; rw [show c.data t = some d' from b] at hd; cases hd; exact hi
+    · exact h1.knows.facts p' t' k' ns h w' d' a b e'
+  · rcases List.mem_cons.1 hm with h | h
+    · cases h; rw [hl] at a; cases a; exact ⟨v, look_cons_eq, hv⟩
+    · exact h1.named p' t' k' y' h w' a
+  · rcases List.mem_cons.1 hm with h | h
+    · cases h; exact ⟨.head _, hN⟩
+    · exact h1.still p' t' k' y' h
 
 /-! ## A variable gets a value -/
 
