@@ -12,106 +12,7 @@ open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Check.Read hiding Lang
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 
-/-! ## The case that a `switch` takes -/
-
-/-- What is done for `s`. -/
-def chosen (s : String) (d : List S) : List Arm → List S
-  | [] => d
-  | (ns, b) :: as => if ns.contains s then b else chosen s d as
-def mergeOne (gs : List Arm) (a : Arm) : List Arm :=
-  if gs.any (fun g => oneSs g.2 a.2) then gs.map fun g => if oneSs g.2 a.2 then (g.1 ++ a.1, g.2) else g else gs ++ [(a.1, a.2)]
-theorem merge_eq (as : List Arm) : merge as = as.foldl mergeOne [] := rfl
-
-section
-variable {s : String} {d : List S}
-theorem chosen_out {as : List Arm} (h : ∀ a ∈ as, a.1.contains s = false) : chosen s d as = d := by
-  induction as with
-  | nil => rfl
-  | cons a as ih => obtain ⟨ns, b⟩ := a; rw [chosen, h _ (.head _)]; exact ih fun a h' => h a (.tail _ h')
-theorem merge_other {a : Arm} (h : a.1.contains s = false) (gs : List Arm) :
-    chosen s d (mergeOne gs a) = chosen s d gs ∧ (mergeOne gs a).any (·.1.contains s) = gs.any (·.1.contains s) := by
-  unfold mergeOne; split
-  · rename_i hs; clear hs
-    induction gs with
-    | nil => exact ⟨rfl, rfl⟩
-    | cons g gs ih =>
-      obtain ⟨ns, b⟩ := g
-      have e : (ns ++ a.1).contains s = ns.contains s := by
-        rw [Bool.eq_iff_iff]; simp only [List.contains_iff_mem, List.mem_append]
-        exact ⟨fun h' => h'.resolve_right (fun h' => by rw [List.contains_iff_mem.2 h'] at h; exact nomatch h), .inl⟩
-      simp only [List.map_cons, List.any_cons]
-      split
-      · simp only [chosen, e, ih.1, ih.2]; exact ⟨trivial, trivial⟩
-      · simp only [chosen, ih.1, ih.2]; exact ⟨trivial, trivial⟩
-  · rename_i hs; clear hs
-    induction gs with
-    | nil => simp only [List.nil_append, chosen, h, List.any_cons, List.any_nil]; exact ⟨rfl, rfl⟩
-    | cons g gs ih => obtain ⟨ns, b⟩ := g; simp only [List.cons_append, chosen, List.any_cons, ih.1, ih.2]; exact ⟨trivial, trivial⟩
-theorem merge_done : ∀ {as : List Arm} (gs), (∀ a ∈ as, a.1.contains s = false) → chosen s d (as.foldl mergeOne gs) = chosen s d gs
-  | [], _, _ => rfl
-  | a :: as, gs, h => by rw [List.foldl_cons, merge_done _ fun a h' => h a (.tail _ h'), (merge_other (h a (.head _)) gs).1]
-theorem merge_this {a : Arm} (h : a.1.contains s = true) : ∀ {gs : List Arm}, gs.any (·.1.contains s) = false → chosen s d (mergeOne gs a) = a.2 := by
-  intro gs hg
-  unfold mergeOne; split
-  · rename_i hs
-    induction gs with
-    | nil => cases hs
-    | cons g gs ih =>
-      obtain ⟨ns, b⟩ := g
-      simp only [List.any_cons, Bool.or_eq_false_iff] at hg
-      simp only [List.map_cons]
-      split
-      · rename_i e
-        have : (ns ++ a.1).contains s = true := List.contains_iff_mem.2 (List.mem_append_right _ (List.contains_iff_mem.1 h))
-        simp only [chosen, this, ite_true]; exact oneSs_eq e
-      · rename_i e
-        simp only [chosen, hg.1, Bool.false_eq_true, ite_false]
-        exact ih hg.2 (by simpa [e] using hs)
-  · rename_i hs; clear hs
-    induction gs with
-    | nil => simp only [List.nil_append, chosen, h, ite_true]
-    | cons g gs ih =>
-      obtain ⟨ns, b⟩ := g
-      simp only [List.any_cons, Bool.or_eq_false_iff] at hg
-      simp only [List.cons_append, chosen, hg.1, Bool.false_eq_true, ite_false]; exact ih hg.2
-/-- Each case is of one name, and no two of one. -/
-def Single (as : List Arm) : Prop := (as.map (·.1)).Nodup ∧ ∀ a ∈ as, ∃ m, a.1 = [m]
-theorem Single.tail {a as} (h : Single (a :: as)) : Single as := ⟨(List.nodup_cons.1 h.1).2, fun a h' => h.2 a (.tail _ h')⟩
-theorem Single.rest {a as} (h : Single (a :: as)) (hs : a.1.contains s = true) : ∀ b ∈ as, b.1.contains s = false := by
-  intro b hb
-  obtain ⟨m, e⟩ := h.2 a (.head _); obtain ⟨m', e'⟩ := h.2 b (.tail _ hb)
-  cases hc : b.1.contains s with
-  | false => rfl
-  | true =>
-    rw [e] at hs; rw [e'] at hc; simp at hs hc; subst hs; subst hc
-    exact absurd (List.mem_map_of_mem (f := (·.1)) hb) (by rw [e', ← e]; exact (List.nodup_cons.1 h.1).1)
-theorem chosen_merge : ∀ {as : List Arm} {gs}, Single as → gs.any (·.1.contains s) = false → chosen s d (as.foldl mergeOne gs) = chosen s d as
-  | [], gs, _, hg => chosen_out fun a h => by
-      simp only [List.any_eq_false, Bool.not_eq_true] at hg; exact hg a h
-  | a :: as, gs, h, hg => by
-    rw [List.foldl_cons]
-    cases hc : a.1.contains s with
-    | true =>
-      rw [merge_done _ (h.rest hc), merge_this hc hg]
-      obtain ⟨ns, b⟩ := a; dsimp only at hc; rw [chosen, hc]; rfl
-    | false =>
-      rw [chosen_merge h.tail ((merge_other (d := d) hc gs).2.trans hg)]
-      obtain ⟨ns, b⟩ := a; dsimp only at hc; rw [chosen, hc]; rfl
-theorem chosen_filter : ∀ {as : List Arm}, Single as → chosen s d (as.filter fun a => !oneSs a.2 d) = chosen s d as
-  | [], _ => rfl
-  | a :: as, h => by
-    simp only [List.filter_cons]
-    obtain ⟨ns, b⟩ := a
-    split
-    · simp only [chosen, chosen_filter h.tail]
-    · rename_i e
-      rw [chosen_filter h.tail, chosen]
-      split
-      · rename_i hc; rw [chosen_out (h.rest hc)]; exact (oneSs_eq (by simpa using e)).symm
-      · rfl
-theorem Single.filter {as : List Arm} (h : Single as) (p) : Single (as.filter p) :=
-  ⟨h.1.sublist (List.filter_sublist.map _), fun a ha => h.2 a (List.mem_filter.1 ha).1⟩
-end
+export Flow (chosen)
 
 variable [Verification.Lang] [JHost] [Hold] [Dy]
 
@@ -161,25 +62,6 @@ structure HowOk (h : How) (W : W) (R : String → Prop) (K : Calls) (M : Module)
 
 variable {wr : Wr} {how : How} {W : W} {R : String → Prop} {N : Flow.Names} {K : Calls} {M : Module} {cx c : Cx} {hW : W.okTypes = true ∧ cx.w = W} {ρ : JEnv} {σ : Env} {T : Ty}
 
-omit [Lang] [JHost] [Hold] [Dy] in
-theorem arms_ok {k : JE} {f : Cx → List JS → Option (List S)} {s : String} {d : List S} : ∀ {cs : List (String × List JS)} {as : List Arm},
-    cs.mapM (fun (m, b) => do some (([m], ← f (c.learn true (.eqs k m)) b) : Arm)) = some as →
-    as.map (·.1) = cs.map (fun p => [p.1]) ∧ (∀ b0, cs.lookup s = some b0 → f (c.learn true (.eqs k s)) b0 = some (chosen s d as)) ∧ (cs.lookup s = none → chosen s d as = d)
-  | [], _, h => by cases h; exact ⟨rfl, nofun, fun _ => rfl⟩
-  | (m, b) :: cs, as, h => by
-    rw [List.mapM_cons] at h
-    obtain ⟨a, h1, h⟩ := Option.bind_eq_some_iff.1 h
-    obtain ⟨as, h2, h⟩ := Option.bind_eq_some_iff.1 h
-    cases h
-    obtain ⟨b', h0, e⟩ := Option.bind_eq_some_iff.1 h1
-    cases e
-    obtain ⟨i1, i2, i3⟩ := arms_ok h2
-    refine ⟨by simp [i1], fun b0 h => ?_, fun h => ?_⟩
-    all_goals simp only [List.lookup] at h; split at h
-    · rename_i e; cases h; have e := eq_of_beq e; subst e; simpa [chosen] using h0
-    · rename_i e; rw [chosen, show [m].contains s = false by simpa [Bool.beq_eq_decide_eq] using e]; exact i2 _ h
-    · cases h
-    · rename_i e; rw [chosen, show [m].contains s = false by simpa [Bool.beq_eq_decide_eq] using e]; exact i3 h
 omit [Verification.Lang] [JHost] in
 theorem state (hs : Flow.At (side W R M cx hW) N c ρ σ) : State W R c ρ σ :=
   ⟨(congrArg Cx.w hs.fixed).trans hW.2, hW.1, hs.clear, hs.vars, hs.knows⟩
@@ -242,12 +124,10 @@ theorem flow_ok (hH : HowOk how W R K M) (hF : Flow.Fit (side W R M cx hW) N) :
     obtain ⟨b0, o1, hsel, h4, hj⟩ := sub_inv (by exact trivial) hd
     have hsel0 := hsel
     cases hsel with | @switch _ _ s _ _ hk =>
-    obtain ⟨i1, i2, i3⟩ := arms_ok (f := fun c b' => go c (last && rest.isEmpty) b') (s := s) (d := dl) h2
-    have single : Single arms := ⟨by rw [i1]; exact (List.pairwise_map.1 hn).map _ fun a b h e => h (List.cons.inj e).1, fun a ha => by
-      have := List.mem_map_of_mem (f := (·.1)) ha; rw [i1] at this
-      obtain ⟨p, _, e⟩ := List.mem_map.1 this; exact ⟨p.1, e.symm⟩⟩
-    have e : chosen s dl (merge (arms.filter fun a => !oneSs a.2 dl)) = chosen s dl arms := by
-      rw [merge_eq, chosen_merge (single.filter _) rfl, chosen_filter single]
+    obtain ⟨i1, i2, i3⟩ := Flow.arms_ok (n := s) (d := dl) (fun p a h => by obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.1 h; cases h; rfl) h2
+    have single := Flow.Single.of hn i1
+    have one : ∀ {a b}, Flow.Alike oneSs a b → a = b := fun h => h.elim id oneSs_eq
+    have e := (one (Flow.chosen_merge (n := s) (d := dl) (single.filter fun a => !oneSs a.2 dl))).trans (one (Flow.chosen_filter single)).symm
     refine Flow.past_ok (la := last && rest.isEmpty) (l := c.taken) (fun _ h => h) hs hsel0 hj ?_ (fun h => ?_) fun _ _ => hgo _ _ _ _ _ hm
     · suffices hg : ∃ r, Gives (stmts · M σ (chosen s dl arms)) (down r) ∧ Flow.Ok (side W R M cx hW) T (last && rest.isEmpty) c (sets ((cs.lookup s).getD d)) (giving · ((cs.lookup s).getD d)) ρ σ o1 r by
         obtain ⟨r, g, k⟩ := hg
@@ -262,7 +142,10 @@ theorem flow_ok (hH : HowOk how W R K M) (hF : Flow.Fit (side W R M cx hW) N) :
         rintro rfl; rw [List.lookup_eq_none_iff] at hc; simpa using hc a ha
       | some b0 =>
         rw [hc] at h4
-        refine within_ok (qs := [(true, .eqs k s)]) hgo (i2 _ hc) (fun p hp => ?_) _ _ hs h4
+        obtain ⟨a, h5, h6⟩ := i2 _ hc
+        obtain ⟨b', h7, h8⟩ := Option.bind_eq_some_iff.1 h5; cases h8
+        rw [h6]
+        refine within_ok (qs := [(true, .eqs k s)]) hgo h7 (fun p hp => ?_) _ _ hs h4
         cases List.mem_singleton.1 hp; simpa using test s
     · simp only [Bool.and_eq_true, List.isEmpty_iff] at h
       obtain ⟨hl, rfl⟩ := h; exact ⟨hl, hnil _ _ _ hm⟩

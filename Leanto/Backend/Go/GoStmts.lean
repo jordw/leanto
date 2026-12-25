@@ -1,5 +1,6 @@
 import Leanto.Backend.Go.GoTree
 import Leanto.Backend.Flow.Stmts
+import Leanto.Backend.Flow.Cases
 /-!
 # Go's statements
 
@@ -82,9 +83,8 @@ def sequence (a b : List S) : List S := if (declared a).any (declared b).contain
 def mention (y : String) (ss : List S) : List S := if usesS y ss then ss else .decl "_" "" (some (.id y)) :: ss
 /-- What a case is for, what it does, and whether it uses the value's name. -/
 abbrev Arm := List String × List S × Bool
-def merge (as : List Arm) : List Arm := as.foldl (init := []) fun gs (ns, b, used) =>
-  if !used && gs.any (fun g => !g.2.2 && sameSs g.2.1 b) then gs.map fun g => if !g.2.2 && sameSs g.2.1 b then (g.1 ++ ns, g.2) else g
-  else gs ++ [(ns, b, used)]
+/-- Whether two cases are written alike, and neither uses that name. -/
+def alike (a b : List S × Bool) : Bool := !a.2 && !b.2 && sameSs a.1 b.1
 /-- What a case does; `y`: the value's name in it, if its constructor has a type. -/
 def swArm (go : Flow.Go) (c : Cx) (e : JE) (kt : Ty) (y : String) (tagged : Bool) (p : String × List JS) : Option Arm :=
   if tagged then do
@@ -136,14 +136,14 @@ def swBody (c : Cx) (last : Bool) (k e : JE) (tagged : Bool) (kt : Ty) (data : D
   let arms ← cs.mapM (swArm go c e kt y tagged)
   if !decide (cs.map (·.1)).Nodup || cs.any (fun (n, _) => (data.ctors.lookup n).isNone) then none else do
   let more ← go (c.past (.switch k cs d)) last rest
-  let arms := arms.filter fun a => a.2.2 || !sameSs a.2.1 dl
+  let arms := arms.filter fun a => !alike a.2 (dl, false)
   match arms, cs.filter (fun (n, _) => arms.any (·.1 == [n])) with
   | [], _ => some (sequence dl more)
   | [_], (n, b) :: _ =>
     if TypeScript.leaves b && rest.isEmpty then (test ex go c (.eqs k n) b []).map (·.2 ++ dl) else (test ex go c (.eqs k n) b dl).map (·.2 ++ more)
   | arms, _ =>
     let body (ss : List S) : List S := if arms.any (·.2.2) then .decl y "" (some x) :: ss else ss
-    some (.switch x ((merge arms).map fun (ns, ss, _) => (ns.map fun n => .id (c.ctor data n), none, body ss)) (some (body dl)) :: more)
+    some (.switch x ((Flow.merge alike arms).map fun (ns, ss, _) => (ns.map fun n => .id (c.ctor data n), none, body ss)) (some (body dl)) :: more)
 def swOn (c : Cx) (last : Bool) (k e : JE) (tagged : Bool) (cs : List (String × List JS)) (d rest : List JS) : Option (List S) := do
   let kt ← ty c e; let data ← c.data kt
   let (l, p, x) ← ex c true kt e

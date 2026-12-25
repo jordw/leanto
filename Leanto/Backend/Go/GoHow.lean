@@ -281,10 +281,13 @@ section
 omit [JHost]
 theorem Does.served (hy : y ∉ c.taken) (h : Does L N T c b0 ρ o1 ss) {u} : Served L N T c b0 ρ o1 y v (ss, u) :=
   ⟨fun σ hs => by obtain ⟨r, a, b⟩ := h _ (one hs hy); exact ⟨r, a, less hs hy b rfl rfl fun _ h => h⟩, fun _ => h⟩
-theorem alike {a b : List Check.Read.S × Bool} (h : Alike a b) : Served L N T c b0 ρ o1 y v a ↔ Served L N T c b0 ρ o1 y v b := by
-  rcases h with rfl | ⟨h1, h2⟩
+theorem served_alike {a b : List Check.Read.S × Bool} (h : Alike alike a b) : Served L N T c b0 ρ o1 y v a ↔ Served L N T c b0 ρ o1 y v b := by
+  rcases h with rfl | h
   · exact Iff.rfl
-  · have h3 : ∀ n σ, stmts n M σ a.1 = stmts n M σ b.1 := fun n => (same_runs n).1 _ _ h2
+  · simp only [alike, Bool.and_eq_true, Bool.not_eq_true'] at h
+    obtain ⟨⟨ha, hb⟩, h2⟩ := h
+    have h1 := ha.trans hb.symm
+    have h3 : ∀ n σ, stmts n M σ a.1 = stmts n M σ b.1 := fun n => (same_runs n).1 _ _ h2
     have : ∀ σ r, (side W M cx hW).Run σ a.1 r ↔ (side W M cx hW).Run σ b.1 r := fun σ r => by
       show Gives _ _ ↔ Gives _ _; simp only [h3]
     simp only [Served, Does, this, h1]
@@ -329,15 +332,13 @@ theorem swBody_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hx : WriteOk
       ∃ r, (side W M cx hW).Run σ (a ++ more) r ∧ Ok L T last c (sets (.switch k cs dd :: rest)) (giving · (.switch k cs dd :: rest)) ρ σ o r := fun a b =>
     past_ok (l := c.taken) (fun _ h => h) hs hb hj ⟨_, a, b⟩ nofun fun _ _ => hgo _ _ _ _ _ h3
   -- what is done for `n`
-  obtain ⟨a1, a2, a3⟩ := arms_ok (n := n) (dl := dl) (fun p a h => swArm_name h) h2
+  obtain ⟨a1, a2, a3⟩ := arms_ok (n := n) (d := (dl, false)) (fun p a h => swArm_name h) h2
   have names1 : ∀ a ∈ arms, ∃ k ∈ cs.map (·.1), a.1 = [k] := by
     intro a ha
     have : a.1 ∈ cs.map fun p : String × List JS => [p.1] := a1 ▸ List.mem_map_of_mem (f := fun a : Arm => a.1) ha
     obtain ⟨p, hp, e⟩ := List.mem_map.1 this
     exact ⟨p.1, List.mem_map_of_mem (f := (·.1)) hp, e.symm⟩
-  have nd : (arms.map (·.1)).Nodup := by
-    rw [a1, show (fun p : String × List JS => [p.1]) = (fun n => [n]) ∘ (·.1) from rfl, ← List.map_map]
-    exact List.Pairwise.map _ (fun _ _ h h' => h (by simpa using h')) hnd
+  have single : Single arms := .of hnd a1
   have hdl : cs.lookup n = none → Does L N T c b0 ρ o1 dl := by
     intro hno σ hs
     rw [hno] at hb0; cases hb0
@@ -350,28 +351,25 @@ theorem swBody_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hx : WriteOk
     · obtain ⟨r, a, b⟩ := run h1 σ o1 (hs.more (fun _ h => .tail _ h) (fun _ _ => rfl) hs.clear) hD
       exact ⟨r, a, b.same rfl rfl (fun _ h => h) (fun _ _ => rfl) .refl⟩
     · exact run h1 σ o1 hs hD
-  have serve : Served L N T c b0 ρ o1 y v (chosen n dl arms) := by
+  have serve : Served L N T c b0 ρ o1 y v (chosen n (dl, false) arms) := by
     cases hc : cs.lookup n with
     | none => rw [a3 hc]; exact (hdl hc).served hy
     | some b =>
       obtain ⟨a, h4, h5⟩ := a2 b hc
       rw [hc] at hb0; cases hb0
       rw [h5]; exact arm_ok hgo he hsv hd hi hD h4 hy
-  have single : ∀ a ∈ arms, ∃ k, a.1 = [k] := fun a h => by obtain ⟨k, _, e⟩ := names1 a h; exact ⟨k, e⟩
-  replace serve := (alike (chosen_filter (n := n) (dl := dl) nd single)).1 serve
-  have sub := List.filter_sublist (p := fun a : Arm => a.2.2 || !sameSs a.2.1 dl) (l := arms)
-  generalize arms.filter (fun a => a.2.2 || !sameSs a.2.1 dl) = arms' at *
-  have nd' := nd.sublist (sub.map (·.1))
-  have single' : ∀ a ∈ arms', ∃ k, a.1 = [k] := fun a h => single a (sub.subset h)
+  replace serve := (served_alike (chosen_filter (n := n) single)).1 serve
+  have sub := List.filter_sublist (p := fun a : Arm => !alike a.2 (dl, false)) (l := arms)
+  generalize arms.filter (fun a => !alike a.2 (dl, false)) = arms' at *
+  have single' : Single arms' := ⟨single.1.sublist (sub.map (·.1)), fun a h => single.2 a (sub.subset h)⟩
   -- several cases
-  have several : ∀ {ss}, ss = S.switch x ((merge arms').map fun (ns, ss, _) => (ns.map fun n => .id (c.ctor d n), none, if arms'.any (·.2.2) then .decl y "" (some x) :: ss else ss))
+  have several : ∀ {ss}, ss = S.switch x ((merge alike arms').map fun (ns, ss, _) => (ns.map fun n => .id (c.ctor d n), none, if arms'.any (·.2.2) then .decl y "" (some x) :: ss else ss))
         (some (if arms'.any (·.2.2) then .decl y "" (some x) :: dl else dl)) :: more →
       ∃ r, (side W M cx hW).Run σ ss r ∧ Ok L T last c (sets (.switch k cs dd :: rest)) (giving · (.switch k cs dd :: rest)) ρ σ o r := by
     rintro _ rfl
-    have hm := chosen_merge (n := n) (dl := dl) (gs := []) nd' single' rfl
-    replace serve := (alike hm).2 serve
-    rw [← merge_eq] at hm serve
-    have mem : ∀ g ∈ merge arms', ∀ k ∈ g.1, k ∈ d.ctors.map (·.1) := by
+    have hm := chosen_merge (same := alike) (n := n) (d := (dl, false)) single'
+    replace serve := (served_alike hm).2 serve
+    have mem : ∀ g ∈ merge alike arms', ∀ k ∈ g.1, k ∈ d.ctors.map (·.1) := by
       intro g hg k hk
       rcases merge_mem g hg k hk with ⟨_, h, _⟩ | ⟨a, ha, h⟩
       · cases h
@@ -382,7 +380,7 @@ theorem swBody_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hx : WriteOk
         exact List.mem_map_of_mem (f := (·.1)) (lookup_mem hf)
     obtain ⟨fl, rfl⟩ := hv
     have cc := case_chosen (body := fun ss => if arms'.any (·.2.2) = true then S.decl y "" (some x) :: ss else ss) (dl := dl) (fl := fl) hW.1 hd hn (C := c.ctor d) (fun k => (state hF hf hs).ctor d k) mem
-    have hrun : ∃ r, (side W M cx hW).Run σ (if arms'.any (·.2.2) = true then S.decl y "" (some x) :: (chosen n dl (merge arms')).1 else (chosen n dl (merge arms')).1) r ∧
+    have hrun : ∃ r, (side W M cx hW).Run σ (if arms'.any (·.2.2) = true then S.decl y "" (some x) :: (chosen n (dl, false) (merge alike arms')).1 else (chosen n (dl, false) (merge alike arms')).1) r ∧
         Ok L T false c (sets b0) (giving · b0) ρ σ o1 r := by
       split
       · obtain ⟨r, a, b⟩ := serve.1 σ hs
@@ -390,10 +388,10 @@ theorem swBody_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hx : WriteOk
       · rename_i hno
         refine serve.2 ?_ σ hs
         have none : ∀ a ∈ arms', a.2.2 = false := by simpa using hno
-        have e : (chosen n dl (merge arms')).2 = (chosen n dl arms').2 := by rcases hm with e | e; exact congrArg (·.2) e; exact e.1
-        rw [e]; unfold chosen; split
-        · rename_i hf; exact none _ (List.mem_of_find?_eq_some hf)
-        · rfl
+        have e : (chosen n (dl, false) (merge alike arms')).2 = (chosen n (dl, false) arms').2 := by
+          rcases hm with e | e; exact congrArg (·.2) e
+          simp only [alike, Bool.and_eq_true, Bool.not_eq_true'] at e; exact e.1.1.trans e.1.2.symm
+        rw [e]; rcases chosen_in (n := n) (d := ((dl, false) : List Check.Read.S × Bool)) (as := arms') with e | ⟨a, ha, e⟩ <;> rw [e]; exact none a ha
     obtain ⟨r, a, b⟩ := hrun
     obtain ⟨r, a, b⟩ := inside (run_switch hxv cc a) b
     exact after a b

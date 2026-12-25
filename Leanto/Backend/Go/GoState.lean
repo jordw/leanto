@@ -1,4 +1,5 @@
 import Leanto.Backend.Go.GoData
+import Leanto.Backend.Flow.Scope
 /-!
 # What is known where an expression is
 
@@ -124,28 +125,24 @@ theorem named_ok (hs : State W c ρ σ) (he : DEv K ρ e w) {k y} (hk : c.known 
     exact hs.named _ _ _ _ hm _ hl
   · split at hk <;> cases hk
 
-theorem learn'_ok (hs : State W c ρ σ) {e b} (h : Means K c ρ e (.bool b)) : State W (c.learn' b e) ρ σ := by
-  have hk := hs.knows.learn' hs.kinds h
+theorem learn_ok {e : JE} {b} (hs : State W c ρ σ) (h : DEv K ρ e (.bool b)) : State W (c.learn b e) ρ σ := by
+  obtain ⟨a, a', a''⟩ := learn_rest (e := e) (c := c) (b := b)
+  obtain ⟨f, _, g⟩ := Flow.learn_named (e := e) (c := c) (b := b)
+  have hw : Cx.w (c.learn b e) = W := (congrArg Cx.w f).trans hs.w
+  have hd : ∀ t, (c.learn b e).data t = W.data t := fun t => by rw [← hw]; cases t <;> rfl
+  have hk := Flow.learn_knows hs.kinds hs.knows h
   exact { hs with
-    facts := fun p t k y hm w v d hw hd hv => hk.facts p t k y hm w d hw ((hs.data t).trans hd) ⟨v, hv⟩
-    named := fun p t k y hm => hs.named _ _ _ _ (learn'_named hm)
-    still := fun p t k y hm => hs.still _ _ _ _ (learn'_named hm)
-    nots := fun p t k hm w v d hw hd hv => hk.nots p t k hm w d hw ((hs.data t).trans hd) ⟨v, hv⟩ }
-theorem learn_ok : ∀ {e : JE} {c : Cx} {b}, State W c ρ σ → DEv K ρ e (.bool b) → State W (c.learn b e) ρ σ
-  | .and x y, c, b, hs, h => by
-    cases b
-    · simpa [Cx.learn] using hs
-    · cases h with | andT h1 h2 => simpa [Cx.learn] using learn_ok (learn_ok hs h1) h2
-  | .or x y, c, b, hs, h => by
-    cases b
-    · cases h with | orF h1 h2 => simpa [Cx.learn] using learn_ok (learn_ok hs h1) h2
-    · simpa [Cx.learn] using hs
-  | .not e, c, b, hs, h => by
-    generalize hj : J.bool b = j at h
-    cases h with | not h => cases hj; simpa only [Cx.learn, Bool.not_not] using learn_ok hs h
-  | .var _, _, _, hs, h | .big .., _, _, hs, h | .num .., _, _, hs, h | .str _, _, _, hs, h | .bool _, _, _, hs, h | .null, _, _, hs, h | .obj .., _, _, hs, h
-  | .arr _, _, _, hs, h | .spread .., _, _, hs, h | .mem .., _, _, hs, h | .idx .., _, _, hs, h | .cond .., _, _, hs, h | .call .., _, _, hs, h
-  | .prim .., _, _, hs, h | .host .., _, _, hs, h | .isNull _, _, _, hs, h | .ncmp .., _, _, hs, h | .eqs .., _, _, hs, h => learn'_ok hs (norm_means h)
+    w := hw
+    free := by rw [show (c.learn b e).free = c.free from congrArg (a₁ := Flow.Cx.fixed (c.learn b e)) (a₂ := Flow.Cx.fixed c) (fun c : Cx => c.free) f]; exact hs.free
+    reserved := by rw [a']; exact hs.reserved
+    used := by rw [a, a']; exact hs.used
+    only := by unfold Cx.has; rw [a, a'']; exact hs.only
+    apart := by rw [a]; exact hs.apart
+    vars := by rw [a, a'']; exact hs.vars
+    facts := fun p t k y hm w v d hw hd' hv => hk.facts p t k y hm w d hw ((hd t).trans hd') ⟨v, hv⟩
+    named := fun p t k y hm => hs.named _ _ _ _ (g _ _ _ _ hm)
+    still := fun p t k y hm => by rw [a, a']; exact hs.still _ _ _ _ (g _ _ _ _ hm)
+    nots := fun p t k hm w v d hw hd' hv => hk.nots p t k hm w d hw ((hd t).trans hd') ⟨v, hv⟩ }
 
 /-! ## Names given to copies -/
 

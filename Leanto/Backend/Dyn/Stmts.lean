@@ -1,5 +1,6 @@
 import Leanto.Backend.Dyn.Tree
 import Leanto.Backend.Flow.Stmts
+import Leanto.Backend.Flow.Cases
 /-!
 # Statements
 
@@ -12,9 +13,6 @@ open Check.Read Leanto.Backend.Tree Leanto.Backend.Dyn
 
 /-- What a case is for, and what it does. -/
 abbrev Arm := List String × List S
-/-- Cases that do the same are written together. -/
-def merge (as : List Arm) : List Arm := as.foldl (init := []) fun gs (ns, b) =>
-  if gs.any (fun g => oneSs g.2 b) then gs.map fun g => if oneSs g.2 b then (g.1 ++ ns, g.2) else g else gs ++ [(ns, b)]
 /-- The cases that a `switch` on `k` is written with (one that does what the default does is the default), and the default. -/
 abbrev Switch := Rec → Cx → JE → List Arm → List S → Option (List S)
 /-- How a language writes statements: `before` is what is done to the proved tree first. -/
@@ -76,7 +74,7 @@ def How.flow (h : How) : Flow.How where
     let dl ← go ((cs.map fun p => (false, JE.eqs k p.1)).foldl (fun c (v, q) => c.learn v q) c) la d
     let arms ← cs.mapM fun (m, b) => do some ([m], ← go (c.learn true (.eqs k m)) la b)
     if !decide (cs.map (·.1)).Nodup then none else
-    some ((← h.switch (reads ex) c k (merge (arms.filter fun a => !oneSs a.2 dl)) dl) ++ (← go (c.past (.switch k cs d)) last b))
+    some ((← h.switch (reads ex) c k (Flow.merge oneSs (arms.filter fun a => !oneSs a.2 dl)) dl) ++ (← go (c.past (.switch k cs d)) last b))
 
 /-- A function's body; `c` has the names and the types of all its variables. -/
 abbrev fn (w : Wr) (h : How) : Nat → Cx → String → JFn → List Ty → Ty → Option Fun := Flow.fn (fun n => write (ex w n)) h.flow
