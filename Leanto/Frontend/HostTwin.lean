@@ -62,9 +62,14 @@ structure G where
 
 abbrev GM := StateRefT G MetaM
 
-def nameText (n : Name) : String := "_root_." ++ n.toString
+/-- A part of a name, as it is written in Lean: in `«»`, so that a keyword (`«class»`) or a name with a space is one too. -/
+def part (s : String) : String := "«" ++ s ++ "»"
 
-def binderText (n : Name) : String := n.eraseMacroScopes.toString
+def quoted (n : Name) : String := ".".intercalate (n.components.map fun c => part (c.toString (escape := false)))
+
+def nameText (n : Name) : String := "_root_." ++ quoted n
+
+def binderText (n : Name) : String := quoted n.eraseMacroScopes
 
 /-- The Lean text of a type: closed, or over a twin's type parameters (by name). -/
 partial def tyText (t : Expr) : MetaM String := do
@@ -112,7 +117,7 @@ def converted (t : Expr) : GM Bool := do
   return t.getUsedConstants.any fun c => ts.any (·.1 == c)
 
 /-- The name of a type or a conversion, in the commands: those that are being written go by their names alone. -/
-def ref (c n : Name) : GM String := return if (← get).now.contains c then n.toString else nameText n
+def ref (c n : Name) : GM String := return if (← get).now.contains c then quoted n else nameText n
 
 mutual
 /-- The twin's type for `t`: arrays for lists, twins for types of the user's that hold lists. -/
@@ -172,7 +177,7 @@ partial def twinType (c : Name) : GM Name := do
       let lines ← ctors.mapM fun (cn, fs) => do
         let args := fs.map fun (x, h) => s!" ({binderText x} : {h})"
         let d ← docText cn
-        return s!"{if d.isEmpty then "" else "  " ++ d}  | {cn.getString!}{String.join args}"
+        return s!"{if d.isEmpty then "" else "  " ++ d}  | {part cn.getString!}{String.join args}"
       return s!"{typeDoc}inductive {nameText tw}{String.join params} where\n" ++ "\n".intercalate lines
   modify fun g => { g with cmds := g.cmds.push (together decls), now }
   if !recursive iv then modify fun g => { g with types := g.types.push (c, twinOf c) }
@@ -295,10 +300,10 @@ def twinFn (r : Name) : GM (Option (Name × String)) := do
     let body ← if (← whnfR ret).isAppOf ``Prod && (← holdsList ret) then pure s!"let pair := {call}; {← conv true ret "pair"}" else conv true ret call
     let base := r.getString! ++ "Host"
     let cmds := (← get).cmds
-    let taken (s : String) : Bool := cmds.any fun c => c.startsWith s!"def {s} "
+    let taken (s : String) : Bool := cmds.any fun c => c.startsWith s!"def {part s} "
     let n := (List.range 100).foldl (fun acc i => if taken acc then base ++ toString (i + 2) else acc) base
     return some ((← get).mod ++ `host ++ .str .anonymous n,
-      s!"def {n} {" ".intercalate ps} : {← hostTy ret} :=\n  {body}")
+      s!"def {part n} {" ".intercalate ps} : {← hostTy ret} :=\n  {body}")
 
 /-- The twins for `roots`: the environment with them, each function's twin, each type's twin.
 A function whose twin can't be made (a type with parameters) is left out, with its types. -/
@@ -330,7 +335,7 @@ def make (env : Environment) (mod : Name) (roots : List Name) (run1 : ∀ {α}, 
     if fns.isEmpty then return .ok (env, [], [])
     let ns := mod ++ `host
     -- never compiled (gen translates them)
-    let src := #[s!"namespace {ns}", "noncomputable section"] ++ g.cmds ++ #["end", s!"end {ns}"]
+    let src := #[s!"namespace {quoted ns}", "noncomputable section"] ++ g.cmds ++ #["end", s!"end {quoted ns}"]
     let elab_ : CommandElabM Unit := do
       for s in src do
         match Parser.runParserCategory (← getEnv) `command s "<leanto host twins>" with

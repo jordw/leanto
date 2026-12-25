@@ -939,10 +939,10 @@ def own (env : Environment) (lower : String → String) (f : Name) : String :=
   | .str (.str (.str _ t) "small") "eq" | .str (.str (.str (.str _ t) "small") "eq") _ => s!"{t}_eq"
   | .str (.str _ t) "small_onto" => s!"{t}_onto"
   | .str p@(.str _ t) n =>
-    if env.find? p matches some (.inductInfo _) || p == `Leanto.Core.Loop then s!"{t}_{clean n.toName}"
-    else if t.startsWith "instBEq" then s!"{t.drop 7}_{clean n.toName}"
-    else if t.startsWith "inst" then s!"{lower (t.drop 4).toString}_{clean n.toName}"
-    else clean n.toName
+    if env.find? p matches some (.inductInfo _) || p == `Leanto.Core.Loop then s!"{t}_{clean (.str .anonymous n)}"
+    else if t.startsWith "instBEq" then s!"{t.drop 7}_{clean (.str .anonymous n)}"
+    else if t.startsWith "inst" then s!"{lower (t.drop 4).toString}_{clean (.str .anonymous n)}"
+    else clean (.str .anonymous n)
   | _ => clean f).toList.map fun c => if "'!?".contains c then '_' else c
 
 def freshFn (f : Name) (outer : List String) (hint : String := "") : M String := do
@@ -951,7 +951,7 @@ def freshFn (f : Name) (outer : List String) (hint : String := "") : M String :=
   let base := match f, outer with
     -- library code is named after the function that uses it
     | .str _ "small_onto", o :: _ => s!"{o}_onto"
-    | .str _ n, o :: _ => if f.getRoot ∈ [`List, `Array, `Option, `Nat] || f.getPrefix == `Leanto.Core.Loop then s!"{o}_{clean n.toName}" else own env lower f
+    | .str _ n, o :: _ => if f.getRoot ∈ [`List, `Array, `Option, `Nat] || f.getPrefix == `Leanto.Core.Loop then s!"{o}_{clean (.str .anonymous n)}" else own env lower f
     | _, _ => own env lower f
   -- a specialisation's copy is named for the known function it was specialised
   -- to (`applyTwice_inc`, `applyTwice_addK_5`): the `_` keeps one name from

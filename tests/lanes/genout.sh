@@ -22,6 +22,7 @@ what is not of the type of an argument is refused (tests/genout/refuses.sh) | ba
 an argument a million levels deep is checked (tests/genout/deep-values.sh) | bash tests/genout/deep-values.sh "$S"
 what a generated function gave is not checked again, and all else is (tests/genout/given.sh) | bash tests/genout/given.sh "$S"
 what the contract says is checked of the arguments, in each language (tests/genout/argument-checks.sh) | bash tests/genout/argument-checks.sh "$S"
+a type's name that no language takes is refused, with what to rename (tests/genout/odd-names.sh) | bash tests/genout/odd-names.sh "$S"
 schema diff: field order; gen: the cache key and the schema path; api: Map and Except (tests/genout/audit.sh) | bash tests/genout/audit.sh "$S"
 code that wasn't proved, in a used model's file or the cache, is refused (tests/genout/tamper.sh): ts | bash tests/genout/tamper.sh "$S" ts
 code that wasn't proved, in a used model's file or the cache, is refused (tests/genout/tamper.sh): py | bash tests/genout/tamper.sh "$S" py

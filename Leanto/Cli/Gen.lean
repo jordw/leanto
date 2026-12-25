@@ -69,6 +69,18 @@ structure Kept where
   theorems : List (String × List Name) := []
   env : Option Environment := none
 
+/-- What to do about the names of types and constructors, in a file that can't be read back: those with more than letters,
+digits and `_` in them, which not every language takes. (Lean allows them in `«»`.) -/
+def oddNames (env : Environment) (st : Frontend.St) : Option String :=
+  let odd := st.types.toList.flatMap fun t => match t.lean.getAppFn.constName? with
+    | some c => match env.find? c with
+      | some (.inductInfo iv) => (c :: iv.ctors).filterMap fun n => match n with
+        | .str _ s => if s.all fun c => c.isAlphanum || c == '_' then none else some s!"«{s}»"
+        | _ => none
+      | _ => []
+    | none => []
+  if odd.isEmpty then none else some s!"A type's or a constructor's name is written into the generated code, and not each language takes these: {", ".intercalate odd.eraseDups}. Rename them, with letters, digits and _ only"
+
 /-- Translate `roots` together, write the text, and prove each of them, for each target. The
 translation, and its proof, depend only on whether the language has `forms`: targets that agree
 share them, and targets with one `cfgKey` share the kernel's check that the program translates. `stage` holds the target it is at,
@@ -151,7 +163,9 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     let i := (ts.findIdx? (·.code == t.code)).getD 0
     let m := mod.components.map (·.toString)
     let env ← getEnv
-    let (files, pub) ← t.files o m st pubRoots
+    let (files, pub) ← try t.files o m st pubRoots catch e =>
+      let some hint := oddNames env st | throw e
+      throwError "{(← e.toMessageData.toString).replace ", which is a bug in leanto" ""}\n{hint}"
     -- the models further down whose types this file names: it imports their files too (and no others: Go refuses an import that isn't used)
     let text := ((files.head?).map (·.2)).getD ""
     let named := (below o).filter fun b =>
@@ -184,7 +198,8 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     let not := not ++ (pubRoots.filter fun r => !(pub.any (·.1 == r.toString))).map (s!"{·}, which isn't exported")
     -- a function that isn't as the proofs say is no code to hand out
     unless not.isEmpty && (t.leavesOutTwins || thms.length == roots.length) do
-      throwError "the file isn't what was proved: {", ".intercalate not}. Nothing was written. This is a limit or a bug of leanto's, not a mistake in your Lean: a smaller function, or another name for one that is also a variable's or a field's, can get past it. Please report it, with the function"
+      let why := (oddNames env st).getD "This is a limit or a bug of leanto's, not a mistake in your Lean: a smaller function, or another name for one that is also a variable's or a field's, can get past it. Please report it, with the function"
+      throwError "the file isn't what was proved: {", ".intercalate not}. Nothing was written. {why}"
     if let some k := kept then k.modify fun k => { k with theorems := k.theorems ++ [(t.code, thms)] }
     let thms ← TypeScript.proveLang t.lang t.ok t.suffix (t.cfg st) base st roots (key := t.cfgKey)
     smallLog s!"proved to {t.name} in {(← IO.monoMsNow) - t3} ms"
