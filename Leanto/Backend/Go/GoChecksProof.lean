@@ -27,7 +27,6 @@ def Pass (T : Checkers) (M : Module) (t : Ty) (v : Val) : Prop :=
   ∀ ⦃e q σ⦄, ask T t e = some q → Apart T σ → Evals M σ e v → Evals M σ q (.bool true)
 
 theorem ev_true (h : σ.lookup "true" = none) : Evals M σ (.id "true") (.bool true) := ev_name h (by simp [global])
-theorem ev_false (h : σ.lookup "false" = none) : Evals M σ (.id "false") (.bool false) := ev_name h (by simp [global])
 theorem ev_nil (h : σ.lookup "nil" = none) : Evals M σ (.id "nil") .nil := ev_name h (by simp [global])
 theorem ev_not {q b} (h : Evals M σ q (.bool b)) : Evals M σ (.un "!" q) (.bool !b) := ev_un (by decide) h (by simp [unop])
 theorem ev_foldT {xs : List X} {a} (h : Evals M σ a (.bool true)) (hs : ∀ x ∈ xs, Evals M σ x (.bool true)) : Evals M σ (xs.foldl (.bin "&&") a) (.bool true) := by

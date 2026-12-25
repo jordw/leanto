@@ -36,7 +36,6 @@ macro "nums" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| ste
 
 /-! What a number is, where only that it is one matters. -/
 theorem typeOf_nat {a} : typeOf (natV a) = "Nat" := by cases a <;> rfl
-theorem not_mut {a x p} : natV a = .mut x p → False := by cases a <;> (intro h; cases h)
 theorem load_nat {ρ a} : load ρ (natV a) = .some (natV a) := by cases a <;> rfl
 theorem ask_nat {m ty es a ρ} : ask n (rtMod al) m ty es (natV a) ρ = (evs n (rtMod al) ρ es).bind fun (vs, ρ) => out (meth n (rtMod al) (natV a) m ty vs) ρ := by cases a <;> rfl
 theorem get_small {k} : get (natV (.small k)) ["0"] = .some (.o "N::Small" [("0", .i "u64" k)]) := by simp [natV, get, List.lookup]
@@ -169,7 +168,6 @@ theorem from_u64 (k : Nat) : call (n + 20) (rtMod al) "From<u64> for Nat::from" 
   nats []
   simp [natV]
 theorem s_from (k : Nat) : app (n + 21) (rtMod al) (.fn "Nat::from") [.i "u64" k] = .some (natV (.small k)) := by rw [app_call (by decide) rfl]; exact from_u64 k
-theorem nat_from_ok {k : Nat} (h : k < 2 ^ 64) : (N.small k).Ok := h
 /-- `f` is what the operator `tr`, `m` of `Nat` is, whichever of the two is a reference or a `u64`. -/
 def Operator (tr m : String) (f : N → N → N) : Prop := ∀ (al : Nat → V → Bool) (n : Nat) {a b : N}, a.Ok → b.Ok →
   (∀ l ∈ ["Nat", "&Nat"], ∀ r ∈ ["Nat", "&Nat"], call (n + 120) (rtMod al) s!"{tr}<{r}> for {l}::{m}" [natV a, natV b] = .some (natV (f a b))) ∧

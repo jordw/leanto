@@ -14,7 +14,6 @@ theorem set0 {H T : Heap} {v w} : (H ++ v :: T).set H.length w = H ++ w :: T := 
 theorem set1 {H T : Heap} {u v w} : (H ++ u :: v :: T).set (H.length + 1) w = H ++ u :: w :: T := by simp [List.set_append_right]
 theorem set2 {H T : Heap} {t u v w} : (H ++ t :: u :: v :: T).set (H.length + 2) w = H ++ t :: u :: w :: T := by simp [List.set_append_right]
 
-
 /-! ## A step at a time -/
 section
 variable {n : Nat} {M : Mod} {H : Heap} {ρ : Env}
@@ -107,7 +106,6 @@ theorem ev_call {f es} (h : ∀ a b, es ≠ [a, .dots b]) : eval (n + 1) M H ρ 
   · rfl
   · intros; first | exact h _ _ ‹_› | (rename_i he; exact h _ _ he)
 theorem ev_append {a b} : eval (n + 1) M H ρ (.call (.id "append") [a, .dots b]) = (eval1 n M H ρ a).bind fun (v, H) => (eval1 n M H ρ b).bind fun (u, H) => memory M H "append..." [v, u] := by rw [eval]
-theorem ev1 {e v H'} (h : eval n M H ρ e = some ([v], H')) : eval1 (n + 1) M H ρ e = some (v, H') := by rw [eval1, h]
 theorem evs0 : evals (n + 1) M H ρ [] = some ([], H) := by rw [evals]
 theorem evs1 {e} : evals (n + 1) M H ρ [e] = eval n M H ρ e := by rw [evals]
 theorem evs2 {e e' es} : evals (n + 1) M H ρ (e :: e' :: es) = (eval1 n M H ρ e).bind fun (v, H) => (evals n M H ρ (e' :: es)).map fun (vs, H) => (v :: vs, H) := by rw [evals]; nofun
@@ -145,7 +143,6 @@ theorem as_star {e v} : assign (n + 1) M H ρ (.un "*" e) v = (eval1 n M H ρ e)
 theorem call_is {f vs g us} (hg : M.fns.find? (·.name == f) = some g) (ht : typeds (g.params.map (·.2)) vs = some us) : call (n + 1) M H f vs = fin g.rets (stmts n M H ((g.params.map (·.1)).zip us) g.body) := by
   rw [call, hg]; simp only [Option.bind_some, ht]; rfl
 end
-
 
 /-! What isn't a constant has its type. -/
 section

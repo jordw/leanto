@@ -39,7 +39,6 @@ def i64CheckedSub (x y : Int) : Option Int := if I64 (x - y) then some (x - y) e
 -- model: Rust `i64::checked_mul`: `Some(x * y)` when it fits in an i64, else `None`.
 def i64CheckedMul (x y : Int) : Option Int := if I64 (x * y) then some (x * y) else none
 -- model: Rust `i64::checked_neg`: `Some(-x)` when it fits in an i64 (`None` for i64::MIN).
-def i64CheckedNeg (x : Int) : Option Int := if I64 (-x) then some (-x) else none
 -- model: Rust `i64::checked_div_euclid`: `None` when y = 0 or the quotient overflows (MIN / -1), else the Euclidean quotient (`a = b*q + r`, `0 ≤ r < |b|`).
 def i64CheckedDivEuclid (x y : Int) : Option Int :=
   if y = 0 then none else if I64 (x / y) then some (x / y) else none

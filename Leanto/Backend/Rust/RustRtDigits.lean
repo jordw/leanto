@@ -39,16 +39,6 @@ theorem ne_int (a b : Z) : op (n + 1) (rtMod al) "!=" (intV a) (intV b) = .some 
   rw [op_own (by unfold comparing; simp [typeOf_int])]
   have l : ∀ a b : Z, like (intV a) (intV b) = .some (intV b) := by intro a b; cases b <;> rfl
   simp [binop, l, same_int]
-/-! With a literal on one side, which is a `u64` or an `i64`. -/
-theorem s_SmallK {k : Nat} (h : k < 2 ^ 64) : app (n + 1) (rtMod al) (.fn "N::Small") [.lit k] = .some (.o "N::Small" [("0", .i "u64" k)]) := by
-  rw [app_static (by decide) rfl]; simp [static, like, num_nat h, tuple]
-theorem eq_lit (a : N) {k : Nat} (h : k < 2 ^ 64) : op (n + 32) (rtMod al) "==" (natV a) (.lit k) = .some (.b (decide (a = .small k))) := by
-  rw [op_call (f := "PartialEq<u64> for Nat::eq") (by cases a <;> rfl)]
-  have : call (n + 31) (rtMod al) "PartialEq<u64> for Nat::eq" [natV a, .lit k] = .some (.b (decide (a = .small k))) := by
-    start_ "PartialEq<u64> for Nat::eq"
-    cases a <;> nats [binop, like, same, s_SmallK h]
-  rw [this]; rfl
-
 /-! ## Words -/
 
 theorem to_wrapping_is {a : N} (ha : a.Ok) : call (n + 30) (rtMod al) "Nat::to_u64_wrapping" [natV a] = .some (.i "u64" a.toU64Wrapping) := by

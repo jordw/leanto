@@ -231,20 +231,6 @@ def parts {α} (p : R α) (close : String) : R (List α) := do
   modify fun s => { s with free := if ((s.toks[s.at_]?.map (·.first)).getD true) then s.at_ else s.free }
   eat close
   return l
-/-- Everything up to the bracket that closes one that has been read, with a space between words. -/
-partial def textTo (close : List String) (acc : List String := []) : R String := do
-  match close with
-  | [] => return " ".intercalate (acc.drop 1).reverse
-  | c :: cs => do
-    let t := (← tok).w
-    skip1
-    let acc := t.show :: acc
-    match t with
-    | .eof => throw s!"no {c}"
-    | .sym "(" => textTo (")" :: close) acc | .sym "[" => textTo ("]" :: close) acc | .sym "{" => textTo ("}" :: close) acc
-    | .sym s => if s == c then textTo cs acc else if [")", "]", "}"].contains s then throw s!"{s} for {c}" else textTo close acc
-    | _ => textTo close acc
-def skipTo (close : List String) : R Unit := discard <| textTo close
 
 /-- How a language groups what it writes; `X`'s reader is given to the parts that need it. -/
 structure Grammar where

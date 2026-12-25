@@ -11,8 +11,6 @@ open Leanto.Backend.Go (Data Kind)
 open Check.Read hiding Lang
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 
-/-- A class whose objects have what they are made with. -/
-def plainCls (name : String) (fs : List String) (checks : List S := []) : Cls := { name, params := fs, inits := fs.map fun f => (f, .id f), checks }
 /-- The classes that a type's values are of, with their fields. -/
 def classesOf (W : W) (d : Data) : List (String × List (String × Ty)) := match d.shape with
   | .struct => d.ctors.map fun (_, fs) => (d.base, fs)

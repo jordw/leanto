@@ -131,10 +131,6 @@ end Tree
 /-- A name's number, from its characters: for the kernel, quicker still than from a string. -/
 def charKey (l : List Char) : Nat := digits Char.toNat 1114113 l
 
-theorem charKey_inj {l m : List Char} (h : charKey l = charKey m) : l = m :=
-  digits_inj (fun x y => Char.toNat_inj.mp)
-    (fun x => by have := x.valid; simp only [UInt32.isValidChar, Nat.isValidChar] at this; simp only [Char.toNat]; omega) h
-
 def distinct : List Nat → Bool
   | [] => true
   | k :: ks => !ks.any (Nat.beq k) && distinct ks

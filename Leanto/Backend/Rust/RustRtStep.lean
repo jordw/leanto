@@ -90,12 +90,6 @@ theorem ev_while {q b} : ev (n + 1) M ρ (.whileE q b) = loop n M ρ q b := by r
 theorem ev_ret {e} : ev (n + 1) M ρ (.ret e) = next (ev n M ρ e) fun v ρ => .some (.ret v ρ) := by rw [ev]
 theorem ev_ask {e} : ev (n + 1) M ρ (.ask e) = next (ev n M ρ e) fun v ρ => match v with | .some v => .some (.v v ρ) | .none => .some (.ret .none ρ) | _ => Option.none := by rw [ev]; rfl
 theorem ev_let {p e} : ev (n + 1) M ρ (.letE p e) = next (ev n M ρ e) fun v ρ => match P.run p v with | .some (.some new) => .some (.v .unit (new ++ ρ)) | _ => Option.none := by rw [ev]; rfl
-theorem ev_set {l e x p} (h : place ρ' l = .some (x, p)) (hl : ∀ a i, l ≠ .index a i) (he : ev n M ρ e = .some (.v w ρ')) :
-    ev (n + 1) M ρ (.set l e) = (store ρ' x p w).map (.v .unit) := by
-  rw [ev, he, next_v]
-  split
-  · rename_i a i; exact absurd rfl (hl a i)
-  · rw [h]; rfl
 theorem ev_setF {a f e} : ev (n + 1) M ρ (.set (.field a f) e) = next (ev n M ρ e) fun w ρ => (place ρ (.field a f)).bind fun (x, p) => (store ρ x p w).map (.v .unit) := by rw [ev]
 theorem ev_setP {y e} : ev (n + 1) M ρ (.set (.path y) e) = next (ev n M ρ e) fun w ρ => (place ρ (.path y)).bind fun (x, p) => (store ρ x p w).map (.v .unit) := by rw [ev]
 /-- `a[i] = w`, of an array that `&mut` goes to. -/

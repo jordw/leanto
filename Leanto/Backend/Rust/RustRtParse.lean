@@ -21,13 +21,6 @@ theorem Soon.and {p q : Nat → Prop} (h : Soon p) (h' : Soon q) : Soon fun n =>
 
 /-! ## Numbers of the type `usize` -/
 
-theorem wrap_z {k : Nat} (h : k < 2 ^ 64) : wrap "usize" (k : Int) = k := by simp [wrap, low, size]; omega
-theorem z_lt {a b : Nat} : binop "<" (.i "usize" a) (.i "usize" b) = .some (.b (decide (a < b))) := by simp [binop, like, compare]
-theorem z_gt {a b : Nat} : binop ">" (.i "usize" a) (.i "usize" b) = .some (.b (decide (b < a))) := by simp [binop, like, compare]
-theorem z_le {a b : Nat} : binop "<=" (.i "usize" a) (.i "usize" b) = .some (.b (decide (a ≤ b))) := by simp [binop, like, compare]
-theorem z_minus {a b : Nat} (h : b ≤ a) (h' : a < 2 ^ 64) : binop "-" (.i "usize" a) (.i "usize" b) = .some (.i "usize" ((a - b : Nat) : Int)) := by
-  have f : fits "usize" ((a - b : Nat) : Int) = true := by rw [fits_z]; simp; omega
-  simp [binop, like, num, show (a : Int) - b = ((a - b : Nat) : Int) by omega, f]
 theorem z_minus1 {a : Nat} (h : 1 ≤ a) (h' : a < 2 ^ 64) : binop "-" (.i "usize" a) (.lit 1) = .some (.i "usize" ((a - 1 : Nat) : Int)) := by
   have f : fits "usize" ((a - 1 : Nat) : Int) = true := by rw [fits_z]; simp; omega
   have g : fits "usize" 1 = true := rfl
@@ -38,11 +31,6 @@ macro "digits" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| i
 /-! ## `parse` -/
 
 theorem ask_s {m ty es cs ρ} : ask n (rtMod al) m ty es (.s cs) ρ = (evs n (rtMod al) ρ es).bind fun (vs, ρ) => out (meth n (rtMod al) (.s cs) m ty vs) ρ := rfl
-theorem p_u64 {M : Mod} {cs : List Char} {m : Nat} (h : decimal cs = .some m) : meth (n + 1) M (.s cs) "parse" "u64" [] = .some (if m < 2 ^ 64 then .ok (.i "u64" m) else .err) := by
-  rw [m_s (by decide)]; simp only [higher, method]; simp [parse, h]
-  by_cases g : m < 18446744073709551616 <;> simp [g] <;> omega
-theorem p_big {M : Mod} {cs : List Char} {m : Nat} (h : decimal cs = .some m) : meth (n + 1) M (.s cs) "parse" "BigUint" [] = .some (.ok (bigU m)) := by
-  rw [m_s (by decide)]; simp only [higher, method]; simp [parse, h, bigU]
 theorem nat_str {cs : List Char} {m : Nat} (h : decimal cs = .some m) :
     call (n + 60) (rtMod al) "FromStr for Nat::from_str" [.s cs] = .some (.ok (natV (.ofBig m))) := by
   start_ "FromStr for Nat::from_str"

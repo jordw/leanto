@@ -1,5 +1,4 @@
 import Leanto.Bounded
-import Leanto.Backend.FixedWidth
 
 /-!
 # Runtime/Python: the arithmetic core of `Leanto/Backend/Python/rt.py` equals Lean's
@@ -182,97 +181,5 @@ theorem rt_char_of_nat_eq (n : Nat) : rt_char_of_nat n = (Char.ofNat n).toNat :=
   · have hv : ¬ n.isValidChar := by unfold Nat.isValidChar; omega
     simp only [h, ↓reduceIte, hv, ↓reduceDIte]
     rfl
-
-/-! ## Fixed width: `sint_div`, `sint_mod`, `sint_shift`, `sint_pow` (Int8 ... Int64)
-
-The runtime's `sint_div` returns the untruncated quotient (`-128 / -1` is
-`128`); the backend wraps it to the width (`Leanto/Backend/Python/PyPrint.lean`,
-quoted below as `backendWrapPy`). `sint_mod`, `sint_shift` and
-`sint_pow` are exact helpers: `sint_pow` wraps each multiply itself. -/
-
-/- (the old compiler's printer, Leanto/Backend/Python.lean, removed 2026-12-17: kept as the definition it was)
-  let wrap (inner : List PyE) : PyE := .cat ([A "((("] ++ inner ++ [A s!") + {half}) & {m}) - {half}"]) 9
--/
-/-! ## Inline operators: the printers in `Leanto/Backend/Python/PyPrint.lean`
-
-The printer prints each unsigned operation as Python integer arithmetic masked to its width
-(`& (2^w - 1)`) and sign-wraps each signed result (`backendWrapPy`, the printer's
-`((e + H) & M) - H`). Each printed form is modelled over the host operations (H2, H4,
-H8-H11) and proved equal to the `UIntN` / `IntN` operation that Lean
-evaluates it with, at widths 8, 16, 32 and 64. The width-generic facts are in
-`Leanto/Backend/FixedWidth.lean`.
-
-Scope: the operator semantics are modelled. The operand precedences and parentheses the
-printer inserts are not modelled: the printed text is taken to parse as the arithmetic it
-stands for. Not covered here: the `sint<s>_to_sint<t>` wrap (`to_sint<t>`), `of_bool`, the
-`sint` `of_nat` / `of_uint` printers (they print the same wrap as `of_int`, which is proved, but
-are not stated separately), the `uint` `to_nat` printer (the identity), floats and repr.
-
--/
-
-/- (the old compiler's printer, Leanto/Backend/Python.lean, removed 2026-12-17: kept as the definition it was)
-  let wrap (inner : List PyE) : PyE := .cat ([A "("] ++ inner ++ [A s!") & {m}"]) 9
--/
-
-/- (the old compiler's printer, Leanto/Backend/Python.lean, removed 2026-12-17: kept as the definition it was)
-  match name, as with
-  | "add", _ => return some (wrap (bin "+" 11))
-  | "sub", _ => return some (wrap (bin "-" 11))
-  | "mul", _ => return some (wrap (bin "*" 12))
-  | "div", [_, _] => return some (← rtCall (IR.Prim.name .nat_div) 2)
-  | "mod", [_, _] => return some (← rtCall (IR.Prim.name .nat_mod) 2)
-  | "and", _ => return some (bit "&" 9)
-  | "or", _ => return some (bit "|" 7)
-  | "xor", _ => return some (bit "^" 8)
-  -- Lean shifts by the amount modulo the width
-  | "shl", [_, _] => return some (wrap ([H 0 13, A " << "] ++ shiftBy))
-  | "shr", [_, _] => return some (.cat ([H 0 13, A " >> "] ++ shiftBy) 10)
-  | "not", [_] => return some (.cat [A "~", H 0 13, A s!" & {m}"] 9)
-  | "eq", _ => return some (PyE.cmp "==")
-  | "lt", _ => return some (PyE.cmp "<")
-  | "le", _ => return some (PyE.cmp "<=")
-  | "to_nat", [_] => return some (.same [0])
-  | "of_nat", [_] => return some (.cat [H 0 13, A s!" & {m}"] 9)
-  | _, _ => return none
--/
-
-/- (the old compiler's printer, Leanto/Backend/Python.lean, removed 2026-12-17: kept as the definition it was)
-  let wrap (inner : List PyE) : PyE := .cat ([A "((("] ++ inner ++ [A s!") + {half}) & {m}) - {half}"]) 9
--/
-
-/- (the old compiler's printer, Leanto/Backend/Python.lean, removed 2026-12-17: kept as the definition it was)
-  match name, as with
-  | "add", _ => return some (wrap (bin "+" 11))
-  | "sub", _ => return some (wrap (bin "-" 11))
-  | "mul", _ => return some (wrap (bin "*" 12))
-  | "div", [_, _] => return some (wrap (← call2 "sint_div"))
-  | "mod", [_, _] => return some (wrap (← call2 "sint_mod"))
-  | "and", _ => return some (wrap (bin "&" 7))
-  | "or", _ => return some (wrap (bin "|" 5))
-  | "xor", _ => return some (wrap (bin "^" 6))
-  | "shl", [_, _] => return some (wrap ([H 0 9, A " << "] ++ (← shiftBy)))
-  | "shr", [_, _] => return some (wrap ([H 0 9, A " >> "] ++ (← shiftBy)))
-  | "not", [_] => return some (wrap [A "~", H 0 13])
-  | "neg", [_] => return some (wrap [A "-(", H 0 1, A ")"])
-  | "abs", [_] => return some (wrap [A "abs(", H 0 1, A ")"])
-  | "pow", [_, _] => return some (wrap [A s!"{← rt "sint_pow"}({bits}, ", H 0 1, A ", ", H 1 1, A ")"])
-  | "eq", _ => return some (PyE.cmp "==")
-  | "lt", _ => return some (PyE.cmp "<")
-  | "le", _ => return some (PyE.cmp "<=")
-  | "to_nat", [_] => return some (.cat [A "max(", H 0 1, A ", 0)"] 16)
-  | "to_int", [_] => return some (.same [0])
-  | "to_uint", [_] => return some (.cat [A "(", H 0 1, A s!") & {m}"] 9)
-  | "of_nat", [_] | "of_uint", [_] | "of_int", [_] => return some (wrap [H 0 1])
-  | "of_bool", [_] => return some (.cat [A "1 if ", H 0 1, A " else 0"] 8)
-  | name', [_] =>
-    if name'.startsWith "to_sint" then
-      -- `sint<s>_to_sint<t>`: truncate to the target width `t` (in the name)
-      let toBits := (name'.drop 7).toNat!
-      let tm := Common.mask toBits
-      let thalf := 2 ^ (toBits - 1)
-      return some (.cat [A "((", H 0 1, A s!" + {thalf}) & {tm}) - {thalf}"] 9)
-    else return none
-  | _, _ => return none
--/
 
 end Correctness.Runtime.Python

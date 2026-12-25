@@ -1368,7 +1368,6 @@ partial def nonTailCall (g : String) : E → Bool → Bool
   | .prim _ args, _ => args.any (nonTailCall g · false)
   | _, _ => false
 
-
 /-- Subexpressions matching `p`, outermost first. -/
 partial def collectAppsB (p : Expr → Bool) : Expr → List Expr
   | .app a b => (if p (.app a b) then [.app a b] else []) ++ collectAppsB p a ++ collectAppsB p b
@@ -1411,7 +1410,6 @@ partial def packValB : List Expr → MetaM Expr
     let trs ← r.mapM inferType
     let pv ← packValB r
     mkAppM ``Prod.mk #[tv, prodTyB trs, v, pv]
-
 
 /-- For a function `f` that calls itself for the rest of the list that it makes, `x :: f rest`: the theorem `f args = f.small_onto args []`,
 where `f.small_onto args acc` is what `acc` was made from, last first, and then `f args`. Its own equation (`small_eqn`) has each such call
@@ -1881,7 +1879,6 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     modify fun s => { s with fns := s.fns.push fn, vars := outerVars }
   return g
 end
-
 
 /-! ## The proof -/
 
@@ -2438,10 +2435,6 @@ def proveFn (c : PCtx) (fn : Fn) : MetaM Expr := do
       return ← instantiateMVars goal
     catch e => s.restore; err := e.toMessageData
   try bySize c fn catch e => throwError "{fn.name}: {err}\nand by size: {e.toMessageData}"
-
-/-- Lean's limit on work, for each function (an option alone changes nothing once a command runs). -/
-def withLimit (n : Nat) (x : MetaM α) : MetaM α :=
-  withTheReader Core.Context ({ · with maxHeartbeats := n * 1000 }) x
 
 /-- `fs` and what they call, translated; callees first. -/
 def translateAll (fs : List Name) (forms : Bool := true) : MetaM St := do

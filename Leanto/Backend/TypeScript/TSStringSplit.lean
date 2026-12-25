@@ -313,17 +313,6 @@ theorem splitAux (ps : List Char) (hps : ps ≠ []) : ∀ (n : Nat) (A u m m' t 
 
 /-! ## `splitOn` -/
 
-/-- -- model: `s.split(sep)` for a non-empty string separator and non-empty `s` (ECMA-262
-`String.prototype.split`, 22.1.3.23, steps 14-19: `i = 0`, `j = StringIndexOf(S, R, 0)`; while `j`
-is found, push `S[i..j]`, `i = j + |R|`, `j = StringIndexOf(S, R, i)`; push `S[i..]`). `f` bounds
-the number of pieces. -/
-def jsSplit (A R : Units) : Nat → Nat → List Units
-  | 0, i => [A.drop i]
-  | f + 1, i =>
-    match jsIndexOf A R i with
-    | none => [A.drop i]
-    | some j => (A.drop i).take (j - i) :: jsSplit A R f (j + R.length)
-
 /-- Lean's `String.splitOn` with a non-empty separator is `spl`. -/
 theorem splitOn_spl (xs ps : List Char) (hne : ps ≠ []) :
     String.splitOn (String.ofList xs) (String.ofList ps) = (spl ps [] xs).map String.ofList := by

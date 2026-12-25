@@ -158,11 +158,9 @@ variable {n m : Nat} {M : Module} {ρ : Env}
 theorem more {α} {f : Nat → Option α} (hf : ∀ n, Le (f n) (f (n + 1))) (h : n ≤ m) : Le (f n) (f m) := by
   induction h with | refl => exact .refl _ | step _ ih => exact fun r hr => hf _ r (ih r hr)
 theorem eval_more {e} (h : n ≤ m) : Le (eval n M ρ e) (eval m M ρ e) := more (fun n => (step n).eval M ρ e) h
-theorem evals_more {es} (h : n ≤ m) : Le (evals n M ρ es) (evals m M ρ es) := more (fun n => (step n).evals M ρ es) h
 theorem block_more {b} (h : n ≤ m) : Le (block n M ρ b) (block m M ρ b) := more (fun n => (step n).block M ρ b) h
 theorem stmts_more {ss e} (h : n ≤ m) : Le (stmts n M ρ ss e) (stmts m M ρ ss e) := more (fun n => (step n).stmts M ρ ss e) h
 theorem loop_more {b} (h : n ≤ m) : Le (loop n M ρ b) (loop m M ρ b) := more (fun n => (step n).loop M ρ b) h
-theorem call_more {f vs} (h : n ≤ m) : Le (call n M f vs) (call m M f vs) := more (fun n => (step n).call M f vs) h
 
 /-! ## Variables -/
 

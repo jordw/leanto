@@ -175,7 +175,6 @@ def cfgOf (st : St) (wrapped : List String := []) : Cfg where
 deriving instance ToExpr for Shape
 deriving instance ToExpr for TyDef
 
-
 /-! ## Host-shaped boundaries
 
 Exported functions whose signatures mention `List` (directly or through a record) get host signatures: lists are arrays,
@@ -186,10 +185,6 @@ calls is a call of the twin. -/
 /-- Why the host can't be given the function `f`, if it can't: its lists have no twin. -/
 def untwinned (st : St) (converted : List String) : List String :=
   converted.filter fun f => !st.omitFns.contains f && (st.twins.lookup f).isNone
-
-def shortOfB (l : String) : String :=
-  let n := (((l.splitOn "<").headD l).splitOn ".").getLast?.getD l
-  if reservedTypeNames.contains n then n ++ "_" else n
 
 def headOfB (l : String) : String :=
   (((l.splitOn "<").headD l).splitOn ".").getLast?.getD l
@@ -523,8 +518,6 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String â
     (st.fns.toList.filter isExp).map fun f => (f.name, f.name, List.replicate f.sig.1.length "value"))
 
 /-! ## The theorem of each exported function, from Lean to TypeScript -/
-
-def qTy (t : Ty) : Expr := toExpr t
 
 /-- What a language's theorems say of the host's functions: they are an `ty`, which `fits` the oracle; and where a function
 takes none, there are none, which fit. (`fits`: the oracle, the functions' types, and the functions.) -/

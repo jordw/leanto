@@ -63,7 +63,6 @@ def numberDecl (i : Int) : String :=
   let v := if i.natAbs < 2 ^ 31 then s!"BigInteger.valueOf({i})" else if i.natAbs < 2 ^ 63 then s!"BigInteger.valueOf({i}L)" else s!"new BigInteger(\"{i}\")"
   s!"private static final BigInteger {number i} = {v};"
 
-
 /-- `head(a, b)`, on one line if that is not long. -/
 def call := Dyn.Layout.call "    " ""
 
@@ -377,10 +376,6 @@ partial def check (types : List (String × Data)) (deep box : Bool) (k : Nat) (x
 
 def refuse (place x : String) (c : Text × String) : List String :=
   lines (s!"if ({c.1.1}) " ++ call "throw Rt.refused" [quote place, quote c.2, x] ++ ";")
-
-def userCtors (c : Name) : MetaM (List Name) := do
-  let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
-  return iv.ctors
 
 /-! ## Host-shaped boundaries (see TSPrint's boundary section) -/
 

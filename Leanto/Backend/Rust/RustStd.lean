@@ -37,12 +37,7 @@ open HostRust Correctness.Runtime.Rust
 
 /-! ## Nat53 and Int53 -/
 
-/-- The bound of `Nat53` and `Int53`. -/
-def MAX53 : Nat := 9007199254740991
-
 -- model: Rust `Ord::min`/`Ord::max` on integers, and `Ord::clamp(lo, hi)` (`lo` if below, `hi` if above, else the value).
-def hostMin (a b : Nat) : Nat := if a ≤ b then a else b
-def hostClamp (x lo hi : Int) : Int := if x < lo then lo else if x > hi then hi else x
 /-! ## List (`VecDeque` behind an `Arc`)
 
 `List<T>` is a `VecDeque<T>`; `Arc::make_mut` copies it when shared, so every

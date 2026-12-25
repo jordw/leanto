@@ -167,13 +167,6 @@ theorem chars_rep (cs : List Char) : RepL D (List.replicate (cs.map fun c => V.n
   | nil => exact .nil
   | cons c cs ih => exact .cons (.char (valid_char c)) ih
 
-theorem enc_strs (ss : List String) : (enc ss : V) = vList (ss.map .str) := enc_list ss
-
-theorem strs_rep (ss : List String) : RepL D (List.replicate (ss.map V.str).length .str) (ss.map .str) (ss.map .str) := by
-  induction ss with
-  | nil => exact .nil
-  | cons s ss ih => exact .cons .str ih
-
 /-! ## Fixed widths -/
 
 theorem width_le {w : Nat} (h : width w = true) : 0 < w ∧ w ≤ 64 := by simp [width] at h; omega

@@ -346,17 +346,12 @@ theorem st_set {x e v} (h : Evals M σ e v) : Gives (stmt · M σ (.set x e)) (.
 theorem st_ret {e v} (h : Evals M σ e v) : Gives (stmt · M σ (.ret e)) (.ret v) := (Gives.map (k := Ctl.ret) h).succ fun _ => by rw [stmt]
 theorem st_run {e v} (h : Evals M σ e v) : Gives (stmt · M σ (.run e)) (.next σ) := (Gives.map (k := fun _ => Ctl.next σ) h).succ fun _ => by rw [stmt]
 theorem st_cont : Gives (stmt · M σ .cont) (.cont σ) := (Gives.const rfl).succ fun _ => by rw [stmt]
-theorem st_block (h : Gives (stmts · M σ a) r) : Gives (stmt · M σ (.block a)) r := h.succ fun _ => by rw [stmt]
 theorem st_if {q t} (hq : Evals M σ q (.bool t)) (hn : ∀ e ts y, q ≠ .isA e ts (some y)) (h : Gives (stmts · M σ (if t then a else b)) r) : Gives (stmt · M σ (.ifS q a b)) r := by
   refine (hq.bind (k := fun n v => match v with | .bool true => stmts n M σ a | .bool false => stmts n M σ b | _ => none) ?_).succ fun _ => by
     rw [stmt]
     · rfl
     · exact fun e ts y h => hn e ts y h
   cases t; exact h; exact h
-theorem st_is {e ts y v} (h : Evals M σ e v) (h' : Gives (stmts · M (if ts.any (isOf M v) then (y, v) :: σ else σ) (if ts.any (isOf M v) then a else b)) r) :
-    Gives (stmt · M σ (.ifS (.isA e ts (some y)) a b)) r := by
-  refine (h.bind (k := fun n v => if ts.any (isOf M v) then stmts n M ((y, v) :: σ) a else stmts n M σ b) ?_).succ fun _ => by rw [stmt]
-  split at h' <;> rename_i e <;> simp only [e, ite_true, Bool.false_eq_true, ite_false] <;> exact h'
 theorem st_switch {e cs d v y} (h : Evals M σ e v) (hc : caseOf M v cs d = some (y, b)) (h' : Gives (stmts · M (named y v σ) b) r) : Gives (stmt · M σ (.switch e cs d)) r :=
   (h.bind (k := fun n v => (caseOf M v cs d).bind fun (y, b) => stmts n M (named y v σ) b)
     ((Gives.const hc).bind (k := fun n p => stmts n M (named p.1 v σ) p.2) h')).succ fun _ => by rw [stmt]

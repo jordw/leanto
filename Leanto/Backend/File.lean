@@ -40,7 +40,6 @@ structure Spelling where
   variants : Table String
 def spell (t : List (String × String)) (x : String) : String := (Names.look x t).getD x
 def named (t : Table String) (x : String) : String := (t.lookup x).getD x
-theorem lookup_of_look {α} {l : List (String × α)} {f a} (h : Names.look f l = some a) : l.lookup f = some a := by rwa [Names.look_eq] at h
 theorem same_names {a b : String} (h : Names.same a b = true) : a = b := by rw [Names.same_eq] at h; exact eq_of_beq h
 
 /-! ## The check -/

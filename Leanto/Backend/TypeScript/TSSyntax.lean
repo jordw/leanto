@@ -164,10 +164,6 @@ def unused : List String :=
   [">>>=", "**=", "<<=", ">>=", "&&=", "||=", "??=", "==", "!=", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=",
    "^=", "<<", "**"]
 
-/-- A space or a line end in JavaScript beyond ASCII: not part of a name. -/
-def oddSpace (c : Char) : Bool :=
-  let n := c.toNat
-  n == 0xa0 || n == 0x1680 || (0x2000 ≤ n && n ≤ 0x200f) || n == 0x2028 || n == 0x2029 || n == 0x202f || n == 0x205f || n == 0x3000 || n == 0xfeff
 /-- A letter beyond ASCII: Latin, Greek or Chinese. There are others; a file with one is refused, as is `x₁`, which is no name. -/
 def isLetter (c : Char) : Bool :=
   let n := c.toNat

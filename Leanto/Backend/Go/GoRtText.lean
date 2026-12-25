@@ -63,12 +63,6 @@ theorem lookup_app {ds es : List (Nat × Char)} {i : Nat} {c} (h : ds.lookup i =
 theorem chars_app {ds es : List (Nat × Char)} {j : Nat} : ∀ {t : List Char} {i : Nat}, chars ds i j = some t → chars (ds ++ es) i j = some t
   | [], _, h => by rw [chars_empty h]; exact chars_nil
   | _ :: _, _, h => by obtain ⟨a, b, c⟩ := chars_cons.1 h; exact chars_cons.2 ⟨lookup_app a, b, chars_app c⟩
-theorem chars_pre {ds : List (Nat × Char)} {j : Nat} {s : List Char} : ∀ {t : List Char} {i : Nat}, chars ds i j = some (t ++ s) → chars ds i (i + size t) = some t
-  | [], i, _ => by rw [size_nil]; exact chars_nil
-  | c :: t, i, h => by
-    obtain ⟨a, _, d⟩ := chars_cons.1 h
-    refine chars_cons.2 ⟨a, by rw [size_cons]; omega, ?_⟩
-    have := chars_pre (t := t) d; rwa [show i + c.utf8Size + size t = i + size (c :: t) by rw [size_cons]; omega] at this
 /-- Every character ends where `u` says or before. -/
 def Below (ds : List (Nat × Char)) (u : Nat) : Prop := ∀ d ∈ ds, d.1 + d.2.utf8Size ≤ u
 theorem lookup_none {ds : List (Nat × Char)} {i : Nat} (h : ∀ d ∈ ds, d.1 ≠ i) : ds.lookup i = none := by
@@ -81,14 +75,6 @@ theorem lookup_none {ds : List (Nat × Char)} {i : Nat} (h : ∀ d ∈ ds, d.1 �
     exact ih fun d hd => h d (List.mem_cons_of_mem _ hd)
 theorem Below.none {ds : List (Nat × Char)} {u : Nat} (h : Below ds u) : ds.lookup u = none :=
   lookup_none fun d hd e => by have := h d hd; have := Char.utf8Size_pos d.2; omega
-/-- One more character, after the others. -/
-theorem chars_snoc {ds : List (Nat × Char)} {j : Nat} {c : Char} (h : ds.lookup j = none) : ∀ {t : List Char} {i : Nat}, chars ds i j = some t → chars (ds ++ [(j, c)]) i (j + c.utf8Size) = some (t ++ [c])
-  | [], _, e => by
-    rw [chars_empty e]
-    exact chars_cons.2 ⟨by rw [List.lookup_append, h]; simp, Nat.le_refl _, chars_nil⟩
-  | _ :: _, _, e => by
-    obtain ⟨a, b, d⟩ := chars_cons.1 e
-    exact chars_cons.2 ⟨lookup_app a, by omega, chars_snoc h d⟩
 /-- … and one before them. -/
 theorem chars_front {ds : List (Nat × Char)} {i j : Nat} {c : Char} {t : List Char} (h : ds.lookup i = none) (e : chars ds (i + c.utf8Size) j = some t) : chars (ds ++ [(i, c)]) i j = some (c :: t) :=
   chars_cons.2 ⟨by rw [List.lookup_append, h]; simp, by have := chars_size e; omega, chars_app e⟩

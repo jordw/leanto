@@ -65,19 +65,10 @@ theorem Alls.get {u js vs} (h : Alls W u js vs) {i : Nat} {j} (hi : js[i]? = som
   obtain ⟨j', v, h1, h2, h3⟩ := sameL_get h (i := i) (t := u) (by simp [hl])
   rw [hi] at h1; cases h1; exact ⟨v, h2, h3⟩
 
-
 /-- What is a number is held as one, whatever type it is of. -/
 theorem same_num {n} (h : Same W t w v) (e : w = .num n) : v = Hold.chr n ∨ ∃ k, v = Hold.u k n := by
   revert e
   refine Same.rec (motive_1 := fun _ w v _ => w = .num n → v = Hold.chr n ∨ ∃ k, v = Hold.u k n) (motive_2 := fun _ _ _ _ => True) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ trivial (by intros; trivial) h
-  all_goals intros
-  all_goals first
-    | contradiction
-    | (rename_i ih e; exact ih e)
-    | (rename_i e; cases e; first | exact .inl rfl | exact .inr ⟨_, rfl⟩)
-theorem same_word {s} (h : Same W t w v) (e : w = .str s) : v = .str s ∨ ∃ b, v = Hold.enum b (W.word s) := by
-  revert e
-  refine Same.rec (motive_1 := fun _ w v _ => w = .str s → v = .str s ∨ ∃ b, v = Hold.enum b (W.word s)) (motive_2 := fun _ _ _ _ => True) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ trivial (by intros; trivial) h
   all_goals intros
   all_goals first
     | contradiction

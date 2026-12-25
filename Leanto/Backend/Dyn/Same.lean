@@ -233,7 +233,6 @@ theorem same_held (h : Same W t w v) : held v = Option.some v := by
     | exact Hold.held.2.2.1 _ _
     | exact Hold.held.2.2.2.1 _
     | exact Hold.held.2.2.2.2 _ _
-theorem same_null (h : Same W t .null v) : v = .nil := (same_nil_iff h).1.2 rfl
 theorem same_nil (h : Same W t w v) : isNil v = w.isNull := by
   have h1 : isNil v = true ↔ v = .nil := by cases v <;> simp [isNil]
   exact Bool.eq_iff_iff.2 (h1.trans ((same_nil_iff h).1.trans (by cases w <;> simp [J.isNull])))

@@ -22,8 +22,6 @@ omit [JHost] in
 theorem rt_some (h : Same W t w v) : Model.rt "Some" [v] = some (.ptr v) := by
   cases h <;> simp [Model.rt, Model.rt.one, Model.cons]
 
-theorem same_ref (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {e'} (he : DEv K ρ e' w) (hv : ∀ v, Same W t w v → Same W t u' v) :
-    Gets M (r c sure t e') s σ (Same W t u') := (hr _ _ _ _ _ _ _ _ hs hl he).imp hv
 omit [JHost] in
 theorem copy_of {fs es} (h : copyOf fs es = some e) : ∃ f, .mem e f ∈ es := by
   unfold copyOf at h
@@ -185,7 +183,6 @@ theorem tuple_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ)
     cases sv
     exact ⟨_, by simp [Model.rt], this⟩
   · exact .none
-
 
 /-! ## Numbers that are written out -/
 

@@ -96,8 +96,6 @@ theorem low_ev {n : Nat} {w : Nat} (hw : ToJS.width w = true) (h : Evals M σ x 
 /-- A number whose first bit isn't set is itself. -/
 theorem signed_ok {w n : Nat} (h : n < 2 ^ (w - 1)) : signed w n = n := ite_eq_left h
 theorem char_small {n : Nat} (h : n.isValidChar) : n < 2 ^ 31 := by rcases h with h | h <;> omega
-theorem two64 (n : Nat) (w : Nat) (hw : ToJS.width w = true) (h : n < 2 ^ w) : n % 2 ^ 64 = n :=
-  Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) (by rcases width_le hw with rfl | rfl | rfl | rfl <;> omega)))
 end
 theorem fn_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ) {ts : List Ty} {es : List JE} {ws} (h : (do some (rt f (← all (r c) ts es))) = some x) (hf : "Rt." ++ f ∈ builtins) (hw : DEvs K ρ es ws) :
     ∃ vs, SameL W ts ws vs ∧ ∀ v, Model.fn ("Rt." ++ f) vs = some v → Evals M σ x v := by

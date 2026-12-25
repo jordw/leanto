@@ -253,9 +253,6 @@ theorem ids_ev {M : Module} {σ : Model.Env} : ∀ {ps : List String} {es vs}, a
     have a : eval (n + 1) M σ (.id y) = some v := by simp only [eval, hp (y, v) (.head _), h1]
     have b : evals (n + 1) M σ es = some vs := (up n).evs _ _ _ hn
     rw [evals]; simp only [a, b, Option.bind_some, Option.map_some]
-theorem ids_plain : ∀ {ps : List String} {es}, areIds ps es = true → es.any isDots = false
-  | [], [], _ => rfl
-  | _ :: _, .id _ :: es, h => by simp only [areIds, Bool.and_eq_true] at h; simp only [List.any_cons, isDots, ids_plain h.2, Bool.or_self]
 /-- What `t` gives, `f` gives. -/
 theorem wrapped_ok [J0 : JHost] {D : Types} {W : Tree.W} {T : Checkers} {fns : List Fun} {h : Nat → List Val → Option Val} (hW : W.ok = true) (hN : (builtins ++ fns.map Fun.name).Nodup) {ts r vs v f t}
     (hw : checkersOK W T fns = true ∧ isWrapper T fns f t ts = true)

@@ -44,7 +44,6 @@ theorem block_none {ss} (h : Normal (.mk ss none)) : block ss none = .mk ss none
   · rename_i h'; have := h _ h'; simp [this]
   · rfl
 theorem normal_empty : Normal (block []) := normal_block _ _
-theorem block_nil : block [] = .mk [] none := rfl
 theorem empty_eq {b} (h : isEmpty b = true) : b = .mk [] none := by unfold isEmpty at h; split at h; rfl; cases h
 /-- The statements of a body, the value as one of them. -/
 def flat : B → List St | .mk ss e => ss ++ (e.map St.run).toList
@@ -300,8 +299,5 @@ theorem blockE_runs {b} (h : Runs M σ b fun r => Q (r.leave σ)) : RunsE M σ (
   obtain ⟨r, hr, hq⟩ := block_runs h; obtain ⟨m, hm⟩ := (fuel hr)
   exact ⟨r, gives_eval ⟨m + 1, by simp only [eval]; exact hm⟩, hq⟩
 theorem evals_runs {x v} (h : Evals M σ x v) (hq : Q (.val v σ)) : RunsE M σ x Q := ⟨_, h, hq⟩
-theorem ret_runs {x v} (h : Evals M σ x v) (hq : Q (.ret v)) : RunsE M σ (.ret x) Q := by
-  obtain ⟨n, h⟩ := h
-  exact ⟨_, gives_eval ⟨n + 1, by have h := h n (Nat.le_refl _); dsimp only at h; simp only [eval]; rw [h]; rfl⟩, hq⟩
 
 end Leanto.Backend.Rust.Tree

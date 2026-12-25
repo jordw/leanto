@@ -47,7 +47,4 @@ def jrem (a b : Int) : Int := a.tmod b
 /-- J4: `Math.multiplyHigh`. -/
 def multiplyHigh (a b : Int) : Int := (a * b) / 18446744073709551616
 
-/-- J3: `x >> 63` on a `long`, arithmetic. -/
-def shr63 (x : Int) : Int := x / 9223372036854775808
-
 end Correctness.Runtime.HostJava

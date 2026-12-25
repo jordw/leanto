@@ -322,11 +322,6 @@ theorem case_parts {D l d t vs w τ} (hd : D.get l = some d) (hτ : τ = .data l
   cases h with
   | data h1 h2 h3 => rw [hd] at h1; cases h1; exact ⟨_, _, _, h2, h3, rfl⟩
 
-theorem bool_ctors {D : Types} {d : TyDef} (h : okShape D d = true) (hs : d.shape = .bool) : d.ctors = boolDef.ctors := by
-  unfold okShape at h
-  simp only [Bool.and_eq_true, hs] at h
-  simpa using h.2
-
 theorem plain_ok {ρ e v n k u σ jρ ss τ}
     (h : ∀ n u σ jρ j τ, ex C n σ e = some (j, τ) → EnvOK C.D JP u σ ρ jρ → ∃ w, Evals JP u jρ j w ∧ Rep C.D τ v w)
     (hst : (ex C n σ e).map (fun (j, t) => ([fin k j], t)) = some (ss, τ)) (he : EnvOK C.D JP u σ ρ jρ) : Does C.D JP k jρ ss τ v := by
@@ -798,7 +793,6 @@ theorem ts_ok [Oracle] (hT : C.TypesOK) (hh : HostOK C.D) (h : (toJS C P).isSome
   obtain ⟨fn, w, a⟩ := toJS_ok hT hh hJ hf hS hr hv
   exact ⟨JP, fn, w, hJ, a⟩
 
-
 end Leanto.Verification.ToJS
 
 namespace Leanto.Verification.ToJS
@@ -831,7 +825,6 @@ theorem fnsJS_isSome {C : Cfg} :
 theorem toJS_isSome_of {C : Cfg} {P : Prog} (hD : C.D.all (fun (_, d) => okShape C.D d) = true)
     (hF : allOf (fnOK C) P) : (toJS C P).isSome = true := by
   unfold toJS; rw [if_pos hD]; exact fnsJS_isSome hF
-
 
 /-- That the first `k` functions of `l` translate, as one value the kernel works out. -/
 def okUpTo (C : Cfg) : Nat → Prog → Bool

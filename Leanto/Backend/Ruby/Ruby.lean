@@ -1,5 +1,4 @@
 import Leanto.Bounded
-import Leanto.Backend.FixedWidth
 
 /-!
 # Runtime/Ruby: the arithmetic core of `Leanto/Backend/Ruby/rt.rb` equals Lean's
@@ -184,85 +183,5 @@ theorem rb_char_of_nat_eq (n : Nat) : rb_char_of_nat n = (Char.ofNat n).toNat :=
   · have hv : ¬ n.isValidChar := by unfold Nat.isValidChar; omega
     simp only [h, ↓reduceIte, hv, ↓reduceDIte]
     rfl
-
-/-! ## Fixed width: `sint_div`, `sint_mod`, `sint_shift`, `sint_pow` (Int8 ... Int64)
-
-The runtime's `sint_div` returns the untruncated quotient (`-128 / -1` is
-`128`); the backend wraps it to the width (`Leanto/Backend/Ruby/RbPrint.lean`,
-quoted below as `backendWrapRb`). `sint_mod`, `sint_shift` and
-`sint_pow` are exact helpers: `sint_pow` wraps each multiply itself. -/
-
-/- (the old compiler's printer, Leanto/Backend/Ruby.lean, removed 2026-12-17: kept as the definition it was)
-def sWrap (bits : Nat) (ps : List Piece) : List Piece :=
-  let half := 2 ^ (bits - 1)
-  [.s "((("] ++ ps ++ [.s s!") + {half}) & {mask bits}) - {half}"]
--/
-/-! ## Inline operators: the printers in `Leanto/Backend/Ruby/RbPrint.lean`
-
-The printer prints each unsigned operation as Ruby integer arithmetic masked to its width
-(`& (2^w - 1)`) and sign-wraps each signed result (`backendWrapRb`, the printer's
-`((e + H) & M) - H`). Each printed form is modelled over the host operations (H2, H4,
-H8-H11) and proved equal to the `UIntN` / `IntN` operation that Lean
-evaluates it with, at widths 8, 16, 32 and 64. The width-generic facts are in
-`Leanto/Backend/FixedWidth.lean`.
-
-Scope: the operator semantics are modelled. The operand precedences and parentheses the
-printer inserts are not modelled: the printed text is taken to parse as the arithmetic it
-stands for. Not covered here: the `sint<s>_to_sint<t>` wrap (`to_sint<t>`), `of_bool`, the
-`sint` `of_nat` / `of_uint` printers (they print the same wrap as `of_int`, which is proved, but
-are not stated separately), the `uint` `to_nat` printer (the identity), floats and repr.
-
--/
-
-/- (the old compiler's printer, Leanto/Backend/Ruby.lean, removed 2026-12-17: kept as the definition it was)
-def uWrap (bits : Nat) (ps : List Piece) : List Piece :=
-  [.s "("] ++ ps ++ [.s s!") & {mask bits}"]
--/
-
-/- (the old compiler's printer, Leanto/Backend/Ruby.lean, removed 2026-12-17: kept as the definition it was)
-  match name, as with
-  | "add", [_, _] => mk (uWrap bits (bin "+" 14)) 12
-  | "sub", [_, _] => mk (uWrap bits (bin "-" 14)) 12
-  | "mul", [_, _] => mk (uWrap bits (bin "*" 15)) 12
-  | "div", [_, _] => mk (callPs s!"{← rt (IR.Prim.name .nat_div)}(" [0, 1]) 19
-  | "mod", [_, _] => mk (callPs s!"{← rt (IR.Prim.name .nat_mod)}(" [0, 1]) 19
-  | "and", [_, _] => mk (bit "&") 12
-  | "or", [_, _] => mk (bit "|") 11
-  | "xor", [_, _] => mk (bit "^") 11
-  -- Lean shifts by the amount modulo the width
-  | "shl", [_, _] => mk (uWrap bits ([.a 0 16, .s " << "] ++ shiftBy)) 12
-  | "shr", [_, _] => mk ([.a 0 16, .s " >> "] ++ shiftBy) 13
-  | "not", [_] => mk [.s "~", .a 0 17, .s s!" & {mask bits}"] 12
-  | "eq", [_, _] => mk (bin "==" 10) 9
-  | "lt", [_, _] => mk (bin "<" 11) 10
-  | "le", [_, _] => mk (bin "<=" 11) 10
-  | "to_nat", [_] => return some (.prim op (.pass 0) (← bArgs as))
-  | "of_nat", [_] => mk [.a 0 16, .s s!" & {mask bits}"] 12
-  | _, _ => return none
--/
-
-/- (the old compiler's printer, Leanto/Backend/Ruby.lean, removed 2026-12-17: kept as the definition it was)
-def sWrap (bits : Nat) (ps : List Piece) : List Piece :=
-  let half := 2 ^ (bits - 1)
-  [.s "((("] ++ ps ++ [.s s!") + {half}) & {mask bits}) - {half}"]
--/
-
-/- (the old compiler's printer, Leanto/Backend/Ruby.lean, removed 2026-12-17: kept as the definition it was)
-  match name, as with
-  | "add", [_, _] => mk (w (bin "+" 14)) 12
-  | "sub", [_, _] => mk (w (bin "-" 14)) 12
-  | "mul", [_, _] => mk (w (bin "*" 15)) 12
-  | "div", [_, _] => mk (w (callPs s!"{← rt "sint_div"}(" [0, 1])) 12
-  | "mod", [_, _] => mk (w (callPs s!"{← rt "sint_mod"}(" [0, 1])) 12
-  | "and", [_, _] => mk (w (bin "&" 12)) 12
-  | "or", [_, _] => mk (w (bin "|" 11)) 12
-  | "xor", [_, _] => mk (w (bin "^" 11)) 12
-  | "shl", [_, _] => mk (w ([.a 0 16, .s " << "] ++ (← shiftBy))) 12
-  | "shr", [_, _] => mk (w ([.a 0 16, .s " >> "] ++ (← shiftBy))) 12
-  | "not", [_] => mk (w [.s "~", .a 0 17]) 12
-  | "neg", [_] => mk (w [.neg 0 16]) 12
-  | "abs", [_] => mk (w [.a 0 19, .s ".abs"]) 12
-  | "pow", [_, _] => mk (w ([.s s!"{← rt "sint_pow"}({bits}, ", .a 0 1, .s ", ", .a 1 1, .s ")"])) 12
--/
 
 end Correctness.Runtime.Ruby

@@ -75,7 +75,6 @@ theorem gt32 (a b : Nat) : binop ">" (.fix 32 a) (.fix 32 b) = some (.bool (deci
 theorem ge32 (a b : Nat) : binop ">=" (.fix 32 a) (.fix 32 b) = some (.bool (decide (signed 32 b ≤ signed 32 a))) := rfl
 theorem eq32 (a b : Nat) : binop "==" (.fix 32 a) (.fix 32 b) = some (.bool (decide (a = b))) := rfl
 theorem ne32 (a b : Nat) : binop "!=" (.fix 32 a) (.fix 32 b) = some (.bool !(decide (a = b))) := rfl
-theorem low32 {n : Nat} (hn : n < 4294967296) : ((n : Int) % 4294967296).toNat = n := by omega
 theorem sign_eq (i : Int) : (binop "==" (Model.sign i) (.fix 32 0)) = some (.bool (decide (i = 0))) := by
   unfold Model.sign; rw [eq32]; congr 3; split <;> (try split) <;> simp <;> omega
 theorem sign_gt (i : Int) : (binop ">" (Model.sign i) (.fix 32 0)) = some (.bool (decide (0 < i))) := by

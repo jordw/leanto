@@ -91,7 +91,6 @@ theorem Lst.one : ∀ {xs ys w}, Lst H xs w → Lst H ys w → xs = ys
 theorem Slc.one {xs ys w} : Slc H xs w → Slc H ys w → xs = ys := fun ⟨_, a, c, e, _, _, q⟩ ⟨_, a', c', e', _, _, q'⟩ => by
   rw [e] at e'; injection e' with h1 l h3; subst h1
   exact List.ext_getElem l fun i h1 h2 => by exact V.any.inj (Option.some.inj ((q i h1).symm.trans (q' i h2)))
-theorem rune_inj {c d : Char} (e : c.toNat = d.toNat) : c = d := by rw [← Char.ofNat_toNat c, e, Char.ofNat_toNat]
 theorem Rns.one {cs ds w} : Rns H cs w → Rns H ds w → cs = ds := fun ⟨a, c, e, _, _, q⟩ ⟨a', c', e', _, _, q'⟩ => by
   rw [e] at e'; injection e' with h1 l h3; subst h1
   rw [l, q'] at q
@@ -254,7 +253,6 @@ theorem text_of (l : List Char) : Model.text (l.map (·.toNat)) = some (.str (St
   congr 3
   conv => rhs; rw [← List.map_id l]
   exact List.map_congr_left fun c _ => Char.ofNat_toNat c
-theorem runes_inj {cs ds : List Char} (e : cs.map (·.toNat) = ds.map (·.toNat)) : cs = ds := List.map_inj_right (fun _ _ => rune_inj) |>.1 e
 theorem strChars_ret {s : String} : Yields "StrChars" [.str] .chars [.str s] (.chars (s.toList.map (·.toNat))) := ret1 fun r => by cases r with | str => rw [String.toList_ofList]; exact of_at strChars_is (.chars .plain)
 theorem hostStr_ret {s : String} : Yields "HostStr" [.str] .str [.str s] (.str s) := ret1 fun r => by cases r with | str => exact of_at hostStr_is .str
 theorem hostChar_ret {n : Nat} : Yields "HostChar" [.rune] .rune [.chr n] (.chr n) := ret1 fun r => by cases r with | rune => exact of_at hostChar_is .rune
@@ -321,33 +319,6 @@ def Of : T → Val → Prop
   | .runes, .arr xs => ∃ cs : List Char, xs = cs.map fun c => .chr c.toNat
   | .pair, v => ∃ a b, v = .data "rt.Pair" [("A", a), ("B", b)]
   | _, _ => False
-theorem list_held : ∀ (xs : List Val) (H : Heap), ∃ H' w, Ext H H' ∧ Lst H' xs w
-  | [], H => ⟨H, _, .refl, .nil⟩
-  | x :: xs, H => by
-    obtain ⟨H', w, e, l⟩ := list_held xs H
-    have e' : Ext H' (H' ++ [.o "List" [("Head", .any x), ("Tail", w)]]) := ⟨_, rfl⟩
-    exact ⟨_, _, e.trans e', .cons get0 (l.ext e')⟩
-theorem is_held {t v} (o : Of t v) (H : Heap) : ∃ H' w, Ext H H' ∧ Rep H' t v w := by
-  cases t <;> cases v <;> simp only [Of] at o
-  case nat.nat n => exact ⟨H, _, .refl, of_rep (natOf_spec n)⟩
-  case int.int i => exact ⟨H, intV (intOwned i), .refl, by have r := Rep.int (H := H) (intOwned_spec i).1; rw [(intOwned_spec i).2] at r; exact r⟩
-  case u64.u w n => obtain ⟨rfl, o⟩ := o; exact ⟨H, _, .refl, .u64 o⟩
-  case num64.lit i => obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le o.1; exact ⟨H, _, .refl, .num64 (by omega)⟩
-  case int64.lit i => exact ⟨H, _, .refl, .int64 o.1 o.2⟩
-  case str.str s => exact ⟨H, _, .refl, str_rep⟩
-  case bool.bool b => exact ⟨H, _, .refl, .bool⟩
-  case index.index n => exact ⟨H, _, .refl, .index o⟩
-  case rune.chr n => obtain ⟨c, rfl⟩ := o; exact ⟨H, _, .refl, .rune⟩
-  case chars.chars cs => obtain ⟨ds, rfl⟩ := o; exact ⟨H, _, .refl, .chars .plain⟩
-  case ptr.ptr v => exact ⟨H ++ [.any v], _, ⟨_, rfl⟩, .ptr get0⟩
-  case slice.arr xs => exact ⟨_, _, ext_tab, .slice (slc_full o (Nat.le_refl _))⟩
-  case runes.arr xs =>
-    obtain ⟨cs, rfl⟩ := o
-    exact ⟨H ++ cs.map rune, _, ⟨_, rfl⟩, .runes ⟨H.length, cs.length, rfl, Nat.le_refl _, by simp, by rw [List.drop_left]; exact List.take_of_length_le (by simp)⟩⟩
-  all_goals first
-    | exact ⟨H, _, .refl, .any⟩
-    | (obtain ⟨xs, o⟩ := o; rw [o]; obtain ⟨H', w, e, l⟩ := list_held xs H; exact ⟨H', w, e, .list l⟩)
-    | (obtain ⟨a, b, o⟩ := o; rw [o]; exact ⟨H, _, .refl, .pair⟩)
 inductive Ofs : List T → List Val → Prop
   | nil : Ofs [] []
   | cons {t v ts vs} : Of t v → Ofs ts vs → Ofs (t :: ts) (v :: vs)
@@ -355,11 +326,4 @@ theorem Reps.ext {H H' ts vs us} (r : Reps H ts vs us) (e : Ext H H') : Reps H' 
   induction r with
   | nil => exact .nil
   | cons a _ ih => exact .cons (a.ext e) ih
-theorem all_held {ts vs} (o : Ofs ts vs) : ∃ H us, Reps H ts vs us := by
-  induction o with
-  | nil => exact ⟨[], _, .nil⟩
-  | cons o _ ih =>
-    obtain ⟨H, us, r⟩ := ih
-    obtain ⟨H', u, e, a⟩ := is_held o H
-    exact ⟨H', u :: us, .cons a (r.ext e)⟩
 end Leanto.Backend.Go.Rt

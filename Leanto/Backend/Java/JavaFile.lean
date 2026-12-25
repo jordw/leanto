@@ -111,7 +111,6 @@ abbrev Ex := Except String
 def number : T → Option String
   | .prim x => some x | .cls "Long" _ => some "long" | .cls "Integer" _ => some "int" | .cls "Boolean" _ => some "boolean" | _ => none
 def isPrim : T → Bool | .prim _ => true | _ => false
-def isBox (t : T) : Bool := (number t).isSome && !isPrim t
 /-- `x` where Java wants a `t`: a number is taken out of its object, or none is there. -/
 def as_ (t : T) (x : X × T) : X := match t with | .prim p => if x.2 == t && Tree.isCall x.1 then x.1 else .cast p x.1 | _ => x.1
 def path? : X → Option String := X.path?

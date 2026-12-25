@@ -155,12 +155,6 @@ theorem pickCase_agrees {u cs ds d d'} (h : S.agreesC cs ds = true) (hd : S.agre
       simp only [pickCase]; split
       · exact ⟨hb, rfl⟩
       · exact ih h
-theorem agreesL_length {xs ys} (h : X.agreesL xs ys = true) : xs.length = ys.length := by
-  induction ys generalizing xs with
-  | nil => cases xs with | nil => rfl | cons => cases h
-  | cons y ys ih => cases xs with
-    | nil => cases h
-    | cons x xs => simp only [X.agreesL, Bool.and_eq_true] at h; simp only [List.length_cons, ih h.2]
 
 /-- What code gives with some fuel, code that agrees with it gives with enough. -/
 structure More (n : Nat) : Prop where
