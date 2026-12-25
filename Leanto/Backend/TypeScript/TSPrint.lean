@@ -163,13 +163,12 @@ def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := fa
     let cs := ctors.map fun (c, fs) => s!"  | \{ {"; ".intercalate (s!"readonly tag: {quote c}" :: fs)} }"
     return s!"export type {n} =\n{"\n".intercalate cs};\n"
 
+/-- An option of a type that has `null` itself is `null` or a box. -/
+def isBoxed (st : St) (t : TyInfo) : Bool := t.lean.isAppOf ``Option && match t.ctors with
+  | [_, (_, [(_, .data l)])] => st.types.any fun t' => t'.label == l && (shapeOf t' matches .opt | .nul)
+  | _ => false
 def cfgOf (st : St) (wrapped : List String := []) : Cfg where
-  D := st.types.toList.map fun t =>
-    -- an option of a type that has `null` itself is `null` or a box
-    let boxed := t.lean.isAppOf ``Option && match t.ctors with
-      | [_, (_, [(_, .data l)])] => st.types.any fun t' => t'.label == l && (shapeOf t' matches .opt | .nul)
-      | _ => false
-    (t.label, ⟨if boxed then .nul else shapeOf t, t.ctors⟩)
+  D := st.types.toList.map fun t => (t.label, ⟨if isBoxed st t then .nul else shapeOf t, t.ctors⟩)
   S := st.fns.toList.map fun f => ((if wrapped.contains f.name then f.name ++ "Core" else f.name), f.sig)
   forms := st.forms
 
@@ -361,7 +360,9 @@ partial def grows (st : St) (seen : List String) : Ty → Bool
     | none => false
   | _ => false
 /-- What `rt.made` is told of what a function gives, a `t`: by the way to each part that isn't to be asked about again, its type. Those are the
-whole, or the parts of a pair or an option, and those that a function of the file takes (`taken`). An array is none of them: the host may change it. -/
+whole, or the parts of a pair or an option, and those that a function of the file takes (`taken`). An array is none of them: the host may change it.
+Only what the check of the whole looks at may be named here: a property that a host's object has besides is of no type, so a field of a
+union's constructor is named with that constructor (`ok/acct`), and what is in the box of an option of options isn't. -/
 partial def madeOf (st : St) (taken : List Ty) (path : List String) (t : Ty) (n : Nat := 3) : List (List String × String) :=
   match n, t with
   | n + 1, .data l => match st.types.find? (·.label == l) with
@@ -370,11 +371,11 @@ partial def madeOf (st : St) (taken : List Ty) (path : List String) (t : Ty) (n 
       let at_ (path : List String) (fs : List (String × Ty)) := fs.flatMap fun (f, a) => madeOf st taken (path ++ [f]) a n
       let me := if path.isEmpty || taken.any (Ty.same t) then [(path, l)] else []
       match shapeOf ti, ti.ctors with
-      | .opt, [_, (_, [(_, a)])] => madeOf st taken path a (n + 1)
+      | .opt, [_, (_, [(_, a)])] => if isBoxed st ti then [] else madeOf st taken path a (n + 1)
       | .pair, [(_, [(_, a), (_, b)])] => (if path.isEmpty then [] else me) ++ madeOf st (a :: b :: taken) (path ++ ["0"]) a n ++ madeOf st (a :: b :: taken) (path ++ ["1"]) b n
       | .struct, [(_, fs)] => me ++ at_ path fs
-      -- (a field of two constructors can have two types)
-      | .union, cs => me ++ at_ path ((cs.flatMap (·.2)).eraseDups.filter fun (f, a) => cs.all fun c => c.2.all fun (g, b) => f != g || Ty.same a b)
+      -- (`.` and `/` are of the way's own)
+      | .union, cs => me ++ cs.flatMap fun (c, fs) => if c.any fun x => x == '.' || x == '/' then [] else at_ path (fs.map fun (f, a) => (s!"{c}/{f}", a))
       | _, _ => me
   | _, _ => []
 /-- What a type's values are, in words. -/

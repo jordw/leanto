@@ -628,8 +628,9 @@ What stays trusted, for each language:
   (for Rust with `syn`, which Rust's macros use);
 - what the runtime is written in. TypeScript's `rt.ts` needs no more than the
   model above, but for `made` and `asked`, which remember what a function
-  returned; Go's `Asked` remembers which maps were checked. The models say what
-  these give, and tests compare. Python's `rt.py`, Ruby's `rt.rb`, Java's `Rt.java`, Go's
+  returned; Go's `Asked` remembers which maps were checked. That they remember
+  only what was checked, or proved, to be of its type isn't proved: the models
+  take it for granted, and tests try to get other values past them. Python's `rt.py`, Ruby's `rt.rb`, Java's `Rt.java`, Go's
   `rt/*.go` and Rust's `rt.rs` and `num.rs` use more of their language, so each
   has a second model (`PyRt.lean`, `RbRt.lean`, `JavaRt.lean`, `GoRt.lean`,
   `RustRt.lean`), which the tests compare with the language as well. Trusted
@@ -638,7 +639,7 @@ What stays trusted, for each language:
   atomics and `unsafe` views of bytes do, and what Rust's `num-bigint` and `Arc`
   do; of the errors nothing else is said, nor of a value that is too long (2^31
   or more in Java, 2^60 or more in Go, 2^63 or more in Rust);
-- that freeing a value changes no answer, which in Rust includes leanto's own
+- that freeing a value ends and changes no answer, which in Rust includes leanto's own
   code for it: the `impl Drop` of each type that is made of itself, the lists of
   parts that it takes apart, and the functions of `rt.rs` that only it calls.
   gen reads each back and accepts it only as it writes it for that type, but no
@@ -672,7 +673,8 @@ fields are checked by a loop). In every language, so does the conversion of an
 argument or a result whose type holds a list. Rust frees values in a loop, but for a
 few types with a parameter, where every constructor holds a value and leanto has none
 to leave in its place: two such types made of each other, or one made of itself through
-a pair. gen says so of a function that these reach.
+a pair or an option. gen says so of a function that these reach. A TypeScript object
+that has itself inside of it is no value of such a type, and its check doesn't end.
 
 The theorem also takes for granted that arguments are of the declared types, that a
 function you pass in returns what the Lean one does, and that nothing has

@@ -182,11 +182,14 @@ class Made extends Given {
   }
   static is(v: object, type: string): boolean { return #type in v && v.#type === type; }
 }
-/** `v`; each of `parts` is the way to a part of it, `""` or `"0.state"`, and that part's type. */
+/** `v`; each of `parts` is the way to a part of it, `""`, `"0.state"` or `"ok/state"` (of an `ok` alone), and that part's type. */
 export function made<T>(v: T, ...parts: readonly (readonly [string, string])[]): T {
   for (const [path, type] of parts) {
     let x: any = v;
-    if (path !== "") for (const f of path.split(".")) x = x?.[f];
+    if (path !== "") for (const step of path.split(".")) {
+      const i = step.indexOf("/");
+      x = i < 0 || x?.tag === step.slice(0, i) ? x?.[step.slice(i + 1)] : undefined;
+    }
     if (typeof x === "object" && x !== null) Made.mark(x, type);
   }
   return v;
