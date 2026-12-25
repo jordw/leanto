@@ -4,17 +4,11 @@
 
 **Prove the rules your app depends on.**
 
-Three people split $100, and someone has to pay the odd cent. A customer
-changes plans in the middle of the month. A payment provider times out halfway
-through a refund. The code for each is short, and what goes wrong is the case
-that nobody thought to test.
-
-With leanto you write a rule like that as a function in
-[Lean](https://lean-lang.org), say what must always be true of it, and prove it
-for every input. leanto turns the function into TypeScript, Python, Ruby, Go,
-Java or Rust, and proves that the generated code returns what the Lean function
-returns. Your application calls it like any other code. You need Lean to build,
-not to run.
+With leanto you write a rule as a function in [Lean](https://lean-lang.org),
+say what must always be true of it, and prove it for every input. leanto turns
+the function into TypeScript, Python, Ruby, Go, Java or Rust, and proves that
+the generated code returns what the Lean function returns. Your application
+calls it like any other code. You need Lean to build, not to run.
 
 [Get started](#add-it-to-your-project) · [Guide](docs/guide.md) · [Demos](https://jordw.github.io/leanto/) · [Changelog](CHANGELOG.md)
 
