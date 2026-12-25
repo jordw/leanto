@@ -17,7 +17,7 @@ To see generated code run without installing anything, try the demos:
 mid-month](https://jordw.github.io/leanto/billing.html) or [replay a bug that the checker
 found](https://jordw.github.io/leanto/verification.html).
 
-## Split a bill
+## Example
 
 [This function](Examples/SplitBill.lean) splits a bill between people. A test
 would try a few bills. The theorem says that the shares add up to the bill for
