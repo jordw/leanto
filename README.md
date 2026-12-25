@@ -10,7 +10,7 @@ the function into TypeScript, Python, Ruby, Go, Java or Rust, and proves that
 the generated code returns what the Lean function returns. Your application
 calls it like any other code. You need Lean to build, not to run.
 
-[Get started](#add-it-to-your-project) · [Guide](docs/guide.md) · [Demos](https://jordw.github.io/leanto/) · [Changelog](CHANGELOG.md)
+[Get started](#get-started) · [Guide](docs/guide.md) · [Demos](https://jordw.github.io/leanto/) · [Changelog](CHANGELOG.md)
 
 To see generated code run without installing anything, try the demos:
 [disconnect a Raft leader](https://jordw.github.io/leanto/raft.html), [change a subscription
@@ -280,7 +280,7 @@ Numbers have arbitrary precision, as they do in Lean. The function works on a
 linked list inside and returns an ordinary array or list; that conversion is
 proved too.
 
-### Adding up isn't enough
+### A proof covers only what you state
 
 Charge one person the whole $100 and the others nothing, and the shares still
 add up. `split_sum` is true of that function too, so it can't be all that you
@@ -391,22 +391,24 @@ versions in [Python](apps/refund/host/py/refunds.py) and
 | [Raft](Examples/Raft.lean) | [At most one leader is elected in a term, if nodes keep their term, vote and log when they restart](Specs/Raft.lean) | [Try it](https://jordw.github.io/leanto/raft.html) |
 | [Paxos](Examples/Paxos.lean) | [No two nodes choose different values](Specs/Paxos.lean) | [Try it](https://jordw.github.io/leanto/paxos.html) |
 
-## What you can write
+## Supported Lean
 
-Functions that take values and return values: arithmetic, strings, lists,
-options, and your own structures and enums. Use recursion, a fold or a `for`
-loop, and [`Leanto.Map` and `Leanto.Set`](Leanto/Core/Lib.lean) for
-collections. A type can be made of itself, such as a rule made of rules or a
-folder with a list of folders. There is no `Float`, and an exported function
-can't be generic. [The guide](docs/guide.md#write-the-rules) has the rest of
-the limits. They apply to the code you generate; your proofs can use all of
-Lean.
+leanto compiles pure functions: they take values and return values.
 
-I/O, concurrency and authentication stay in your application, with its tests.
-leanto can prove that a refund never exceeds the balance it was given, but not
-that two requests didn't read the same balance.
+- **Types:** whole numbers, strings, lists, options, and your own structures and
+  enums, including recursive ones. [`Leanto.Map` and
+  `Leanto.Set`](Leanto/Core/Lib.lean) for collections.
+- **Control flow:** `if`, `match`, recursion, folds and `for` loops.
+- **Not supported:** `Float`, `while`, I/O, and generic exported functions.
 
-## Add it to your project
+The database, the network, concurrency and authentication stay in your
+application. leanto can prove that a refund never exceeds the balance it was
+given, but not that two requests didn't read the same balance.
+
+These limits don't apply to your proofs, which can use all of Lean.
+[The guide](docs/guide.md#write-the-rules) has the full list.
+
+## Get started
 
 From your application's root:
 
@@ -426,7 +428,7 @@ check the proofs and generate the code: `npm run logic:check` and
 `bin/logic gen` in others. It also adds instructions for coding agents.
 [The guide](docs/guide.md#set-up-leanto-init) has the details.
 
-### Or try it first
+### Try it without a project
 
 With Docker running, from a checkout of this repository:
 
@@ -439,22 +441,21 @@ The first command also builds the development image. The second writes
 `.lake/readme/ts/Examples/SplitBill.ts`. For another language, change `--to` to
 `py`, `rb`, `go`, `java` or `rs`, and `--out` to another directory.
 
-## Who writes what
+## Specs and coding agents
 
-The specifications say what your application promises, so a person should own
-them. They are short, and separate from the code and the proofs. `leanto gen`
-with `--proofs` lists them above each generated function and says whether they
-are proved.
+A spec is a statement about your code that has to be proved, like `split_sum`
+above. A person should decide what the specs say. A coding agent can write the
+code and the proofs, because Lean checks every proof.
 
-Proofs are more work to write than to check, because Lean does the checking.
-That makes them a reasonable job for a coding agent. The instructions that
-`init.sh` adds tell agents to write new specifications as proposals, to change
-approved ones only if you say so, and to take expected test values from Lean.
-[`leanto schema diff`](docs/guide.md#models)
-compares two versions of a model's interface, and fails if a guarantee is no
-longer proved or a change would break the code that calls it. But nothing stops
-an agent from weakening a specification and proving the weaker one, so review
-changes to specifications yourself.
+`init.sh` sets this up. Its instructions tell agents to propose new specs, to
+change approved ones only if you say so, and to take expected test values from
+Lean. Review every change to a spec yourself: an agent can still weaken one and
+prove the weaker version.
+
+- `leanto gen --proofs` lists the specs above each generated function, and
+  whether they are proved.
+- [`leanto schema diff`](docs/guide.md#models) fails if a guarantee is no longer
+  proved, or if a change would break the code that calls yours.
 
 ## Languages
 
@@ -470,46 +471,45 @@ changes to specifications yourself.
 The runtime that generated code calls is written next to it, so there is no
 leanto package to install.
 
-## What if leanto has a bug?
+## How it is verified
 
-For every exported function, `leanto gen` builds a proof that the code in the
-file computes the same result as the Lean function, and Lean's kernel checks
-it. If any function can't be translated or proved, gen says where and why, and
-writes nothing. A bug in the translation then gives you an error, not wrong
-code, unless it is in one of the parts that you still have to trust.
+Each time you run `leanto gen`, it proves that every exported function in the
+file returns what the Lean function returns, and Lean's kernel checks the proof.
+If a function can't be translated or proved, you get an error and no files.
 
-**How the proof is possible.** Proving things about all of Go or Python would
-be impractical, but leanto only writes a small part of each language. Your
-function is first translated into a small language of calls, branches, loops,
-records, lists, and about 40 operations on numbers, strings and arrays. In each
-target language an operation is either built in or a function in the runtime
-that gen writes next to your code, and it is proved, once per language, to give
-Lean's answer. That leaves two proofs for your function: that the small program
-computes what the Lean does, and that the text of the file is that program. For
-the second, gen reads back the text that it is about to write.
+1. **Lean to a small language.** Your function is translated into calls,
+   branches, loops, records, lists and about 40 operations. gen proves that both
+   versions give the same answers.
+2. **The small language to yours.** Each operation is built into the target
+   language or is in the runtime that gen writes next to your code. Each is
+   proved, once per language, to give Lean's answer.
+3. **The text of the file.** gen reads back the text that it is about to write,
+   and proves that it is the program from step 2.
 
-**Check it again.** `leanto verify` makes the proofs again and compares every
-generated file with what was proved, to the byte. With `--independent`, two
-other proof checkers, con-ron and nanoda, which share no code with Lean's
-kernel, have to accept them too.
+`leanto verify` does all of this again and compares the files with the result.
+With `--independent`, two more proof checkers have to agree, con-ron and nanoda,
+which share no code with Lean's kernel.
 
-**How we test that.** We make mistakes on purpose.
-[One test](tests/fixtures/small/Reject.lean) swaps the two branches of an `if`
-in the translated program, and the proof has to fail.
+We also break things on purpose. [One test](tests/fixtures/small/Reject.lean)
+swaps the branches of an `if`, and the proof has to fail.
 [Others](tests/fixtures/small/MutantsGo.lean) change one word at a time in the
 generated text, and the change has to be refused.
 
-**What you still trust.** Lean's kernel, the program that reads the text back,
-and a description, about a thousand lines of Lean per language, of what the
-generated code means when it runs. We test the descriptions by running random
-programs in the real language and comparing the results with Lean's. This can
-fail: up to 0.11.1, a type of your own named `Pair` could be mistaken for Lean's
-built-in pair, and the generated code gave wrong answers with its proofs
-checked. 0.12.0 [refuses it](CHANGELOG.md#0120---2026-12-25). The guide lists
-[everything you have to trust](docs/guide.md#what-is-trusted).
+### What you still have to trust
 
-If generated code ever gives a different answer from Lean, please report it
-with the "Wrong output" issue template.
+- Lean's kernel.
+- leanto's description of each language, about a thousand lines of Lean. We test
+  it by running random programs in the real language and comparing the results.
+- The parser that reads the generated text back. We compare it with the
+  language's own.
+
+This can go wrong. Up to 0.11.1, a type of your own named `Pair` could be
+mistaken for Lean's built-in pair, and the generated code gave wrong answers with
+its proofs checked. 0.12.0 [refuses it](CHANGELOG.md#0120---2026-12-25).
+
+The guide has [the full list](docs/guide.md#what-is-trusted). If generated code
+ever gives a different answer from Lean, please report it with the "Wrong output"
+issue template.
 
 ## Contributing
 
