@@ -26,7 +26,7 @@ Go. Regenerate, and review the diff: generated code changes.
 
 - **Rust: the crate is named after the model.** A single model `Foo.Api` gives the
   crate `foo`; it was `api`. Change `use api::` and your `Cargo.toml`, or pass
-  `--crate-name api`. `leanto models` still calls the crate of several models `api`.
+  `--crate-name api`. With `leanto models`, a crate that you have keeps its name.
 - **Rust: a type made of itself has an `impl Drop`**, so you can't move a field out
   of a value that you own, or take one with `..old` (E0509). Match on a reference
   and clone what you keep.
@@ -35,6 +35,9 @@ Go. Regenerate, and review the diff: generated code changes.
 - **Go 1.24 or later** is needed; it was 1.23.
 - A function or a parameter whose name isn't an identifier, such as `«sum up»`, is
   called by its own letters (`sum_up`), not `x`.
+- A type of yours named `Pair` or `Map` outside of a namespace is refused: see Fixed.
+- Rust: `Nat` has no `to_i8_wrapping`, `to_i16_wrapping`, `to_i32_wrapping` and
+  `to_i64_wrapping` any more.
 
 ### Added
 
@@ -47,6 +50,8 @@ Go. Regenerate, and review the diff: generated code changes.
 - A function can recurse on what `termination_by` says, if that is one number, or
   on what Lean finds itself, as in one that counts up to a bound.
 - `--crate-name` names the Rust crate.
+- Types in lists of options of themselves (`List (Option T)` in `T`) can be passed
+  in and returned.
 
 ### Changed
 
@@ -61,12 +66,22 @@ Go. Regenerate, and review the diff: generated code changes.
 
 ### Fixed
 
+- **A type of yours named `Pair`, in no namespace, was taken for Lean's `α × β`**, if a
+  model had both: with its fields in the other order, a function gave wrong answers,
+  in all six languages and with its proofs checked. It is refused now, with what to
+  do: rename it, or put it in a namespace. If you have one, regenerate.
 - Java: what is put where a type's parameter is, in a type made of itself, is checked
   if the type is used at one type. One that is used at two still isn't, in Python and
   Ruby either.
 - Fields named with a keyword or a space (`«class»`, `«x y»`) work beside lists. A
   type's name that a language can't have is refused with what to rename.
 - A function that makes a list can have a name with a prime.
+- Ruby and Rust: a public function keeps its name if a helper would have it too;
+  it could become `split_onto2`.
+- The generated Java and Python of a type with a parameter, used at a pair, passes
+  `javac -Werror`, mypy and pyright.
+- What `gen` says of `while`, of a type inside of another that holds it, and of
+  calls of a function passed in from inside of a loop.
 
 ## [0.11.1] - 2026-12-24
 

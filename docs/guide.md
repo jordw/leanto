@@ -98,13 +98,17 @@ parameter of one or two arguments (a callback) and only call it (see "What is tr
   return none
 ```
 
-`for h : x in xs` and `for` in another monad aren't supported.
+`while`, `for h : x in xs`, a range `a...b` beside a list (`for x in xs, i in …`: write `[a:b]`) and `for` in
+another monad aren't supported. A function can call itself for an element, but not at every turn of a range.
+Adding to an array (`out.push x`) copies it at every turn, except in Rust: for thousands of elements, make a list
+(`x :: out`) and reverse it at the end.
 
 Your own structures and inductives can be made of themselves: in a field (`and (a b : Rule)` in a
 `Rule`), inside of a list, an array, an option, a pair or a map (`all (rules : List Rule)`), and by way
 of each other (`mutual`). Lean makes no `==` that leanto can translate for a type inside of a list of
-itself: compare two with a function of your own. Not supported: indexed types, and a type inside of
-another type of yours that is made of itself (`List` and the others above are fine).
+itself: compare two with a function of your own. Not supported: indexed types, and, in a type of yours
+that is made of itself, a value of another such type that holds the first (`List` and the others above are fine).
+A public function can't take or give a type that has itself in a `Map` and also a list: use a list of pairs for the map.
 
 A function can call itself on a part of an argument, or on anything that makes a number smaller: the size of an argument,
 or what `termination_by` says (`xs.size - i`, in a function that counts up). A pair there, as in `termination_by (a, b)`, works only
@@ -131,11 +135,12 @@ The Rust code needs the crates `num-bigint` (0.5.1), `num-integer` and
 `num-traits`, which its `Cargo.toml` names; the others need nothing but the
 language (Go 1.24 or later). The crate is named for the last part of the module's name, or the
 part before a last `Api` (`Company.Billing.Api` gives `billing`), and
-`--crate-name <name>` names it otherwise. `leanto models` calls the one crate
-that holds several models `api`.
+`--crate-name <name>` names it otherwise. The one crate that
+`leanto models` makes keeps the name that it has; a new one that holds several
+models is `api`.
 
 In Rust, a type that is made of itself has an `impl Drop`, so that a deep
-value is freed without overflowing the stack. So you can't move a field out of
+value is freed without overflowing the stack (printing one with `{:?}`, or `==`, still can). So you can't move a field out of
 a value of it that you own (`let Rule::Not { r } = rule;`), or with `..old`
 take one out of `old` in a struct update: match on `&rule` and `clone()` what
 you keep, and in a struct update name the fields and clone them.
@@ -699,7 +704,8 @@ A check goes through the whole argument, except for what is known to be right:
 
 So don't change a value in place after passing it in or getting it back: the
 change isn't seen. To make a `Map` or a `Set`, export a function that calls
-`Map.ofList` or `Set.ofList`, instead of building the nodes yourself.
+`Map.ofList` or `Set.ofList`, instead of building the nodes yourself. Two maps with the
+same entries can have different nodes, and then the language's `==` says that they differ.
 
 Both languages also export the functions without their checks, as `<name>Core`
 (Go only for those that check). It is what another model's code calls, and its
