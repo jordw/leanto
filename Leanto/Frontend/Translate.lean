@@ -2094,6 +2094,21 @@ def sizesOf (fn : Fn) : MetaM (List Expr) := do
     let two := ms.flatMap fun a => (ms.filter (· != a)).map fun b => mkApp2 (mkConst ``Nat.add) a b
     let _ := nat
     (ms ++ two.take 6).mapM fun m => mkLambdaFVars xs m
+/-- The size that Lean itself showed a recursive function by: what `termination_by` says, or what Lean found (`n - i`, of one that
+counts up to `n`). -/
+def ownSize (fn : Fn) : MetaM (List Expr) := lambdaTelescope fn.lean fun xs app => do
+  let mut e := app
+  -- (the function, and the one of all its arguments as one that Lean makes of it)
+  for _ in [0:4] do
+    if e.isAppOf ``WellFounded.Nat.fix && e.getAppNumArgs == 5 then
+      return [← mkLambdaFVars xs (← whnfCore (mkApp (e.getArg! 2) (e.getArg! 4)))]
+    let .const f us := e.getAppFn | return []
+    -- (a loop that makes a list ends as the function does that it is made of: `consLoop?`)
+    if let .str g "small_onto" := f then e := mkAppN (mkConst g us) e.getAppArgs.pop; continue
+    let some i := (← getEnv).find? f | return []
+    unless i.hasValue do return []
+    e := (i.instantiateValueLevelParams! us).beta e.getAppArgs
+  return []
 /-- Lean's own sizes of a function's arguments that have a type made of itself inside: with these a list of trees is smaller than
 the tree that has it. -/
 def wholeSizes (fn : Fn) : MetaM (List Expr) := lambdaTelescope fn.lean fun xs _ => do
@@ -2210,8 +2225,7 @@ def bySize (c : PCtx) (fn : Fn) : MetaM Expr := do
   let n := nx + 2 * ncb
   let mut err := m!"no argument gets smaller"
   let nat := mkConst ``Nat
-  let sizes ← sizesOf fn
-  for μ in sizes do
+  for μ in (← sizesOf fn) ++ (← ownSize fn) do
     let s ← saveState
     try
       let stmt ← statement c fn

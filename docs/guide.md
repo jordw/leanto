@@ -106,6 +106,10 @@ of each other (`mutual`). Lean makes no `==` that leanto can translate for a typ
 itself: compare two with a function of your own. Not supported: indexed types, and a type inside of
 another type of yours that is made of itself (`List` and the others above are fine).
 
+A function can call itself on a part of an argument, or on anything that makes a number smaller: the size of an argument,
+or what `termination_by` says (`xs.size - i`, in a function that counts up). A pair there, as in `termination_by (a, b)`, works only
+if the size of an argument, or of two, gets smaller too.
+
 A call that you write twice runs twice in the generated code, where Lean may share it: in a recursive
 function, bind it with `let` (`let d := depth l; if d < 3 then d else 3`), or the time doubles with each level.
 
