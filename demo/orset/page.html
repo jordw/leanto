@@ -66,10 +66,10 @@
   <section class="panel proved" aria-label="Proved in Lean">
     <span class="label">Proved in Lean (<span class="mono">Specs/ORSet.lean</span>, no <span class="mono">sorry</span>) · <span class="mono">Equiv</span> = the same tags in <span class="mono">adds</span> and in <span class="mono">removed</span></span>
     <ul>
-      <li><span class="tick"></span><span>Merge is commutative, associative and idempotent: replicas that saw the same updates converge.<span class="stmt">/*SRC:Specs/ORSet.lean:35-39*/</span></span></li>
-      <li><span class="tick"></span><span>Add wins over a concurrent remove, whichever way the states are merged (assuming the new tag is fresh).<span class="stmt">/*SRC:Specs/ORSet.lean:54-58*/</span></span></li>
-      <li><span class="tick"></span><span>Observed remove: a removed element stays gone after merging states whose adds of it the remover had seen.<span class="stmt">/*SRC:Specs/ORSet.lean:62-64*/</span></span></li>
-      <li><span class="tick"></span><span>In every execution tags are fresh, so add-wins holds between any two replicas with no assumption.<span class="stmt">/*SRC:Specs/ORSet.lean:81-85*/</span></span></li>
+      <li><span class="tick"></span><span>Merge is commutative, associative and idempotent: replicas that saw the same updates converge.<span class="stmt">/*SRC:Specs/ORSet.lean::^def mergeComm::a.merge a\) a*/</span></span></li>
+      <li><span class="tick"></span><span>Add wins over a concurrent remove, whichever way the states are merged (assuming the new tag is fresh).<span class="stmt">/*SRC:Specs/ORSet.lean::^def addWins ::\(r.add e\).state\).contains e*/</span></span></li>
+      <li><span class="tick"></span><span>Observed remove: a removed element stays gone after merging states whose adds of it the remover had seen.<span class="stmt">/*SRC:Specs/ORSet.lean::^def observedRemove::merge t\).contains e = false*/</span></span></li>
+      <li><span class="tick"></span><span>In every execution tags are fresh, so add-wins holds between any two replicas with no assumption.<span class="stmt">/*SRC:Specs/ORSet.lean::^def addWinsInRuns::\(ri.add e\).state\).contains e*/</span></span></li>
     </ul>
   </section>
 

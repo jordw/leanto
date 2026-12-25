@@ -117,13 +117,13 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
   <section class="panel proved" aria-label="Proved in Lean">
     <span class="label">What billing promises (<span class="mono">apps/billing/Specs/Billing.lean</span>; proofs in <span class="mono">Proofs/</span>)</span>
     <ul id="specs">
-      <li data-spec="invoiceAddsUp"><span class="tick"></span><span>The subtotal is the sum of the invoice lines. The total subtracts the discount and adds any tax charged on top.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:30-34*/</span></span></li>
-      <li data-spec="creditConserved"><span class="tick"></span><span>The credit balance goes up by the credit from a downgrade and down by the amount applied to invoices.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:45-48*/</span></span></li>
-      <li data-spec="prorationBounded"><span class="tick"></span><span>Part of a period never costs more than the whole period.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:59-60*/</span></span></li>
-      <li data-spec="noProfitFromSwitchingBack"><span class="tick"></span><span>Switching plans and switching straight back on the same day costs nothing overall.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:64-69*/</span></span></li>
-      <li data-spec="refundsNeverExceedPayments"><span class="tick"></span><span>No sequence of events ever refunds more than was paid.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:75-79*/</span></span></li>
-      <li data-spec="dunningEnds"><span class="tick"></span><span>A subscription can’t stay active once consecutive payment failures reach the cancellation threshold.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:83-87*/</span></span></li>
-      <li data-spec="roundsToNearest"><span class="tick"></span><span>Rounding changes the result by at most half a unit.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:18-19*/</span></span></li>
+      <li data-spec="invoiceAddsUp"><span class="tick"></span><span>The subtotal is the sum of the invoice lines. The total subtracts the discount and adds any tax charged on top.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean::^def invoiceAddsUp::then inv.tax else 0\)*/</span></span></li>
+      <li data-spec="creditConserved"><span class="tick"></span><span>The credit balance goes up by the credit from a downgrade and down by the amount applied to invoices.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean::^def creditConserved::-inv.total\).toNat*/</span></span></li>
+      <li data-spec="prorationBounded"><span class="tick"></span><span>Part of a period never costs more than the whole period.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean::^def prorationBounded::≤ amount$*/</span></span></li>
+      <li data-spec="noProfitFromSwitchingBack"><span class="tick"></span><span>Switching plans and switching straight back on the same day costs nothing overall.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean::^def noProfitFromSwitchingBack::= 0$*/</span></span></li>
+      <li data-spec="refundsNeverExceedPayments"><span class="tick"></span><span>No sequence of events ever refunds more than was paid.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean::^def RefundsOk::→ RefundsOk a'*/</span></span></li>
+      <li data-spec="dunningEnds"><span class="tick"></span><span>A subscription can’t stay active once consecutive payment failures reach the cancellation threshold.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean::^def DunningOk::→ DunningOk a'*/</span></span></li>
+      <li data-spec="roundsToNearest"><span class="tick"></span><span>Rounding changes the result by at most half a unit.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean::^def roundsToNearest::≤ d$*/</span></span></li>
     </ul>
   </section>
 
