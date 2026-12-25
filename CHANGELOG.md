@@ -18,6 +18,8 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## Unreleased
 
+## [0.12.0] - 2026-12-25
+
 Types can be made of themselves in more ways, `for` works over lists and arrays,
 and arguments that are known to be right aren't checked again in TypeScript and
 Go. Regenerate, and review the diff: generated code changes.

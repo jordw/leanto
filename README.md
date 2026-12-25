@@ -334,7 +334,7 @@ The first command also builds the development image. The second writes
 From your application's root:
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.11.1/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.12.0/init.sh | sh
 ```
 
 or, from a local checkout of leanto:
