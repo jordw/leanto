@@ -12,11 +12,11 @@ leanto --root .. summary Specs proposals Proofs > /dev/null
 step "runtime models (Leanto/Backend/<Language>/): no sorry or axiom, the quoted runtime source current (tests/runtime-quotes/run.sh)"
 bash tests/runtime-quotes/run.sh
 step "Lean-side tests (tests/lean)"
-# (the longest first)
-{ for f in tests/lean/FileMutantsTS*.lean $(ls tests/lean/*.lean | grep -v /FileMutantsTS); do
+# (the longest first; SideBySide has a step of its own, with the kernel's check on)
+{ for f in tests/lean/FileMutantsTS*.lean $(ls tests/lean/*.lean | grep -v '/FileMutantsTS\|/SideBySide'); do
   echo "$f | cd dev && lake env lean /work/$f"; done; } | side_by_side
-step "proofs that the kernel checks side by side, and what a refused one leaves (tests/fixtures/small/SideBySide.lean)"
-(cd dev && env -u LEANTO_KERNEL lake env lean ../tests/fixtures/small/SideBySide.lean)
+step "proofs that the kernel checks side by side, and what a refused one leaves (tests/lean/SideBySide.lean)"
+(cd dev && env -u LEANTO_KERNEL lake env lean ../tests/lean/SideBySide.lean)
 step "relative links in tracked markdown (tests/links/check.py)"
 python tests/links/check.py
 step "the link checker itself, on synthesized anchors (tests/links/test_check.py)"

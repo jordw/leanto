@@ -41,7 +41,7 @@ def objsOf (j : Json) (k : String) : List Json :=
 /-- Whether two schema JSON values are the same (by their compact text). -/
 def sameJson (a b : Json) : Bool := a.compress == b.compress
 
-/-- Whether two schema types are the same. A schema written before 0.12.2 doesn't say what a type of the user's is applied to
+/-- Whether two schema types are the same. An older schema doesn't say what a type of the user's is applied to
 (`args`): where one side alone says it, that isn't a change. -/
 partial def sameTy (a b : Json) : Bool :=
   match a, b with

@@ -1,5 +1,5 @@
 #!/bin/bash
-# The schema says what a type of the user's is applied to, and `schema diff` sees a change of it; a schema written before 0.12.2,
+# The schema says what a type of the user's is applied to, and `schema diff` sees a change of it; an older schema,
 # which didn't say it, isn't a change.
 #   bash tests/genout/schema-args.sh <scratch>   (lane genout)
 set -euo pipefail
