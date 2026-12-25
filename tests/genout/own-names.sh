@@ -30,5 +30,7 @@ node "$d/main.mts" || fail "a State of one model was taken for the other's"
 
 ! leanto gen $F.OnlyParameter --to rs --out "$d/rs" > "$d/log" 2>&1 || fail "Rust: a type without a value of its parameter was taken" "$d/log"
 grep -q "no field has a value of its parameter" "$d/log" || fail "what is said of the parameter" "$d/log"
+leanto gen $F.OnlyParameter --to java --out "$d/onlyj" > "$d/log" 2>&1 || fail "Java: a type without a value of its parameter" "$d/log"
+mkdir -p "$d/onlyc"; javac -Xlint:all -Werror -d "$d/onlyc" $(find "$d/onlyj" -name '*.java')
 leanto gen $F.OnlyParameter --to ts --out "$d/only" > "$d/log" 2>&1 || fail "the other languages have such a type" "$d/log"
 echo "genout own names: passed"

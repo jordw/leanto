@@ -227,12 +227,17 @@ def labelArgsB (l : String) : List String :=
       | c :: r => splitTop r depth (cur.push c) acc
     if inside.isEmpty then [] else splitTop inside.toList 0 "" []
 
+/-- The argument `i` of the type `l`. One that no value has the type of (`T Nat`, of `inductive T (α) | node (kids : List (T α)) | leaf`)
+isn't in `all`, and no field says what it is. -/
 def elemTyB (st : St) (all : List Ty) (l : String) (i : Nat) : Ty :=
-  match labelArgsB l with
-  | args =>
-    match (args[i]?).bind fun k => all.find? (·.key == k) with
+  let known := all ++ [.nat, .int, .str, .char, .u 8, .u 16, .u 32, .u 64, .data "Bool"] ++ st.types.toList.map (.data ·.label)
+  match (labelArgsB l)[i]? with
+  | none => ((subTysB st (.data l))[i]?).getD .nat
+  | some k => match known.find? (·.key == k) with
     | some t => t
-    | none => ((subTysB st (.data l))[i]?).getD .nat
+    | none => match (subTysB st (.data l))[i]? with
+      | some t => if (walkTysB st [t]).contains (.data l) then .data k else t
+      | none => .nat
 
 def nullableTyB (t : Ty) : Bool :=
   match t with
