@@ -296,6 +296,64 @@ theorem split_even (cents people : Nat) :
 first theorem. A proof covers what the theorem says and nothing else, so the
 theorems are what to review most carefully.
 
+## How it works
+
+```text
+                    ┌───────────────────────────┐
+                    │    Your Lean functions    │
+                    └─────────────┬─────────────┘
+                                  │  1. translate
+                                  ▼
+                    ┌───────────────────────────┐
+                    │           Core            │  functional: calls, match,
+                    │                           │  records, ~40 operations
+                    └─────────────┬─────────────┘
+                                  │  2. lower
+                                  ▼
+                    ┌───────────────────────────┐
+                    │        Shared tree        │  imperative: statements,
+                    │                           │  loops, objects
+                    └─────────────┬─────────────┘
+                                  │  3. print
+     ┌──────────┬──────────┬──────┴───┬──────────┬──────────┐
+     ▼          ▼          ▼          ▼          ▼          ▼
+┌─────────┐┌─────────┐┌─────────┐┌─────────┐┌─────────┐┌─────────┐
+│  .ts    ││  .py    ││  .rb    ││  .go    ││  .java  ││  .rs    │
+│ + rt.ts ││ + rt.py ││ + rt.rb ││ + rt/   ││ + Rt    ││ + rt.rs │
+└─────────┘└─────────┘└─────────┘└─────────┘└─────────┘└─────────┘
+                                  │  4. read back and compare
+                                  ▼
+                    ┌───────────────────────────┐
+                    │   Model of the language   │  what the code and its
+                    │     (in Lean, one each)   │  runtime do when they run
+                    └───────────────────────────┘
+```
+
+1. **Translate.** Each function, and everything it calls, becomes
+   [Core](Leanto/Core/Core.lean), a small language with no loops and no
+   assignment. *Proved for each function:* Core gives Lean's answer.
+2. **Lower.** Core becomes [a tree of statements](Leanto/Verification/JS.lean)
+   that all six languages share. Recursion turns into loops here, where it can.
+   *Proved once, for every program:* the tree gives Core's answer.
+3. **Print.** Each language writes the tree in its own syntax. An operation of
+   Core becomes something the language has built in, or a call of the runtime
+   (`rt`) that gen writes next to your code. *Proved once for each language:*
+   each operation gives Lean's answer, and so does the language's own form of
+   the tree.
+4. **Read back.** gen parses the text it is about to write, and compares it with
+   the tree it should be. *Proved for each function,* so a bug in the printer is
+   an error, not wrong code.
+
+**The models.** Lean can't run Go or Python, so each language has a model: a
+description in Lean of what the parts of it that leanto uses do.
+[Go's](Leanto/Backend/Go/GoModel.lean), for example, says what its statements,
+structs and integers do. The runtime is proved from its own source files, against
+[a model](Leanto/Backend/Go/GoRt.lean) of what it uses.
+
+Together these give one theorem for each exported function: in the model of the
+language, the function in the file returns what the Lean function returns. That
+the real language does what its model says is tested, not proved.
+
 ## Model checking
 
 Some bugs need many steps in the wrong order. In
@@ -470,64 +528,6 @@ prove the weaker version.
 
 The runtime that generated code calls is written next to it, so there is no
 leanto package to install.
-
-## How it works
-
-```text
-                    ┌───────────────────────────┐
-                    │    Your Lean functions    │
-                    └─────────────┬─────────────┘
-                                  │  1. translate
-                                  ▼
-                    ┌───────────────────────────┐
-                    │           Core            │  functional: calls, match,
-                    │                           │  records, ~40 operations
-                    └─────────────┬─────────────┘
-                                  │  2. lower
-                                  ▼
-                    ┌───────────────────────────┐
-                    │        Shared tree        │  imperative: statements,
-                    │                           │  loops, objects
-                    └─────────────┬─────────────┘
-                                  │  3. print
-     ┌──────────┬──────────┬──────┴───┬──────────┬──────────┐
-     ▼          ▼          ▼          ▼          ▼          ▼
-┌─────────┐┌─────────┐┌─────────┐┌─────────┐┌─────────┐┌─────────┐
-│  .ts    ││  .py    ││  .rb    ││  .go    ││  .java  ││  .rs    │
-│ + rt.ts ││ + rt.py ││ + rt.rb ││ + rt/   ││ + Rt    ││ + rt.rs │
-└─────────┘└─────────┘└─────────┘└─────────┘└─────────┘└─────────┘
-                                  │  4. read back and compare
-                                  ▼
-                    ┌───────────────────────────┐
-                    │   Model of the language   │  what the code and its
-                    │     (in Lean, one each)   │  runtime do when they run
-                    └───────────────────────────┘
-```
-
-1. **Translate.** Each function, and everything it calls, becomes
-   [Core](Leanto/Core/Core.lean), a small language with no loops and no
-   assignment. *Proved for each function:* Core gives Lean's answer.
-2. **Lower.** Core becomes [a tree of statements](Leanto/Verification/JS.lean)
-   that all six languages share. Recursion turns into loops here, where it can.
-   *Proved once, for every program:* the tree gives Core's answer.
-3. **Print.** Each language writes the tree in its own syntax. An operation of
-   Core becomes something the language has built in, or a call of the runtime
-   (`rt`) that gen writes next to your code. *Proved once for each language:*
-   each operation gives Lean's answer, and so does the language's own form of
-   the tree.
-4. **Read back.** gen parses the text it is about to write, and compares it with
-   the tree it should be. *Proved for each function,* so a bug in the printer is
-   an error, not wrong code.
-
-**The models.** Lean can't run Go or Python, so each language has a model: a
-description in Lean of what the parts of it that leanto uses do.
-[Go's](Leanto/Backend/Go/GoModel.lean), for example, says what its statements,
-structs and integers do. The runtime is proved from its own source files, against
-[a model](Leanto/Backend/Go/GoRt.lean) of what it uses.
-
-Together these give one theorem for each exported function: in the model of the
-language, the function in the file returns what the Lean function returns. That
-the real language does what its model says is tested, not proved.
 
 ## How it is verified
 
