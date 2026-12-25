@@ -934,7 +934,8 @@ def fresh (n : Name) : M String := do
 functions keep their `Loop_` names: as `Leanto.Core.Loop` they sat under the JS
 `Loop` inductive's name, so this branch named them.) -/
 def own (env : Environment) (lower : String → String) (f : Name) : String :=
-  match f with
+  -- (`f'` is a name in Lean alone; `clean` does it for what isn't a type's)
+  String.ofList <| (match f with
   | .str (.str (.str _ t) "small") "eq" | .str (.str (.str (.str _ t) "small") "eq") _ => s!"{t}_eq"
   | .str (.str _ t) "small_onto" => s!"{t}_onto"
   | .str p@(.str _ t) n =>
@@ -942,7 +943,7 @@ def own (env : Environment) (lower : String → String) (f : Name) : String :=
     else if t.startsWith "instBEq" then s!"{t.drop 7}_{clean n.toName}"
     else if t.startsWith "inst" then s!"{lower (t.drop 4).toString}_{clean n.toName}"
     else clean n.toName
-  | _ => clean f
+  | _ => clean f).toList.map fun c => if "'!?".contains c then '_' else c
 
 def freshFn (f : Name) (outer : List String) (hint : String := "") : M String := do
   let env ← getEnv

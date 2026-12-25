@@ -58,6 +58,11 @@ def heads (n : Nat) : List Nat :=
 termination_by n
 decreasing_by all_goals omega
 
+/-- With a name that only Lean has, and the library's of that kind. -/
+def down' : Nat → List Nat
+  | 0 => []
+  | n + 1 => n :: down' n
+
 def sum (xs : List Nat) : Nat := xs.foldl (· + ·) 0
 
 /-- What only a loop gets to the end of. -/
@@ -69,6 +74,6 @@ def long (n : Nat) : Nat :=
   let tokens := (lex (s!"a{n}bc{n * 7}".toList) 0).map fun
     | .word => "w"
     | .number n => toString n
-  s!"{split 1000 n} {tokens} {pairs (split 50 n) (split 7 3) n} {halves n} {fill n "x"} {lines n ""} {heads (n % 10)}"
+  s!"{split 1000 n} {tokens} {pairs (split 50 n) (split 7 3) n} {halves n} {fill n "x"} {lines n ""} {heads (n % 10)} {down' n} {List.range' 3 n 2} {[2:n].toList}"
 
 end Small.Fixtures.ListMaking
