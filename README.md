@@ -44,21 +44,28 @@ languages you ask for:
 <summary>TypeScript</summary>
 
 ```ts
-/** `split`, without the checks of its arguments. */
-export function splitCore(cents: bigint, people: bigint): rt.List<bigint> {
-  if (people === 0n) {
-    return null;
-  }
-  const share = rt.natDiv(cents, people);
-  return { head: share, tail: splitCore(rt.natSub(cents, share), rt.natSub(people, 1n)) };
+function List_reverse(as: rt.List<bigint>): rt.List<bigint> {
+  return rt.listRevAppend(as, null);
 }
 
-/**
- * Split `cents` between `people`. Each pays an equal part of what is left.
- *
- * Not a loop: `split` calls itself as deep as its `people` makes it.
- * Limit what a user can pass: a stack overflow is an error.
- */
+function split_onto(cents: bigint, people: bigint, acc: rt.List<bigint>): rt.List<bigint> {
+  while (true) {
+    if (people === 0n) {
+      return List_reverse(acc);
+    }
+    const share = rt.natDiv(cents, people);
+    cents = rt.natSub(cents, share);
+    people = rt.natSub(people, 1n);
+    acc = { head: share, tail: acc };
+  }
+}
+
+/** `split`, without the checks of its arguments. */
+export function splitCore(cents: bigint, people: bigint): rt.List<bigint> {
+  return split_onto(cents, people, null);
+}
+
+/** Split `cents` between `people`. Each pays an equal part of what is left. */
 export function split(cents: bigint, people: bigint): readonly bigint[] {
   if (!rt.isNat(cents)) {
     return rt.refused("split: cents", "a bigint, not negative", cents);
@@ -80,19 +87,26 @@ function splitHost(x0: bigint, x1: bigint): readonly bigint[] {
 <summary>Python</summary>
 
 ```python
+def _list_reverse(as2: rt.List[int]) -> rt.List[int]:
+    return rt.reverse(as2)
+
+
+def _split_onto(cents: int, people: int, acc: rt.List[int]) -> rt.List[int]:
+    while True:
+        if people == 0:
+            return _list_reverse(acc)
+        share = rt.nat_div(cents, people)
+        cents = rt.nat_sub(cents, share)
+        people = rt.nat_sub(people, 1)
+        acc = (share, acc)
+
+
 def _split_core(cents: int, people: int) -> rt.List[int]:
-    if people == 0:
-        return None
-    share = rt.nat_div(cents, people)
-    return (share, _split_core(rt.nat_sub(cents, share), rt.nat_sub(people, 1)))
+    return _split_onto(cents, people, None)
 
 
 def split(cents: int, people: int) -> tuple[int, ...]:
-    """Split `cents` between `people`. Each pays an equal part of what is left.
-
-    Not a loop: `split` calls itself as deep as its `people` makes it.
-    Limit what a user can pass: a stack overflow is an error.
-    """
+    """Split `cents` between `people`. Each pays an equal part of what is left."""
     if type(cents) is not int or cents < 0:
         raise rt.refused("split: cents", "an int, not negative", cents)
     if type(people) is not int or people < 0:
@@ -111,20 +125,9 @@ def _split_host(x0: int, x1: int) -> tuple[int, ...]:
 
 ```ruby
 # Split `cents` between `people`. Each pays an equal part of what is left.
-#
-# Not a loop: `split` calls itself as deep as its `people` makes it.
-# Limit what a user can pass: a stack overflow is an error.
-def unchecked_split(cents, people)
-  return nil if people == 0
-
-  share = Rt.nat_div(cents, people)
-  Rt::Cons.new(share, unchecked_split(Rt.nat_sub(cents, share), Rt.nat_sub(people, 1)))
-end
+def unchecked_split(cents, people) = split_onto(cents, people, nil)
 
 # Split `cents` between `people`. Each pays an equal part of what is left.
-#
-# Not a loop: `split` calls itself as deep as its `people` makes it.
-# Limit what a user can pass: a stack overflow is an error.
 def split(cents, people)
   Rt.nat(cents, "cents")
   Rt.nat(people, "people")
@@ -132,6 +135,18 @@ def split(cents, people)
 end
 
 private
+
+def list_reverse(as) = Rt.reverse(as)
+
+def split_onto(cents, people, acc)
+  while true
+    return list_reverse(acc) if people == 0
+    share = Rt.nat_div(cents, people)
+    cents = Rt.nat_sub(cents, share)
+    people = Rt.nat_sub(people, 1)
+    acc = Rt::Cons.new(share, acc)
+  end
+end
 
 def split_host(x0, x1) = Rt.array(unchecked_split(x0, x1))
 ```
@@ -142,19 +157,28 @@ def split_host(x0, x1) = Rt.array(unchecked_split(x0, x1))
 <summary>Go</summary>
 
 ```go
+func listReverse(as *rt.List[rt.Nat]) *rt.List[rt.Nat] {
+	return rt.Reverse(as)
+}
+
+func splitOnto(cents rt.Nat, people rt.Nat, acc *rt.List[rt.Nat]) *rt.List[rt.Nat] {
+	for {
+		if people == rt.NatOf(0) {
+			return listReverse(acc)
+		}
+		share := cents.Div(people)
+		cents = cents.Sub(share)
+		people = people.Sub(rt.NatOf(1))
+		acc = rt.Cons(share, acc)
+	}
+}
+
 // SplitCore is Split, on rt's lists.
 func SplitCore(cents rt.Nat, people rt.Nat) *rt.List[rt.Nat] {
-	if people == rt.NatOf(0) {
-		return nil
-	}
-	share := cents.Div(people)
-	return rt.Cons(share, SplitCore(cents.Sub(share), people.Sub(rt.NatOf(1))))
+	return splitOnto(cents, people, nil)
 }
 
 // Split `cents` between `people`. Each pays an equal part of what is left.
-//
-// Not a loop: `split` calls itself as deep as its `people` makes it.
-// Limit what a user can pass: a stack overflow ends the process.
 func Split(cents rt.Nat, people rt.Nat) []rt.Nat {
 	return splitHost(cents, people)
 }
@@ -170,12 +194,23 @@ func splitHost(x0 rt.Nat, x1 rt.Nat) []rt.Nat {
 <summary>Java</summary>
 
 ```java
-/**
- * Split `cents` between `people`. Each pays an equal part of what is left.
- *
- * Not a loop: `split` calls itself as deep as its `people` makes it.
- * Limit what a user can pass: a stack overflow is an error.
- */
+private static Rt.List<BigInteger> listReverse(Rt.List<BigInteger> as) {
+  return Rt.reverse(as);
+}
+
+private static Rt.List<BigInteger> splitOnto(BigInteger cents, BigInteger people, Rt.List<BigInteger> acc) {
+  while (true) {
+    if (people.signum() == 0) {
+      return listReverse(acc);
+    }
+    BigInteger share = Rt.natDiv(cents, people);
+    cents = Rt.natSub(cents, share);
+    people = Rt.natSub(people, BigInteger.ONE);
+    acc = new Rt.List<>(share, acc);
+  }
+}
+
+/** Split `cents` between `people`. Each pays an equal part of what is left. */
 public static List<BigInteger> split(BigInteger cents, BigInteger people) {
   if (Rt.badNat(cents)) throw Rt.refused("split: cents", "a number, not negative", cents);
   if (Rt.badNat(people)) throw Rt.refused("split: people", "a number, not negative", people);
@@ -183,11 +218,7 @@ public static List<BigInteger> split(BigInteger cents, BigInteger people) {
 }
 
 public static Rt.List<BigInteger> splitUnchecked(BigInteger cents, BigInteger people) {
-  if (people.signum() == 0) {
-    return null;
-  }
-  BigInteger share = Rt.natDiv(cents, people);
-  return new Rt.List<>(share, splitUnchecked(Rt.natSub(cents, share), Rt.natSub(people, BigInteger.ONE)));
+  return splitOnto(cents, people, null);
 }
 
 private static Rt.Array<BigInteger> splitHost(BigInteger x0, BigInteger x1) {
@@ -201,23 +232,32 @@ private static Rt.Array<BigInteger> splitHost(BigInteger x0, BigInteger x1) {
 <summary>Rust</summary>
 
 ```rust
-/// Split `cents` between `people`. Each pays an equal part of what is left.
-///
-/// Not a loop: `split` calls itself as deep as its `people` makes it.
-/// Limit what a user can pass: a stack overflow ends the process.
-pub fn split_core(cents: &Nat, people: &Nat) -> rt::List<Nat> {
-    if *people == 0 {
-        return rt::List::new();
-    }
-    let share = cents / people;
-    rt::cons(share.clone(), split_core(&(cents - &share), &(people - 1)))
+fn list_reverse(as_: rt::List<Nat>) -> rt::List<Nat> {
+    rt::reverse(as_)
 }
 
-pub fn split(cents: &Nat, people: &Nat) -> Vec<Nat> {
+fn split_onto(mut cents: Nat, mut people: Nat, mut acc: rt::List<Nat>) -> rt::List<Nat> {
+    loop {
+        if people == 0 {
+            return list_reverse(acc);
+        }
+        let share = &cents / &people;
+        cents = &cents - &share;
+        people = &people - 1;
+        acc = rt::cons(share, acc);
+    }
+}
+
+/// Split `cents` between `people`. Each pays an equal part of what is left.
+pub fn split_core(cents: Nat, people: Nat) -> rt::List<Nat> {
+    split_onto(cents, people, rt::List::new())
+}
+
+pub fn split(cents: Nat, people: Nat) -> Vec<Nat> {
     rt::into_vec(split_host(cents, people))
 }
 
-fn split_host(x0: &Nat, x1: &Nat) -> rt::Array<Nat> {
+fn split_host(x0: Nat, x1: Nat) -> rt::Array<Nat> {
     rt::array(&split_core(x0, x1))
 }
 ```
@@ -264,10 +304,10 @@ guide lists [everything you have to trust](docs/guide.md#what-is-trusted).
 ## What you can compile
 
 Functions that take values and return values: arithmetic, strings, lists,
-options, and your own structures and enums. Use recursion or a fold instead of
-a `for` loop, and [`Leanto.Map` and `Leanto.Set`](Leanto/Core/Lib.lean) for
-collections. A type can have fields of its own type, such as a rule made of
-rules; one with a list of itself isn't supported yet.
+options, and your own structures and enums. Use recursion, a fold or a `for`
+loop, and [`Leanto.Map` and `Leanto.Set`](Leanto/Core/Lib.lean) for
+collections. A type can be made of itself, such as a rule made of rules or a
+folder with a list of folders.
 
 I/O, concurrency and authentication stay in your application, with its tests.
 leanto can prove that a refund never exceeds the balance it was given, but not

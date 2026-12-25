@@ -81,16 +81,30 @@ structures and inductives they take and return.
 Everything an exported function calls is translated with it. Keep effects
 (I/O, the clock, randomness, the database) in your application and pass their
 results in as values, or write a state machine with effects as a
-`Leanto.Workflow` (apps/refund is one). Write ordinary Lean in the subset: folds or recursion instead of
-`for`, integers for money, and no generic functions — but a helper inside Lean may take a function
+`Leanto.Workflow` (apps/refund is one). Write ordinary Lean in the subset: integers for money, and no generic functions — but a helper inside Lean may take a function
 parameter when every call passes a known function (a definition, a lambda, or a partial application):
 leanto specialises a first-order copy for each. An exported function may instead take a function
 parameter of one or two arguments (a callback) and only call it (see "What is trusted").
 
-Your own structures and inductives can have fields of their own type, such as
-`and (a b : Rule)` in a `Rule`. Not supported yet: a type made of itself inside of
-another type (`all (rules : List Rule)`), types made of each other, indexed ones, and, for
-one with a type parameter, lists inside of it and `==`.
+`for` works in `Id.run do`, over a list, an array or a range of `Nat`s (`[a:b]`, `a...b`), with `let mut`,
+`break`, `continue` and `return`:
+
+```lean
+@[leanto] def firstOver (limit : Nat) (cents : List Nat) : Option Nat := Id.run do
+  let mut total := 0
+  for c in cents do
+    total := total + c
+    if limit < total then return some total
+  return none
+```
+
+`for h : x in xs` and `for` in another monad aren't supported.
+
+Your own structures and inductives can be made of themselves: in a field (`and (a b : Rule)` in a
+`Rule`), inside of a list, an array, an option, a pair or a map (`all (rules : List Rule)`), and by way
+of each other (`mutual`). Lean makes no `==` that leanto can translate for a type inside of a list of
+itself: compare two with a function of your own. Not supported: indexed types, and a type inside of
+another type of yours that is made of itself (`List` and the others above are fine).
 
 A call that you write twice runs twice in the generated code, where Lean may share it: in a recursive
 function, bind it with `let` (`let d := depth l; if d < 3 then d else 3`), or the time doubles with each level.
@@ -120,7 +134,7 @@ per-phase progress lines. A
 refusal names the function, where it is and why:
 
 ```
-Logic.lean:12:1: error: Logic.total: `for` isn't supported: use a fold (`xs.foldl (fun total x => total + x) 0`), or a recursive function to stop early
+Logic.lean:12:1: error: Logic.total: Std.HashMap isn't supported: use Leanto.Map, which every language has and whose order is the keys'
 leanto: Logic: 4 of 5 functions proved from Lean to TypeScript; nothing written
 ```
 
@@ -633,7 +647,8 @@ Its comment in the generated code says so and names the argument to limit, and
 A value of a type made of itself is as deep as whoever built it made it. Besides
 the functions that go through it, so does the check of an argument in TypeScript
 and Go, and Rust when it frees the value, one that a loop built inside too.
-It also takes for granted that arguments are of the declared types, that a
+
+The theorem also takes for granted that arguments are of the declared types, that a
 function you pass in returns what the Lean one does, and that nothing has
 replaced the language's own functions.
 
@@ -643,8 +658,8 @@ where the compiler leaves only a few values to look for (an enum that is none of
 its constants, an interface that is nil, a string that isn't UTF-8, a rune that
 is no character). Rust's compiler leaves none. That a right argument gets
 through is proved; that every wrong one is refused is tested. Not looked at: the
-order and the sizes in a `Map` or `Set` that you built yourself, instead of with
-the runtime's functions, the elements of Go's `rt.Chars`, and a Go function that is nil.
+order and the sizes in a `Map` or `Set` that you built yourself, instead of getting
+it from a generated function, the elements of Go's `rt.Chars`, and a Go function that is nil.
 Looking goes through the whole argument at every call: 10,000 calls that each
 pass a map of 10,000 entries look at 100 million, and a value whose parts are
 shared is gone through once for each way to them. So TypeScript also exports
