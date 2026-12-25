@@ -722,6 +722,86 @@ theorem foldr_of_eq {α γ β : Type} (g : α → γ → β → β) (b : γ → 
     simp [hcons, ih]
 theorem arrayMap_eq (f : α → β) (xs : Array α) : xs.map f = (xs.toList.map f).toArray := by
   apply Array.toList_inj.mp; exact Array.toList_map
+/-! A function that calls itself for the rest of a list that it makes (`x :: f rest`): with what it has made so far, last first, it is a loop -/
+theorem onto_append (acc xs ys : List α) : acc.reverseAux (xs ++ ys) = (xs.reverseAux acc).reverseAux ys := by
+  simp [List.reverseAux_eq]
+theorem onto_ite {c : Prop} [Decidable c] {acc x y x' y' : List α} (hx : acc.reverseAux x = x') (hy : acc.reverseAux y = y') :
+    acc.reverseAux (if c then x else y) = if c then x' else y' := by split <;> assumption
+theorem onto_dite {c : Prop} [Decidable c] {acc : List α} {x x' : c → List α} {y y' : ¬c → List α} (hx : ∀ h, acc.reverseAux (x h) = x' h)
+    (hy : ∀ h, acc.reverseAux (y h) = y' h) : acc.reverseAux (if h : c then x h else y h) = if h : c then x' h else y' h := by
+  split <;> simp_all
+
+/-! `for`, in a function that is no monad's -/
+/-- `for x in xs do …`, whose body gives the next values of the variables, and whether to go on. -/
+def loop (f : α → β → ForInStep β) : List α → β → β
+  | [], b => b
+  | x :: t, b => match f x b with
+    | .done b => b
+    | .yield b => loop f t b
+/-- `for i in [i:i + n] do …`. -/
+def range (f : Nat → β → ForInStep β) : Nat → Nat → β → β
+  | 0, _, b => b
+  | n + 1, i, b => match f i b with
+    | .done b => b
+    | .yield b => range f n (i + 1) b
+/-- `for i in [i:…:s] do …`, of `n` numbers. -/
+def steps (f : Nat → β → ForInStep β) (s : Nat) : Nat → Nat → β → β
+  | 0, _, b => b
+  | n + 1, i, b => match f i b with
+    | .done b => b
+    | .yield b => steps f s n (i + s) b
+theorem forIn_list (xs : List α) (b : β) (f : α → β → Id (ForInStep β)) : forIn (m := Id) xs b f = loop f xs b := by
+  induction xs generalizing b with
+  | nil => rfl
+  | cons x t ih =>
+    rw [List.forIn_cons, loop]
+    show (match f x b with | .done b => _ | .yield b => _) = _
+    cases f x b with
+    | done b => rfl
+    | yield b => exact ih b
+theorem forIn_arr (xs : Array α) (b : β) (f : α → β → Id (ForInStep β)) : forIn (m := Id) xs b f = loop f xs.toList b := by
+  rw [← forIn_list, Array.forIn_toList]
+theorem forIn_steps (r : Std.Legacy.Range) (b : β) (f : Nat → β → Id (ForInStep β)) :
+    forIn (m := Id) r b f = steps f r.step ((r.stop - r.start + r.step - 1) / r.step) r.start b := by
+  rw [Std.Legacy.Range.forIn_eq_forIn_range', forIn_list]
+  show loop f (List.range' r.start r.size r.step) b = steps f r.step r.size r.start b
+  generalize r.size = n; generalize r.start = i
+  induction n generalizing i b with
+  | zero => rfl
+  | succ n ih => rw [List.range'_succ, loop, steps]; split <;> simp_all
+theorem steps_one (f : Nat → β → ForInStep β) (n i : Nat) (b : β) : steps f 1 n i b = range f n i b := by
+  induction n generalizing i b with
+  | zero => rfl
+  | succ n ih => rw [steps, range]; split <;> simp_all
+theorem forIn_range (lo hi : Nat) (h : 0 < 1) (b : β) (f : Nat → β → Id (ForInStep β)) :
+    forIn (m := Id) (Std.Legacy.Range.mk lo hi 1 h) b f = range f (hi - lo) lo b := by
+  rw [forIn_steps, steps_one]; simp
+theorem forIn_range0 (hi : Nat) (h : 0 < 1) (b : β) (f : Nat → β → Id (ForInStep β)) :
+    forIn (m := Id) (Std.Legacy.Range.mk 0 hi 1 h) b f = range f hi 0 b := forIn_range 0 hi h b f
+theorem loop_rco (f : Nat → β → ForInStep β) (hi : Nat) : ∀ n lo b, hi - lo = n → loop f (lo...hi).toList b = range f n lo b := by
+  intro n
+  induction n with
+  | zero => intro lo b h; rw [Nat.toList_rco_eq_nil (by omega)]; rfl
+  | succ n ih =>
+    intro lo b h
+    rw [Nat.toList_rco_eq_cons (by omega), loop, range]
+    split
+    · rfl
+    · exact ih _ _ (by omega)
+theorem forIn_rco (r : Std.Rco Nat) (b : β) (f : Nat → β → Id (ForInStep β)) :
+    forIn (m := Id) r b f = range f (r.upper - r.lower) r.lower b := by
+  change forIn' (m := Id) r b (fun x _ => f x) = _
+  rw [Std.Rco.forIn'_eq_forIn'_toList]
+  change forIn (m := Id) r.toList b f = _
+  rw [forIn_list]; exact loop_rco f r.upper _ _ b rfl
+theorem forIn_rco0 (hi : Nat) (b : β) (f : Nat → β → Id (ForInStep β)) :
+    forIn (m := Id) (Std.Rco.mk 0 hi) b f = range f hi 0 b := forIn_rco ⟨0, hi⟩ b f
+theorem forIn_rcc (r : Std.Rcc Nat) (b : β) (f : Nat → β → Id (ForInStep β)) :
+    forIn (m := Id) r b f = range f (r.upper + 1 - r.lower) r.lower b := by
+  change forIn' (m := Id) r b (fun x _ => f x) = _
+  rw [Std.Rcc.forIn'_eq_forIn'_toList]
+  change forIn (m := Id) r.toList b f = _
+  rw [forIn_list]; cases r; rw [Nat.toList_rcc_eq_toList_rco]; exact loop_rco f _ _ _ b rfl
 end Loop
 
 /-! ## Conditions and conversions in terms of the operations -/
@@ -878,8 +958,54 @@ theorem toLower (c : Char) : c.toLower = if 65 ≤ c.toNat ∧ c.toNat ≤ 90 th
   · rw [dif_neg (fun x => h (hc.mp x)), if_neg h]
 end AsOp
 
+/-! ## The sizes of lists, for recursion on what is in one -/
+namespace Smaller
+theorem append {α} [SizeOf α] (xs ys : List α) : sizeOf (xs ++ ys) + 1 = sizeOf xs + sizeOf ys := by
+  induction xs with
+  | nil => simp; omega
+  | cons x xs ih => simp only [List.cons_append, List.cons.sizeOf_spec]; omega
+theorem reverse {α} [SizeOf α] (xs : List α) : sizeOf xs.reverse = sizeOf xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => have := append xs.reverse [x]; simp only [List.reverse_cons, List.cons.sizeOf_spec, List.nil.sizeOf_spec] at *; omega
+theorem filter {α} [SizeOf α] (p : α → Bool) (xs : List α) : sizeOf (xs.filter p) ≤ sizeOf xs := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih => rw [List.filter_cons]; split <;> simp only [List.cons.sizeOf_spec] <;> omega
+theorem drop {α} [SizeOf α] (n : Nat) (xs : List α) : sizeOf (xs.drop n) ≤ sizeOf xs := by
+  induction xs generalizing n with
+  | nil => simp
+  | cons x xs ih => cases n with
+    | zero => simp
+    | succ n => have := ih n; simp only [List.drop_succ_cons, List.cons.sizeOf_spec]; omega
+theorem take {α} [SizeOf α] (n : Nat) (xs : List α) : sizeOf (xs.take n) ≤ sizeOf xs := by
+  induction xs generalizing n with
+  | nil => simp
+  | cons x xs ih => cases n with
+    | zero => simp; omega
+    | succ n => have := ih n; simp only [List.take_succ_cons, List.cons.sizeOf_spec]; omega
+theorem tail {α} [SizeOf α] (xs : List α) : sizeOf xs.tail ≤ sizeOf xs := by cases xs <;> simp
+theorem toList {α} [SizeOf α] (xs : Array α) : sizeOf xs = 1 + sizeOf xs.toList := by cases xs; rfl
+theorem toArray {α} [SizeOf α] (xs : List α) : sizeOf xs.toArray = 1 + sizeOf xs := rfl
+theorem of_mem {α} [SizeOf α] {x : α} {xs : List α} (h : x ∈ xs) : sizeOf x < sizeOf xs := List.sizeOf_lt_of_mem h
+theorem pair {α β} [SizeOf α] [SizeOf β] (p : α × β) : sizeOf p = 1 + sizeOf p.1 + sizeOf p.2 := by cases p; rfl
+/-- What is in a list or an array of a value is smaller than the value: for the conversions that HostTwin.lean writes. -/
+macro "leanto_part_smaller" : tactic => `(tactic| (
+  repeat (rename _ ∈ (_ : List _) => h; replace h := of_mem h; revert h)
+  intros
+  try subst_vars
+  simp_all [toList, pair]
+  try omega))
+/-- What a list has some of the elements of, and that theorem. -/
+def parts : List (Lean.Name × Lean.Name) := [(``List.filter, ``filter), (``List.drop, ``drop), (``List.take, ``take), (``List.tail, ``tail)]
+end Smaller
+
 /-- Rewrites by the head of the term; for `decide p`, by the head of `p` and the type it compares (`none`: any). -/
 def asOp : List (Lean.Name × Option Lean.Name × Lean.Name) := [
+  (``ForIn.forIn, some ``List, ``Loop.forIn_list), (``ForIn.forIn, some ``Array, ``Loop.forIn_arr),
+  (``ForIn.forIn, some ``Std.Legacy.Range, ``Loop.forIn_range0), (``ForIn.forIn, some ``Std.Legacy.Range, ``Loop.forIn_range),
+  (``ForIn.forIn, some ``Std.Legacy.Range, ``Loop.forIn_steps),
+  (``ForIn.forIn, some ``Std.Rco, ``Loop.forIn_rco0), (``ForIn.forIn, some ``Std.Rco, ``Loop.forIn_rco), (``ForIn.forIn, some ``Std.Rcc, ``Loop.forIn_rcc),
   (``Not, none, ``AsOp.not_), (``Ne, none, ``AsOp.not_), (``And, none, ``AsOp.and_), (``Or, none, ``AsOp.or_),
   (``Eq, some ``Char, ``AsOp.charEq), (``LE.le, some ``Char, ``AsOp.charLe), (``LT.lt, some ``Char, ``AsOp.charLt),
   (``GE.ge, some ``Char, ``AsOp.charLe), (``GT.gt, some ``Char, ``AsOp.charLt),

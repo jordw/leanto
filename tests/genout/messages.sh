@@ -12,10 +12,10 @@ for gate in one all; do
   grep -q "RefusedMessages.Spec.spendLess: only a hypothesis" "$d/$gate.log" || fail "$gate: it doesn't say why the spec doesn't count" "$d/$gate.log"
 done
 to() { local a=(); for l in "$@"; do a+=(--to "$l" --out "$d/$l"); done; leanto gen $O "${a[@]}"; }
-if to ts py rs > "$d/many.log" 2>&1; then fail "a for loop was translated" "$d/many.log"; fi
+if to ts py rs > "$d/many.log" 2>&1; then fail "a for loop with a proof was translated" "$d/many.log"; fi
 grep -q "error: Fixtures.RefusedOne.total: " "$d/many.log" || fail "it doesn't name the function" "$d/many.log"
 grep -q "1 of 2 functions can be translated, to any language; nothing written (TypeScript, Python, Rust)" "$d/many.log" || fail "it blames one language" "$d/many.log"
-if to py > "$d/one.log" 2>&1; then fail "a for loop was translated" "$d/one.log"; fi
+if to py > "$d/one.log" 2>&1; then fail "a for loop with a proof was translated" "$d/one.log"; fi
 grep -q "1 of 2 functions proved from Lean to Python; nothing written" "$d/one.log" || fail "one language: it doesn't name it" "$d/one.log"
 [ -z "$(find "$d" -name '*.ts' -o -name '*.py' -o -name '*.rs')" ] || fail "a refused gen wrote files" "$d/many.log"
 echo "genout messages: passed"

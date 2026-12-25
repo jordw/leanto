@@ -341,12 +341,18 @@ def align (rows : List (String × String)) : List String :=
   let n := (rows.map (·.1.length)).foldl max 0
   rows.map fun (a, b) => a ++ "".pushn ' ' (n + 1 - a.length) ++ b
 
+/-- The same, where a part of several lines ends what is aligned, as gofmt has it. -/
+def alignRuns (rows : List (String × String)) : List String :=
+  let (out, run) := rows.foldl (init := ([], [])) fun (out, run) (a, b) =>
+    if b.contains '\n' then (out ++ align run ++ align [(a, b)], []) else (out, run ++ [(a, b)])
+  out ++ align run
+
 /-- `head{a, b}`, on one line if that is not long. -/
 def braces (head : String) (parts : List (String × String)) : String :=
   let one := s!"{head}\{{", ".intercalate (parts.map fun (a, b) => a ++ " " ++ b)}}"
   if (spaced one).length ≤ 100 && !one.contains '\n' then
     s!"{head}\{{mElems}{", ".intercalate (parts.map fun (a, b) => a ++ " " ++ b)}{mElemsEnd}}"
-  else head ++ "{\n" ++ String.join ((align parts).map fun p => "\t" ++ mElems.toString ++ indentMore p ++ mElemsEnd.toString ++ ",\n") ++ "}"
+  else head ++ "{\n" ++ String.join ((alignRuns parts).map fun p => "\t" ++ mElems.toString ++ indentMore p ++ mElemsEnd.toString ++ ",\n") ++ "}"
 
 /-- Go cannot tell the type of this text: it is `nil`, or the struct of one constructor. -/
 def Ctx.vague (c : Ctx) (t : Ty) (e : JE) : P Bool := do

@@ -233,9 +233,8 @@ def small : JE → Option RE
   | .prim .intOfNat [.big i _] => if i < 2 ^ 63 then some (num i.natAbs) else none
   | _ => none
 
-/-- A field of the type itself, which a variant has behind a pointer: a type of Rust's has a size. Parts of a value are shared by it,
-as a list's are. -/
-def boxed (d : Data) (t f : Ty) : Bool := d.kind == .user && t == f
+/-- Whether the field `f` of the constructor `k` is behind a pointer (`heldIn`). Parts of a value are shared by it, as a list's are. -/
+def boxed (d : Data) (k f : String) : Bool := d.boxed.contains (k, f)
 def arc : List String := ["std", "sync", "Arc"]
 
 def variant (d : Data) (k : String) : String := s!"{d.base}::{variantName k}"
@@ -308,8 +307,8 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
       let some ts := d.ctors.lookup ctor | throw s!"no constructor {ctor}"
       if ts.length ≠ es.length then throw s!"{d.base}.{ctor}: fields"
       let as ← args c ((ts.zip es).map fun ((_, t), e) => (t, e, true))
-      let as ← (ts.zip (es.zip as)).mapM fun ((_, u), e, a) => do
-        if !boxed d t u then return a
+      let as ← (ts.zip (es.zip as)).mapM fun ((f, _), e, a) => do
+        if !boxed d ctor f then return a
         match ← pointer c e with | some y => return method y "clone" | none => return .un Read.arcNew a
       return { e := k ((ts.map (·.1)).zip as) }
     let struct (n : String) (fs : List (String × RE)) : RE :=
@@ -330,7 +329,7 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
     let (.struct, [(_, ts)]) := (d.shape, d.ctors) | throw "a copy of no structure"
     let new := ts.filterMap fun (f, t) => ((fs.zip es).lookup f).map fun e => (f, t, e)
     let as ← args c (new.map (fun (_, t, e) => (t, e, true)) ++ [(t, e, true)])
-    let parts := (new.zip as).map fun ((f, _), a) => (safe f, a)
+    let parts := (new.zip as).map fun ((f, _), a) => (safe f, if d.ctors.any fun (k, _) => boxed d k f then .un Read.arcNew a else a)
     return { e := .struct (d.base.splitOn "::") parts (if new.length == ts.length then none else as.getLast?) }
   | .mem e f => do
     let t ← c.type e
@@ -340,7 +339,7 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
         let y ← look (c.go.name s!"{y}.{f}"); use y; return ⟨path y, .ref⟩
     if d.shape == .union then
       let some k := c.go.known d e | throw s!"{f} of {d.base}, whose constructor is not known"
-      let part (x : RE) : RE := if ((d.ctors.lookup k.ctor).bind (·.lookup f)).any (boxed d t) then method x "as_ref" else x
+      let part (x : RE) : RE := if boxed d k.ctor f then method x "as_ref" else x
       match k.name with
       | some y => let y ← look (c.go.name s!"{y}.{f}"); use y; return ⟨part (path y), .ref⟩
       | none => return ⟨.matchE (← expr c t e).ref [([pattern d k.ctor [(f, "x")]], part (path "x")), ([.wild], .unreachable)], .ref⟩
@@ -353,7 +352,9 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
     match d.kind with
     | .map => return ⟨.field (method x "node") f, .place⟩
     | .opt => return ⟨method (method x "as_ref") "unwrap", .ref⟩
-    | _ => return ⟨.field x (safe f), .place⟩
+    | _ =>
+      if d.ctors.any fun (k, _) => boxed d k f then return ⟨method (.field x (safe f)) "as_ref", .ref⟩
+      return ⟨.field x (safe f), .place⟩
   | .idx e i => return ⟨.field (← expr c (← c.type e) e).e (toString i), .place⟩
   | .isNull e => isNull c e false
   | .not (.isNull e) => isNull c e true
@@ -405,9 +406,10 @@ partial def pointer (c : Env) (e : JE) : P (Option RE) := do
   let .mem e f := e | return none
   let t ← c.type e
   let d ← c.data t
+  if d.shape == .struct && d.ctors.any fun (k, _) => boxed d k f then return some (.field (← expr c t e).e (safe f))
   let some k := c.go.known d e | return none
   let some y := k.name | return none
-  unless d.shape == .union && ((d.ctors.lookup k.ctor).bind (·.lookup f)).any (boxed d t) do return none
+  unless d.shape == .union && boxed d k.ctor f do return none
   return some (path (← look (c.go.name s!"{y}.{f}")))
 
 /-- `e` as a value that is owned. -/
@@ -783,6 +785,28 @@ partial def rustType (t : Expr) (mirrors : List Name := []) : MetaM String := do
     if t.isFVar then return TypeScript.tyVar (← t.fvarId!.getUserName)
     throwError "no Rust type for{indentExpr t}"
 
+/-- The types that a value of type `t` has values of without a pointer between: a type of Rust's has a size, so one that is found in a
+field of its own has the field behind a pointer. -/
+partial def heldIn (t : Expr) (seen : List Name := []) : MetaM (List Name) := do
+  let t ← whnf t
+  let some c := t.getAppFn.constName? | return seen
+  let some (.inductInfo iv) := (← getEnv).find? c | return seen
+  if [``List, ``Array, ``Map, ``Set].contains c then return seen
+  let mut seen := seen
+  for a in ← typeArgs t do seen ← heldIn a seen
+  if seen.contains c then return seen
+  seen := c :: seen
+  for k in iv.ctors do
+    seen ← forallTelescope (← getConstInfo k).type fun ys _ => do
+      (← Leanto.Frontend.dataOf k (ys.toList.drop iv.numParams)).foldlM (fun seen y => do heldIn (← inferType y) seen) seen
+  return seen
+
+/-- For each constructor of `c`, whether each field is behind a pointer. -/
+def pointers (c : Name) : MetaM (List (List Bool)) := do
+  let some (.inductInfo iv) := (← getEnv).find? c | return []
+  iv.ctors.mapM fun k => do forallTelescope (← getConstInfo k).type fun ys _ => do
+    (← Leanto.Frontend.dataOf k (ys.toList.drop iv.numParams)).mapM fun y => do return (← heldIn (← inferType y)).contains c
+
 def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
   let e ← whnfR (noId t.lean)
   let full ← rustType e mirrors
@@ -792,7 +816,10 @@ def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := 
     | [] => ("?", "")
   let kind : Kind := match e.getAppFn.constName? with
     | some ``List => .list | some ``Map => .map | some ``Set => .set | some ``Option => .opt | some ``Prod => .pair | _ => .user
-  return { kind, shape := s, base, args, ctors := t.ctors }
+  let boxed ← match e.getAppFn.constName? with
+    | some c => if kind == .user then pure ((t.ctors.zip (← pointers c)).flatMap fun ((k, fs), bs) => (fs.zip bs).filterMap fun ((f, _), b) => if b then some (k, f) else none) else pure []
+    | none => pure []
+  return { kind, shape := s, base, args, ctors := t.ctors, boxed }
 
 
 /-! ## Host-shaped boundaries (see TSPrint's boundary section) -/
@@ -837,11 +864,11 @@ def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := fa
   let n0 := variantName c.getString! ++ (if host then "" else if mirrors.contains c then "Core" else "")
   let n := if reservedTypes.contains n0 then n0 ++ "_" else n0
   let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"
-  let ctors ← (iv.ctors.zip ti.ctors).mapM fun (cn, (k, fs)) => do
+  let ctors ← (iv.ctors.zip (ti.ctors.zip (← pointers c))).mapM fun (cn, (k, fs), bs) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
-      let ts ← (← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do
+      let ts ← ((← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).zip bs).mapM fun (y, b) => do
         let t ← if host then rustHostType (← inferType y) mirrors else rustType (← inferType y) mirrors
-        return if (← whnf (← inferType y)).isAppOf c then s!"{"::".intercalate arc}<{t}>" else t
+        return if b then s!"{"::".intercalate arc}<{t}>" else t
       let fs := fs.map fun (f, _) => safe f
       distinct s!"{n}.{k}" fs
       return (variantName k, (fs.zip ts).map fun (f, t) => s!"{f}: {t}")

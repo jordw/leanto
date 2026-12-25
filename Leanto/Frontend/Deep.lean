@@ -37,7 +37,9 @@ def says (group : List Fn) (fn : Fn) : MetaM (Option String) := do
   if shallow f then return none
   let short (n : Name) : String := n.eraseMacroScopes.getString!
   if group.length > 1 then
-    return some s!"{quoted ((← group.mapM headOf).map short).eraseDups} call each other as deep as their arguments make them"
+    let names := ((← group.mapM headOf).map short).eraseDups
+    -- (`A.run` and `B.run` have one name here)
+    return some s!"{quoted names} {if names.length == 1 then "calls itself" else "call each other"} as deep as {if names.length == 1 then "its arguments make it" else "their arguments make them"}"
   unless deeper fn.name true fn.code do return none
   let args ← lambdaTelescope fn.lean fun ys b => do
     let names ← ys.toList.mapM fun y => return short (← y.fvarId!.getUserName)

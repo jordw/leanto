@@ -14,8 +14,9 @@ silent() { if grep -rqF -- "$2" "$d/$1" "$d/$1.log"; then fail "$1 says: $2" "$d
 gen Examples.SplitBill ts split & a=$!; gen $F ts ts & b=$!; gen $F rs rs & c=$!; gen $F java java & e=$!; gen Examples.Cart ts cart & f=$!; gen Examples.Raft ts raft & g=$!
 gen $S rs shapes & h=$!; gen $S py shapespy & i=$!
 for p in $a $b $c $e $f $g $h $i; do wait $p; done
-says split 'Not a loop: `split` calls itself as deep as its `people` makes it.'
-says split.log 'note: `split` calls itself as deep as its `people` makes it.'
+# (it calls itself for the rest of the list that it makes)
+silent split 'Not a loop'
+says ts.log 'note: `depth` calls itself as deep as its `a` makes it.'
 says ts 'Not a loop: `depth` calls itself as deep as its `a` makes it.'
 says ts 'Not a loop: what checks `t` of `insert` calls itself as deep as `t` goes.'
 says ts 'a stack overflow is an error.'
@@ -29,7 +30,7 @@ says shapespy 'Not a loop: `weigh` calls itself as deep as its `a` makes it.'
 silent java 'what checks'
 silent cart 'Not a loop'; silent cart 'note: not every'
 silent raft 'Not a loop'
-cp "$d/split.log" "$d/first.log"
-gen Examples.SplitBill ts split
-diff <(grep '^note' "$d/first.log") <(grep '^note' "$d/split.log") || fail "the cache's notes are others" "$d/split.log"
+cp "$d/ts.log" "$d/first.log"
+gen $F ts ts
+diff <(grep '^note' "$d/first.log") <(grep '^note' "$d/ts.log") || fail "the cache's notes are others" "$d/ts.log"
 echo "genout deep: passed"

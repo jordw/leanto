@@ -19,9 +19,9 @@ A type with parameters whose own fields hold no list (`Option`, `Except`, `Leant
 mapped through, its arguments' twins in place of its arguments; one whose own fields do
 gets a twin with the same parameters. Either is converted where it is used,
 constructor by constructor: a conversion of its own would take its arguments' conversions as
-functions. A type with fields of its own type has a twin with such fields, converted by recursion, if it has no parameters;
-one that is made of itself in another way, or is indexed, has no twin; a function that needs one keeps the
-printed conversion, and is refused if it also uses a type that has a twin.
+functions. A type that is made of itself (in its fields, in a list of a field, or with others that are made of it) has such a twin too,
+converted by recursion: with parameters, by functions of its own for each choice of them. One with an index has no twin; a function that
+needs one keeps the printed conversion, and is refused if it also uses a type that has a twin.
 -/
 open Lean Meta Elab Command
 
@@ -55,6 +55,10 @@ structure G where
   types : Array (Name × Name) := #[]
   /-- the Lean commands, in order: a type after the twins its fields name -/
   cmds : Array String := #[]
+  /-- the types whose twins or conversions are being written: these name themselves -/
+  now : List Name := []
+  /-- the recursive types at which there are conversions, and what those are called after `ofCore` -/
+  at_ : Array (String × String) := #[]
 
 abbrev GM := StateRefT G MetaM
 
@@ -83,22 +87,38 @@ def docText (n : Name) : MetaM String := do
   | some d => return s!"/--{d}-/\n"
   | none => return ""
 
+/-- Whether values of a type have others of it inside: conversions of such a type are functions that call themselves. -/
+def recursive (iv : InductiveVal) : Bool := iv.isRec || iv.isNested || iv.all.length > 1
+
 /-- Whether a type with parameters is mapped through (its arguments' twins in its place): it
 is not recursive and none of its own fields hold a list, only its arguments may. -/
 def mapsThrough (c : Name) : MetaM Bool := do
   let some (.inductInfo iv) := (← getEnv).find? c | return false
-  if iv.numParams == 0 || iv.numIndices != 0 || iv.isRec then return false
+  if iv.numParams == 0 || iv.numIndices != 0 || recursive iv then return false
   for cn in iv.ctors do
     let some (.ctorInfo cv) := (← getEnv).find? cn | return false
     let own ← forallTelescope cv.type fun ys _ => ys.anyM fun y => do holdsList (← inferType y)
     if own then return false
   return true
 
+/-- Commands that are one, if each needs the others. -/
+def together (cmds : List String) : String := match cmds with | [c] => c | _ => "mutual\n" ++ "\n".intercalate cmds ++ "\nend"
+
+/-- Whether `t` is converted: it holds a list, or a type that has a twin. (Of types that are made of each other all have one.) -/
+def converted (t : Expr) : GM Bool := do
+  if ← holdsList t then return true
+  let ts := (← get).types
+  let t ← instantiateMVars t
+  return t.getUsedConstants.any fun c => ts.any (·.1 == c)
+
+/-- The name of a type or a conversion, in the commands: those that are being written go by their names alone. -/
+def ref (c n : Name) : GM String := return if (← get).now.contains c then n.toString else nameText n
+
 mutual
 /-- The twin's type for `t`: arrays for lists, twins for types of the user's that hold lists. -/
 partial def hostTy (t : Expr) : GM String := do
   let t ← whnfR (← instantiateMVars t)
-  unless ← holdsList t do return ← tyText t
+  unless ← converted t do return ← tyText t
   let args := t.getAppArgs
   match t.getAppFn.constName? with
   | some ``List | some ``Array => return s!"_root_.Array ({← hostTy args[0]!})"
@@ -106,80 +126,99 @@ partial def hostTy (t : Expr) : GM String := do
   | some ``Prod => return s!"_root_.Prod ({← hostTy args[0]!}) ({← hostTy args[1]!})"
   | some ``Except => return s!"_root_.Except ({← hostTy args[0]!}) ({← hostTy args[1]!})"
   | some c =>
-    if args.isEmpty then return nameText (← twinType c)
+    if args.isEmpty then let tw ← twinType c; return ← ref c tw
     -- with parameters: the type itself (mapped through) or its twin, over the arguments' twins
-    let head ← if ← mapsThrough c then pure c else twinType c
+    let head ← if ← mapsThrough c then pure (nameText c) else do let tw ← twinType c; ref c tw
     let as ← args.toList.mapM fun a => do
       unless (← inferType a).isSort do throwError "host twin: {c} takes a value"
       return s!"({← hostTy a})"
-    return " ".intercalate (nameText head :: as)
+    return " ".intercalate (head :: as)
   | none => throwError "host twin: a type without a name: {t}"
 
-/-- The twin of a type of the user's that holds lists, declared (with its conversions) once. -/
+/-- The twin of a type of the user's that holds lists, declared (with its conversions) once, with those that it is declared with. -/
 partial def twinType (c : Name) : GM Name := do
   if let some (_, n) := (← get).types.find? (·.1 == c) then return n
   let env ← getEnv
   let some (.inductInfo iv) := env.find? c | throwError "host twin: {c} is not a type"
-  if iv.numIndices != 0 || iv.isNested || iv.all.length > 1 || (iv.isRec && iv.numParams != 0) then throwError "host twin: {c} is recursive or indexed"
+  if iv.numIndices != 0 then throwError "host twin: {c} is indexed"
   -- named after the module that declares the type: a model that uses another model's type
   -- names the same twin as that model's own gen (and the printers omit it, as the type)
   let home := ((env.getModuleIdxFor? c).bind fun i => env.header.moduleNames[i.toNat]?).getD (← get).mod
-  let tw := home ++ `host ++ .str .anonymous c.getString!
-  -- its type parameters (types only), and each constructor's fields with their twins' types
-  -- (whose commands come first)
-  let params ← forallBoundedTelescope iv.type iv.numParams fun ps _ => ps.toList.mapM fun p => do
-    unless (← inferType p).isType do throwError "host twin: {c} takes a value"
-    return s!" ({binderText (← p.fvarId!.getUserName)} : Type)"
-  let ctors ← iv.ctors.mapM fun cn => do
-    let some (.ctorInfo cv) := env.find? cn | throwError "host twin: {cn}"
-    let fs ← forallTelescope cv.type fun ys _ => (ys.toList.drop iv.numParams).mapM fun y => do
-      let ty ← inferType y
-      if ty.isConstOf c then return (← y.fvarId!.getUserName, ty, c.getString!)
-      return (← y.fvarId!.getUserName, ty, ← hostTy ty)
-    return (cn, fs)
-  let typeDoc ← docText c
-  let decl ← if isStructure env c then
+  let twinOf (c : Name) : Name := home ++ `host ++ .str .anonymous c.getString!
+  let now := (← get).now
+  -- (a type that isn't made of itself is named once its twin is there, after those of its fields)
+  if recursive iv then modify fun g => { g with types := g.types ++ (iv.all.map fun c => (c, twinOf c)).toArray, now := iv.all ++ now }
+  let decls ← iv.all.mapM fun c => do
+    let some (.inductInfo iv) := env.find? c | throwError "host twin: {c} is not a type"
+    let tw := twinOf c
+    -- its type parameters (types only), and each constructor's fields with their twins' types
+    -- (whose commands come first)
+    let params ← forallBoundedTelescope iv.type iv.numParams fun ps _ => ps.toList.mapM fun p => do
+      unless (← inferType p).isType do throwError "host twin: {c} takes a value"
+      return s!" ({binderText (← p.fvarId!.getUserName)} : Type)"
+    let ctors ← iv.ctors.mapM fun cn => do
+      let some (.ctorInfo cv) := env.find? cn | throwError "host twin: {cn}"
+      let fs ← forallTelescope cv.type fun ys _ => (ys.toList.drop iv.numParams).mapM fun y => do
+        return (← y.fvarId!.getUserName, ← hostTy (← inferType y))
+      return (cn, fs)
+    let typeDoc ← docText c
+    if isStructure env c then
       let [(_, fs)] := ctors | throwError "host twin: {c}"
-      let lines ← fs.mapM fun (x, _, h) => do
+      let lines ← fs.mapM fun (x, h) => do
         let d ← docText (c ++ x)
         return s!"{if d.isEmpty then "" else "  " ++ d}  {binderText x} : {h}"
-      pure (s!"{typeDoc}structure {nameText tw}{String.join params} where\n" ++ "\n".intercalate lines)
+      return s!"{typeDoc}structure {nameText tw}{String.join params} where\n" ++ "\n".intercalate lines
     else
       let lines ← ctors.mapM fun (cn, fs) => do
-        let args := fs.map fun (x, _, h) => s!" ({binderText x} : {h})"
+        let args := fs.map fun (x, h) => s!" ({binderText x} : {h})"
         let d ← docText cn
         return s!"{if d.isEmpty then "" else "  " ++ d}  | {cn.getString!}{String.join args}"
-      pure (s!"{typeDoc}inductive {nameText tw}{String.join params} where\n" ++ "\n".intercalate lines)
-  modify fun g => { g with cmds := g.cmds.push decl }
+      return s!"{typeDoc}inductive {nameText tw}{String.join params} where\n" ++ "\n".intercalate lines
+  modify fun g => { g with cmds := g.cmds.push (together decls), now }
+  if !recursive iv then modify fun g => { g with types := g.types.push (c, twinOf c) }
   -- a twin with parameters is converted where it is used (`conv`): a conversion of its own
   -- would take the arguments' conversions as functions
-  if iv.numParams != 0 then
-    modify fun g => { g with types := g.types.push (c, tw) }
-    return tw
-  -- the conversions, by cases
-  let arms (toHost : Bool) : GM String := do
-    let as ← ctors.mapM fun (cn, fs) => do
-      let xs := (List.range fs.length).map (s!"x{·}")
-      let vals ← (fs.zip xs).mapM fun ((_, ty, _), x) => do
-        if ty.isConstOf c then return s!"({tw}.{if toHost then "ofCore" else "toCore"} {x})"
-        return s!"({← conv toHost ty x})"
-      let (from_, to) := if toHost then (cn, tw ++ .str .anonymous cn.getString!) else (tw ++ .str .anonymous cn.getString!, cn)
-      return s!"  | {nameText from_}{String.join (xs.map (" " ++ ·))} => {nameText to}{String.join (vals.map (" " ++ ·))}"
-    return "\n".intercalate as
-  let ofCore := s!"def {nameText tw}.ofCore (x : {nameText c}) : {nameText tw} :=\n  match x with\n{← arms true}"
-  let toCore := s!"def {nameText tw}.toCore (x : {nameText tw}) : {nameText c} :=\n  match x with\n{← arms false}"
-  modify fun g => { g with types := g.types.push (c, tw), cmds := g.cmds ++ #[ofCore, toCore] }
-  return tw
+  if iv.numParams == 0 then conversions (mkConst c) ""
+  return twinOf c
+
+/-- The conversions of the type `t`, and of those that it is declared with, at `t`'s arguments: `<Twin>.ofCore`, `<Twin>.toCore`, and
+`suffix`. -/
+partial def conversions (t : Expr) (suffix : String) : GM Unit := do
+  let .const c us := t.getAppFn | throwError "host twin: a type without a name: {t}"
+  let some (.inductInfo iv) := (← getEnv).find? c | throwError "host twin: {c}"
+  let args := t.getAppArgs
+  let now := (← get).now
+  if recursive iv then modify fun g => { g with now := iv.all ++ now }
+  for toHost in [true, false] do
+    let defs ← iv.all.mapM fun c => do
+      let t := mkAppN (mkConst c us) args
+      let some (.inductInfo iv) := (← getEnv).find? c | throwError "host twin: {c}"
+      let some (_, tw) := (← get).types.find? (·.1 == c) | throwError "host twin: {c}"
+      let arms ← iv.ctors.mapM fun cn => do
+        let ftys ← fieldsAt cn iv args
+        let xs := (List.range ftys.length).map (s!"x{·}")
+        let vals ← (ftys.zip xs).mapM fun (ty, x) => do return s!"({← conv toHost ty x})"
+        let twn := tw ++ .str .anonymous cn.getString!
+        let (from_, to) := if toHost then (cn, twn) else (twn, cn)
+        return s!"  | {nameText from_}{String.join (xs.map (" " ++ ·))} => {nameText to}{String.join (vals.map (" " ++ ·))}"
+      let there ← if args.isEmpty then pure (nameText tw) else hostTy t
+      let here ← tyText t
+      let (a, b) := if toHost then (here, there) else (there, here)
+      -- (each is of a smaller value: what is in a list, an array, an option or a pair of a field)
+      let ends := if iv.isNested || iv.all.length > 1 then "\ntermination_by sizeOf x\ndecreasing_by all_goals leanto_part_smaller" else ""
+      return s!"def {nameText tw}.{if toHost then "ofCore" else "toCore"}{suffix} (x : {a}) : {b} :=\n  match x with\n{"\n".intercalate arms}{ends}"
+    modify fun g => { g with cmds := g.cmds.push (together defs) }
+  modify fun g => { g with now }
 
 /-- `e` (Lean text) of type `t`, to the twin's type (`toHost`) or back. -/
 partial def conv (toHost : Bool) (t : Expr) (e : String) : GM String := do
   let t ← whnfR (← instantiateMVars t)
-  unless ← holdsList t do return e
+  unless ← converted t do return e
   let args := t.getAppArgs
   match t.getAppFn.constName? with
   | some ``List =>
     let a := args[0]!
-    if ← holdsList a then
+    if ← converted a then
       let f ← conv toHost a "y"
       return if toHost then s!"(({e}).map (fun y => {f})).toArray" else s!"((({e}).toList).map (fun y => {f}))"
     else return if toHost then s!"({e}).toArray" else s!"({e}).toList"
@@ -197,9 +236,23 @@ partial def conv (toHost : Bool) (t : Expr) (e : String) : GM String := do
     let g ← conv toHost args[1]! "y"
     return s!"(match {e} with | .error y => let z := {f}; .error z | .ok y => let z := {g}; .ok z)"
   | some c =>
+    let name := if toHost then "ofCore" else "toCore"
     if args.isEmpty then
       let tw ← twinType c
-      return if toHost then s!"({nameText tw}.ofCore {e})" else s!"({nameText tw}.toCore {e})"
+      return s!"({← ref c tw}.{name} {e})"
+    let some (.inductInfo iv) := (← getEnv).find? c | throwError "host twin: {c}"
+    if recursive iv then
+      -- (Translate.lean refuses such a type, and says so)
+      let now := (← get).now
+      if args.any fun a => a.getUsedConstants.any now.contains then throwError "{c} is inside of a type that it has inside"
+      let tw ← twinType c
+      -- (one for the types that are declared together)
+      let key ← tyText (mkAppN (mkConst iv.all.head! t.getAppFn.constLevels!) args)
+      if let some (_, suffix) := (← get).at_.find? (·.1 == key) then return s!"({← ref c tw}.{name}{suffix} {e})"
+      let suffix := toString ((← get).at_.size + 1)
+      modify fun g => { g with at_ := g.at_.push (key, suffix) }
+      conversions t suffix
+      return s!"({← ref c tw}.{name}{suffix} {e})"
     -- a type with parameters, converted here: each constructor's fields converted, into the
     -- same constructor (mapped through) or the twin's
     let target ← if toHost then hostTy t else tyText t
@@ -207,17 +260,21 @@ partial def conv (toHost : Bool) (t : Expr) (e : String) : GM String := do
       let tw ← twinType c
       pure fun cn => tw ++ .str .anonymous cn.getString!
     let (from_, to) : (Name → Name) × (Name → Name) := if toHost then (id, other) else (other, id)
-    let some (.inductInfo iv) := (← getEnv).find? c | throwError "host twin: {c}"
     let arms ← iv.ctors.mapM fun cn => do
-      let some (.ctorInfo cv) := (← getEnv).find? cn | throwError "host twin: {cn}"
-      let fty ← instantiateForall cv.type (args.extract 0 iv.numParams)
-      let ftys ← forallTelescope fty fun ys _ => ys.toList.mapM fun y => do return ← instantiateMVars (← inferType y)
-      if ftys.any (·.hasFVar) then throwError "host twin: {cn} has a dependent field"
+      let ftys ← fieldsAt cn iv args
       let xs := (List.range ftys.length).map (s!"x{·}")
       let vals ← (ftys.zip xs).mapM fun (ft, x) => do return s!"({← conv toHost ft x})"
       return s!"| {nameText (from_ cn)}{String.join (xs.map (" " ++ ·))} => {nameText (to cn)}{String.join (vals.map (" " ++ ·))}"
     return s!"((match {e} with {" ".intercalate arms}) : {target})"
   | none => throwError "host twin: a type without a name: {t}"
+
+/-- The types of the fields of `cn` where its type has the arguments `args`. -/
+partial def fieldsAt (cn : Name) (iv : InductiveVal) (args : Array Expr) : GM (List Expr) := do
+  let some (.ctorInfo cv) := (← getEnv).find? cn | throwError "host twin: {cn}"
+  let ftys ← forallTelescope (← instantiateForall cv.type (args.extract 0 iv.numParams)) fun ys _ => ys.toList.mapM fun y => do
+    return ← instantiateMVars (← inferType y)
+  if ftys.any (·.hasFVar) then throwError "host twin: {cn} has a dependent field"
+  return ftys
 end
 
 /-- The twin of function `r`, if its signature holds lists: its name and its command. -/

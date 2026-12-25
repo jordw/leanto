@@ -1,22 +1,18 @@
 import Leanto
-/-! Types that are made of themselves inside of others, each in another way: refused by name (tests/genout/refusals.sh). -/
+/-! Types that are refused by name for how they are made of themselves (tests/genout/refusals.sh). What is supported is in
+tests/fixtures/small/Fixtures/NestedTypes.lean and NestedShapes.lean. -/
 namespace Fixtures.RefusedTypes
 
-/-- Through a list. -/
-inductive Category where | leaf (n : Nat) | node (subs : List Category)
-@[leanto] def isLeaf (c : Category) : Bool := match c with | .leaf _ => true | .node _ => false
-/-- In a list of the caller's. -/
-@[leanto] def count (cs : List Category) : Nat := cs.length
+/-- Inside of another type that is made of itself. -/
+inductive Rose (α : Type) where | node (value : α) (kids : List (Rose α))
+inductive Odd where | leaf | odd (r : Rose Odd)
+@[leanto] def isLeaf (o : Odd) : Bool := match o with | .leaf => true | .odd _ => false
+@[leanto] def count (os : List Odd) : Nat := os.length
 
-mutual
-inductive Rule where | always | unless (e : Except_)
-inductive Except_ where | never | when (r : Rule)
-end
-@[leanto] def isAlways (r : Rule) : Bool := match r with | .always => true | .unless _ => false
-
-/-- Through a structure and an option. -/
-inductive Step where | stop | go (next : Option (Nat × Step))
-@[leanto] def stops (s : Step) : Bool := match s with | .stop => true | .go _ => false
+/-- Lean's own `==` for a type inside of a list of itself has no equation. -/
+inductive Tree where | node (kids : List Tree)
+  deriving BEq
+@[leanto] def same (a b : Tree) : Bool := a == b
 
 /-- A field of its own type is none of those: translated. -/
 inductive Chain where | one | more (c : Chain)

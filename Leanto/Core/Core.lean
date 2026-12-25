@@ -285,6 +285,10 @@ theorem V.list?_enc {α} [Enc α] : ∀ xs : List α, V.list? (enc xs) = some (x
   | x :: xs => by
     show (V.list? (enc xs)).map (enc x :: ·) = _
     rw [V.list?_enc xs]; rfl
+/-- The array of a list's elements. -/
+def V.ofList (v : V) : V := .arr ((V.list? v).getD [])
+theorem V.ofList_eq {α} [Enc α] {v : V} {xs : List α} (h : v = enc xs) : V.ofList v = enc (Array.mk xs) := by
+  subst h; rw [V.ofList, V.list?_enc]; rfl
 theorem Op.arrOfList_ok {α} [Enc α] (xs : List α) : Op.arrOfList.run [enc xs] = some (enc xs.toArray) := by
   show (V.list? (enc xs)).map V.arr = _
   rw [V.list?_enc]; rfl

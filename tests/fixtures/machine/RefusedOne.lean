@@ -6,7 +6,7 @@ namespace Fixtures.RefusedOne
 
 @[leanto] def total (xs : List Nat) : Nat := Id.run do
   let mut t := 0
-  for x in xs do t := t + x
+  for _h : x in xs do t := t + x
   return t
 
 end Fixtures.RefusedOne

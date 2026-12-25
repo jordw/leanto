@@ -13,14 +13,12 @@ refused() { # <module> <log>
   [ $rc = 1 ] || fail "$1: exit $rc, not 1" "$2"
 }
 refused $T "$d/types.log" & a=$!; refused $P "$d/proof.log" & b=$!; refused $S "$d/shapes.log" & c=$!; wait $a; wait $b; wait $c
-no="a type made of itself inside of another type is not supported yet: Fixtures.RefusedTypes"
-for f in isLeaf:Category count:Category stops:Step; do says "$d/types.log" "error: Fixtures.RefusedTypes.${f%:*}: $no.${f#*:}"; done
-says "$d/types.log" "error: Fixtures.RefusedTypes.isAlways: $no."
-says "$d/types.log" "2 of 6 functions"
+for f in isLeaf count; do says "$d/types.log" "error: Fixtures.RefusedTypes.$f: a type made of itself inside of another one that is, too, isn't supported yet"; done
+says "$d/types.log" "error: Fixtures.RefusedTypes.same: \`Fixtures.RefusedTypes.instBEqTree.beq\` has no equation in Lean"
+says "$d/types.log" "2 of 5 functions"
 says "$d/proof.log" "error: Fixtures.RefusedProof.share: \`_h : people ≠ 0\` is a proof, and an exported function can't take one"
 says "$d/proof.log" "error: Fixtures.RefusedProof.first: \`h : 0 < xs.length\` is a proof, and an exported function can't take one"
 says "$d/proof.log" "1 of 3 functions"
 says "$d/shapes.log" "a type with an index is not supported yet: Fixtures.RefusedShapes.Vec"
-says "$d/shapes.log" "isTip: its lists can't be converted for the host with a proof. That isn't supported yet for lists inside of a type that has both"
 [ ! -e "$d/out" ] || fail "a refused gen wrote files" "$d/types.log"
 echo "genout refusals: passed"
