@@ -2,22 +2,32 @@
 
 # leanto
 
-leanto compiles functions written in [Lean](https://lean-lang.org) to
-TypeScript, Python, Ruby, Go, Java and Rust, and proves that the generated
-code returns what the Lean function returns.
+**Prove the rules your app depends on.**
 
-It is for small pieces of logic that are expensive to get wrong: how much to
-refund, how to split a bill, who can approve a transfer. You write the
-function in Lean, prove what you need to know about it, and call the generated
-code from your application. You need Lean to build, not to run.
+Three people split $100, and someone has to pay the odd cent. A customer
+changes plans in the middle of the month. A payment provider times out halfway
+through a refund. The code for each is short, and what goes wrong is the case
+that nobody thought to test.
 
-[Guide](docs/guide.md) · [Demos](https://jordw.github.io/leanto/) · [Changelog](CHANGELOG.md)
+With leanto you write a rule like that as a function in
+[Lean](https://lean-lang.org), say what must always be true of it, and prove it
+for every input. leanto turns the function into TypeScript, Python, Ruby, Go,
+Java or Rust, and proves that the generated code returns what the Lean function
+returns. Your application calls it like any other code. You need Lean to build,
+not to run.
 
-## Example
+[Get started](#add-it-to-your-project) · [Guide](docs/guide.md) · [Demos](https://jordw.github.io/leanto/) · [Changelog](CHANGELOG.md)
 
-[This function](Examples/SplitBill.lean) splits a bill between people.
-The theorem says that the shares add up to the bill, for any amount and any
-number of people above zero.
+To see generated code run without installing anything, try the demos:
+[disconnect a Raft leader](https://jordw.github.io/leanto/raft.html), [change a subscription
+mid-month](https://jordw.github.io/leanto/billing.html) or [replay a bug that the checker
+found](https://jordw.github.io/leanto/verification.html).
+
+## Split a bill
+
+[This function](Examples/SplitBill.lean) splits a bill between people. A test
+would try a few bills. The theorem says that the shares add up to the bill for
+any amount and any number of people above zero.
 
 ```lean
 @[leanto] def split (cents people : Nat) : List Nat :=
@@ -38,7 +48,15 @@ theorem split_sum (cents others : Nat) :
 ```
 
 `@[leanto]` marks a function to export. `leanto gen` writes it in the
-languages you ask for:
+languages you ask for, and your application calls `split`:
+
+```ts
+split(10000n, 3n) // [3333n, 3333n, 3334n]
+```
+
+The rest of the file is what makes that work. The recursion became a loop, so a
+large number of people doesn't overflow the stack, and `split` refuses
+arguments that aren't whole numbers from zero up.
 
 <details open>
 <summary>TypeScript</summary>
@@ -268,66 +286,107 @@ Numbers have arbitrary precision, as they do in Lean. The function works on a
 linked list inside and returns an ordinary array or list; that conversion is
 proved too.
 
-## What is proved
+### Adding up isn't enough
 
-For every exported function, `leanto gen` builds a proof that the code in the
-file computes the same result as the Lean function, and Lean's kernel checks
-it. If any function can't be translated or proved, gen says where and why, and
-writes nothing.
+Charge one person the whole $100 and the others nothing, and the shares still
+add up. `split_sum` is true of that function too, so it can't be all that you
+ask for. A second theorem says that the split is fair:
 
-None of this says that your function does what you wanted. For that you state
-properties and prove them, like `split_sum` above. If you pass your
-specifications and proofs to gen with `--proofs`, the comment above each
-generated function lists what has been proved about it.
+```lean
+/-- No two shares differ by more than a cent. -/
+theorem split_even (cents people : Nat) :
+    ∀ a ∈ split cents people, ∀ b ∈ split cents people, a ≤ b + 1
+```
 
-## How it can be proved
+[Bill.lean](demo/Bill.lean) has its proof, and the unfair split that passes the
+first theorem. A proof covers what the theorem says and nothing else, so the
+theorems are what to review most carefully.
 
-Proving things about all of Go or Python would be impractical. leanto doesn't have
-to, because it only ever writes a small part of each language.
+## Find the sequence that breaks it
 
-Your function is first translated into a small intermediate language: calls,
-branches, loops, records, lists, and about 40 operations on numbers, strings and
-arrays. All six languages share it. In each of them an operation is either a
-built-in operator or a function in the runtime that gen writes next to your
-code, and it is proved, once per language, to give the answer Lean gives. For
-the runtime, that proof is about the file gen writes, not about a copy of it.
+A correct function can still be called at the wrong time. Three friends split
+$100. Ana pays, Ben leaves without paying, and the app splits the whole bill
+again between the two people still there:
 
-That leaves two things to prove about your function: that the intermediate
-program computes what the Lean function does, and that the text of the file is
-that program.
+```text
+Ana pays    $33.33   $33.33 collected
+Ben leaves
+Cy pays     $50.00   $83.33 collected
+```
 
-What you trust is a description, about a thousand lines of Lean per language, of
-what the code leanto writes, and its runtime, mean when they run. We test it by running
-random programs in the real language and comparing the results with Lean's. The
-guide lists [everything you have to trust](docs/guide.md#what-is-trusted).
+Everyone has paid, and the bill is $16.67 short. `split` did nothing wrong.
 
-## What you can compile
+`leanto check` found this. You describe your logic as a state machine: where it
+starts, what can happen, and what must always hold. leanto then tries every
+sequence of the inputs you list, and prints the shortest one that breaks a rule.
+The fix is to split what is left to pay, and the same check passes with it.
+
+This is a check, not a proof for every bill: it covers one table of three
+people and $100. The step function that it runs can be the one you compile.
+[The guide](docs/guide.md#state-machines) explains how to write a machine.
+
+## Workflows that call other services
+
+A refund has to read a database, call a payment provider and send an email.
+Generated code does none of that itself. [The refund
+workflow](apps/refund/Refund/Workflow.lean) returns the next request for your
+application to carry out, with the state to go on from, and your application
+passes the answer back. Here the provider fails twice:
+
+```text
+load payment pay_1
+refund $25.00, key re_1      unavailable
+wait 1 s
+refund $25.00, key re_1      unavailable
+wait 2 s
+refund $25.00, key re_1      accepted
+record the refund
+email the customer
+```
+
+After a timeout you can't tell whether the refund went through, so a retry has
+to be safe. [Two things are proved](apps/refund/Specs/Refund.lean), whatever the
+services answer and in whatever order:
+
+- every call to the provider has the same payment, amount and idempotency key;
+- there are at most three calls.
+
+That the customer is refunded only once also depends on the provider, which has
+to honor the key, and on your application, which has to carry out the requests
+as given and take refunds of the same payment one at a time. The code that does
+this is [about 70 lines of TypeScript](apps/refund/host/ts/refunds.ts), with
+versions in [Python](apps/refund/host/py/refunds.py) and
+[Ruby](apps/refund/host/rb/refund_jobs.rb).
+
+## Examples
+
+| Example | What is proved | Demo |
+| --- | --- | --- |
+| [Subscription billing](apps/billing/) | [Refunds never exceed what was paid, and part of a billing period never costs more than all of it](apps/billing/Specs/Billing.lean) | [Try it](https://jordw.github.io/leanto/billing.html) |
+| [Refund workflow](apps/refund/) | [Retries repeat the same request, at most three times](apps/refund/Specs/Refund.lean) | |
+| [Consent for AI agents](Examples/Consent.lean) | [A model's claim that the user agreed never counts as consent](proposals/Consent.lean) (a proposed specification) | |
+| [Feature flags](Examples/FeatureFlags.lean) | [Raising a rollout's percentage never takes the feature away from anyone](Specs/FeatureFlags.lean) | [Try it](https://jordw.github.io/leanto/flags.html) |
+| [Money](Examples/Money.lean) | [Every formatted amount parses back to the same amount](Specs/Money.lean) | [Try it](https://jordw.github.io/leanto/money.html) |
+| [Card numbers and IBANs](Examples/Validators.lean) | [Changing one digit of a valid card number makes it invalid](Specs/Validators.lean) | [Try it](https://jordw.github.io/leanto/validators.html) |
+| [Semantic versions](Examples/Semver.lean) | [Comparing versions gives a consistent order](Specs/Semver.lean) | [Try it](https://jordw.github.io/leanto/semver.html) |
+| [Replicated set](Examples/ORSet.lean) | [Replicas can merge in any order and get the same set](Specs/ORSet.lean) | [Try it](https://jordw.github.io/leanto/orset.html) |
+| [Raft](Examples/Raft.lean) | [At most one leader is elected in a term, if nodes keep their term, vote and log when they restart](Specs/Raft.lean) | [Try it](https://jordw.github.io/leanto/raft.html) |
+| [Paxos](Examples/Paxos.lean) | [No two nodes choose different values](Specs/Paxos.lean) | [Try it](https://jordw.github.io/leanto/paxos.html) |
+
+## What you can write
 
 Functions that take values and return values: arithmetic, strings, lists,
 options, and your own structures and enums. Use recursion, a fold or a `for`
 loop, and [`Leanto.Map` and `Leanto.Set`](Leanto/Core/Lib.lean) for
 collections. A type can be made of itself, such as a rule made of rules or a
-folder with a list of folders.
+folder with a list of folders. There is no `Float`, and an exported function
+can't be generic. [The guide](docs/guide.md#write-the-rules) has the rest of
+the limits. They apply to the code you generate; your proofs can use all of
+Lean.
 
 I/O, concurrency and authentication stay in your application, with its tests.
 leanto can prove that a refund never exceeds the balance it was given, but not
 that two requests didn't read the same balance.
-
-[Billing](apps/billing/) and [refunds](apps/refund/) are complete examples, and
-[Paxos](Examples/Paxos.lean) is a larger one.
-
-## Try it
-
-With Docker running, from a checkout of this repository:
-
-```sh
-bin/dev --dev lake build -q Examples.SplitBill leanto
-bin/dev --dev lake env ../.lake/build/bin/leanto gen Examples.SplitBill --to ts --out ../.lake/readme/ts
-```
-
-The first command also builds the development image. The second writes
-`.lake/readme/ts/Examples/SplitBill.ts`. For another language, change `--to` to
-`py`, `rb`, `go`, `java` or `rs`, and `--out` to another directory.
 
 ## Add it to your project
 
@@ -346,33 +405,98 @@ sh /path/to/leanto/init.sh --leanto-path /path/to/leanto
 [The script](init.sh) creates a Lean project in `logic/` and adds commands to
 check the proofs and generate the code: `npm run logic:check` and
 `npm run logic:gen` in a TypeScript project, `bin/logic check` and
-`bin/logic gen` in others. It also adds instructions for coding agents. The
-generated code needs no package. [The guide](docs/guide.md#set-up-leanto-init)
-has the details.
+`bin/logic gen` in others. It also adds instructions for coding agents.
+[The guide](docs/guide.md#set-up-leanto-init) has the details.
 
-## Checking state machines
+### Or try it first
 
-Some bugs only show up after several steps. If you describe your logic as a
-state machine, `leanto check` tries every sequence of the inputs you list and
-prints the shortest one that breaks a rule. Here each request uses two credits
-and the limit is five:
+With Docker running, from a checkout of this repository:
 
-```text
-  Initial state  "0"
-  Input "add2"   "2"
-  Input "add2"   "4"
-  Input "add2"   "6"  ← invariant violated
+```sh
+bin/dev --dev lake build -q Examples.SplitBill leanto
+bin/dev --dev lake env ../.lake/build/bin/leanto gen Examples.SplitBill --to ts --out ../.lake/readme/ts
 ```
 
-The step function it checks can be the one you compile. Unlike a proof, a check
-covers only the inputs and bounds you give it.
-[The guide](docs/guide.md#state-machines) explains how to write a machine.
+The first command also builds the development image. The second writes
+`.lake/readme/ts/Examples/SplitBill.ts`. For another language, change `--to` to
+`py`, `rb`, `go`, `java` or `rs`, and `--out` to another directory.
+
+## Who writes what
+
+The specifications say what your application promises, so a person should own
+them. They are short, and separate from the code and the proofs. `leanto gen`
+with `--proofs` lists them above each generated function and says whether they
+are proved.
+
+Proofs are more work to write than to check, because Lean does the checking.
+That makes them a reasonable job for a coding agent. The instructions that
+`init.sh` adds tell agents to write new specifications as proposals, to change
+approved ones only if you say so, and to take expected test values from Lean.
+[`leanto schema diff`](docs/guide.md#models)
+compares two versions of a model's interface, and fails if a guarantee is no
+longer proved or a change would break the code that calls it. But nothing stops
+an agent from weakening a specification and proving the weaker one, so review
+changes to specifications yourself.
+
+## Languages
+
+| | Needs | Tested with |
+| --- | --- | --- |
+| TypeScript | | TypeScript 5.9 (strict), Node 24 |
+| Python | 3.12 or later | Python 3.12, mypy `--strict`, pyright |
+| Ruby | | Ruby 3.4, with RBS signatures |
+| Go | 1.24 or later | Go 1.27, `go vet` |
+| Java | 21 or later | JDK 25, `-Xlint:all -Werror` |
+| Rust | edition 2024; `num-bigint`, `num-integer`, `num-traits` | Rust 1.99, Clippy |
+
+The runtime that generated code calls is written next to it, so there is no
+leanto package to install.
+
+## What if leanto has a bug?
+
+For every exported function, `leanto gen` builds a proof that the code in the
+file computes the same result as the Lean function, and Lean's kernel checks
+it. If any function can't be translated or proved, gen says where and why, and
+writes nothing. A bug in the translation then gives you an error, not wrong
+code, unless it is in one of the parts that you still have to trust.
+
+**How the proof is possible.** Proving things about all of Go or Python would
+be impractical, but leanto only writes a small part of each language. Your
+function is first translated into a small language of calls, branches, loops,
+records, lists, and about 40 operations on numbers, strings and arrays. In each
+target language an operation is either built in or a function in the runtime
+that gen writes next to your code, and it is proved, once per language, to give
+Lean's answer. That leaves two proofs for your function: that the small program
+computes what the Lean does, and that the text of the file is that program. For
+the second, gen reads back the text that it is about to write.
+
+**Check it again.** `leanto verify` makes the proofs again and compares every
+generated file with what was proved, to the byte. With `--independent`, two
+other proof checkers, con-ron and nanoda, which share no code with Lean's
+kernel, have to accept them too.
+
+**How we test that.** We make mistakes on purpose.
+[One test](tests/fixtures/small/Reject.lean) swaps the two branches of an `if`
+in the translated program, and the proof has to fail.
+[Others](tests/fixtures/small/MutantsGo.lean) change one word at a time in the
+generated text, and the change has to be refused.
+
+**What you still trust.** Lean's kernel, the program that reads the text back,
+and a description, about a thousand lines of Lean per language, of what the
+generated code means when it runs. We test the descriptions by running random
+programs in the real language and comparing the results with Lean's. This can
+fail: up to 0.11.1, a type of your own named `Pair` could be mistaken for Lean's
+built-in pair, and the generated code gave wrong answers with its proofs
+checked. 0.12.0 [refuses it](CHANGELOG.md#0120---2026-12-25). The guide lists
+[everything you have to trust](docs/guide.md#what-is-trusted).
+
+If generated code ever gives a different answer from Lean, please report it
+with the "Wrong output" issue template.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). If generated code ever gives a different
-answer from Lean, please report it with the "Wrong output" issue template.
-Report security issues as [SECURITY.md](SECURITY.md) describes.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as
+[SECURITY.md](SECURITY.md) describes.
 
 ## License
 

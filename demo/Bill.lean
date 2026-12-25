@@ -1,8 +1,8 @@
 import Examples.SplitBill
 
-/-! The homepage's bill (demo/index.html): why "the shares add up" is not
+/-! README.md's bill: why "the shares add up" is not
 enough, and a bug that needs three steps, found by the checker. demo/record
-writes the output; demo/build fails if the page has nothing to show. -/
+writes the output; demo/check fails if README.md shows anything else. -/
 
 namespace Demo.Bill
 open Examples.SplitBill

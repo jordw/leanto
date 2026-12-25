@@ -1,141 +1,34 @@
-<title>leanto · Verified code generation from Lean</title>
-<meta name="description" content="leanto compiles Lean functions to TypeScript, Rust, Python, Ruby, Java and Go, and proves each translation against a formal model of the target language.">
+<title>leanto · Prove the rules your app depends on</title>
+<meta name="description" content="Write a rule in Lean and prove what must always be true of it. leanto turns it into TypeScript, Rust, Python, Ruby, Java or Go, and proves that the code gives the same answers.">
 <style>/*HOME*/</style>
 <header>
   <a class="brand" href="index.html"><!--LOGO-->leanto</a>
-  <nav aria-label="Main"><a href="#trust">How it works</a><a href="#explore">Demos</a><a class="opt" href="https://github.com/jordw/leanto/blob/main/docs/guide.md">Guide</a><a href="https://github.com/jordw/leanto">GitHub</a></nav>
+  <nav aria-label="Main"><a href="#demos">Demos</a><a class="opt" href="https://github.com/jordw/leanto/blob/main/docs/guide.md">Guide</a><a href="https://github.com/jordw/leanto">GitHub</a></nav>
 </header>
 <main>
   <div class="camp"><div>
     <div class="text">
-      <h1>Verified code generation from Lean</h1>
-      <p>Use Lean for the logic you can’t afford to get wrong, and prove what it must do. leanto turns it into TypeScript, Rust, Python, Ruby, Java or Go that your application can call, and proves each translation correct against a model of that language.</p>
+      <h1>Prove the rules your app depends on</h1>
+      <p>Write a rule in Lean and prove what must always be true of it. leanto turns it into TypeScript, Python, Ruby, Go, Java or Rust, and proves that the code gives the same answers.</p>
+      <p class="links"><a href="#demos">Try the demos</a><a href="https://github.com/jordw/leanto#readme">How it works</a><a href="https://github.com/jordw/leanto#add-it-to-your-project">Get started</a></p>
     </div>
     <!--CAMP-->
   </div></div>
 
-  <section id="compiler">
-    <h2>Example: split a bill</h2>
-    <p style="max-width:68ch">$100 split three ways isn’t $33.33 each: that adds up to $99.99. This function gives two people $33.33 and one $33.34. The theorem under it proves that the shares always add up to the bill, for any amount and any number of people from one up. leanto turns the function into code for your language.</p>
-    <div class="panes">
-      <div>
-        <div class="bar"><span>You write</span><a href="https://github.com/jordw/leanto/blob/main/Examples/SplitBill.lean">Examples/SplitBill.lean</a></div>
-        <pre>/*SRC:Examples/SplitBill.lean::^@\[leanto\] def split::share\) others$*/
-
-/*SRC:Examples/SplitBill.lean::^/-- The shares always::Nat\.div_le_self*/</pre>
-      </div>
-      <div>
-        <div class="bar"><span>leanto writes</span><div id="languages" role="group" aria-label="Generated language"><!--LANGS--></div></div>
-        <!--SAMPLES-->
-      </div>
-    </div>
-  </section>
-
-  <section id="specifications">
-    <div class="pair">
-      <div>
-        <h2>Adding up isn’t enough</h2>
-        <p>Charge one person the whole $100 and everyone else nothing, and the shares still add up. A proof covers only what the theorem says.</p>
-        <p>So the bill needs a second theorem: no two shares differ by more than a cent. <a href="https://github.com/jordw/leanto/blob/main/demo/Bill.lean">Read the full proof</a>.</p>
-      </div>
-      <pre>/*SRC:demo/Bill.lean::^/-- One person pays::simp \[onePays\]*/
-
-/*SRC:demo/Bill.lean::^/-- No two shares::a ≤ b \+ 1*/</pre>
-    </div>
-    <div class="pair step">
-      <div>
-        <h2>Then someone leaves</h2>
-        <p>Three friends are splitting the $100. Ana pays, Ben leaves without paying, and the app splits the whole bill again between the two people still there. Cy pays half, and the restaurant is <!--SHORT--> short.</p>
-        <p><code>leanto check</code> found this by trying every order in which three people can pay or leave. It’s the shortest one that goes wrong. The fix is to split what’s left to pay, not the whole bill.</p>
-      </div>
-      <div class="said"><pre class="plain"><!--BILLBAD--></pre><p><span class="fail">✗ Everyone has paid, and the bill is <!--SHORT--> short</span></p>
-        <pre class="plain" style="margin-top:22px"><!--BILLGOOD--></pre><p><span class="pass">✓ Fixed: the bill is covered</span> · <a href="https://github.com/jordw/leanto/blob/main/demo/Bill.lean">Read the model</a></p></div>
-    </div>
-    <p style="margin-top:30px">More to try: <a href="verification.html#rollout">a feature rollout</a>, <a href="verification.html#discount">a discount</a> and <a href="verification.html#quota">a credit limit</a>.</p>
-  </section>
-
-  <section id="trust">
-    <h2>Why you can trust the generated code</h2>
-    <p style="max-width:68ch">leanto could have a bug like any other program, so you don’t have to take its word for it. It gets from your function to a source file in three steps, and each one has to show that the answers stay the same. If any step can’t, you get an error and no file.</p>
-    <!--BEAM-->
-    <ol class="stages">
-      <li><strong>1. Simplify</strong>leanto rewrites your function in a <a href="https://github.com/jordw/leanto/blob/main/Leanto/Core/Core.lean">much smaller language</a>. It also writes a proof that both versions always give the same answer, and Lean checks that proof.<em>Proved for every function</em></li>
-      <li><strong>2. Translate</strong>The small version becomes loops, objects and numbers as your language has them. We proved once that this step never changes an answer, whatever the function, based on <a href="https://github.com/jordw/leanto/blob/main/Leanto/Verification/JS.lean">a description of each language</a>.<em>Proved once, for all functions</em></li>
-      <li><strong>3. Write the file</strong>leanto turns the result into text, reads the text back, and proves that it is the program from step 2. The proof is about the function your application calls, and the small library that ships with it is proved from its own file too.<em>Proved for every function</em></li>
-      <li><strong>What you get</strong>An ordinary source file that your application calls like any other code.</li>
-    </ol>
-    <p style="max-width:68ch;margin-top:30px">We also make sure that mistakes get caught, by making them on purpose. <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/Reject.lean">One test</a> swaps the two branches of an <code>if</code> during step 1, and the proof has to fail. <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/MutantsGo.lean">Another</a> changes one word of the text in step 3, thousands of times over, and step 3 has to refuse every change that matters.</p>
-  </section>
-
-  <section class="pair" id="limits">
-    <div>
-      <h2>What isn’t proved</h2>
-      <p>Three things could still give you a wrong answer. <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">The guide</a> has the details.</p>
-    </div>
-    <ul class="unproved">
-      <li><strong>Bad input.</strong> The proofs are about arguments of the right types. The generated functions refuse any others, which we test but don’t prove. Whether a value makes sense, such as an amount within a limit, is for your code to check.</li>
-      <li><strong>A language that doesn’t work the way we think.</strong> Lean can’t run JavaScript, so the proofs use <a href="https://github.com/jordw/leanto/blob/main/Leanto/Backend/TypeScript/HostTS.lean">our description of it</a>. To test each description, we run random programs in the real language and compare the answers.</li>
-      <li><strong>A bug in leanto’s own code.</strong> The parser that reads the file back relies on tests, and so do our descriptions of what the small library that ships with your code uses, such as Rust’s big integers.</li>
-    </ul>
-  </section>
-
-  <section id="subset">
-    <h2>It works for pure functions</h2>
-    <p style="max-width:68ch">A pure function takes values, returns a value and does nothing else: a pricing rule, a permission check, a parser, one step of a state machine. It can use numbers, strings, lists, options and your own types. These are the main limits:</p>
-    <div class="pair" style="margin-top:4px">
-      <table>
-        <thead><tr><th>Instead of</th><th>Use</th></tr></thead>
-        <tbody>
-          <tr><td>A <code>for</code> loop</td><td>A fold or recursion</td></tr>
-          <tr><td><code>Float</code></td><td>Whole numbers, such as cents</td></tr>
-          <tr><td><code>HashMap</code>, <code>HashSet</code></td><td><code>Leanto.Map</code>, <code>Leanto.Set</code></td></tr>
-          <tr><td>A database or clock</td><td>Your application, which passes the value in</td></tr>
-          <tr><td>A generic export</td><td>One function for each type</td></tr>
-          <tr><td>A type with a list of itself</td><td>Fields of the type itself: <code>and (a b : Rule)</code></td></tr>
-        </tbody>
-      </table>
-      <div style="margin-top:26px">
-        <p style="margin-top:0">If you use something leanto can’t translate, it writes no code and tells you where the problem is:</p>
-        <pre class="plain" style="margin-top:14px">/*SRC:docs/guide.md::^Logic\.lean:12::^leanto: Logic: 4 of 5*/</pre>
-        <p>These limits apply only to code you want translated. Your proofs can use all of Lean.</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="explore">
+  <section id="demos">
     <h2>Demos</h2>
-    <p>Each one runs generated TypeScript in your browser.</p>
+    <p>They run in your browser, on TypeScript that leanto generated from Lean. The credit limit and the discount show what Lean found when the site was built.</p>
     <table class="demos">
       <thead><tr><th>Demo</th><th>Try</th><th>What is proved, and what isn’t</th></tr></thead>
-      <tbody><!--DEMOS--></tbody>
+      <!--DEMOS-->
     </table>
-  </section>
-
-  <section class="pair" id="start">
-    <div>
-      <h2>Set up a project</h2>
-      <p>From a local checkout of leanto, run these beside your <code>package.json</code>. <code>init.sh</code> offers to install Lean if you don’t have it. The <a href="https://github.com/jordw/leanto#using-it-in-your-own-project">README</a> covers the release installer and the other languages.</p>
-    </div>
-    <div>
-      <pre>sh /path/to/leanto/init.sh --leanto-path /path/to/leanto --lang ts
-npm run logic:gen</pre>
-      <p>Lean sources go in <code>logic/Logic/</code> and TypeScript in <code>src/logic/</code>.</p>
-    </div>
   </section>
 </main>
 <footer><span>leanto /*VERSION*/, Lean /*LEAN*/</span><a href="https://github.com/jordw/leanto">Source on GitHub</a></footer>
 <script>
 (() => {
-  const el = id => document.getElementById(id);
   for (const id of ["quota", "rollout", "discount"]) {
     if (window.location.hash === "#" + id) window.location.replace("verification.html#" + id);
   }
-  const targets = Array.from(document.querySelectorAll("#languages button"));
-  targets.forEach((button, i) => button.addEventListener("click", () => {
-    targets.forEach((target, j) => {
-      target.setAttribute("aria-pressed", String(i === j));
-      el("sample"+j).hidden = i !== j;
-    });
-  }));
 })();
 </script>

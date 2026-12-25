@@ -48,33 +48,15 @@ gen = root / ".lake/pagesgen"
 trace, guarded, verdict = map(json.loads, (gen / "quota.jsonl").read_text().splitlines())
 steps = trace["steps"]
 assert len(steps) == len(guarded) and guarded[-1] == guarded[-2]
-# The front page's bill: what the checker found, and the same events after the fix
-def bill_trace(line):
-    rows = json.loads(line)
-    assert [r["event"] for r in rows] == ["pay", "leave", "pay"], "demo/index.html tells this story: reword it if the trace changes"
-    usd = lambda c: f"${c / 100:.2f}"
-    return "\n".join(f"{who + ' pays':<12}{usd(r['share']):<9}{usd(r['paid'])} collected" if r["event"] == "pay" else f"{who} leaves"
-                     for who, r in zip(["Ana", "Ben", "Cy"], rows)), usd(10000 - rows[-1]["paid"])
-(bill_bad, short), (bill_good, left) = map(bill_trace, (gen / "bill.jsonl").read_text().splitlines())
-assert left == "$0.00"
-# The front page's example in each language: from its first function to the end of what leanto wrote
-def sample(path, start, end):
-    text = next((gen / "split").glob(path)).read_text()
-    m = re.search(rf"^[ ]*{start}.*?{end}", text, re.S | re.M)
-    assert m, f"split/{path}: no {start!r} … {end!r}"
-    return textwrap.dedent(m.group(0)).strip("\n")
-samples = [("TypeScript", sample("ts/**/SplitBill.ts", "function List_reverse", r"\Z")), ("Python", sample("py/**/split_bill.py", "def _list_reverse", r"\Z")),
-           ("Ruby", sample("rb/**/split_bill.rb", "# Split", r"def split_host[^\n]*")), ("Go", sample("go/**/splitbill.go", "func listReverse", r"\Z")),
-           ("Java", sample("java/**/SplitBill.java", r"private static Rt.List<BigInteger> listReverse", r"\n(?=\}\s*\Z)")), ("Rust", sample("rs/**/split_bill.rs", "fn list_reverse", r"\Z"))]
 claims = {
     "billing": "Refunds stay within payments. The app still has to authenticate the customer and serialize concurrent requests.",
     "raft": "At most one leader per term, assuming restarts preserve the term, vote and log. A partition can still prevent progress.",
     "paxos": "No two nodes choose different values. Dropping every message can still prevent a decision.",
-    "orset": "Merge is associative, commutative and idempotent. A concurrent add wins over a remove when the add has a fresh tag.",
+    "orset": "Replicas can merge in any order and end up with the same set. A concurrent add wins over a remove when the add has a fresh tag.",
     "flags": "Raising the percentage preserves access for the same flag and user. Changing the hash function can still move users.",
     "money": "Parsing a formatted amount recovers the original value. Your application chooses the currency and scale.",
     "validators": "Luhn catches every single-digit substitution. A valid check digit cannot tell you whether an account exists.",
-    "semver": "Version comparison is a total preorder. Version order alone cannot establish API compatibility.",
+    "semver": "Comparing versions gives a consistent order. That order alone cannot establish API compatibility.",
 }
 TRY = {
     "billing": "See what an upgrade costs mid-month.",
@@ -86,8 +68,17 @@ TRY = {
     "validators": "Change one digit in a card number or IBAN.",
     "semver": "Check which releases match an npm range.",
 }
-demos = "".join(f'<tr><td><a href="{n}.html">{t}</a></td><td>{TRY[n]}</td><td>{claims[n]}</td></tr>'
-                for n, t in PAGES[1:] if n in claims)
+# The homepage's table: what to try on each page, and what is proved, in groups
+VERIFICATION = [("quota", "A credit limit", "Replay the requests that go over it.", "The checker found the shortest run that breaks the limit. It only tried requests of two credits."),
+                ("rollout", "A feature rollout", "Raise the percentage and watch who gets in.", "Nobody loses the feature when the percentage goes up."),
+                ("discount", "A discount", "Add rules until only the right function passes.", "Lean checked which functions pass each rule. A proved rule can still say too little.")]
+GROUPS = [("Business rules", ["billing", "flags", "money"]), ("Formats", ["validators", "semver"]), ("Distributed systems", ["raft", "paxos", "orset"])]
+assert sorted(n for _, ns in GROUPS for n in ns) == sorted(claims), "a demo is in no group"
+def group(title, rows):
+    return (f'<tbody><tr><th colspan="3" scope="rowgroup">{title}</th></tr>'
+            + "".join(f'<tr><td><a href="{href}">{name}</a></td><td>{what}</td><td>{claim}</td></tr>' for href, name, what, claim in rows) + "</tbody>")
+demos = group("Start here: what a proof or a check tells you", [(f"verification.html#{i}", *r) for i, *r in VERIFICATION]) + "".join(
+    group(title, [(f"{n}.html", dict(PAGES)[n], TRY[n], claims[n]) for n in ns]) for title, ns in GROUPS)
 # The mark, from docs/, so the site and the README cannot differ: small in the
 # navigation and as the favicon, full size (its own ground line left out: the
 # page draws one across) in the homepage's camp.
@@ -100,18 +91,6 @@ assert n == 1, "docs/logo.svg: expected one ground line"
 camp = camp.replace('viewBox="0 0 256 256"', 'viewBox="4 22 250 208"').replace(' width="256" height="256"', "")
 import urllib.parse
 icon = '<link rel="icon" href="data:image/svg+xml,' + urllib.parse.quote((root / "docs/logo-small.svg").read_text()) + '">\n'
-# The proof path: a roof beam over four posts, sloping as the mark's does.
-def beam():
-    xs, y = [24, 311, 598, 885], lambda x: 34 + x * .075
-    posts = "".join(f'<line x1="{x}" y1="{y(x):.0f}" x2="{x}" y2="190" stroke="#8b5e34" stroke-width="16"/>' for x in xs)
-    end = xs[3] + 22
-    solid = f'<line x1="18" y1="{y(18):.0f}" x2="{end}" y2="{y(end):.0f}" stroke="#d08a45" stroke-width="34"/>'
-    def label(a, b, text, fill, up):
-        x = (a + b) / 2
-        return f'<text x="{x:.0f}" y="{y(x) + up:.0f}" text-anchor="middle" fill="{fill}" transform="rotate(4.29 {x:.0f} {y(x):.0f})">{text}</text>'
-    return ('<svg class="beam" viewBox="0 0 1120 204" role="img" aria-label="Step 1, simplify, is proved for every function. Step 2, translate, is proved once for all functions. Step 3, write the file, is proved for every function." stroke-linecap="round">'
-            + posts + solid + '<g stroke="none">' + label(xs[0], xs[1], "Proved for every function", "#1c1108", 6)
-            + label(xs[1], xs[2], "Proved once, for all functions", "#1c1108", 6) + label(xs[2], xs[3], "Proved for every function", "#1c1108", 6) + "</g></svg>")
 KEYWORDS = ("const theorem partial def structure inductive where match with induction unless do throwError export interface readonly function while if else "
             "return true false class self raise while is None not or and end private loop let mut pub struct fn func type for range public static "
             "record new throw nil null").split()
@@ -154,17 +133,15 @@ def code(current):
             f'<div class="rule"><div class="bar"><span><strong>✓ Proved</strong> {rule}</span>{link(spec)}</div><pre>/*SRC:{spec}::{stmt}*/</pre></div></section>')
 
 def source(m):
-    # /*SRC:path*/, /*SRC:path:a-b*/ (lines a..b) or /*SRC:path::START::END*/
+    # /*SRC:path*/ or /*SRC:path::START::END*/
     # (from the first line matching the regex START through the first match of
     # END after it, in the text from START on, with ^ and $ at each line): the file itself, escaped, so an excerpt on
     # the site is always what is in the repo or in the generated code. A
     # pattern that matches nothing fails the build, so an excerpt cannot
-    # silently drift off what it shows (line numbers were exactly that).
-    path, rng, start, end = m.group(1), m.group(2), m.group(3), m.group(4)
+    # silently drift off what it shows (as line numbers would).
+    path, start, end = m.groups()
     lines = (root / path).read_text().splitlines()
-    if rng:
-        a, b = map(int, rng.split("-")); lines = lines[a - 1:b]
-    elif start:
+    if start:
         i = next((k for k, l in enumerate(lines) if re.search(start, l)), None)
         assert i is not None, f"{path}: no line matches {start!r}"
         rest = "\n".join(lines[i:])
@@ -179,24 +156,17 @@ for name, _ in PAGES:
     src = demo / ("index.html" if name == "index" else f"{name}/page.html")
     page = src.read_text()
     if name in CODE: page = page.replace("<!--CODE-->", code(name))
-    page = re.sub(r"/\*SRC:([^:*]+)(?::(\d+-\d+)|::([^*]+?)::([^*]+?))?\*/", source, page)
+    page = re.sub(r"/\*SRC:([^:*]+)(?:::([^*]+?)::([^*]+?))?\*/", source, page)
     assert "/*SRC:" not in page, f"{name}: a /*SRC:...*/ marker was not understood (a pattern cannot contain *)"
     page = page.replace("/*VERSION*/", version).replace("/*LEAN*/", lean)
     if name in ("index", "verification"):
         page = page.replace("/*HOME*/", (demo / "home.css").read_text())
-        for slot, text in [("LOGO", mark), ("CAMP", camp), ("BEAM", beam()), ("DEMOS", demos)]:
+        for slot, text in [("LOGO", mark), ("CAMP", camp), ("DEMOS", demos)]:
             page = page.replace(f"<!--{slot}-->", text)
-        page = page.replace("<!--BILLBAD-->", bill_bad).replace("<!--SHORT-->", short).replace("<!--BILLGOOD-->", bill_good)
         page = page.replace("<!--GUARD-->", html.escape(verdict.strip()))
         outcomes = json.loads((gen / "discount.json").read_text())
         page = page.replace("<!--OUTCOMES-->", html.escape(json.dumps(outcomes)))
         page = page.replace("<!--STEPS-->", json.dumps([[int(s["state"]) for s in steps], guarded]))
-        page = page.replace("<!--LANGS-->", "".join(
-            f'<button aria-pressed="{str(i == 0).lower()}" aria-controls="sample{i}">{lang}</button>'
-            for i, (lang, _) in enumerate(samples)))
-        page = page.replace("<!--SAMPLES-->", "".join(
-            f'<pre id="sample{i}" tabindex="0" aria-label="Generated {lang} excerpt"{"" if i == 0 else " hidden"}>{html.escape(code)}</pre>'
-            for i, (lang, code) in enumerate(samples)))
         page = re.sub(r"(<pre(?! class=\"plain\")[^>]*>)(.*?)(</pre>)", highlight, page, flags=re.S)
     else:
         page = page.replace("<!--NAV-->", nav(name))
