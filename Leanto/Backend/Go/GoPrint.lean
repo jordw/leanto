@@ -1174,7 +1174,8 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let isRoot := isRoot st roots
   -- what the host's arguments have to be asked about; a function with such an argument gets a wrapper that asks
-  let hostSig (f : Fn) : List Ty := (((st.twins.lookup f.name).bind fun tw => st.fns.toList.find? (·.name == tw)).getD f).sig.1
+  let hostFn (f : Fn) : Fn := ((st.twins.lookup f.name).bind fun tw => st.fns.toList.find? (·.name == tw)).getD f
+  let hostSig (f : Fn) : List Ty := (hostFn f).sig.1
   -- (without a twin the wrapper converts its arguments itself, and those aren't asked about: gen refuses such a function, tests print it)
   let askable (f : Fn) (t : Ty) : Bool := (st.twins.lookup f.name).isSome || !needsConvGo st allTysB mirrorsB t
   let known : Tree.W := ⟨.of (data.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d)), exported, exported, .of [], .of []⟩
@@ -1239,6 +1240,8 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
           | some tw => s!"{tw}({", ".intercalate (fn.params.map fun p => (locals.lookup p).getD p)})"
           | none => ret
         let pubN := (pubB.lookup f.name).getD coreN
+        -- (with a twin, the types are the twin's: a list of characters is `[]rune` there, and `rt.Chars` in the core)
+        let sigH := if (st.twins.lookup f.name).isSome then ((hostSig f).map goText, goText (hostFn f).sig.2) else sigH
         let psH := (fn.params.zip sigH.1).map fun (p, t) => s!"{(locals.lookup p).getD p} {t}"
         let body := Tree.guarded checkers (.ret (.id ret)) (fun p t => s!"{pubN}: {p}: expected {Tree.inWords known goText 4 t}")
           (fn.params.map (fun p => (locals.lookup p).getD p) |>.zip (hostSig f) |>.filter (askable f ·.2))
