@@ -1,24 +1,23 @@
 import Leanto.Backend.Go.GoStmts
-import Leanto.Backend.Go.GoStmtProof
+import Leanto.Backend.Go.GoCases
 import Leanto.Backend.Flow.StmtProof
 /-!
 # What Go does in its own way
 
 `how_ok`: what the shared proof of statements (Flow/StmtProof.lean) asks of Go.
 -/
-namespace Leanto.Backend.Go.Stmts
+namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree hiding Cx
 open Leanto.Backend.TypeScript (leaves)
 open Leanto.Backend.Go (Data Kind)
 open Check.Read Model
-open Tree hiding Served arm_ok Names Go sts fn At After Ok Under Less Right GoOk Held Fit Code Out not_has past_less sub_ok right_nil sts_ok forget_unset settle settle_ok assuming assuming_ok test test_ok swBody swOn swBody_ok unused_ok
 open Flow hiding Cx
 attribute [local instance] goLang
 
 def down : Flow.Ctl Val → Model.Ctl | .next σ => .next σ | .ret v => .ret v | .cont σ => .cont σ
 /-- Go, where what is said of the whole file is `cx`. -/
-def side (W : W) (M : Module) (cx : Cx) (h : W.ok = true ∧ Cx.w cx = W) : Side Val where
+def side (W : Tree.W) (M : Module) (cx : Cx) (h : W.ok = true ∧ Cx.w cx = W) : Flow.Side Val where
   Ev := Evals M
   Run σ ss r := Gives (stmts · M σ ss) (down r)
   nil := gives_nil
@@ -29,12 +28,12 @@ def side (W : W) (M : Module) (cx : Cx) (h : W.ok = true ∧ Cx.w cx = W) : Side
   cx := cx
   R y := y ∈ W.reserved
   kinds := {
-    tag := fun ⟨_, a⟩ hd hw ho => .inl <| tag_tagged h.1 a (by rwa [Tree.data_w h.2] at hd) hw ho
-    one := fun ⟨_, a⟩ hd ht => is_one h.1 a (by rwa [Tree.data_w h.2] at hd) ht }
+    tag := fun ⟨_, a⟩ hd hw ho => .inl <| tag_tagged h.1 a (by rwa [data_w h.2] at hd) hw ho
+    one := fun ⟨_, a⟩ hd ht => is_one h.1 a (by rwa [data_w h.2] at hd) ht }
   own := True
 
 variable [JHost] {W : W} {N : Names} {K : Calls} {M : Module} {cx c c' c1 : Cx} {hW : W.ok = true ∧ Cx.w cx = W} {ρ ρ' ρ1 : JEnv} {σ σ' σ1 : Model.Env} {T t kt : Ty} {d : Data} {w : J}
-  {v u : Val} {x y n : String} {A : List String} {G : String → Bool} {last : Bool} {b b0 rest : List JS} {o o1 : Out} {r : Flow.Ctl Val} {ss a : List Check.Read.S} {ex : Write} {go : Flow.Go} {e k : JE}
+  {v u : Val} {x y n : String} {A : List String} {G : String → Bool} {last : Bool} {b b0 rest : List JS} {o o1 : Verification.Out} {r : Flow.Ctl Val} {ss a : List Check.Read.S} {ex : Write} {go : Flow.Go} {e k : JE}
 
 local notation "L" => side W M cx hW
 
@@ -43,7 +42,7 @@ local notation "L" => side W M cx hW
 section
 omit [JHost]
 theorem at_w (hs : At L N c ρ σ) : Cx.w c = W := (congrArg Tree.Cx.w hs.fixed).trans hW.2
-theorem at_data (hs : At L N c ρ σ) (t : Ty) : c.data t = W.data t := Tree.data_w (at_w hs) t
+theorem at_data (hs : At L N c ρ σ) (t : Ty) : c.data t = W.data t := data_w (at_w hs) t
 theorem state (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hs : At L N c ρ σ) : State W c ρ σ where
   w := at_w hs
   ok := hW.1
@@ -60,7 +59,7 @@ theorem state (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hs : At L N c ρ
   still := fun p t k y hm => ⟨(hs.still p t k y hm).1, fun x t' h => by obtain ⟨_, h⟩ := hs.names _ _ _ h; exact (hs.still p t k y hm).2 _ _ h⟩
   nots := fun p t k hm w v d a b e => hs.knows.nots p t k hm w d a (by rw [at_data hs]; exact b) ⟨v, e⟩
 /-- A new name, where one is needed. -/
-theorem fresh (hf : ∀ l x, cx.free l x ∉ l) (hs : At L N c ρ σ) {x} : c.free c.taken x ∉ c.taken ∧ c.free c.taken x ≠ "_" := by
+theorem free_name (hf : ∀ l x, cx.free l x ∉ l) (hs : At L N c ρ σ) {x} : c.free c.taken x ∉ c.taken ∧ c.free c.taken x ≠ "_" := by
   have hf : ∀ l x, c.free l x ∉ l := by rw [show c.free = cx.free from congrArg (a₁ := Flow.Cx.fixed c) (a₂ := cx) (fun c : Cx => c.free) hs.fixed]; exact hf
   exact ⟨hf _ _, fun e => hf c.taken x (by rw [e]; exact (hs.taken trivial).1 _ (lits (by simp)))⟩
 /-- More variables, of names that aren't in use. -/
@@ -79,7 +78,7 @@ theorem fact (hs : At L N c ρ σ) {p} (hy : y ∉ c.taken) (he : DEv K ρ e w) 
     At L N { c with facts := (p, t, n, some y) :: c.facts, taken := y :: c.taken } ρ ((y, v) :: σ) :=
   hs.fact (fun h => hy (hs.used trivial h)) (fun _ _ h => hy ((hs.taken trivial).2 _ _ _ h)) (fun h => hy ((hs.taken trivial).1 y h)) he hp hv ((at_data hs t).trans hd) hi
 /-- What Go's `ex` writes. -/
-theorem write_ok {r : Tree.Rec} (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hr : Good W K M r) (hq : ∀ c t e, Quiet (r c false t e)) : WriteOk L N K (write r) := by
+theorem write_ok {r : Rec} (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hr : Good W K M r) (hq : ∀ c t e, Quiet (r c false t e)) : WriteOk L N K (write r) := by
   intro c sure t e l p x ρ σ w h hs he
   obtain ⟨⟨x, s⟩, h, e⟩ := Option.map_eq_some_iff.1 h
   cases e
@@ -95,20 +94,20 @@ theorem write_ok {r : Tree.Rec} (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l)
 
 section
 omit [JHost]
+/-- What a block declared ends with it. -/
+theorem popped (hc : ∀ y, (side W M cx hW).R y → σ1.lookup y = none) (hg : Grew L c A ρ σ σ1) : Swap L c A ρ σ σ1 (Model.pop σ σ1) := by
+  obtain ⟨E, e, hE⟩ := hg trivial
+  obtain ⟨new, old, rfl, h1, h2⟩ := List.map_eq_append_iff.1 e
+  have hl : old.length = σ.length := by simpa using congrArg List.length h2
+  have : Model.pop σ (new ++ old) = old := by simp [Model.pop, hl]
+  rw [this]
+  refine ⟨fun y hy => (look_app fun h => (hE y (h1 ▸ h)).1 hy).symm, fun y hy => ?_, fun _ => ⟨[], h2, nofun⟩⟩
+  have := hc y hy; rwa [look_app fun h => (hE y (h1 ▸ h)).2 hy] at this
 theorem leave (h : Ok L T last c A G ρ σ o r) : ∃ r', down r' = Model.Ctl.leave σ (down r) ∧ Ok L T last c A G ρ σ o r' := by
-  have key : ∀ σ1, (∀ y, (side W M cx hW).R y → σ1.lookup y = none) → Grew L c A ρ σ σ1 → Swap L c A ρ σ σ1 (Model.pop σ σ1) := by
-    intro σ1 hc hg
-    obtain ⟨E, e, hE⟩ := hg trivial
-    obtain ⟨new, old, rfl, h1, h2⟩ := List.map_eq_append_iff.1 e
-    have hl : old.length = σ.length := by simpa using congrArg List.length h2
-    have : Model.pop σ (new ++ old) = old := by simp [Model.pop, hl]
-    rw [this]
-    refine ⟨fun y hy => (look_app fun h => (hE y (h1 ▸ h)).1 hy).symm, fun y hy => ?_, fun _ => ⟨[], h2, nofun⟩⟩
-    have := hc y hy; rwa [look_app fun h => (hE y (h1 ▸ h)).2 hy] at this
   cases r with
   | ret v => exact ⟨.ret v, rfl, h⟩
-  | next σ1 => exact ⟨.next (Model.pop σ σ1), rfl, h.swap nofun fun _ a b => ⟨fun e => by cases e; exact ⟨_, rfl, key _ a b⟩, nofun⟩⟩
-  | cont σ1 => exact ⟨.cont (Model.pop σ σ1), rfl, h.swap nofun fun _ a b => ⟨nofun, fun e => by cases e; exact ⟨_, rfl, key _ a b⟩⟩⟩
+  | next σ1 => exact ⟨.next (Model.pop σ σ1), rfl, h.swap nofun fun _ a b => ⟨fun e => by cases e; exact ⟨_, rfl, popped a b⟩, nofun⟩⟩
+  | cont σ1 => exact ⟨.cont (Model.pop σ σ1), rfl, h.swap nofun fun _ a b => ⟨nofun, fun e => by cases e; exact ⟨_, rfl, popped a b⟩⟩⟩
 /-- One statement whose variables end with it. -/
 theorem inside {s : Check.Read.S} (h : Gives (stmt · M σ s) (Model.Ctl.leave σ (down r))) (hr : Ok L T last c A G ρ σ o r) : ∃ r, (side W M cx hW).Run σ [s] r ∧ Ok L T last c A G ρ σ o r := by
   obtain ⟨r', e, h'⟩ := leave hr; exact ⟨r', by show Gives _ (down r'); rw [e]; exact gives_one h, h'⟩
@@ -125,7 +124,7 @@ theorem unused_ok (hu : usesS y ss = false) (hp : putsS y ss = false) (h : (side
   have key : ∀ σ1 σ2, Skip y σ.length σ1 σ2 → (∀ y, (side W M cx hW).R y → σ1.lookup y = none) → Grew L c A ρ σ σ1 → Swap L c A ρ σ σ1 σ2 := by
     intro σ1 σ2 hk hc hg
     obtain ⟨E, e, hE⟩ := hg trivial
-    obtain ⟨A, B, a, b, l⟩ := Tree.Skip.names hk
+    obtain ⟨A, B, a, b, l⟩ := Skip.names hk
     obtain ⟨rfl, rfl⟩ : A ++ [y] = E ∧ B = σ.map (·.1) := List.append_inj' (by rw [← e, a]; simp) (by simp [l])
     have hy := hE y (by simp)
     exact ⟨fun z hz => (hk.lookup fun e => hy.1 (e ▸ hz)).symm, fun z hz => by rw [← hk.lookup fun e => hy.2 (e ▸ hz)]; exact hc z hz,
@@ -158,7 +157,7 @@ theorem settle_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hx : WriteOk
     · rename_i p t hp ht
       split at h
       · rename_i d hd
-        rw [Tree.data_w hw] at hd
+        rw [data_w hw] at hd
         split at h; · exact ih h
         rename_i hg; simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at hg
         obtain ⟨⟨_, hu⟩, _⟩ := hg
@@ -170,7 +169,7 @@ theorem settle_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hx : WriteOk
         obtain ⟨h1, hput⟩ := keeps_eq h1
         intro σ o hs hD
         obtain ⟨w, hw'⟩ := he e (.head _)
-        obtain ⟨hy, hy'⟩ := fresh hf hs (x := c.hint e)
+        obtain ⟨hy, hy'⟩ := free_name hf hs (x := c.hint e)
         obtain ⟨v, hx, hv⟩ := bare hx h2 hs hw'
         have hi := known_ok (state hF hf hs) hd (.inr ⟨plain_of hW.1 hd (by rw [hu]; nofun), hu⟩) hv hw' hk
         obtain ⟨r, a, b⟩ := ih h1 _ o (fact hs hy hw' hp hv hd hi) hD
@@ -232,7 +231,7 @@ theorem test_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hx : WriteOk L
     cases h
     refine ⟨fun _ h => h, ?_⟩
     rw [at_data hs] at hD
-    obtain ⟨hy, _⟩ := fresh hf hs (x := c.hint e)
+    obtain ⟨hy, _⟩ := free_name hf hs (x := c.hint e)
     generalize c.free c.taken (c.hint e) = y at *
     generalize hj : J.bool tt = j at hv
     cases hv with | eqs hv => cases hv with | mem he ho =>
@@ -273,10 +272,10 @@ theorem test_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hx : WriteOk L
 /-! ## `switch` -/
 
 /-- `ss` does what `b0` does, which ends as `o1`. -/
-def Does (Z : Side Val) (N : Names) (T : Ty) (c : Cx) (b0 : List JS) (ρ : JEnv) (o1 : Out) (ss : List Check.Read.S) : Prop :=
+def Does (Z : Flow.Side Val) (N : Names) (T : Ty) (c : Cx) (b0 : List JS) (ρ : JEnv) (o1 : Verification.Out) (ss : List Check.Read.S) : Prop :=
   ∀ σ, At Z N c ρ σ → ∃ r, Z.Run σ ss r ∧ Ok Z T false c (sets b0) (giving · b0) ρ σ o1 r
 /-- And it does if `y` is `v`. -/
-def Served (Z : Side Val) (N : Names) (T : Ty) (c : Cx) (b0 : List JS) (ρ : JEnv) (o1 : Out) (y : String) (v : Val) (p : List Check.Read.S × Bool) : Prop :=
+def Served (Z : Flow.Side Val) (N : Names) (T : Ty) (c : Cx) (b0 : List JS) (ρ : JEnv) (o1 : Verification.Out) (y : String) (v : Val) (p : List Check.Read.S × Bool) : Prop :=
   (∀ σ, At Z N c ρ σ → ∃ r, Z.Run ((y, v) :: σ) p.1 r ∧ Ok Z T false c (sets b0) (giving · b0) ρ σ o1 r) ∧ (p.2 = false → Does Z N T c b0 ρ o1 p.1)
 section
 omit [JHost]
@@ -316,7 +315,7 @@ theorem swBody_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) (hx : WriteOk
     ∃ r, (side W M cx hW).Run σ ss r ∧ Ok L T last c (sets (.switch k cs dd :: rest)) (giving · (.switch k cs dd :: rest)) ρ σ o r := by
   have hb : DSel K ρ (.switch k cs dd) ((cs.lookup n).getD dd) := .switch hk
   generalize hb0 : (cs.lookup n).getD dd = b0 at *
-  obtain ⟨hy, hy'⟩ := fresh hf hs (x := c.hint e)
+  obtain ⟨hy, hy'⟩ := free_name hf hs (x := c.hint e)
   unfold swBody at h; dsimp only at h
   generalize c.free c.taken (c.hint e) = y at *
   obtain ⟨dl, h1, h⟩ := Option.bind_eq_some_iff.1 h
@@ -560,4 +559,4 @@ theorem how_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) : HowOk L N K T 
         | enum hd' _ _ h => rw [hd] at hd'; cases hd'; cases hj; exact h
         | _ => cases hj
 
-end Leanto.Backend.Go.Stmts
+end Leanto.Backend.Go.Tree
