@@ -103,6 +103,8 @@ structure Target where
   refer : Opts → List String → List String → String
   /-- What is before a name of the dependency, where a file calls it. -/
   qualifier : Opts → DepInfo → String
+  /-- What the file of this module can write before the name of a type of its own, where a constructor has that name (`applyReplaces`). -/
+  ownPath : Opts → List String → String := fun _ _ => ""
   /-- The name of a public operation's core in its own file, by its public name and the file's text: the wrapped core when the file
   defines one, else the public name itself (host and core signatures agree). -/
   coreName : String → String → String

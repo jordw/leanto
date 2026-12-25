@@ -133,6 +133,6 @@ def transformFiles (t : Target) (o : Opts) (st : St) (mod : Name) (idx : Nat)
   let mainText := ((files.head?).map (·.2)).getD ""
   let reps := replacesFor t o st idx mainText
   files.zipIdx.map fun ((path, text), i) =>
-    (path, if i == 0 then applyReplaces t.code text reps else t.repoint o (mod.components.map toString) reps path text)
+    (path, if i == 0 then applyReplaces t.code text reps (t.ownPath o (mod.components.map toString)) else t.repoint o (mod.components.map toString) reps path text)
 
 end Leanto.Cli.Gen

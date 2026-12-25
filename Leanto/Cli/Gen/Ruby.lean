@@ -41,6 +41,7 @@ def rb : Target where
   names _ _ st roots pub := return namesOf (← Ruby.worldOf st roots) (Ruby.usedIn · (pub.map ("", ·)))
   refer _ _ dm := rbPath dm
   qualifier o dep := rbModule o (dep.module.components.map toString)
+  ownPath := rbModule
   coreName pub text := if has text s!"def unchecked_{pub}(" then "unchecked_" ++ pub else pub
   callNames plain := [Ruby.fieldName plain, plain]
   -- RBS names every type by its full path under this model's own

@@ -21,6 +21,7 @@ def java : Target where
   names o m st roots pub := return namesOf (← Java.worldOf st roots (javaPath o m).2) (Java.usedIn · (pub.map ("", ·)))
   refer o _ dm := javaClass o dm
   qualifier o dep := javaClass o (dep.module.components.map toString) ++ "."
+  ownPath o m := (javaPath o m).2 ++ "."
   coreName pub text := if has text s!"{pub}Unchecked(" then pub ++ "Unchecked" else pub
   publicName := Java.safe
   typeName c := Java.typeName c.getString!

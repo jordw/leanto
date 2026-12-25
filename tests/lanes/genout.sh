@@ -27,6 +27,7 @@ types whose names are taken, by leanto or by another model (tests/genout/own-nam
 the guide's and README's examples of calling the code, in each language (tests/genout/call-examples.sh) | bash tests/genout/call-examples.sh "$S"
 one name for two models' types, in a namespace too (tests/genout/same-namespace.sh) | bash tests/genout/same-namespace.sh "$S"
 Rust: a constructor with the name of another model's type (tests/genout/free-across.sh) | bash tests/genout/free-across.sh "$S"
+a constructor with the name of another model's type, in each language (tests/genout/ctor-names.sh) | bash tests/genout/ctor-names.sh "$S"
 a parameter that no field has a value of, at a type of the user's own (tests/genout/unused-parameter.sh) | bash tests/genout/unused-parameter.sh "$S"
 what is written for a `for`, and the names of the helpers (tests/genout/loops.sh) | bash tests/genout/loops.sh "$S"
 schema diff: field order; gen: the cache key and the schema path; api: Map and Except (tests/genout/audit.sh) | bash tests/genout/audit.sh "$S"

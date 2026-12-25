@@ -172,7 +172,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     -- the models further down whose types this file names: it imports their files too (and no others: Go refuses an import that isn't used)
     let text := ((files.head?).map (·.2)).getD ""
     let named := (below o).filter fun b =>
-      applyReplaces t.code text (replacesFor t { o with deps := [⟨b.model, b.module, [], typesOf env st b.model⟩], cross := [b] } st i text) != text
+      applyReplaces t.code text (replacesFor t { o with deps := [⟨b.model, b.module, [], typesOf env st b.model⟩], cross := [b] } st i text) (t.ownPath o m) != text
     let o := { o with deps := (o.deps.map fun d => { d with types := (d.types ++ typesOf env st d.model).eraseDups }) ++
                         named.map fun b => ⟨b.model, b.module, [], typesOf env st b.model⟩
                       cross := o.cross ++ named }
