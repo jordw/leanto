@@ -257,6 +257,122 @@ new language in `names`/`pass`) is compatible and does not bump it.
 Removing or renaming a key, changing a type's spelling, or changing what a
 name or pass value means is incompatible and bumps it.
 
+## Call the generated code
+
+These programs are next to `logic/`, the folder that `Examples.SplitBill` was
+generated into. Each prints 3333, 3333 and 3334.
+
+```ts
+import { split } from "./logic/Examples/SplitBill.ts";
+
+console.log(split(10000n, 3n));
+```
+
+```python
+from logic.examples.split_bill import split
+
+print(split(10000, 3))
+```
+
+The files import each other as a package, so import them from outside of
+`logic/`; one of them can't be run by itself.
+
+```ruby
+require_relative "logic/examples/split_bill"
+
+p Examples::SplitBill.split(10000, 3)
+```
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"leanto.gen/examples/splitbill"
+	"leanto.gen/rt"
+)
+
+func main() {
+	fmt.Println(splitbill.Split(rt.NatOf(10000), rt.NatOf(3)))
+}
+```
+
+`logic/` is a Go module of its own, which yours finds after
+`go mod edit -require=leanto.gen@v0.0.0 -replace=leanto.gen=./logic`. Or
+generate it into your module, with `--module <yours>/logic --no-go-mod`, and
+import `<yours>/logic/rt`.
+
+```java
+import examples.SplitBill;
+import java.math.BigInteger;
+
+class Main {
+  public static void main(String[] args) {
+    System.out.println(SplitBill.split(BigInteger.valueOf(10000), BigInteger.valueOf(3)));
+  }
+}
+```
+
+```rust
+use split_bill::{examples::split_bill::split, rt::Nat};
+
+fn main() {
+    println!("{:?}", split(Nat::from(10000), Nat::from(3)));
+}
+```
+
+`logic/` is a crate: `split_bill = { path = "logic" }` under `[dependencies]`.
+
+How to write a value of each type, with these two types in a module `Shop`:
+
+```lean
+structure Line where
+  name : String
+  cents : Nat
+inductive Pay where
+  | cash
+  | card (last4 : String)
+```
+
+| Lean | TypeScript | Python | Ruby |
+| --- | --- | --- | --- |
+| `(3 : Nat)` | `3n` | `3` | `3` |
+| `(-3 : Int)` | `-3n` | `-3` | `-3` |
+| `true` | `true` | `True` | `true` |
+| `"tea"` | `"tea"` | `"tea"` | `"tea"` |
+| `[1, 2]` | `[1n, 2n]` | `(1, 2)` | `[1, 2]` |
+| `(none : Option Nat)` | `null` | `None` | `nil` |
+| `some 3` | `3n` | `3` | `3` |
+| `(3, "tea")` | `[3n, "tea"]` | `(3, "tea")` | `[3, "tea"]` |
+| `Line.mk "tea" 3` | `{ name: "tea", cents: 3n }` | `Line("tea", 3)` | `Shop::Line.new("tea", 3)` |
+| `Pay.cash` | `{ tag: "cash" }` | `PayCash()` | `Shop::Pay::Cash.new` |
+| `Pay.card "1234"` | `{ tag: "card", last4: "1234" }` | `PayCard("1234")` | `Shop::Pay::Card.new("1234")` |
+
+| Lean | Go | Java | Rust |
+| --- | --- | --- | --- |
+| `(3 : Nat)` | `rt.NatOf(3)` | `BigInteger.valueOf(3)` | `Nat::from(3)` |
+| `(-3 : Int)` | `rt.IntOf(-3)` | `BigInteger.valueOf(-3)` | `Int::from(-3)` |
+| `true` | `true` | `true` | `true` |
+| `"tea"` | `"tea"` | `"tea"` | `"tea".to_string()` |
+| `[1, 2]` | `[]rt.Nat{rt.NatOf(1), rt.NatOf(2)}` | `List.of(BigInteger.ONE, BigInteger.TWO)` | `vec![Nat::from(1), Nat::from(2)]` |
+| `(none : Option Nat)` | `nil` | `null` | `None` |
+| `some 3` | `&n`, where `n := rt.NatOf(3)` | `BigInteger.valueOf(3)` | `Some(Nat::from(3))` |
+| `(3, "tea")` | `rt.PairOf(rt.NatOf(3), "tea")` | `new Rt.Pair<>(BigInteger.valueOf(3), "tea")` | `(Nat::from(3), "tea".to_string())` |
+| `Line.mk "tea" 3` | `shop.Line{Name: "tea", Cents: rt.NatOf(3)}` | `new Shop.Line("tea", BigInteger.valueOf(3))` | `Line { name: "tea".to_string(), cents: Nat::from(3) }` |
+| `Pay.cash` | `shop.PayCash{}` | `new Shop.Pay.Cash()` | `Pay::Cash` |
+| `Pay.card "1234"` | `shop.PayCard{Last4: "1234"}` | `new Shop.Pay.Card("1234")` | `Pay::Card { last4: "1234".to_string() }` |
+
+- An argument that isn't a value of its type is refused, with its name and what
+  was expected: -1 for a `Nat` is a `TypeError` in TypeScript, a `ValueError`
+  in Python, an `ArgumentError` in Ruby and an `IllegalArgumentException` in
+  Java. In Go and Rust the type of a `Nat` has no negative values. Go panics on
+  what its types let through, such as a string that isn't UTF-8.
+- Python: a `list` is refused: pass `tuple(xs)`.
+- Rust: a function takes `&Nat` for what it only reads, and `Nat` for what it
+  keeps. A change to the Lean function can change which, and
+  `leanto schema diff` reports it.
+
 ## Models
 
 A **model** is a folder of your Lean project: `Placement/Api.lean` and

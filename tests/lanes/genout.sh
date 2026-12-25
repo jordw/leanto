@@ -24,6 +24,7 @@ what a generated function gave is not checked again, and all else is (tests/geno
 what the contract says is checked of the arguments, in each language (tests/genout/argument-checks.sh) | bash tests/genout/argument-checks.sh "$S"
 a type's name that no language takes is refused, with what to rename (tests/genout/odd-names.sh) | bash tests/genout/odd-names.sh "$S"
 types whose names are taken, by leanto or by another model (tests/genout/own-names.sh) | bash tests/genout/own-names.sh "$S"
+the guide's and README's examples of calling the code, in each language (tests/genout/call-examples.sh) | bash tests/genout/call-examples.sh "$S"
 one name for two models' types, in a namespace too (tests/genout/same-namespace.sh) | bash tests/genout/same-namespace.sh "$S"
 Rust: a constructor with the name of another model's type (tests/genout/free-across.sh) | bash tests/genout/free-across.sh "$S"
 what is written for a `for`, and the names of the helpers (tests/genout/loops.sh) | bash tests/genout/loops.sh "$S"

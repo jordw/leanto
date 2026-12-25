@@ -48,6 +48,8 @@ languages you ask for, and your application calls `split`:
 split(10000n, 3n) // [3333n, 3333n, 3334n]
 ```
 
+[Calling it from the other languages](#call-the-generated-code) is much the same.
+
 The rest of the file is what makes that work. The recursion became a loop, so a
 large number of people doesn't overflow the stack, and `split` refuses
 arguments that aren't whole numbers from zero up.
@@ -528,6 +530,57 @@ prove the weaker version.
 
 The runtime that generated code calls is written next to it, so there is no
 leanto package to install.
+
+### Call the generated code
+
+With `Examples.SplitBill` generated into `logic/`:
+
+```ts
+import { split } from "./logic/Examples/SplitBill.ts";
+split(10000n, 3n)
+```
+
+```python
+from logic.examples.split_bill import split
+split(10000, 3)
+```
+
+```ruby
+require_relative "logic/examples/split_bill"
+Examples::SplitBill.split(10000, 3)
+```
+
+```go
+import ("leanto.gen/examples/splitbill"; "leanto.gen/rt")
+splitbill.Split(rt.NatOf(10000), rt.NatOf(3))
+```
+
+```java
+import examples.SplitBill;
+SplitBill.split(BigInteger.valueOf(10000), BigInteger.valueOf(3))
+```
+
+```rust
+use split_bill::{examples::split_bill::split, rt::Nat};
+split(Nat::from(10000), Nat::from(3))
+```
+
+Whole numbers have no upper limit, so some languages need their own type for them:
+
+| | `Nat` | `List Nat` |
+| --- | --- | --- |
+| TypeScript | `bigint` | `readonly bigint[]` |
+| Python | `int` | `tuple[int, ...]` |
+| Ruby | `Integer` | `Array` |
+| Go | `rt.Nat` | `[]rt.Nat` |
+| Java | `BigInteger` | `List<BigInteger>` |
+| Rust | `Nat` or `&Nat` | `Vec<Nat>` |
+
+- **Python:** import the code as a package. A list is refused: pass `tuple(xs)`.
+- **Go:** `--module` sets the import path, which is `leanto.gen` otherwise.
+- **Rust:** a function borrows what it only reads, so check its signature.
+
+[The guide](docs/guide.md#call-the-generated-code) has the other types.
 
 ## How it is verified
 
