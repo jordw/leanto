@@ -1,5 +1,6 @@
 import Leanto.Cli.Main
 import Leanto.Backend.Text
+import Leanto.Backend.Idents
 import Leanto.Backend.TypeScript.TSPrint
 
 /-! What `leanto gen` asks of a language (`Target`), and what its options and the models that a module uses are. -/
@@ -54,8 +55,7 @@ structure Opts where
   deps : List DepInfo := []
   cross : List DepBuild := []
 
-/-- The characters of an identifier. -/
-def identChar (c : Char) : Bool := c.isAlphanum || c == '_'
+export Leanto.Backend (identChar applyReplaces)
 
 /-- A file's text, for the proof about it. -/
 structure Printed where

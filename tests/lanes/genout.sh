@@ -25,6 +25,7 @@ what the contract says is checked of the arguments, in each language (tests/geno
 a type's name that no language takes is refused, with what to rename (tests/genout/odd-names.sh) | bash tests/genout/odd-names.sh "$S"
 types whose names are taken, by leanto or by another model (tests/genout/own-names.sh) | bash tests/genout/own-names.sh "$S"
 one name for two models' types, in a namespace too (tests/genout/same-namespace.sh) | bash tests/genout/same-namespace.sh "$S"
+Rust: a constructor with the name of another model's type (tests/genout/free-across.sh) | bash tests/genout/free-across.sh "$S"
 what is written for a `for`, and the names of the helpers (tests/genout/loops.sh) | bash tests/genout/loops.sh "$S"
 schema diff: field order; gen: the cache key and the schema path; api: Map and Except (tests/genout/audit.sh) | bash tests/genout/audit.sh "$S"
 code that wasn't proved, in a used model's file or the cache, is refused (tests/genout/tamper.sh): ts | bash tests/genout/tamper.sh "$S" ts

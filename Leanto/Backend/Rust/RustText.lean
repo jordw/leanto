@@ -2,6 +2,7 @@ import Leanto.Backend.Rust.RustPrint
 import Leanto.Backend.Rust.RustReal
 import Leanto.Backend.Rust.RustQuote
 import Leanto.Backend.Text
+import Leanto.Backend.Idents
 /-!
 # The theorem of each exported function, from Lean to the Rust file
 
@@ -136,18 +137,6 @@ structure Found where
   /-- what isn't written as the proofs say -/
   not : List String
 
-/-- `line` with each of the words that `names` has replaced, as gen points a file at what another declares. -/
-def pointed (names : List (String × String)) (line : String) : String :=
-  if names.isEmpty then line else
-  let inWord (c : Char) := c.isAlphanum || c == '_'
-  let rec go (word : List Char) : List Char → List Char
-    | [] => done word
-    | c :: r => if inWord c then go (c :: word) r else done word ++ c :: go [] r
-  String.ofList (go [] line.toList)
-where done (word : List Char) : List Char :=
-  let w := String.ofList word.reverse
-  ((names.lookup w).getD w).toList
-
 /-- `pub`: the names under which the exported functions are called; `free`: the items that free values, with the types
 under the names that this file declares them by. -/
 def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : JProg) (pub : List (String × String)) (deps : List Dep := [])
@@ -158,7 +147,8 @@ def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : 
   let theirs0 := deps'.map fun d => (d.path, typesIn d.text)
   let imported : List (String × String) := theirs0.flatMap fun (p, ts) =>
     (ts.filter (!(typesIn text).contains ·)).map fun n => (n, joined [p, n])
-  let free := free.map (·.map (pointed imported))
+  -- (as gen points the file's own lines at what another declares)
+  let free := free.map fun item => (applyReplaces "rs" ("\n".intercalate item) imported).splitOn "\n"
   let (own, unread) := linked files [] text free
   let theirs := deps'.map fun d => (d.path, (linked files (d.path.splitOn "::") d.text).1, typesIn d.text)
   let mine := own.map (·.name)
