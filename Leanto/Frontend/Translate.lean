@@ -292,6 +292,9 @@ partial def tyOf (t : Expr) : MetaM Ty := do
   | ``Std.HashSet | ``Std.TreeSet | ``Std.ExtHashSet =>
     throwError "Std.HashSet isn't supported (its order depends on hashing): use Leanto.Set, which every language has and whose order is the keys'"
   | _ =>
+    -- the names that leanto has for Lean's own types: a type of the user's with one would be taken for it
+    if c == `Pair || c == `Map then
+      throwError "`{c}` is the name that leanto has for {if c == `Pair then "Lean's `α × β`" else "`Leanto.Map`"}, so a type of yours can't have it outside of a namespace: put it in one, or rename it"
     let n := match c with
       | ``List => "List" | ``Option => "Option" | ``Prod => "Pair" | ``Map => "Map" | ``Bool => "Bool" | _ => toString c
     let as ← (← typeArgs t).mapM fun a => return (← tyOf a).key
@@ -1167,7 +1170,10 @@ partial def regTy (t : Expr) : M Unit := do
   let .const c _ := t.getAppFn | return
   if c == ``Array then return ← regTy t.appArg!
   let .data l ← tyOf t | return
-  if l == "Bool" || (← get).types.any (·.label == l) then return
+  if l == "Bool" then return
+  if let some ti := (← get).types.find? (·.label == l) then
+    unless ti.lean.getAppFn.constName? == some c do throwError "leanto can't tell the types `{c}` and `{ti.lean.getAppFn}` apart: rename one"
+    return
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "not a type with constructors{indentExpr t}"
   ensureEnc t
   modify fun s => { s with types := s.types.push { label := l, lean := t, ctors := [] } }

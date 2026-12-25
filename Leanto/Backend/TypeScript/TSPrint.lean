@@ -378,6 +378,15 @@ partial def madeOf (st : St) (taken : List Ty) (path : List String) (t : Ty) (n 
       | .union, cs => me ++ cs.flatMap fun (c, fs) => if c.any fun x => x == '.' || x == '/' then [] else at_ path (fs.map fun (f, a) => (s!"{c}/{f}", a))
       | _, _ => me
   | _, _ => []
+/-- What `rt.made` and `rt.asked` call the type `l`. Models that know nothing of each other can share one rt.ts, and each can have a type of
+its own of that name, if it is in no namespace: then the module that declares it is said too. -/
+def markOf (env : Environment) (st : St) (l : String) : String :=
+  let words := (String.ofList (l.toList.map fun c => if inWord c || c == '.' then c else ' ')).splitOn " "
+  let ms := st.types.toList.filterMap fun ti => do
+    let c ← ti.lean.getAppFn.constName?
+    guard (c.isAtomic && ![``List, ``Option, ``Prod, ``Bool, ``Except].contains c && words.contains (toString c))
+    return toString ((env.getModuleIdxFor? c).map (env.header.moduleNames[·.toNat]!) |>.getD env.mainModule)
+  if ms.isEmpty then l else s!"{l} of {", ".intercalate ms.eraseDups}"
 /-- What a type's values are, in words. -/
 def inWords (st : St) : Nat → Ty → String
   | 0, _ => "a value of its type"
@@ -397,6 +406,7 @@ def inWords (st : St) : Nat → Ty → String
 the core name itself: the wrapper, when there is one, is printed under it). `Gen`'s schema
 uses the same list. `look` is given each function's text. -/
 def moduleText (st : St) (roots : List Name) (runtime : String) (look : String → MetaM Unit := fun _ => pure ()) : MetaM (String × List (String × String × List String)) := do
+  let env ← getEnv
   -- host-shaped boundaries: which records mirror, which exported
   -- functions get wrappers (see the boundary section above)
   let isExp := isExported st roots
@@ -464,14 +474,14 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
         let checks ← (fn.params.zip ts).mapM fun (p, t) => do
           let some q := ask checkersB t (.id p) | throwError "{f.name}: leanto can't check the argument {p}, {Leanto.withArticle t.key}"
           let q := match t, q with
-            | .data l, .call (.id c) [_] => if grows st [] t then .call (.mem (.id "rt") "asked") [.str l, .id p, .id c] else q
+            | .data l, .call (.id c) [_] => if grows st [] t then .call (.mem (.id "rt") "asked") [.str (markOf env st l), .id p, .id c] else q
             | _, _ => q
           return S.ifS (.not q) [.ret (.call (.mem (.id "rt") "refused") [.str s!"{f.name}: {p}", .str (inWords st 4 t), .id p])] none
         let result : X := .call (.id target) (fn.params.map .id)
         let made := match st.fns.toList.find? (·.name == target) <|> st.fns.toList.find? (·.name == f.name) with
           | some g => madeOf st (wrappersB.flatMap fun (w : String × List Ty × String) => w.2.1) [] g.sig.2
           | none => []
-        let result := if made.isEmpty then result else .call (.mem (.id "rt") "made") (result :: made.map fun (path, l) => .arr [.str (".".intercalate path), .str l])
+        let result := if made.isEmpty then result else .call (.mem (.id "rt") "made") (result :: made.map fun (path, l) => .arr [.str (".".intercalate path), .str (markOf env st l)])
         let text ← ofExcept (funcText s!"{exp}function {f.name}({psH}): {retH}" ⟨f.name, fn.params, checks ++ [.ret result]⟩)
         out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
     else

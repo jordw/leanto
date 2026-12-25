@@ -1228,6 +1228,18 @@ def mirrorConvDeclRs (st : St) (all : List Ty) (mirrors : List String) (l : Stri
 def mirrorConvDeclsRs (st : St) (all : List Ty) (mirrors : List String) : List (String × List String) :=
   mirrors.flatMap (mirrorConvDeclRs st all mirrors)
 
+/-- A parameter of `c` that no field has a value of, but as a parameter of `c` itself: Rust refuses such a type. -/
+def phantom? (c : Name) : MetaM (Option Name) := do
+  let some (.inductInfo iv) := (← getEnv).find? c | return none
+  forallBoundedTelescope iv.type iv.numParams fun ps _ => do
+    let mut used : List Expr := []
+    for cn in iv.ctors do
+      let ct ← instantiateForall (← inferType (← mkConstWithLevelParams cn)) ps
+      used := used ++ (← forallTelescope ct fun ys _ => ys.toList.mapM fun y => do
+        return (← inferType y).replace fun e => if e.getAppFn.constName?.any iv.all.contains then some (mkConst ``Unit) else none)
+    let some p := ps.find? fun p => !used.any (·.containsFVar p.fvarId!) | return none
+    return some (← p.fvarId!.getUserName)
+
 /-- The module's text, and each exported function's public name with how each parameter
 is passed. `Gen`'s schema uses the same list. `look` sees each function's text: the tests look at more. -/
 def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
@@ -1238,6 +1250,9 @@ def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ =
   distinct "types" ((types.toList.filter (!st.twinTypes.contains ·)).map fun c => typeName c.getString!)
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "///" else s!"/// {l}"
+  for c in types.filter (!st.twinTypes.contains ·) do
+    if let some p ← phantom? c then
+      throwError "{c}: no field has a value of its parameter `{p}`, and Rust doesn't take such a type: leave the parameter out"
   let ds ← types.toList.mapM fun c => do
     let d ← declType st c mirrorNamesB
     if d.isEmpty then return d
