@@ -484,7 +484,7 @@ theorem decl_ok (hF : Fit L N) (hgo : GoOk L N K T go) {q} (h : how.decl go c la
       cases h
       cases hd with
       | decl hd =>
-        obtain ⟨r, a, b⟩ := new_ok (last := last) (t := t) (σ1 := (y, .unset) :: σ) (v := .unset) (c1 := { c.forget x with vars := (x, y, t) :: c.vars, unset := x :: c.unset }) hs hF (s := .decl x q) hN hx look_cons_eq
+        obtain ⟨r, a, b⟩ := new_ok (last := last) (t := t) (σ1 := (y, .unset) :: σ) (v := .unset) (c1 := { c.forget x with vars := (x, y, t) :: c.vars, unset := x :: c.unset }) hs hF (s := .decl x q) hN hx (fun _ => look_cons_eq)
           (fun z hz => look_cons_ne hz) (fun _ => rfl) (by rfl) (by rfl) (by rfl) (fun _ h => h) (by rfl) (fun z hz => by simp [hz]) (fun h => by simp at h) (fun _ => by simp [giving1]) hd
           (more := sequence a' (mention y more)) fun σ1 o hs1 hd => by
             obtain ⟨b0, o1, hb, hD, hj⟩ := sub_inv (s := .block a) (by exact trivial) hd
@@ -506,7 +506,7 @@ theorem decl_ok (hF : Fit L N) (hgo : GoOk L N K T go) {q} (h : how.decl go c la
       | subRet h | subCont h | subNext h => cases h
     · cases h
   · cases h
-theorem how_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) : HowOk L N K T how where
+theorem how_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) : HowOk L N K T (WriteOk L N K) how where
   before := ⟨fun _ => rfl, nofun⟩
   given h _ := h
   ret h hv := gives_one (run_ret h hv.held)
@@ -534,7 +534,7 @@ theorem how_ok (hF : Fit L N) (hf : ∀ l x, cx.free l x ∉ l) : HowOk L N K T 
     obtain rfl : last = false := by cases last; rfl; cases hi rfl
     obtain ⟨a, r, b, d⟩ := test_ok hF hf hx hgo h (fun e σ hs => by obtain ⟨r, a, b⟩ := hb e σ _ hs (by simpa [e] using hd); exact ⟨r, a, b⟩) hs hq hd
     exact ⟨a, r, b, d⟩
-  switch := fun {ex go c last k cs d rest ss ρ σ o} hx hgo h hs hd => by
+  switch := fun {ex go c last k cs d rest ss ρ σ o} hx hgo _ h hs hd => by
     obtain ⟨b0, o1, hb, hD, hj⟩ := sub_inv (s := .switch k cs d) trivial hd
     cases hb with | @switch _ _ n _ _ hk =>
     unfold how at h; dsimp only at h; split at h

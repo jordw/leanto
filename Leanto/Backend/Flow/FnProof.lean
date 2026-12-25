@@ -112,16 +112,16 @@ structure Loops (L : Side V) (Go : Env V → List S → V → Prop) : Prop where
   again : ∀ {σ σ1 b r c A ρ}, L.Run σ b r → r = .next σ1 ∨ r = .cont σ1 → (∀ y, L.R y → σ1.lookup y = none) → Grew L c A ρ σ σ1 → ∃ σ2, Swap L c A ρ σ σ1 σ2 ∧ ∀ v, Go σ2 b v → Go σ b v
   run : ∀ {σ b v}, Go σ b v → L.Run σ [.loop b] (.ret v)
 
-theorem loop_ok {Go} (hL : Loops L Go) (hE : ∀ n, WriteOk L N K (ex n)) (hH : HowOk L N K T how) (hF : Fit L N) {n body} (h : sts ex how n N T c true body = some b)
+theorem loop_ok {Go} (hL : Loops L Go) {E : Write → Prop} (hE : ∀ n, WriteOk L N K (ex n)) (hX : ∀ n, E (ex n)) (hH : HowOk L N K T E how) (hF : Fit L N) {n body} (h : sts ex how n N T c true body = some b)
     (h2 : c.facts = []) (h3 : c.nots = []) {ρ w} (hl : DLoop K ρ body w) : ∀ {σ}, At L N c ρ σ → ∃ v, Go σ b v ∧ L.Same T w v := by
   induction hl with
   | done hd =>
     intro σ hs
-    obtain ⟨r, a, hr⟩ := sts_ok hE hH hF n _ _ _ _ _ h _ _ hs hd
+    obtain ⟨r, a, hr⟩ := sts_ok hE hX hH hF n _ _ _ _ _ h _ _ hs hd
     cases hr with | ret hv => exact ⟨_, hL.done a, hv⟩
   | @again ρ body ρ1 w hd _ ih =>
     intro σ hs
-    obtain ⟨r, a, hr⟩ := sts_ok hE hH hF n _ _ _ _ _ h _ _ hs hd
+    obtain ⟨r, a, hr⟩ := sts_ok hE hX hH hF n _ _ _ _ _ h _ _ hs hd
     have next : ∀ σ1, (r = .next σ1 ∨ r = .cont σ1) → After L c (sets body) (fun _ => false) ρ σ ρ1 σ1 → ∃ v, Go σ b v ∧ L.Same T w v := by
       intro σ1 e hA
       have e' := (jpop hA.ext hA.once).1
@@ -134,7 +134,7 @@ theorem loop_ok {Go} (hL : Loops L Go) (hE : ∀ n, WriteOk L N K (ex n)) (hH : 
     | last _ hA => exact next _ (.inl rfl) hA
 
 /-- A function, where its calls and those of its callbacks do what they should. -/
-theorem fn_ok {Go} (hL : Loops L Go) {n name f ts r g} (hE : ∀ n, WriteOk L c.vars K (ex n)) (hH : HowOk L c.vars K r how) (hB : Base L c) (h : fn ex how n c name f ts r = some g)
+theorem fn_ok {Go} (hL : Loops L Go) {n name f ts r g} {E : Write → Prop} (hE : ∀ n, WriteOk L c.vars K (ex n)) (hX : ∀ n, E (ex n)) (hH : HowOk L c.vars K r E how) (hB : Base L c) (h : fn ex how n c name f ts r = some g)
     (hn : f.params.Nodup) {ws vs w} (hv : Sames L ts ws vs) (hr : DRuns K f ws w) :
     g.params.length = vs.length ∧ ∀ σ, σ.Perm ((g.params.map (·.1)).zip vs) → ∃ v, L.Run σ g.body (.ret v) ∧ L.Same r w v := by
   obtain ⟨hl, hr⟩ := hr
@@ -148,10 +148,10 @@ theorem fn_ok {Go} (hL : Loops L Go) {n name f ts r g} (hE : ∀ n, WriteOk L c.
   have hs := params_ok hB hn h1 hv hl hσ
   split at hr
   · rename_i hlp; simp only [hlp, ite_true] at h2 ⊢
-    obtain ⟨v, a, hv⟩ := loop_ok hL hE hH hB.fit h2 hB.facts hB.nots hr hs
+    obtain ⟨v, a, hv⟩ := loop_ok hL hE hX hH hB.fit h2 hB.facts hB.nots hr hs
     exact ⟨v, hL.run a, hv⟩
   · rename_i hlp; simp only [hlp, Bool.false_eq_true, ite_false] at h2 ⊢
-    obtain ⟨r, a, hr⟩ := sts_ok hE hH hB.fit n _ _ _ _ _ h2 _ _ hs hr
+    obtain ⟨r, a, hr⟩ := sts_ok hE hX hH hB.fit n _ _ _ _ _ h2 _ _ hs hr
     cases hr with | ret hv => exact ⟨_, a, hv⟩
 
 end Leanto.Backend.Flow

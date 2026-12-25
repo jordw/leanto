@@ -53,7 +53,7 @@ theorem loops {cx hW} : Flow.Loops (side W M cx hW) fun σ b v => Gives (loop ·
 /-- A function, where its calls and those of its callbacks do what they should. -/
 theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c name f ts r = some g) (hn : f.params.Nodup) {ws vs w} (hv : SameL W ts ws vs) (hr : DRuns K f ws w) :
     g.params.length = vs.length ∧ ∃ v, Gives (stmts · M ((g.params.map (·.1)).zip vs).reverse g.body) (.ret v) ∧ Same W r w v :=
-  (Flow.fn_ok loops (fun n => write_ok hB.flow.fit hB.free (ex_does hM n) (ex_quiet n)) (how_ok (hB.flow (M := M)).fit hB.free) hB.flow h hn (sames hv) hr).imp id fun h => h _ (List.reverse_perm _)
+  (have hE : ∀ n, Flow.WriteOk (hB.here M) c.vars K (write (ex n)) := fun n => write_ok hB.flow.fit hB.free (ex_does hM n) (ex_quiet n); Flow.fn_ok loops hE hE (how_ok (hB.flow (M := M)).fit hB.free) hB.flow h hn (sames hv) hr).imp id fun h => h _ (List.reverse_perm _)
 
 /-! ## Files -/
 

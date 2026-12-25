@@ -212,7 +212,7 @@ theorem forget_fact {β} {l : List (List String × β)} {f} (h : f ∈ l.filter 
 theorem At.put (hs : At L N c ρ σ) (hF : Fit L N) (hN : ∃ t', N.lookup x = some (y, t')) (hl : ∀ z, z ≠ x → ρ'.lookup z = ρ.lookup z)
     (h1 : (ρ'.map (·.1)).Nodup) (h2 : ∀ z ∈ ρ'.map (·.1), z = x ∨ z ∈ ρ.map (·.1)) (hw : Cx.fixed c' = Cx.fixed c) (hf : c'.facts = (c.forget x).facts) (hn : c'.nots = (c.forget x).nots)
     (ht : ∀ z ∈ c.taken, z ∈ c'.taken) (hv : ∀ z, z ≠ x → c'.vars.lookup z = c.vars.lookup z) (hx : c'.vars.lookup x = some (y, t)) (hu : ∀ z, z ≠ x → c'.unset.contains z = c.unset.contains z)
-    (hy : σ'.lookup y = some v) (ho : ∀ z, z ≠ y → σ'.lookup z = σ.lookup z) (hval : c'.unset.contains x = false → ∀ w, ρ'.lookup x = some w → L.Same t w v) : At L N c' ρ' σ' := by
+    (hy : c'.unset.contains x = false ∨ L.own → σ'.lookup y = some v) (ho : ∀ z, z ≠ y → σ'.lookup z = σ.lookup z) (hval : c'.unset.contains x = false → ∀ w, ρ'.lookup x = some w → L.Same t w v) : At L N c' ρ' σ' := by
   obtain ⟨tx, hN⟩ := hN
   have ne : ∀ {z y' t'}, z ≠ x → c.vars.lookup z = some (y', t') → y' ≠ y := by
     rintro z y' t' hz h rfl
@@ -221,7 +221,7 @@ theorem At.put (hs : At L N c ρ σ) (hF : Fit L N) (hN : ∃ t', N.lookup x = s
   refine ⟨hw.trans hs.fixed, fun z hz => ?_, fun z y' t' w a b d => ?_, ?_, fun p t k z m w a => ?_, fun p t k z m => ?_, fun z y' t' a => ?_, fun hn => ?_, fun hb z y' t' a => ?_, h1, fun z hz => ?_⟩
   · rw [ho z (by rintro rfl; exact hF.clear _ _ _ hN hz)]; exact hs.clear z hz
   · by_cases hz : z = x
-    · subst hz; rw [hx] at a; cases a; exact ⟨v, hy, hval b w d⟩
+    · subst hz; rw [hx] at a; cases a; exact ⟨v, hy (.inl b), hval b w d⟩
     · rw [hv z hz] at a; rw [hl z hz] at d; rw [ho _ (ne hz a)]; exact hs.vars z y' t' w a ((hu z hz).symm.trans b) d
   · exact knows_over hs.knows (fun t => by rw [← data_fixed, hw, data_fixed]) (· = x) hf' (fun f h => forget_fact (by rw [hn] at h; exact h)) hl
   · obtain ⟨m, r⟩ := hf' _ m
@@ -233,7 +233,7 @@ theorem At.put (hs : At L N c ρ σ) (hF : Fit L N) (hN : ∃ t', N.lookup x = s
     · rw [hv z hz] at a; exact hs.names _ _ _ a
   · exact ⟨fun y h => ht y ((hs.taken hn).1 y h), fun x y t h => ht y ((hs.taken hn).2 x y t h)⟩
   · by_cases e : y' = y
-    · rw [e, hy]; rfl
+    · rw [e, hy (.inr hb)]; rfl
     · by_cases hz : z = x
       · subst hz; rw [hx] at a; cases a; exact absurd rfl e
       · rw [hv z hz] at a; rw [ho _ e]; exact hs.bound hb _ _ _ a

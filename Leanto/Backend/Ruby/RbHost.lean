@@ -163,7 +163,6 @@ theorem bad_arg (h : Known' W M.fns M.classes) : BadOk W M (badArg W) (fun σ =>
   · obtain ⟨p, hq⟩ := isChk_eq hq; exact st_run (chk_ok (env_ok h).toEnv0 hq hc hx hv)
   · cases hq
 theorem how_ok {R K} (hE : Env' W R M) (L : Laws wr W R K M) : HowOk how W R K M where
-  before := { nil := fun _ => rfl, ok := fun h => by cases h }
   switch := switch_ok hE L
   ifs hc h g := ifs_ok h g hE hc
 /-- How Ruby holds values, where names are as `W` says. -/

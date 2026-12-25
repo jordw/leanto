@@ -1,5 +1,6 @@
 import Leanto.Backend.Dyn.Tree
 import Leanto.Backend.Dyn.Gives
+import Leanto.Backend.Flow.Scope
 /-!
 # What is known where an expression is
 
@@ -115,22 +116,9 @@ theorem State.kinds (hs : State W R c ρ σ) : Kinds c.data (Typed W) := by
 /-- What is known of a value's constructor is so. -/
 theorem known_ok (hs : State W R c ρ σ) (hd : W.data t = some d) (ht : tagged d) (h : Same W t w v) (he : DEv K ρ e w) {k ns}
     (hk : c.known t d e = some (k, ns)) : Is d k w := hs.knows.known hs.kinds (by rwa [hs.data]) ht ⟨v, h⟩ he hk
-theorem learn_ok : ∀ {e : JE} {c : Cx} {b}, State W R c ρ σ → DEv K ρ e (.bool b) → State W R (c.learn b e) ρ σ
-  | .and x y, c, b, hs, h => by
-    cases b
-    · simpa [Cx.learn] using hs
-    · cases h with | andT h1 h2 => simpa [Cx.learn] using learn_ok (learn_ok hs h1) h2
-  | .or x y, c, b, hs, h => by
-    cases b
-    · cases h with | orF h1 h2 => simpa [Cx.learn] using learn_ok (learn_ok hs h1) h2
-    · simpa [Cx.learn] using hs
-  | .not e, c, b, hs, h => by
-    generalize hj : J.bool b = j at h
-    cases h with | not h => cases hj; simpa only [Cx.learn, Bool.not_not] using learn_ok hs h
-  | .var _, _, _, hs, h | .big .., _, _, hs, h | .num .., _, _, hs, h | .str _, _, _, hs, h | .bool _, _, _, hs, h | .null, _, _, hs, h | .obj .., _, _, hs, h
-  | .arr _, _, _, hs, h | .spread .., _, _, hs, h | .mem .., _, _, hs, h | .idx .., _, _, hs, h | .cond .., _, _, hs, h | .call .., _, _, hs, h
-  | .prim .., _, _, hs, h | .host .., _, _, hs, h | .isNull _, _, _, hs, h | .ncmp .., _, _, hs, h | .eqs .., _, _, hs, h =>
-    { hs with knows := hs.knows.learn' hs.kinds (norm_means h) }
+theorem learn_ok {e : JE} {b} (hs : State W R c ρ σ) (h : DEv K ρ e (.bool b)) : State W R (c.learn b e) ρ σ := by
+  obtain ⟨a, _, d⟩ := learn_rest (e := e) (c := c) (b := b)
+  exact ⟨(congrArg Cx.w (Flow.learn_named (e := e) (c := c) (b := b)).1).trans hs.w, hs.ok, hs.clear, by rw [a, d]; exact hs.vars, Flow.learn_knows hs.kinds hs.knows h⟩
 
 /-- What an option holds, where it is known not to be `null`. -/
 theorem narrow_ok (hs : State W R c ρ σ) (h : Same W t w v) (he : DEv K ρ e w) : Same W (c.narrow e t) w v := by

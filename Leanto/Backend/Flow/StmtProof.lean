@@ -30,7 +30,8 @@ structure BeforeOk (L : Side V) (N : Names) (K : Calls) (f : Cx → List JS → 
   nil : ∀ c, f c [] = none
   ok : ∀ {c ss ss' ρ σ o}, f c ss = some ss' → At L N c ρ σ → DSs K ρ ss o → ∃ o', DSs K ρ ss' o' ∧
     ∀ {T last r}, Ok L T last c (sets ss') (giving · ss') ρ σ o' r → Ok L T last c (sets ss) (giving · ss) ρ σ o r
-structure HowOk (L : Side V) (N : Names) (K : Calls) (T : Ty) (how : How) : Prop where
+/-- `E`: what the language knows of how its expressions are written. -/
+structure HowOk (L : Side V) (N : Names) (K : Calls) (T : Ty) (E : Write → Prop) (how : How) : Prop where
   before : BeforeOk L N K how.before
   given : ∀ {σ t x w v}, L.Ev σ x v → L.Same t w v → L.Ev σ (how.given t x) v
   ret : ∀ {σ t x w v}, L.Ev σ x v → L.Same t w v → L.Run σ [.ret x] (.ret v)
@@ -40,10 +41,10 @@ structure HowOk (L : Side V) (N : Names) (K : Calls) (T : Ty) (how : How) : Prop
   decl : ∀ {go c last x y u t b ss ρ σ o}, GoOk L N K T go → how.decl go c last x y u b = some ss → c.has x ≠ true → N.lookup x = some (y, t) → At L N c ρ σ → DSs K ρ (.decl x u :: b) o →
     ∃ r, L.Run σ ss r ∧ Ok L T last c (sets (.decl x u :: b)) (giving · (.decl x u :: b)) ρ σ o r
   seq : ∀ {c a more ss σ last S G ρ o r}, how.seq c a more = some ss → L.Run σ a r → Ok L T last c S G ρ σ o r → ∃ a' r', ss = a' ++ more ∧ L.Run σ a' r' ∧ Ok L T last c S G ρ σ o r'
-  within : ∀ {ex go c last qs b ss ρ}, WriteOk L N K ex → GoOk L N K T go → how.within ex go c last qs b = some ss → (∀ p ∈ qs, DEv K ρ p.2 (.bool p.1)) → Right L N K T c last b ρ ss
-  test : ∀ {ex go c last q a a' b' l s ρ σ tt o}, WriteOk L N K ex → GoOk L N K T go → how.test ex go c last q a a' = some (l, s) → (last = true → how.inner = true) → (tt = false → Right L N K T c last b' ρ a') →
+  within : ∀ {ex go c last qs b ss ρ}, E ex → GoOk L N K T go → how.within ex go c last qs b = some ss → (∀ p ∈ qs, DEv K ρ p.2 (.bool p.1)) → Right L N K T c last b ρ ss
+  test : ∀ {ex go c last q a a' b' l s ρ σ tt o}, E ex → GoOk L N K T go → how.test ex go c last q a a' = some (l, s) → (last = true → how.inner = true) → (tt = false → Right L N K T c last b' ρ a') →
     At L N c ρ σ → DEv K ρ q (.bool tt) → DSs K ρ (if tt then a else b') o → (∀ y ∈ c.taken, y ∈ l) ∧ ∃ r, L.Run σ s r ∧ Ok L T last c (sets (if tt then a else b')) (giving · (if tt then a else b')) ρ σ o r
-  switch : ∀ {ex go c last k cs d rest ss ρ σ o}, WriteOk L N K ex → GoOk L N K T go → how.switch ex go c last k cs d rest = some ss → At L N c ρ σ → DSs K ρ (.switch k cs d :: rest) o →
+  switch : ∀ {ex go c last k cs d rest ss ρ σ o}, E ex → GoOk L N K T go → (∀ c last ss, go c last [] = some ss → ss = []) → how.switch ex go c last k cs d rest = some ss → At L N c ρ σ → DSs K ρ (.switch k cs d :: rest) o →
     ∃ r, L.Run σ ss r ∧ Ok L T last c (sets (.switch k cs d :: rest)) (giving · (.switch k cs d :: rest)) ρ σ o r
 
 /-! ## After a statement -/
@@ -136,7 +137,7 @@ theorem put_ok (hs : At L N c ρ σ) {s : JS} (hF : Fit L N) (hN : ∃ t', N.loo
     (hf : c1.facts = (c.forget x).facts) (hn : c1.nots = (c.forget x).nots) (ht : ∀ z ∈ c.taken, z ∈ c1.taken) (hv : ∀ z, z ≠ x → c1.vars.lookup z = c.vars.lookup z)
     (hx : c1.vars.lookup x = some (y, t)) (hu : ∀ z, z ≠ x → c1.unset.contains z = c.unset.contains z) (hval : c1.unset.contains x = false → ∀ w, ρ1.lookup x = some w → L.Same t w v)
     (hS : (c.vars.lookup x).isSome → x ∈ sets1 s ∧ c1.unset.contains x = false ∧ c.vars.lookup x = some (y, t)) (hS' : x ∈ ρ.map (·.1) → x ∈ sets1 s) (hg : ∀ z, z ≠ x → giving1 z s = true → c.unset.contains z = false)
-    (hy : σ1.lookup y = some v) (ho : ∀ z, z ≠ y → σ1.lookup z = σ.lookup z) (hgr : ∀ S, Grew L c S ρ σ σ1) (hd : DSs K ρ1 rest o) (hm : Right L N K T c1 last rest ρ1 more) :
+    (hy : c1.unset.contains x = false ∨ L.own → σ1.lookup y = some v) (ho : ∀ z, z ≠ y → σ1.lookup z = σ.lookup z) (hgr : ∀ S, Grew L c S ρ σ σ1) (hd : DSs K ρ1 rest o) (hm : Right L N K T c1 last rest ρ1 more) :
     ∃ r, L.Run σ1 more r ∧ Ok L T last c (sets (s :: rest)) (giving · (s :: rest)) ρ σ o r := by
   obtain ⟨r, a, b⟩ := hm _ _ (hs.put hF hN hl h1 h2 hw hf hn ht hv hx hu hy ho hval) hd
   refine ⟨r, a, b.back ⟨he, fun z hz h => hl z ?_, fun z p h => ?_, ?_, fun z hz h => ?_, hgr _⟩ (fun z hz h => ?_) fun z hz h => ?_⟩
@@ -160,7 +161,7 @@ theorem put_ok (hs : At L N c ρ σ) {s : JS} (hF : Fit L N) (hN : ∃ t', N.loo
       · rw [hu z e]; exact .inl (hg z e h)
       · exact .inr h
 /-- A new variable, with a value where it has one. -/
-theorem new_ok (hs : At L N c ρ σ) (hF : Fit L N) {s : JS} {j : J} (hy : N.lookup x = some (y, u)) (hx : c.has x ≠ true) (ho : σ1.lookup y = some v) (hr : ∀ z, z ≠ y → σ1.lookup z = σ.lookup z)
+theorem new_ok (hs : At L N c ρ σ) (hF : Fit L N) {s : JS} {j : J} (hy : N.lookup x = some (y, u)) (hx : c.has x ≠ true) (ho : c1.unset.contains x = false ∨ L.own → σ1.lookup y = some v) (hr : ∀ z, z ≠ y → σ1.lookup z = σ.lookup z)
     (hgr : L.own → σ1.map (·.1) = y :: σ.map (·.1)) (hw : Cx.fixed c1 = Cx.fixed c) (hf : c1.facts = (c.forget x).facts) (hn : c1.nots = (c.forget x).nots) (ht : ∀ z ∈ c.taken, z ∈ c1.taken) (hv : c1.vars = (x, y, t) :: c.vars)
     (hu : ∀ z, z ≠ x → c1.unset.contains z = c.unset.contains z) (hval : c1.unset.contains x = false → L.Same t j v) (hg : ∀ z, giving1 z s = false)
     (hd : DSs K ((x, j) :: ρ) rest o) (hm : Right L N K T c1 last rest ((x, j) :: ρ) more) : ∃ r, L.Run σ1 more r ∧ Ok L T last c (sets (s :: rest)) (giving · (s :: rest)) ρ σ o r := by
@@ -177,8 +178,8 @@ theorem sts_nil {ex : Nat → Write} (hH : BeforeOk L N K how.before) {n} (h : s
   | zero => cases h
   | succ n => simp only [sts, hH.nil, Option.getD_none, Option.some.injEq] at h; exact h.symm
 
-variable {ex : Nat → Write} (hE : ∀ n, WriteOk L N K (ex n)) (hH : HowOk L N K T how) (hF : Fit L N)
-include hE hH hF
+variable {ex : Nat → Write} {E : Write → Prop} (hE : ∀ n, WriteOk L N K (ex n)) (hX : ∀ n, E (ex n)) (hH : HowOk L N K T E how) (hF : Fit L N)
+include hE hX hH hF
 /-- **What `sts` writes for statements does what they do.** -/
 theorem sts_ok : ∀ n, GoOk L N K T (sts ex how n N T)
   | 0, _, _, _, _, _, h => by cases h
@@ -212,7 +213,7 @@ theorem sts_ok : ∀ n, GoOk L N K T (sts ex how n N T)
       | const hw hd =>
         obtain ⟨σ1, v, h1, ht, hv, sv, _, back⟩ := wrote (hE n) hs' hs hw
         refine back ?_
-        obtain ⟨r, a, b⟩ := new_ok (t := u) (σ1 := (y, v) :: σ1) (c1 := { c.forget x with vars := (x, y, u) :: c.vars, taken := l }) h1 hF (s := .const x u e) hy hx look_cons_eq (fun z hz => look_cons_ne hz) (fun _ => rfl) (by rfl) (by rfl) (by rfl) (fun _ h => h) (by rfl)
+        obtain ⟨r, a, b⟩ := new_ok (t := u) (σ1 := (y, v) :: σ1) (c1 := { c.forget x with vars := (x, y, u) :: c.vars, taken := l }) h1 hF (s := .const x u e) hy hx (fun _ => look_cons_eq) (fun z hz => look_cons_ne hz) (fun _ => rfl) (by rfl) (by rfl) (by rfl) (fun _ h => h) (by rfl)
           (fun z hz => forget_unset hz) (fun _ => sv) (fun _ => by simp [giving1]) hd (ih _ _ _ _ _ hm)
         have b := b.same (c := c) (σ := σ1) rfl rfl (fun _ h => h) (fun _ _ => rfl) .refl
         exact hH.first hf (hF.clear _ _ _ hy) (fresh_name hF hs hy hx) (hH.given hv sv) sv a b
@@ -240,7 +241,7 @@ theorem sts_ok : ∀ n, GoOk L N K T (sts ex how n N T)
             rw [jset_look, ite_eq_left rfl] at h; cases hl : ρ.lookup x with
             | none => rw [hl] at h; cases h
             | some _ => rw [hl] at h; cases h; exact sv)
-          (fun _ => ⟨by simp [sets1], hu, hy⟩) (fun _ => by simp [sets1]) (fun z hz h => absurd (by simpa [giving1] using h) hz) g2 g3 (fun _ o => ⟨[], g4 o, nofun⟩) hd (ih _ _ _ _ _ hm)
+          (fun _ => ⟨by simp [sets1], hu, hy⟩) (fun _ => by simp [sets1]) (fun z hz h => absurd (by simpa [giving1] using h) hz) (fun _ => g2) g3 (fun _ o => ⟨[], g4 o, nofun⟩) hd (ih _ _ _ _ _ hm)
         exact ⟨r, L.app g1 a, b.same rfl rfl (fun _ h => h) (fun _ _ => rfl) .refl⟩
       | subRet h | subCont h | subNext h => cases h
     · -- `return`
@@ -276,8 +277,8 @@ theorem sts_ok : ∀ n, GoOk L N K T (sts ex how n N T)
         rintro rfl
         split at h2
         · rename_i e; cases h2; obtain rfl := List.isEmpty_iff.1 e; exact right_nil
-        · exact hH.within (hE n) ih h2 fun p hp => by cases List.mem_singleton.1 hp; exact hq
-      obtain ⟨ht, hf⟩ := hH.test (hE n) ih h1 (fun h => by revert h; cases how.inner <;> simp) hr hs hq h3
+        · exact hH.within (hX n) ih h2 fun p hp => by cases List.mem_singleton.1 hp; exact hq
+      obtain ⟨ht, hf⟩ := hH.test (hX n) ih h1 (fun h => by revert h; cases how.inner <;> simp) hr hs hq h3
       have hb : (how.inner && last && b.isEmpty && !a'.isEmpty) = true → (last && b.isEmpty) = true ∧ a'.isEmpty = false := by cases how.inner <;> simp; try exact fun a b c => ⟨⟨a, b⟩, c⟩
       split at hm
       · rename_i hlv
@@ -294,7 +295,7 @@ theorem sts_ok : ∀ n, GoOk L N K T (sts ex how n N T)
         · obtain ⟨rfl, _⟩ := tf e; simp [sets]
         · obtain ⟨rfl, rfl⟩ := tf e
           rw [show Verification.pop ρ' ρ' = ρ' by simp [Verification.pop]]
-          exact hH.within (hE n) ih hm fun p hp => by cases List.mem_singleton.1 hp; exact hq
+          exact hH.within (hX n) ih hm fun p hp => by cases List.mem_singleton.1 hp; exact hq
       · exact past_ok ht hs hsel0 hj hf (fun h => lst hm (hb h).1) fun _ _ => ih _ _ _ _ _ hm
-    · exact hH.switch (hE n) ih h hs hd
+    · exact hH.switch (hX n) ih (fun _ _ _ h => sts_nil hH.before h) h hs hd
 end Leanto.Backend.Flow
