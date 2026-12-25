@@ -498,7 +498,10 @@ leanto package to install.
 └─────────┘└─────────┘└─────────┘└─────────┘└─────────┘└─────────┘
                                   │  4. read back and compare
                                   ▼
-                       written only if it matches
+                    ┌───────────────────────────┐
+                    │   Model of the language   │  what the code and its
+                    │     (in Lean, one each)   │  runtime do when they run
+                    └───────────────────────────┘
 ```
 
 1. **Translate.** Each function, and everything it calls, becomes
@@ -507,16 +510,24 @@ leanto package to install.
 2. **Lower.** Core becomes [a tree of statements](Leanto/Verification/JS.lean)
    that all six languages share. Recursion turns into loops here, where it can.
    *Proved once, for every program:* the tree gives Core's answer.
-3. **Print.** Each language writes the tree in its own syntax, and calls the
-   runtime (`rt`) for what the language doesn't have built in. *Proved once for
-   each language:* the runtime and the language's own form of the tree give the
-   same answers.
+3. **Print.** Each language writes the tree in its own syntax. An operation of
+   Core becomes something the language has built in, or a call of the runtime
+   (`rt`) that gen writes next to your code. *Proved once for each language:*
+   each operation gives Lean's answer, and so does the language's own form of
+   the tree.
 4. **Read back.** gen parses the text it is about to write, and compares it with
    the tree it should be. *Proved for each function,* so a bug in the printer is
    an error, not wrong code.
 
-Together these give one theorem for each exported function: what the file returns
-is what the Lean function returns.
+**The models.** Lean can't run Go or Python, so each language has a model: a
+description in Lean of what the parts of it that leanto uses do.
+[Go's](Leanto/Backend/Go/GoModel.lean), for example, says what its statements,
+structs and integers do. The runtime is proved from its own source files, against
+[a model](Leanto/Backend/Go/GoRt.lean) of what it uses.
+
+Together these give one theorem for each exported function: in the model of the
+language, the function in the file returns what the Lean function returns. That
+the real language does what its model says is tested, not proved.
 
 ## How it is verified
 
@@ -535,8 +546,8 @@ generated text, and the change has to be refused.
 ### What you still have to trust
 
 - Lean's kernel.
-- leanto's description of each language, about a thousand lines of Lean. We test
-  it by running random programs in the real language and comparing the results.
+- The model of each language, about a thousand lines of Lean. We test it by
+  running random programs in the real language and comparing the results.
 - The parser that reads the generated text back. We compare it with the
   language's own.
 
