@@ -524,7 +524,7 @@ prove the weaker version.
 | Ruby | | Ruby 3.4, with RBS signatures |
 | Go | 1.24 or later | Go 1.27, `go vet` |
 | Java | 21 or later | JDK 25, `-Xlint:all -Werror` |
-| Rust | edition 2024; `num-bigint`, `num-integer`, `num-traits` | Rust 1.99, Clippy |
+| Rust | 1.88 or later; `num-bigint`, `num-integer`, `num-traits` | Rust 1.99, Clippy |
 
 The runtime that generated code calls is written next to it, so there is no
 leanto package to install.
