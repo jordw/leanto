@@ -131,9 +131,9 @@ a model's Api module (e.g. `Logic.Api`), not the model folder.
 
 `--to` is `ts`, `py`, `rb`, `go`, `java` or `rs`. Repeat `--to … --out …` to
 write several languages in one run: the proofs they share are done once.
-The Rust code needs the crates `num-bigint` (0.5.1), `num-integer` and
-`num-traits`, which its `Cargo.toml` names; the others need nothing but the
-language (Go 1.24 or later). The crate is named for the last part of the module's name, or the
+The Rust code needs Rust 1.88 or later and the crates `num-bigint` (0.5.1),
+`num-integer` and `num-traits`, which its `Cargo.toml` names; the others need
+nothing but the language (Go 1.24 or later). The crate is named for the last part of the module's name, or the
 part before a last `Api` (`Company.Billing.Api` gives `billing`), and
 `--crate-name <name>` names it otherwise. The one crate that
 `leanto models` makes keeps the name that it has; a new one that holds several
@@ -640,8 +640,10 @@ What stays trusted, for each language:
   has a second model (`PyRt.lean`, `RbRt.lean`, `JavaRt.lean`, `GoRt.lean`,
   `RustRt.lean`), which the tests compare with the language as well. Trusted
   there: that Python's `record` makes a class with those fields, that `refuse`
-  raises, what Java's `Array` holds, what Go's `math/big`, `unicode/utf8`,
-  atomics and `unsafe` views of bytes do, and what Rust's `num-bigint` and `Arc`
+  raises, what Java's `Array` holds, what Go's `math/big`, `unicode/utf8` and
+  atomics do, and its `unsafe` views of a big number's words as a string; that
+  `Asked` can tell a map by its address (`weak`, `unsafe`) and a check by its
+  code's (`reflect`); and what Rust's `num-bigint` and `Arc`
   do; of the errors nothing else is said, nor of a value that is too long (2^31
   or more in Java, 2^60 or more in Go, 2^63 or more in Rust);
 - that freeing a value ends and changes no answer, which in Rust includes leanto's own
@@ -698,7 +700,9 @@ A check goes through the whole argument, except for what is known to be right:
 
 - TypeScript doesn't check again what a generated function returned, if you pass
   it back as it is, or as the `state` it returned beside something else. A copy
-  (`{ ...s }`), a value that you built, and an array are checked at every call.
+  (`{ ...s }`), a value that you built, and an array that is a Lean list or `Array`
+  are checked at every call. (A Lean pair is an array of two in TypeScript: one that
+  is inside of what a function returned can be known, as a record is.)
 - Go checks a map of 64 entries or more once. After an insertion it checks
   only the new nodes.
 
