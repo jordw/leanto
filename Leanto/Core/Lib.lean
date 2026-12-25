@@ -732,6 +732,11 @@ theorem onto_dite {c : Prop} [Decidable c] {acc : List α} {x x' : c → List α
   split <;> simp_all
 
 /-! `for`, in a function that is no monad's -/
+theorem at_ite {α β : Type} {c : Prop} {i : Decidable c} {f : α → β} {x y : α} {x' y' : β} (hx : f x = x') (hy : f y = y') :
+    f (if c then x else y) = if c then x' else y' := by split <;> assumption
+theorem at_dite {α β : Type} {c : Prop} {i : Decidable c} {f : α → β} {x : c → α} {y : ¬c → α} {x' : c → β} {y' : ¬c → β}
+    (hx : ∀ h, f (x h) = x' h) (hy : ∀ h, f (y h) = y' h) : f (if h : c then x h else y h) = if h : c then x' h else y' h := by
+  split <;> simp_all
 /-- `for x in xs do …`, whose body gives the next values of the variables, and whether to go on. -/
 def loop (f : α → β → ForInStep β) : List α → β → β
   | [], b => b

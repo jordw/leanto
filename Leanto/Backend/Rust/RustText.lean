@@ -22,7 +22,7 @@ inductive Part where
   | free (i : Nat)
   /-- anything else, which is code outside of a function -/
   | stray (line : String)
-def allowLine : String := "#![allow(clippy::manual_map, clippy::question_mark, clippy::manual_range_contains, clippy::type_complexity, clippy::int_plus_one, clippy::if_same_then_else, non_snake_case)]"
+def allowLine : String := "#![allow(clippy::manual_map, clippy::question_mark, clippy::manual_range_contains, clippy::type_complexity, clippy::int_plus_one, clippy::if_same_then_else, clippy::let_and_return, non_snake_case)]"
 /-- The parts, in order. gen writes each at the start of a line, and ends it with a line that is `}`. `free`: the items that
 free values, each of which is read where all of its lines are there as they are, and nowhere else. -/
 partial def parts (text : String) (free : List (List String) := []) : List Part :=

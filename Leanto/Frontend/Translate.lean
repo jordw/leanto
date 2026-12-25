@@ -82,7 +82,15 @@ partial def hostCallsOnPath (fn : Name) (e : Expr) (once : Bool := true) : MetaM
     if f.isFVar then
       let cs ← seqs (← args.toList.mapM (hostCallsOnPath fn · false))
       seq cs [e]
-    else if let some m ← matchMatcherApp? e then
+    else
+    -- in a `for` body a call that reads the element and no variable that the loop changes has nowhere to be bound
+    if let (some ``ForIn.forIn, some body) := (f.constName?, args.back?) then
+      lambdaBoundedTelescope body 2 fun xs b => do
+        if let #[x, vars] := xs then
+          for c in ← hostCallsOnPath fn b false do
+            if c.containsFVar x.fvarId! && !c.containsFVar vars.fvarId! then
+              throwError "{fn}: the host function call `{c}` is in the body of a `for` and reads none of the variables that the loop changes. Lean has the body as a function of the element and then of those variables, so it may move such a call out of the inner one, and binding it with `let` doesn't stop that. Write the loop as a fold whose function takes the element last, `xs.foldl (fun t x => t + f x) 0`, or as a recursive function of your own that passes the variables on as arguments"
+    if let some m ← matchMatcherApp? e then
       let d ← seqs (← (m.discrs ++ m.remaining).toList.mapM (hostCallsOnPath fn · false))
       let a ← m.alts.toList.mapM (hostCallsOnPath fn · once)
       seq d (alts a)
@@ -671,13 +679,20 @@ partial def toSparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   if c == ``Std.Stream.next? then
     if let some t := e.getAppArgs[0]? then if (← whnfR t).isAppOf ``Std.Slice then
       throwError "`for x in xs, y in ys` isn't supported where `ys` is an array: write `y in ys.toList`"
+    -- (the ranges `a...b`; `[a:b]` is one that Lean streams as it is)
+    if let some t := e.getAppArgs[0]? then
+      let t ← whnfR t
+      if t.isAppOf ``Std.Iter || t.isAppOf ``Std.IterM then
+        throwError "`for x in xs, i in a...b` isn't supported: write the range as `[a:b]`"
   if c == ``ForIn'.forIn' then
     throwError "`for h : x in xs` isn't supported: leave out `h`, and read an array with `xs[i]!` or `xs.getD i 0`"
   if c == ``ForIn.forIn then
     let some m := e.getAppArgs[0]? | return none
     let some xs := e.getAppArgs[1]? | return none
     if !(← whnfR m).isAppOf ``Id then throwError "`for` is supported in `Id.run do …`, and this one is in {m}"
-    throwError "`for x in xs` is supported where `xs` is a list, an array or a range of `Nat`s, and this one is of type{indentExpr xs}"
+    if xs.isAppOf ``Lean.Loop then
+      throwError "`while` and `repeat` aren't supported, since they need not end: write a function that calls itself, or a `for` over a range, with `break`"
+    throwError "`for x in xs` is supported where `xs` is a list, an array or one of the ranges `[a:b]`, `[a:b:s]`, `a...b` and `a...=b` of `Nat`s, and this one is of type{indentExpr xs}"
   -- an operation stays as it is: its unfolding could count down from a big number
   if (← op? c e.getAppArgs).isSome then return none
   if let some x ← toVar? e then return some (x, ← mkEqRefl x)
@@ -959,7 +974,10 @@ def freshFn (f : Name) (outer : List String) (hint : String := "") : M String :=
   -- bumps the name when it is taken, so copies never clash
   let base := if hint == "" then base else base ++ "_" ++ hint
   let st ← get
-  let x := free (fun x => st.taken.contains x || (!st.roots.contains f && (st.used.contains x || st.outside.contains x))) base
+  -- a function of the public ones keeps its name, however a language writes it (`split_onto`): a helper gets another
+  let plain (x : String) : String := ((x.replace "_" "").map Char.toLower)
+  let roots := if st.roots.contains f then [] else st.roots.map fun r => plain (own env lower r)
+  let x := free (fun x => st.taken.contains x || (!st.roots.contains f && (st.used.contains x || st.outside.contains x || roots.contains (plain x.toString)))) base
   modify fun s => { s with taken := s.taken.insert x.toName }
   return x
 
@@ -1477,6 +1495,79 @@ partial def consLoop? (f eqn : Name) : MetaM (Option Name) := do
         return some (n ++ `start)
   catch _ => s.restore; return none
 
+/-- The body of a `for`, `r` of type `β`, with what is done after it (to go on, or to stop) at each of its ends, where it is plain which
+of the two it is: no `ForInStep` is made and taken apart again at every turn. And that it is `r`. -/
+partial def loopEnds (β r : Expr) : MetaM (Expr × Expr) := do
+  let u ← getLevel β
+  -- `f e`, for the function `f` of what the body gives (none: `e` itself, before the body), and that it is that
+  let rec push (f : Option Expr) (e : Expr) : MetaM (Expr × Expr) := do
+    let at_ (e : Expr) : Expr := match f with | some f => f.beta #[e] | none => e
+    let stop : MetaM (Expr × Expr) := return (at_ e, ← mkEqRefl (at_ e))
+    let e := norm (← instantiateMVars e)
+    if let .letE x ty v b _ := e then
+      return ← withLocalDeclD x ty fun y => do
+        let (r, p) ← push f (b.instantiate1 y)
+        return (.letE x ty v (r.abstract #[y]) false, (← mkLambdaFVars #[y] p).beta #[v])
+    -- (as `pure` has it)
+    let e := (← if f.isSome then toCtor? e else pure none).getD e
+    if e.isAppOf ``ForInStep.done || e.isAppOf ``ForInStep.yield then
+      let some f := f | return ← stop
+      -- (the arms of `ForInStep.casesOn` are its last two arguments)
+      let arms := (f.beta #[e]).getAppArgs
+      let r := norm ((arms[arms.size - (if e.isAppOf ``ForInStep.done then 2 else 1)]!).beta #[e.appArg!])
+      return (r, ← mkEqRefl r)
+    match e.getAppFnArgs with
+    | (``ite, #[α, c, i, a, b]) =>
+      let f' := f.getD (.lam `r β (.bvar 0) .default)
+      let (a', p) ← push f a
+      let (b', q) ← push f b
+      -- (made as they are: Lean's own check of them doesn't unfold every `match`)
+      return (mkAppN (mkConst ``ite [u]) #[β, c, i, a', b'], mkAppN (mkConst ``Loop.at_ite) #[α, β, c, i, f', a, b, a', b', p, q])
+    | (``dite, #[α, c, i, a, b]) =>
+      let f' := f.getD (.lam `r β (.bvar 0) .default)
+      let arm (p a : Expr) : MetaM (Expr × Expr) := withLocalDeclD `h p fun h => do
+        let (r, pf) ← push f (a.beta #[h])
+        return (← mkLambdaFVars #[h] r, ← mkLambdaFVars #[h] pf)
+      let (a', p) ← arm c a
+      let (b', q) ← arm (mkNot c) b
+      return (mkAppN (mkConst ``dite [u]) #[β, c, i, a', b'], mkAppN (mkConst ``Loop.at_dite) #[α, β, c, i, f', a, b, a', b', p, q])
+    | _ => pure ()
+    if let some (e', p) ← toSparse? e then
+      let (r, q) ← push f e'
+      let p ← match f with | some f => mkCongrArg f p | none => pure p
+      return (r, ← mkEqTrans p q)
+    -- (`view` has no rule for a variable, for one)
+    let .cases app m ctors alts ← (try view e catch _ => pure (.nat 0)) | return ← stop
+    let args := app.getAppArgs
+    let some (.ctorInfo cv) := (← getEnv).find? (ctors.headD .anonymous) | return ← stop
+    let .const co (_ :: vs) := app.getAppFn | return ← stop
+    if m != cv.numParams + 1 then return ← stop
+    let T ← whnfR (← inferType args[m]!)
+    if f.isNone && cv.induct == ``ForInStep then
+      let f := Expr.lam `r T (mkAppN app.getAppFn (args.set! m (.bvar 0))) .default
+      return ← push (some f) args[m]!
+    let motive := Expr.lam `x T β .default
+    let arms ← (ctors.zip alts).mapM fun (c, alt) => do
+      let some (.ctorInfo cv) := (← getEnv).find? c | throwError "{c}"
+      forallBoundedTelescope (← inferType alt) cv.numFields fun ys _ => do
+        let (r, p) ← push f (alt.beta ys)
+        return (← mkLambdaFVars ys r, ← mkLambdaFVars ys p)
+    let ps := args.extract 0 cv.numParams
+    let new (y : Expr) : Expr := mkAppN (mkConst co (u :: vs)) (ps ++ #[motive, y] ++ (arms.map (·.1)).toArray)
+    let goal ← withLocalDeclD `y T fun y => do mkLambdaFVars #[y] (← mkEq (at_ (mkAppN app.getAppFn (args.set! m y))) (new y))
+    return (new args[m]!, mkAppN (mkConst co (.zero :: vs)) (ps ++ #[goal, args[m]!] ++ (arms.map (·.2)).toArray))
+  push none r
+/-- `r` as `loopEnds` has it, and the equation `thm` (of `r`) with that. None where it can't be done: then the loop stays as it is. -/
+partial def loopEnds? (xs : Array Expr) (β r thm : Expr) : MetaM (Option (Expr × Expr)) := do
+  let s ← saveState
+  try
+    let (r, p) ← loopEnds β r
+    let thm ← instantiateMVars (← mkEqTrans thm p)
+    -- (Lean's own check doesn't unfold a `match` to see that it is the one that `view` gives; its kernel does)
+    if let .error e := Lean.Kernel.check (← getEnv) (← getLCtx) thm then throwError e.toMessageData (← getOptions)
+    return some (r, ← mkLambdaFVars xs thm)
+  catch err => smallLog s!"a loop stays as it is: {← err.toMessageData.toString}"; s.restore; return none
+
 /-- Whether nothing is left to do after `call` wherever `e` has it: such a function is a loop as it is, and one that can stop early. -/
 partial def callsLast (call e : Expr) : MetaM Bool := do
   let has (e : Expr) : Bool := (e.find? (· == call)).isSome
@@ -1731,15 +1822,23 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     match tried with
     | some (r', e') => rhs := r'; eqnOverride := some e'
     | none =>
+      let written := rhs
       if let some start ← consLoop? f eqn then
         let first ← (all.extract k all.size).foldlM (fun t a => mkCongrFun t a) (← mkAppOptM start ((all.extract 0 k).map some))
         if let some (_, _, r) := (← instantiateMVars (← inferType first)).eq? then
           rhs := r; eqnOverride := some (← mkLambdaFVars (caps ++ ys) first)
+          checkRepeatedHost f (norm written)
+    if [``Loop.loop, ``Loop.range, ``Loop.steps].contains f then
+      if let some (r', e') ← loopEnds? (caps ++ ys) (← inferType app) rhs thm then rhs := r'; eqnOverride := some e'
     let capNames ← caps.mapM fun c => do fresh (← c.fvarId!.getUserName)
     let yNames ← dynNames.mapM fun n => fresh n
     let old := (← get).stack
     modify fun s => { s with stack := (f, st, g, caps, ys) :: s.stack }
-    checkRepeatedHost f (norm rhs)
+    match f with
+    | .str of "small_onto" =>
+      try checkRepeatedHost f (norm rhs) catch _ =>
+        throwError "{of} makes a list by calling itself for the rest of it, which leanto turns into a loop, and it can't check the calls of a function passed in once it is one. Use `map`, `filterMap` or `filter` on the list, or pass what is made so far as an argument (`go (x :: rest) made = go rest (f x :: made)`) and `reverse` it at the end"
+    | _ => checkRepeatedHost f (norm rhs)
     -- (an operation on an array of a type needs the type's encoding; what is wrong with a type is said where it is recorded)
     for y in caps ++ ys do ensureIfAny (← inferType y)
     let code ← withCurrHeartbeats do gen ((caps ++ ys).toList.zip (capNames ++ yNames).toList) (norm rhs)
@@ -1857,11 +1956,39 @@ def mkCase (c : PCtx) (ty : String) (ρ s : Expr) (t : Nat) (vs : List Expr) (ar
     rflOf (mkApp (mkConst ``Option [0]) tArm) (mkApp2 (mkConst ``Option.some [0]) tArm (qArm xs (qE b))),
     natRfl xs.length, hb]
 
+/-- In `t`, the list of an array that is a field of a record, and the record: `x.kids.toList`, and `x`. -/
+def arrayField? (env : Environment) (t : Expr) : Option (Expr × Expr) := do
+  let e ← t.find? fun e => !e.hasLooseBVars && e.isAppOfArity ``Array.toList 2 &&
+    match e.appArg!.getAppFn with
+    | .const p _ => (env.getProjectionFnInfo? p).any fun i => e.appArg!.getAppNumArgs == i.numParams + 1
+    | _ => false
+  let x := e.appArg!.appArg!
+  guard x.isFVar
+  return (e, x)
+
 /-- That a recursive call's argument is smaller, as Lean shows it for the definition itself. -/
 partial def smaller (t : Expr) : MetaM Expr := do
   let s ← saveState
   try asItIs catch err =>
   s.restore
+  -- the list of an array that is a field of a record is smaller than the record (a `for` walks that list)
+  if let some (e, x) := arrayField? (← getEnv) t then
+    let y ← withLocalDeclD `y (← inferType x) fun y => do
+      let part := e.replace fun s => if s == x then some y else none
+      let goal ← mkForallFVars #[y] (← mkAppM ``LT.lt #[← mkAppM ``sizeOf #[part], ← mkAppM ``sizeOf #[y]])
+      let log ← Core.getMessageLog
+      Term.TermElabM.run' do
+        let pf ← Term.elabTermEnsuringType (← `(by intro y; cases y; simp [Smaller.toList] <;> omega)) goal
+        Term.synthesizeSyntheticMVarsNoPostponing
+        let pf ← instantiateMVars pf
+        Core.setMessageLog log
+        if pf.hasSorry then throwError "not shown smaller:{indentExpr t}"
+        return pf
+    let h := mkApp y x
+    let on (a b : Expr) := b.replace fun s => if s == e then some a else none
+    let pf ← withLocalDeclD `part (← inferType e) fun z => do
+      withLocalDeclD `lt (on z (← instantiateMVars (← inferType h))) fun lt => do mkLambdaFVars #[z, lt] (← smaller (on z t))
+    return mkApp2 pf e h
   -- what is left of a list is no larger, whatever it is (how much smaller it is, as a merge sort needs, this forgets: so it comes second)
   if let some e := t.find? fun e => !e.hasLooseBVars && (Smaller.parts.any fun (f, _) => e.isAppOf f) then
     let some (_, thm) := Smaller.parts.find? fun (f, _) => e.isAppOf f | unreachable!
@@ -2178,6 +2305,13 @@ def together (c : PCtx) (fns : List Fn) : MetaM (Expr × Expr × List Expr) := d
         let ty ← withLocalDeclD `k nat fun k => do mkForallFVars #[k] (P.beta #[k])
         return (← instantiateMVars all, ← instantiateMVars ty, μs)
       catch e => s.restore; smallLog s!"{fns.map (·.name)}: {← e.toMessageData.toString}"; err := e.toMessageData
+  -- a `for` or a fold is a function of its own: with the function whose body it is in, when that calls itself from inside
+  let loops ← fns.filterM fun fn => lambdaTelescope fn.lean fun _ b => do
+    let some n := b.getAppFn.constName? | return false
+    return (`Leanto.Core.Loop).isPrefixOf n || n == ``List.foldl
+  let own := fns.filter fun fn => !loops.any (·.name == fn.name)
+  if !loops.isEmpty && !own.isEmpty then
+    throwError "{", ".intercalate (own.map (·.name))} calls itself from inside a loop (`for`, `foldl`). The loop is a function of its own, and leanto can't show that the two end. If the call has the same arguments at every turn, make it before the loop (`let r := f n`) and use `r` in the loop; if not, leanto can't translate this\n{err}"
   throwError "{fns.map (·.name)}: {err}"
 
 /-- The proof for the `j`-th of them, from the theorem `g : ∀ k, P k`. -/
