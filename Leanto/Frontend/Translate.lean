@@ -1194,6 +1194,7 @@ def label (t : Expr) : M String := do
   regTy t
   match ← tyOf t with
   | .data l => return l
+  | .arr _ => throwError "a `match` on the constructor of an array (`⟨xs⟩`) isn't supported: match on `a.toList`, or read it with `a.size` and `a[i]!`, `a[i]?` or `a.getD`"
   | _ => throwError "a type without constructors{indentExpr t}"
 
 /-- The static part of a call's arguments, the free variables it captures, and the rest. -/
