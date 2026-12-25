@@ -7,7 +7,19 @@ lake build -q tests.fixtures.machine.MachineHumanTrace Proofs.FeatureFlags
 lake build -q Examples.SplitBill
 lake exe leanto --root .. gen Examples.SplitBill $(for l in ts py rb go java rs; do printf -- '--to %s --out %s ' $l "$out/split/$l"; done) > /dev/null
 lake env lean ../demo/Quota.lean > "$out/quota.jsonl"
-lake env lean ../demo/Bill.lean > "$out/bill.jsonl"
+lake env lean ../demo/Bill.lean   # README.md's proofs about the bill
 lake env lean ../demo/Discount.lean > "$out/discount.json"
+# README.md's refund: the runs that the hosts' tests compare with. Compiled into a scratch directory, not
+# with apps/refund's own Lake workspace, which the workflows lane builds at the same time.
+refund=/work/apps/refund
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+mkdir "$scratch/Refund"
+export refund scratch
+lake env sh -euc 'export LEAN_PATH="$LEAN_PATH:$scratch"
+  lean -R "$refund" -o "$scratch/Refund/Workflow.olean" "$refund/Refund/Workflow.lean"
+  lean -R "$refund" -o "$scratch/Refund.olean" "$refund/Refund.lean"
+  lean --run "$refund/vectors/Vectors.lean"' > "$out/refund.json"
+(cd "$out" && sha256sum -c --quiet "$refund/vectors/SHA256SUMS")
 # the pages call the rollout rule proved: this fails if it is not
 lake exe leanto --root .. check Specs.FeatureFlags Proofs.FeatureFlags > /dev/null

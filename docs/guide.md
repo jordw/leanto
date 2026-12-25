@@ -5,7 +5,7 @@ code, prove things about it and test against it.
 
 ## Set up: `leanto init`
 
-`init.sh` (README, "Add it to your project") installs Lean if needed and
+`init.sh` (README, "Get started") installs Lean if needed and
 runs `leanto init` in your repository. It creates a Lean project next to your
 code and wires generation into your build:
 
