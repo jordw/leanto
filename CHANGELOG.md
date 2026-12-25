@@ -18,7 +18,55 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## Unreleased
 
-Written at release, from `git log` since the last tag.
+Types can be made of themselves in more ways, `for` works over lists and arrays,
+and arguments that are known to be right aren't checked again in TypeScript and
+Go. Regenerate, and review the diff: generated code changes.
+
+### Breaking
+
+- **Rust: the crate is named after the model.** A single model `Foo.Api` gives the
+  crate `foo`; it was `api`. Change `use api::` and your `Cargo.toml`, or pass
+  `--crate-name api`. `leanto models` still calls the crate of several models `api`.
+- **Rust: a type made of itself has an `impl Drop`**, so you can't move a field out
+  of a value that you own, or take one with `..old` (E0509). Match on a reference
+  and clone what you keep.
+- Rust: a function that is now a loop takes its numbers by value:
+  `split(cents: Nat, people: Nat)`.
+- **Go 1.24 or later** is needed; it was 1.23.
+- A function or a parameter whose name isn't an identifier, such as `«sum up»`, is
+  called by its own letters (`sum_up`), not `x`.
+
+### Added
+
+- Types made of themselves inside of lists, arrays, options, pairs and maps, by way
+  of each other (`mutual`), and with type parameters.
+- `for` in `Id.run do` over lists and arrays, with `let mut`, `break`, `continue`
+  and `return`.
+- A function that calls itself for the rest of the list that it makes
+  (`x :: f rest`) is a loop, so a long list doesn't overflow the stack.
+- A function can recurse on what `termination_by` says, if that is one number, or
+  on what Lean finds itself, as in one that counts up to a bound.
+- `--crate-name` names the Rust crate.
+
+### Changed
+
+- **TypeScript doesn't check again what a generated function returned**, if you pass
+  it back as it is, and **Go checks a map of 64 entries or more once**, and after
+  that only what is new in it. So don't change a value in place after passing it in
+  or getting it back.
+- TypeScript checks a value made of itself in a loop, where its parts are fields.
+- Rust frees a value made of itself in a loop. A few generic types are the
+  exception; `gen` says so. Freeing such values takes longer.
+- Go: a simpler runtime for text, which takes up to about 2.5 times as long.
+
+### Fixed
+
+- Java: what is put where a type's parameter is, in a type made of itself, is checked
+  if the type is used at one type. One that is used at two still isn't, in Python and
+  Ruby either.
+- Fields named with a keyword or a space (`«class»`, `«x y»`) work beside lists. A
+  type's name that a language can't have is refused with what to rename.
+- A function that makes a list can have a name with a prime.
 
 ## [0.11.1] - 2026-12-24
 
