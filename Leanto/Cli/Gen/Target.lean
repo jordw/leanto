@@ -119,6 +119,8 @@ structure Target where
   publicName : String → String
   /-- The name that a type gives: the printer's own transform (`Schema.typeNames` reads the same functions). -/
   typeName : Name → String
+  /-- What a type that has two forms, for the host and for the core, is called in the core's, by its name for the host. -/
+  coreType : String → String := (· ++ "Core")
   /-- The files that several modules in one directory share, for all of them. -/
   shared : Opts → Name → System.FilePath → List (String × String) → IO (Except String (List (String × String))) := fun _ _ _ files => return .ok files
   /-- The language's own options: what the first argument, and those that belong to it, set, and the arguments after them. -/

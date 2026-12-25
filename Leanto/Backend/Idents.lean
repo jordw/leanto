@@ -79,7 +79,10 @@ partial def rewriteIdents (code : String) (reps : Std.HashMap String String) (ow
         let before := own.reverse
         let whole := !own.isEmpty && before.isPrefixOf acc &&
           !((acc.drop own.length).head?.any fun c => identChar c || c == '.' || c == ':')
-        let member := !whole && (prev == some '.' || prev == some ':')
+        -- (`Item: x` in Go and TypeScript names a field; after `case` it is a type)
+        let field := ["go", "ts"].contains code && after.head? == some ':' && after[1]? != some '=' && reps.contains word &&
+          !((String.ofList (acc.takeWhile (· != '\n')).reverse).trimAsciiStart.toString.startsWith "case ")
+        let member := field || !whole && (prev == some '.' || prev == some ':')
         let acc := if whole && reps.contains word then acc.drop own.length else acc
         match (if member || c.isDigit || (!whole && hide.contains word) then none else reps[word]?) with
         | some r => rewriteIdents code reps own hide after (r.toList.getLast?) (r.toList.reverse ++ acc)
@@ -109,7 +112,7 @@ partial def blocks (code : String) (lines : List String) : List (List String × 
 /-- Apply (identifier, replacement) pairs to generated `code` text, tokens
 only (`rewriteIdents`, which says what `own` is). In Ruby and Java a constructor's name is the constructor's inside of its type
 (`blocks`): a type of that name is written after `own` there. In Rust, an `enum` declares a constructor at the start of each
-of its lines, and only what is after that is rewritten. -/
+of its lines, and in Go a `struct` a field: only what is after that is rewritten. -/
 def applyReplaces (code text : String) (reps : List (String × String)) (own : String := "") : String :=
   if reps.isEmpty then text else
   let m := Std.HashMap.ofList reps
@@ -118,18 +121,18 @@ def applyReplaces (code text : String) (reps : List (String × String)) (own : S
     "\n".intercalate ((blocks code (text.splitOn "\n")).filterMap fun (ls, names) =>
       if ls.isEmpty then none else some (String.ofList (on ("\n".intercalate ls).toList names)))
   else
-  if code != "rs" then String.ofList (on text.toList) else
-  -- `rest`: the lines before the next `enum`, last first
+  if code != "rs" && code != "go" then String.ofList (on text.toList) else
+  -- `rest`: the lines before the next `enum` or `struct`, last first
   let flush (rest : List String) : List String := if rest.isEmpty then [] else [String.ofList (on ("\n".intercalate rest.reverse).toList)]
   let rec go (rest : List String) (inside : Bool) : List String → List String
     | [] => flush rest
     | l :: ls =>
       if inside then
         if l == "}" then go [l] false ls else
-        let (pad, line) := l.toList.span (· == ' ')
+        let (pad, line) := l.toList.span fun c => c == ' ' || c == '\t'
         let (name, line) := line.span identChar
         String.ofList (pad ++ name ++ on line) :: go [] true ls
-      else if (l.startsWith "pub enum " || l.startsWith "enum ") && l.endsWith "{" then flush rest ++ l :: go [] true ls
+      else if (if code == "go" then l.startsWith "type " && l.endsWith " struct {" else (l.startsWith "pub enum " || l.startsWith "enum ") && l.endsWith "{") then flush rest ++ l :: go [] true ls
       else go (l :: rest) false ls
   "\n".intercalate (go [] false (text.splitOn "\n"))
 

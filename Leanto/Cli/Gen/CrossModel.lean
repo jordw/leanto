@@ -99,7 +99,8 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
       match objStr (Leanto.Schema.typeNames [t.code] ty) t.code with
       | some host =>
         if has mainText host then reps := reps ++ [(host, pfx ++ host)]
-        if has mainText (host ++ "Core") then reps := reps ++ [(host ++ "Core", pfx ++ host ++ "Core")]
+        let core := t.coreType host
+        if has mainText core then reps := reps ++ [(core, pfx ++ core)]
       | none => pure ()
     if t.variantsNamed then
       for ty in dep.types do
@@ -113,7 +114,7 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
               -- (a type with a twin has its constructors twice: `RuleNot` and `RuleCoreNot`)
               let host := (objStr (Leanto.Schema.typeNames [t.code] ty) t.code).getD ""
               if !host.isEmpty && v.startsWith host then
-                let core := host ++ "Core" ++ (v.drop host.length).toString
+                let core := t.coreType host ++ (v.drop host.length).toString
                 if has mainText core then reps := reps ++ [(core, pfx ++ core)]
             | none => pure ()
         | none => pure ()

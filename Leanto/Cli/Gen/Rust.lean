@@ -65,6 +65,7 @@ def rust : Target where
   callNames plain := [Ruby.snake plain, plain]
   publicName := Rust.safe
   typeName c := Rust.typeName c.getString!
+  coreType := Rust.withCore
   shared := crateFiles
   usage := "[--crate-name <name>]"
   nests := Rust.nests

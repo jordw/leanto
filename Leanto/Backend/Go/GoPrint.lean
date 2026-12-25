@@ -1169,6 +1169,8 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     return (comment (← TypeScript.docOf c) ++ d ++ (if md.1.isEmpty then "" else "\n" ++ md.1), ns ++ md.2)
   let typeNames := ds.flatMap (·.2)
   distinct "types" typeNames
+  -- (those of other models' files are written like the file's own at first: no variable is called so either)
+  let notVars := typeNames ++ (st.omitTypes.filter fun c => st.types.any (·.lean.isAppOf c)).flatMap fun c => let n := exported c.getString!; [n, n ++ "Core"]
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let isRoot := isRoot st roots
   -- what the host's arguments have to be asked about; a function with such an argument gets a wrapper that asks
@@ -1195,7 +1197,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let goText (t : Ty) : String := match (Ctx.go { types := types', sigs := cfg.S, fns } t).run {} with | .ok (s, _) => s | .error _ => "?"
   -- (an option's name is that of what it holds)
   let world : Check.World := { types := types'.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d), sigs := cfg.S, fns, field := exported,
-                               used := reserved ++ typeNames ++ fns.map (·.2) ++ checkers.map (·.2), checkers
+                               used := reserved ++ notVars ++ fns.map (·.2) ++ checkers.map (·.2), checkers
                                wraps := st.fns.toList.filterMap fun f => do
                                  return (← pubB.lookup f.name, ← fns.lookup ((st.twins.lookup f.name).getD f.name), hostSig f) }
   let idle := st.twins.filterMap fun (o, tw) => if wrappedB.contains o then none else some tw
@@ -1208,9 +1210,9 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     let mut locals : List (String × String) := []
     for (x, _) in tys do
       unless locals.any (·.1 == x) do
-        locals := locals ++ [(x, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ checkers.map (·.2) ++ locals.map (·.2)) x)]
+        locals := locals ++ [(x, freeName (reserved ++ notVars ++ fns.map (·.2) ++ checkers.map (·.2) ++ locals.map (·.2)) x)]
     let c : Ctx := { types := ("Bool", { kind := .bool, shape := .bool, base := "bool", args := "", ctors := boolDef.ctors }) :: data, sigs := cfg.S, fns, tys, locals
-                     taken := typeNames ++ fns.map (·.2) ++ checkers.map (·.2) ++ locals.map (·.2) }
+                     taken := notVars ++ fns.map (·.2) ++ checkers.map (·.2) ++ locals.map (·.2) }
     let text : P String := do
       let body ← stmts c r fn.loop fn.body
       let body := if fn.loop then ["for {"] ++ inner body ++ ["}"] else body
