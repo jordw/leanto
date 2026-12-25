@@ -52,6 +52,38 @@ done
 grep -q "can run more than once on one path" "$out/refused-callback-repeat.log" && grep -q "Bind the result with .let r :=" "$out/refused-callback-repeat.log" || { echo "refused-callback-repeat: the advice is missing"; exit 1; }
 if grep -q "RefusedCallbackRepeat.branches: " "$out/refused-callback-repeat.log"; then echo "refused-callback-repeat: equal calls in two branches were refused"; cat "$out/refused-callback-repeat.log"; exit 1; fi
 ;;
+callback-loops)
+# a call of a function passed in, in the body of a \`for\` or in a function that makes a list: refused, saying why; what the
+# messages say to write is translated
+(cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.RefusedCallbackLoops tests.fixtures.small.Fixtures.CallbackLoopAdvice) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.RefusedCallbackLoops --to ts --out "$out/gen/refused-callback-loops" > "$out/refused-callback-loops.log" 2>&1); then
+  echo "refused-callback-loops: gen accepted them"; exit 1
+fi
+# (the message prints the call over two lines)
+grep -q "RefusedCallbackLoops.forSum: .*the host function call" "$out/refused-callback-loops.log" && grep -q 'is in the body of a `for` and reads none of the variables that the loop changes' "$out/refused-callback-loops.log" || { cat "$out/refused-callback-loops.log"; exit 1; }
+grep -q "RefusedCallbackLoops.mapped makes a list by calling itself for the rest of it" "$out/refused-callback-loops.log" || { cat "$out/refused-callback-loops.log"; exit 1; }
+(cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.CallbackLoopAdvice --to ts --out "$out/gen/callback-loop-advice" > "$out/callback-loop-advice.log" 2>&1) || { cat "$out/callback-loop-advice.log"; exit 1; }
+;;
+loop-recursion)
+# a function that calls itself from inside a loop
+(cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.RefusedLoopRecursion) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.RefusedLoopRecursion --to ts --out "$out/gen/refused-loop-recursion" > "$out/refused-loop-recursion.log" 2>&1); then
+  echo "refused-loop-recursion: gen accepted them"; exit 1
+fi
+for fn in inFor inFold; do
+  grep -q "RefusedLoopRecursion.$fn: $fn calls itself from inside a loop" "$out/refused-loop-recursion.log" || { echo "refused-loop-recursion: $fn"; cat "$out/refused-loop-recursion.log"; exit 1; }
+done
+;;
+nested-twins)
+# a type made of itself that holds what holds it: the refusal gives that reason
+(cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.RefusedNestedTwins) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.RefusedNestedTwins --to ts --out "$out/gen/refused-nested-twins" > "$out/refused-nested-twins.log" 2>&1); then
+  echo "refused-nested-twins: gen accepted them"; exit 1
+fi
+for why in 'boxed: .*`Leanto.Map` is a type made of itself, and here it holds' 'twice: .*is a type made of itself, and here it holds'; do
+  grep -q "RefusedNestedTwins.$why" "$out/refused-nested-twins.log" || { echo "refused-nested-twins: $why"; cat "$out/refused-nested-twins.log"; exit 1; }
+done
+;;
 callbacks)
 # a function passed in as a parameter may be called, not stored or partly applied
 (cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.RefusedCallbacks) || exit 1

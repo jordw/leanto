@@ -59,6 +59,10 @@ structure G where
   now : List Name := []
   /-- the recursive types at which there are conversions, and what those are called after `ofCore` -/
   at_ : Array (String × String) := #[]
+  /-- the conversions that are being written (their type and twin, and what follows `ofCore`), and those of an
+  option that they call for what is in a list (`optionIn`) -/
+  group : Option (Name × Name × String) := none
+  options : Array (String × String × String) := #[]
 
 abbrev GM := StateRefT G MetaM
 
@@ -194,7 +198,10 @@ partial def conversions (t : Expr) (suffix : String) : GM Unit := do
   let args := t.getAppArgs
   let now := (← get).now
   if recursive iv then modify fun g => { g with now := iv.all ++ now }
+  let outer := ((← get).group, (← get).options)
+  let some (_, tw0) := (← get).types.find? (·.1 == iv.all.head!) | throwError "host twin: {c}"
   for toHost in [true, false] do
+    modify fun g => { g with group := some (iv.all.head!, tw0, suffix), options := #[] }
     let defs ← iv.all.mapM fun c => do
       let t := mkAppN (mkConst c us) args
       let some (.inductInfo iv) := (← getEnv).find? c | throwError "host twin: {c}"
@@ -212,11 +219,31 @@ partial def conversions (t : Expr) (suffix : String) : GM Unit := do
       -- (each is of a smaller value: what is in a list, an array, an option or a pair of a field)
       let ends := if iv.isNested || iv.all.length > 1 then "\ntermination_by sizeOf x\ndecreasing_by all_goals leanto_part_smaller" else ""
       return s!"def {nameText tw}.{if toHost then "ofCore" else "toCore"}{suffix} (x : {a}) : {b} :=\n  match x with\n{"\n".intercalate arms}{ends}"
-    modify fun g => { g with cmds := g.cmds.push (together defs) }
-  modify fun g => { g with now }
+    let options := (← get).options.toList.map (·.2.2)
+    modify fun g => { g with cmds := g.cmds.push (together (defs ++ options)) }
+  modify fun g => { g with now, group := outer.1, options := outer.2 }
+
+/-- The conversion of an option of a recursive type that is in a list, as a function of its own beside those that call
+it: the proof that they end needs to know what the value was taken out of, which its own `match` says and one in the
+function given to `List.map` does not. -/
+partial def optionIn (toHost : Bool) (t : Expr) : GM String := do
+  let some (c, tw, suffix) := (← get).group | throwError "host twin: an option outside of a conversion"
+  let here ← tyText t
+  let there ← hostTy t
+  let (a, b) := if toHost then (here, there) else (there, here)
+  let name := if toHost then "ofCore" else "toCore"
+  if let some (_, n, _) := (← get).options.find? (·.1 == a) then return s!"{← ref c tw}.{n}"
+  let n := s!"{name}{suffix}Option{(← get).options.size + 1}"
+  -- listed before its body, which may come back to it
+  modify fun g => { g with options := g.options.push (a, n, "") }
+  let k := (← get).options.size - 1
+  let f ← conv toHost t.getAppArgs[0]! "y"
+  let text := s!"def {nameText tw}.{n} (x : {a}) : {b} :=\n  match x with | none => none | some y => let z := {f}; some z\ntermination_by sizeOf x\ndecreasing_by all_goals leanto_part_smaller"
+  modify fun g => { g with options := g.options.set! k (a, n, text) }
+  return s!"{← ref c tw}.{n}"
 
 /-- `e` (Lean text) of type `t`, to the twin's type (`toHost`) or back. -/
-partial def conv (toHost : Bool) (t : Expr) (e : String) : GM String := do
+partial def conv (toHost : Bool) (t : Expr) (e : String) (inList : Bool := false) : GM String := do
   let t ← whnfR (← instantiateMVars t)
   unless ← converted t do return e
   let args := t.getAppArgs
@@ -224,18 +251,20 @@ partial def conv (toHost : Bool) (t : Expr) (e : String) : GM String := do
   | some ``List =>
     let a := args[0]!
     if ← converted a then
-      let f ← conv toHost a "y"
+      let f ← conv toHost a "y" true
       return if toHost then s!"(({e}).map (fun y => {f})).toArray" else s!"((({e}).toList).map (fun y => {f}))"
     else return if toHost then s!"({e}).toArray" else s!"({e}).toList"
   | some ``Array =>
-    let f ← conv toHost args[0]! "y"
+    let f ← conv toHost args[0]! "y" true
     return s!"(((({e}).toList).map (fun y => {f})).toArray)"
   | some ``Option =>
+    let now := (← get).now
+    if inList && args[0]!.getUsedConstants.any now.contains then return s!"({← optionIn toHost t} {e})"
     let f ← conv toHost args[0]! "y"
     -- the value named before `some` (Go's printer types `some (e)` by the option, not by `e`)
     return s!"(match {e} with | none => none | some y => let z := {f}; some z)"
   | some ``Prod =>
-    return s!"({← conv toHost args[0]! s!"({e}).1"}, {← conv toHost args[1]! s!"({e}).2"})"
+    return s!"({← conv toHost args[0]! s!"({e}).1" inList}, {← conv toHost args[1]! s!"({e}).2" inList})"
   | some ``Except =>
     let f ← conv toHost args[0]! "y"
     let g ← conv toHost args[1]! "y"
@@ -249,7 +278,8 @@ partial def conv (toHost : Bool) (t : Expr) (e : String) : GM String := do
     if recursive iv then
       -- (Translate.lean refuses such a type, and says so)
       let now := (← get).now
-      if args.any fun a => a.getUsedConstants.any now.contains then throwError "{c} is inside of a type that it has inside"
+      if let some a := args.find? fun a => a.getUsedConstants.any now.contains then
+        throwError "`{c}` is a type made of itself, and here it holds `{a}`, which in turn holds this `{c}`. Declare a type of your own in the place of one of the two (for a `Map`, a list of pairs)"
       let tw ← twinType c
       -- (one for the types that are declared together)
       let key ← tyText (mkAppN (mkConst iv.all.head! t.getAppFn.constLevels!) args)
@@ -306,11 +336,12 @@ def twinFn (r : Name) : GM (Option (Name × String)) := do
       s!"def {part n} {" ".intercalate ps} : {← hostTy ret} :=\n  {body}")
 
 /-- The twins for `roots`: the environment with them, each function's twin, each type's twin.
-A function whose twin can't be made (a type with parameters) is left out, with its types. -/
+A function whose twin can't be made (a type with parameters) is left out, with its types; `whyNot` gets why. -/
 def make (env : Environment) (mod : Name) (roots : List Name) (run1 : ∀ {α}, Environment → MetaM α → IO (Except String α))
-    (runCommands : ∀ {α}, Environment → CommandElabM α → IO (Except String (Environment × α))) :
+    (runCommands : ∀ {α}, Environment → CommandElabM α → IO (Except String (Environment × α)))
+    (whyNot : Option (IO.Ref (List (Name × String))) := none) :
     IO (Except String (Environment × List (Name × Name) × List (Name × Name))) := do
-  let gen : MetaM (G × List (Name × Name)) := do
+  let gen : MetaM (G × List (Name × Name) × List (Name × String)) := do
     let mut g : G := { mod }
     let mut fns := []
     let mut failed : List (Name × String) := []
@@ -328,10 +359,11 @@ def make (env : Environment) (mod : Name) (roots : List Name) (run1 : ∀ {α}, 
       let some ci := (← getEnv).find? r | continue
       if let some c := ci.type.getUsedConstants.find? (fun c => g.types.any (·.1 == c)) then
         throwError "{r}: its boundary can't be proved ({why}), and it uses {c}, whose boundary is"
-    return (g, fns)
+    return (g, fns, failed)
   match ← run1 env gen with
   | .error e => return .error e
-  | .ok (g, fns) =>
+  | .ok (g, fns, failed) =>
+    if let some r := whyNot then r.set failed
     if fns.isEmpty then return .ok (env, [], [])
     let ns := mod ++ `host
     -- never compiled (gen translates them)

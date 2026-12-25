@@ -87,6 +87,7 @@ share them, and targets with one `cfgKey` share the kernel's check that the prog
 and whether it is past what comes before any language. -/
 def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : String → List (Name × List String) := fun _ => [])
     (twinOf : List (Name × Name) := []) (twinTypes : List (Name × Name) := [])
+    (noTwin : List (Name × String) := [])
     (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String × List Name))) := none) (prove := true) (stage : Option (IO.Ref (Option (Target × Bool))) := none) (kept : Option (IO.Ref Kept) := none) :
     MetaM (List (Nat × List (String × String) × List (String × String × List String))) := do
   let pubRoots := roots
@@ -159,6 +160,8 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     let st := { st with notes := said, coreTypes := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2)).getD []).eraseDups.filter st.omitTypes.contains }
     let t2 ← IO.monoMsNow
     if let f :: _ := TypeScript.untwinned st (TypeScript.converted st pubRoots) then
+      if let some (_, why) := noTwin.find? fun (r, _) => st.plain.find? r == some f then
+        throwError "{f}: its lists can't be converted for the host with a proof: {why}"
       throwError "{f}: its lists can't be converted for the host with a proof. A type that it takes or returns has an index, or a value as a parameter, beside a list: write the type out for the one that you use, or keep the list outside of it"
     let i := (ts.findIdx? (·.code == t.code)).getD 0
     let m := mod.components.map (·.toString)
@@ -398,24 +401,26 @@ def blame (j : Job) (t : Target) (inT : Bool) (e : String) (build : List Name �
 /-- The files for each target, proved: now, or before on these exact inputs, whose files are `cached`. -/
 def prove (j : Job) (cache : Option System.FilePath) (cached : Option Cached)
     (notes : String → List (Name × List String)) (guarantees : List Leanto.Schema.Guarantee) (kept : IO.Ref Kept) : Step Cached := do
-  let (env, twinOf, twinTypes) ← orRefuse j.mod (Leanto.Frontend.HostTwin.make j.env j.mod j.roots run1 runCommands)
+  let whyNot ← IO.mkRef []
+  let (env, twinOf, twinTypes) ← orRefuse j.mod (Leanto.Frontend.HostTwin.make j.env j.mod j.roots run1 runCommands (some whyNot))
+  let noTwin ← whyNot.get
   let ts := j.targets.map (·.1)
   if let some c := cached then
-    if let .ok results ← run1 env (build ts j.o j.mod j.roots notes twinOf twinTypes (prove := false)) then
+    if let .ok results ← run1 env (build ts j.o j.mod j.roots notes twinOf twinTypes (noTwin := noTwin) (prove := false)) then
       let now : Cached := ⟨results, j.roots.length, guarantees⟩
       if (Lean.ToJson.toJson now).compress == (Lean.ToJson.toJson c).compress then
         IO.eprintln "leanto: proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache)"
         return now
       IO.eprintln "leanto: the gen cache holds something else than what was proved; proving again"
   let stage ← IO.mkRef none
-  match ← run1 env (build ts j.o j.mod j.roots notes twinOf twinTypes (stage := some stage) (kept := some kept)) with
+  match ← run1 env (build ts j.o j.mod j.roots notes twinOf twinTypes (noTwin := noTwin) (stage := some stage) (kept := some kept)) with
   | .ok results =>
     let c : Cached := ⟨results, j.roots.length, guarantees⟩
     if let some f := cache then writeCached f c
     return c
   | .error e =>
     if let some (t, inT) ← stage.get then blame j t inT e fun rs => do
-      return (← run1 env (build [t] j.o j.mod rs notes (twinOf.filter (rs.contains ·.1)) twinTypes)).map fun _ => ()
+      return (← run1 env (build [t] j.o j.mod rs notes (twinOf.filter (rs.contains ·.1)) twinTypes (noTwin := noTwin))).map fun _ => ()
     throw 1
 
 /-- `--emit-schema`: its path and its text, from the public names that the printers recorded and the module's own signatures. -/
