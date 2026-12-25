@@ -11,7 +11,7 @@ namespace Read
 def lang : Lang where
   syms := [">>>=", "<<=", ">>=", ">>>", "...", "->", "::", "++", "--", "==", "!=", "<=", ">=", "&&", "||", "<<", ">>", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=",
     "(", ")", "[", "]", "{", "}", ",", ":", ".", ";", "?", "=", "+", "-", "*", "/", "%", "&", "|", "^", "~", "<", ">", "!", "@"]
-  unused := [">>>=", "<<=", ">>=", "...", "::", "++", "--", "<<", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "@", "[", "]"]
+  unused := [">>>=", "<<=", ">>=", "...", "::", "++", "--", "<<", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "[", "]"]
   escapes := ['u', 'r']
   chars := true
   suffixes := ["L"]
@@ -231,6 +231,13 @@ def record (reserved : List String) (of : Option String) : R Class := do
     let (n', _) ← type
     unless n' == n do throw s!"{c.name}: of {n'}"
   eat "{"
+  -- (says nothing of what the constructor does: javac is not to warn of its casts)
+  let quiet ← isSym "@"
+  if quiet then
+    skip1; eatWord "SuppressWarnings"; eat "("
+    let .str "unchecked" ← peek | fail "expected \"unchecked\""
+    skip1; eat ")"
+    unless ← isWord "public" do fail "expected public"
   if ← isWord "public" then
     skip1
     let y ← ident grammar

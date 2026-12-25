@@ -436,9 +436,14 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) 
     let deep := deep && !open_ k i
     -- the check of the field as a use of the type has it
     let plain (t : Ty) : Option (Text × String) :=
-      -- a field of one of the type's parameters is what the uses say it is
+      -- a field of one of the type's parameters, or a pair with one in it, is what the uses say it is
       let q := check data deep false 0 f t
-      if params.contains ty && q.any (·.1.1 != s!"{f} == null") then check data deep false 0 (cast t f) t else q
+      let mentions := (ty.splitToList fun c => !(c.isAlphanum || c == '_')).any params.contains
+      let isPair (l : String) := (data.lookup l).any (·.shape == .pair)
+      let pairs : Bool := match t with
+        | .data l => isPair l || (match data.lookup l with | some { shape := .opt, ctors := [_, (_, [(_, .data u)])], .. } => isPair u | _ => false)
+        | _ => false
+      if (params.contains ty || (mentions && pairs)) && q.any (·.1.1 != s!"{f} == null") then check data deep false 0 (cast t f) t else q
     -- the same, asking also what only a cast or a walk of an array's elements can tell
     let closer (t : Ty) : Option (Text × String) :=
       if !open_ k i then
@@ -467,7 +472,10 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) 
       let cs := if host then [] else (fs.zip ts).zipIdx.flatMap fun ((f, ty), i) => match checked k i f ty with | some c => refuse s!"{shown}.{f}" f c | none => []
       let head := call s!"{vis}record {n}{ps}" ((ts.zip fs).map fun (t, f) => s!"{t} {f}") ++ impl
       if cs.isEmpty then return lines (head ++ " {}")
-      return lines (head ++ " {") ++ inner (s!"public {n} \{" :: inner cs ++ ["}"]) ++ ["}"]
+      -- a cast to a type that has arguments is one that javac cannot check
+      let unchecked := (List.range fs.length).any fun i => (checked k i (fs.getD i "") (ts.getD i "")).any fun c => (c.1.1.splitOn ">) (Object) ").length > 1
+      let quiet := if unchecked then ["@SuppressWarnings(\"unchecked\")"] else []
+      return lines (head ++ " {") ++ inner (quiet ++ s!"public {n} \{" :: inner cs ++ ["}"]) ++ ["}"]
   match TypeScript.shapeOf ti with
   | .enum => return [s!"public enum {n} \{ {", ".intercalate (ti.ctors.map (constant ·.1))} }"]
   | .struct => body 0 n n "" "public " iv.ctors.head!

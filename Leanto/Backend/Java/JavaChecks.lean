@@ -59,6 +59,7 @@ def bad (W : W) : Nat → List String → Bool → Bool → X → Ty → List X
 def boxOf (W : W) (t : Ty) : Option String :=
   let one : Ty → Option String := fun t => match t with
     | .nat | .int => some "BigInteger" | .str => some "String" | .char => some "Integer" | .u _ => some "Long"
+    | .arr _ => some "Rt.Array"
     | t => (W.data t).bind fun d => if d.shape = .pair then some "Rt.Pair" else none
   match (W.data t).bind fun d => match d.shape, d.ctors with | .opt, [_, (_, [(_, u)])] => some u | _, _ => none with
   | some u => one u | none => one t
@@ -267,6 +268,7 @@ omit [JHost] in
 theorem box_is (hW : W.okTypes = true) {b} (h : boxOf W t = some b) (hv : Same W t w v) : Model.cast b v = some v := by
   have one : ∀ {t w v b}, (match t with
     | .nat | .int => some "BigInteger" | .str => some "String" | .char => some "Integer" | .u _ => some "Long"
+    | .arr _ => some "Rt.Array"
     | t => (W.data t).bind fun d => if d.shape = .pair then some "Rt.Pair" else none : Option String) = some b → Same W t w v → Model.cast b v = some v := by
     intro t w v b h hv
     split at h
@@ -275,6 +277,7 @@ theorem box_is (hW : W.okTypes = true) {b} (h : boxOf W t = some b) (hv : Same W
     · cases h; obtain ⟨_, _, rfl⟩ := same_str hv; rfl
     · cases h; obtain ⟨_, _, _, rfl⟩ := same_chr hv; rfl
     · cases h; obtain ⟨_, _, _, rfl⟩ := same_u hv; rfl
+    · cases h; obtain ⟨_, _, _, rfl, _⟩ := same_arr hv; rfl
     · obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.1 h
       split at h <;> cases h
       rename_i hs
@@ -287,10 +290,10 @@ theorem box_is (hW : W.okTypes = true) {b} (h : boxOf W t = some b) (hv : Same W
     split at hu <;> cases hu
     rename_i hs hc
     rcases same_opt hW hv hd hs hc with ⟨_, rfl⟩ | ⟨_, h'⟩
-    · have : ∀ {o : Option String}, o = some b → (∀ b', o = some b' → b' ∈ ["BigInteger", "String", "Integer", "Long", "Rt.Pair"]) → Model.cast b .nil = some .nil := fun h h' => by
+    · have : ∀ {o : Option String}, o = some b → (∀ b', o = some b' → b' ∈ ["BigInteger", "String", "Integer", "Long", "Rt.Array", "Rt.Pair"]) → Model.cast b .nil = some .nil := fun h h' => by
         have := h' _ h
         simp only [List.mem_cons, List.not_mem_nil, or_false] at this
-        rcases this with rfl | rfl | rfl | rfl | rfl <;> rfl
+        rcases this with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
       refine this h fun b' hb => ?_
       split at hb <;> try (cases hb; decide)
       obtain ⟨_, _, hb⟩ := Option.bind_eq_some_iff.1 hb

@@ -270,7 +270,10 @@ def declType (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (
       let one : Ty := match t with
         | .data l => match data.lookup l with | some { shape := .opt, ctors := [_, (_, [(_, u)])], .. } => u | _ => t
         | t => t
-      check data deep (if params.any (fun p => ty == p || ty == p ++ " | None") && (one matches .nat | .u _ | .char) then s!"rt.untyped({f})" else f) t
+      -- a check that looks into a value whose type has a parameter in it is not one that a type checker can follow
+      let mentions := (ty.splitToList fun c => !(c.isAlphanum || c == '_')).any params.contains
+      let looks := mentions && (check data deep f t).any fun q => [f ++ "[", f ++ ".", s!"len({f})", s!"in {f})"].any fun p => (q.1.1.splitOn p).length > 1
+      check data deep (if looks || params.any (fun p => ty == p || ty == p ++ " | None") && (one matches .nat | .u _ | .char) then s!"rt.untyped({f})" else f) t
     match cs with | a :: r => if r.all (· == a) then a else none | [] => none
   let body (k : Nat) (n : String) (cn : Name) : MetaM (List String) := do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do

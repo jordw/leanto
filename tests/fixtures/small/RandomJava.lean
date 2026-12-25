@@ -304,6 +304,7 @@ def chosen : List (T × List String) := [
   (.flag, ["return (Boolean) (Object) q;"]),
   (.opt, ["return (BigInteger) (Object) o;"]),
   (.str, ["return (String) (Object) s;"]),
+  (.arr, ["return (Rt.Array<BigInteger>) (Object) xs;"]),
   (.arr, ["Rt.Array<BigInteger> ys = Rt.Array.copyOf(xs);", "return ys;"])]
 /-- The branches of the shared evaluator that nothing here can take, and why. -/
 def neverRun : List (String × String) := [

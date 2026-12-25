@@ -148,6 +148,7 @@ def cast (t : String) (v : Val) : Option Val := match t, v with
   | "Integer", .fix 32 n => some (.fix 32 n)
   | "Boolean", .bool b => some (.bool b)
   | "BigInteger", .int i => some (.int i)
+  | "Rt.Array", .tup vs => some (.tup vs)
   | "String", .str s => some (.str s)
   | t, .data u fs => if u = t then some (.data u fs) else none
   | _, _ => none
