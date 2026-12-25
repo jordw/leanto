@@ -645,8 +645,10 @@ Its comment in the generated code says so and names the argument to limit, and
 `gen` prints the same as a note.
 
 A value of a type made of itself is as deep as whoever built it made it. Besides
-the functions that go through it, so does the check of an argument in TypeScript
-and Go, and Rust when it frees the value, one that a loop built inside too.
+the functions that go through it, so does the check of an argument in Go, in
+TypeScript where the type is inside of a list or another type of its own (its own
+fields are checked by a loop), and Rust when it frees the value, one that a loop
+built inside too.
 
 The theorem also takes for granted that arguments are of the declared types, that a
 function you pass in returns what the Lean one does, and that nothing has

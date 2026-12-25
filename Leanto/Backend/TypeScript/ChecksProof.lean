@@ -17,7 +17,7 @@ structure Checked (D : Types) (T : Checkers) (M : Module) : Prop where
   rt : M.rt = TypeScript.rt
   shapes : ∀ {l d}, D.lookup l = some d → ToJS.okShape D d = true
   array : find M.own "Array" = none ∧ M.files.lookup "Array" = none
-  own : ∀ p ∈ T, ∃ g b, find M.own p.2 = some g ∧ g.params = ["_v"] ∧ checkBody D T p.1 = some b ∧ g.body = b ∧ g.ok M = true ∧ p.2 ≠ "_v" ∧ p.2 ≠ "_i"
+  own : ∀ p ∈ T, ∃ g b, find M.own p.2 = some g ∧ g.params = ["_v"] ∧ checkBody D T p.1 = some b ∧ g.body = b ∧ g.ok M = true ∧ p.2 ≠ "_v" ∧ p.2 ≠ "_i" ∧ p.2 ≠ "_todo"
 
 /-- No variable has the name of what the checks use. -/
 def Apart (T : Checkers) (ρ : Env) : Prop := ρ.lookup "rt" = none ∧ ρ.lookup "Array" = none ∧ ∀ p ∈ T, ρ.lookup p.2 = none
@@ -174,7 +174,7 @@ theorem apart_one (H : Checked D T M) (u : Val) : Apart T [("_v", u)] := by
 omit [JHost] in
 theorem apart_two (H : Checked D T M) (i u : Val) : Apart T [("_i", i), ("_v", u)] := by
   refine ⟨rfl, rfl, fun p hp => ?_⟩
-  obtain ⟨_, _, _, _, _, _, _, h, h'⟩ := H.own p hp
+  obtain ⟨_, _, _, _, _, _, _, h, h', _⟩ := H.own p hp
   simp [List.lookup, beq_eq_false_iff_ne.2 h, beq_eq_false_iff_ne.2 h']
 
 omit [JHost] in
@@ -252,6 +252,174 @@ theorem list_passes (H : Checked D T M) {l h r a d q n} (hd : D.get l = some d) 
       · refine runs_set (ev_mem (w := u2) (ev_id rfl) ?_) runs_nil
         simp only [member, List.lookup, beq_eq_false_iff_ne.2 hne.symm, beq_self_eq_true, Res.of]; exact gives_ok
     | k + 2, hk => simp at hk
+
+/-! ### Parts of the type itself -/
+
+/-- The variables of `goes`. -/
+abbrev Going (i : Nat) (xs : List Val) (u : Val) : Env := [("_i", .num i), ("_todo", .arr xs), ("_v", u)]
+omit [JHost] in
+theorem apart_going (H : Checked D T M) (i xs u) : Apart T (Going i xs u) := by
+  refine ⟨rfl, rfl, fun p hp => ?_⟩
+  obtain ⟨_, _, _, _, _, _, _, h, h', h2⟩ := H.own p hp
+  simp [List.lookup, beq_eq_false_iff_ne.2 h, beq_eq_false_iff_ne.2 h', beq_eq_false_iff_ne.2 h2]
+
+/-- Values of the type `l`, still to be asked about, and how large they are together. -/
+inductive Waits (D : Types) (l : String) : Nat → List Val → Prop
+  | nil : Waits D l 0 []
+  | cons {v w u n us} : Rep D (.data l) v w → Same w u → Waits D l n us → Waits D l (sizeOf v + n) (u :: us)
+theorem Waits.app {l m n us vs} (h : Waits D l m us) (h' : Waits D l n vs) : Waits D l (m + n) (us ++ vs) := by
+  induction h with
+  | nil => rw [Nat.zero_add]; exact h'
+  | cons r s _ ih => rw [Nat.add_assoc]; exact .cons r s ih
+
+/-- What a turn does at a value: it goes on, and what it puts into `_todo` is smaller. -/
+def Turns (D : Types) (M : Module) (l : String) (N : Nat) (turn : List S) : Prop :=
+  ∀ {v w u}, sizeOf v ≤ N → Rep D (.data l) v w → Same w u → ∀ i xs, ∃ m us r, Waits D l m us ∧ m < sizeOf v ∧ Runs M (Going i xs u) turn r ∧
+    (r = .next (Going i (xs ++ us) u) ∨ r = .cont (Going i (xs ++ us) u))
+theorem goes_passes {l turn v w u} (h : Turns D M l (sizeOf v) turn) (hr : Rep D (.data l) v w) (hs : Same w u) :
+    Runs M [("_v", u)] (goes turn) (.ret (.bool true)) := by
+  refine runs_const (ev_arr (evs_cons (ev_id rfl) evs_nil)) (runs_let (ev_num rfl) ?_)
+  suffices ∀ m us, Waits D l m us → m ≤ sizeOf v → ∀ xs x, Runs M (Going xs.length (xs ++ us) x) _ (.ret (.bool true)) from
+    this _ [u] (.cons hr hs .nil) (Nat.le_refl _) [] u
+  intro m
+  induction m using Nat.strongRecOn with
+  | _ m ih =>
+  intro us hw hm xs x
+  by_cases hl : (xs ++ us).length ≤ maxLen
+  case neg =>
+    exact runs_while_long fun _ => ev_op_long (by decide) (by decide) (ev_id rfl) fun _ =>
+      ev_mem (ev_id rfl) (by simp only [member, length, ite_true, hl, ite_false]; exact .inr rfl)
+  cases hw with
+  | nil =>
+    exact runs_done (ev_op (ev_id rfl) (ev_size rfl) (by rw [num_lt, decide_eq_false (by simp)]) (by decide) (by decide)) (runs_ret ev_bool)
+  | @cons v' w' u' n us r s hw =>
+    have hlt : xs.length < (xs ++ u' :: us).length := by simp
+    obtain ⟨m', us', e, hw', hm', hrun, he⟩ := h (by omega) r s (xs.length + 1) (xs ++ u' :: us)
+    have next := ih (n + m') (by omega) _ (hw.app hw') (by omega) (xs ++ [u']) u'
+    simp only [List.length_append, List.length_cons, List.length_nil, Nat.zero_add, List.append_assoc, List.cons_append, List.nil_append] at next
+    simp only [List.append_assoc, List.cons_append] at he
+    refine runs_while (r := e) (ev_op (ev_id rfl) (ev_size rfl) (by rw [num_lt, decide_eq_true hlt]) (by decide) (by decide)) ?_ ?_
+    · refine runs_set (w := u') (ev_idx (ev_id rfl) (ev_id rfl) ?_) (runs_set (ev_op (r := .num (xs.length + 1 : Nat)) (ev_id rfl) (ev_num rfl) (num_op (by decide) rfl (by safely)) (by decide) (by decide)) hrun)
+      simp only [element, hl, ite_true, Int.natCast_nonneg, Int.toNat_natCast, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero, Res.of]; exact gives_ok
+    · rcases he with rfl | rfl
+      · exact .next next
+      · exact .cont next
+
+/-- Each field has a value of its type. -/
+def Has (D : Types) (n : Nat) (gs : List (String × Val)) (fs : List (String × Ty)) : Prop :=
+  ∀ p ∈ fs, ∃ v w u, sizeOf v < n ∧ Rep D p.2 v w ∧ Same w u ∧ gs.lookup p.1 = some u
+theorem has_fields {n gs} : ∀ {fs : List (String × Ty)} {vs js us}, RepL D (fs.map (·.2)) vs js → SameAll js us → (∀ v ∈ vs, sizeOf v < n) →
+    (∀ p ∈ (fs.map (·.1)).zip us, gs.lookup p.1 = some p.2) → Has D n gs fs := by
+  intro fs
+  induction fs with
+  | nil => intros; nofun
+  | cons f fs ih =>
+    intro vs js us hr hs hn hl
+    cases hr with | cons r rs => cases hs with | cons s ss =>
+    intro p hp
+    rcases List.mem_cons.1 hp with rfl | hp
+    · exact ⟨_, _, _, hn _ (.head _), r, s, hl (_, _) (.head _)⟩
+    · exact ih rs ss (fun v hv => hn v (.tail _ hv)) (fun p hp => hl p (.tail _ hp)) p hp
+theorem asks_pass {n ρ} (B : Below D T M n) (hρ : Apart T ρ) {e : X} {gs} (he : Evals M ρ e (.obj gs)) :
+    ∀ {fs : List (String × Ty)} {qs}, Has D n gs fs → asks T e fs = some qs → ∀ q ∈ qs, Evals M ρ q (.bool true) := by
+  intro fs
+  induction fs with
+  | nil => intro qs _ h; cases h; nofun
+  | cons f fs ih =>
+    intro qs hh h
+    simp only [asks] at h
+    split at h <;> cases h
+    rename_i a as ha has
+    intro q hq
+    rcases List.mem_cons.1 hq with rfl | hq
+    · obtain ⟨v, w, u, hn, r, s, hu⟩ := hh f (.head _)
+      exact B hn r s ha hρ (ev_mem he (by simp only [member, hu, Res.of]; exact gives_ok))
+    · exact ih (fun p hp => hh p (.tail _ hp)) has q hq
+omit [JHost] in
+theorem isRest_eq {l t} (h : isRest l t = true) : t = .data l := by
+  unfold isRest at h; split at h
+  · rw [Names.same_eq] at h; rw [eq_of_beq h]
+  · cases h
+
+theorem pushes_run {l i gs} : ∀ {fs : List (String × Ty)} {vs js us}, RepL D (fs.map (·.2)) vs js → SameAll js us →
+    (∀ p ∈ (fs.map (·.1)).zip us, gs.lookup p.1 = some p.2) →
+    ∃ m ws, Waits D l m ws ∧ m ≤ sizeOf vs ∧ ∀ xs ss r, Runs M (Going i (xs ++ ws) (.obj gs)) ss r → Runs M (Going i xs (.obj gs)) (pushes l fs ++ ss) r := by
+  intro fs
+  induction fs with
+  | nil => intro vs js us _ _ _; exact ⟨0, [], .nil, Nat.zero_le _, fun xs ss r h => by rw [List.append_nil] at h; exact h⟩
+  | cons f fs ih =>
+    obtain ⟨f, t⟩ := f
+    intro vs js us hr hs hl
+    cases hr with | @cons _ _ v _ _ _ r rs => cases hs with | @cons _ _ u _ s ss =>
+    obtain ⟨m, ws, hw, hm, hrun⟩ := ih rs ss fun p hp => hl p (.tail _ hp)
+    by_cases ht : isRest l t = true
+    · cases isRest_eq ht
+      refine ⟨sizeOf v + m, u :: ws, .cons r s hw, by simp only [List.cons.sizeOf_spec]; omega, fun xs ss r h => ?_⟩
+      simp only [pushes, selfs, List.filter_cons, ht, ite_true, List.map_cons, List.cons_append]
+      refine runs_push (xs := xs) (w := u) rfl (ev_mem (ev_id rfl) (by have := hl (f, u) (.head _); simp only [member, this, Res.of]; exact gives_ok)) ?_
+      exact hrun (xs ++ [u]) ss r (by rw [List.append_assoc]; exact h)
+    · refine ⟨m, ws, hw, by simp only [List.cons.sizeOf_spec]; omega, fun xs ss r h => ?_⟩
+      simp only [pushes, selfs, List.filter_cons, ht, Bool.false_eq_true, ite_false]
+      exact hrun xs ss r h
+
+omit [JHost] in
+theorem pushesOf_none {l ρ c ss r} (ht : Evals M ρ (.mem vX "tag") (.str (TSString.enc c.toList))) (h : Runs M ρ ss r) :
+    ∀ {cs : List (String × List (String × Ty))}, c ∉ cs.map (·.1) → Runs M ρ (pushesOf l cs ++ ss) r := by
+  intro cs
+  induction cs with
+  | nil => intro _; exact h
+  | cons d cs ih =>
+    intro hc
+    simp only [List.map_cons, List.mem_cons, not_or] at hc
+    simp only [pushesOf]
+    split
+    · exact ih hc.2
+    · refine runs_ifF ?_ (ih hc.2)
+      have := str_eq (c := d.1) ht; rwa [decide_eq_false hc.1] at this
+omit [JHost] in
+theorem pushesOf_run {l i u c fs xs ws ss r} (ht : ∀ xs, Evals M (Going i xs u) (.mem vX "tag") (.str (TSString.enc c.toList)))
+    (hp : ∀ xs ss r, Runs M (Going i (xs ++ ws) u) ss r → Runs M (Going i xs u) (pushes l fs ++ ss) r) (h : Runs M (Going i (xs ++ ws) u) ss r) :
+    ∀ {cs : List (String × List (String × Ty))}, (c, fs) ∈ cs → (cs.map (·.1)).Nodup → Runs M (Going i xs u) (pushesOf l cs ++ ss) r := by
+  intro cs
+  induction cs with
+  | nil => intro h; cases h
+  | cons d cs ih =>
+    intro hc hn
+    simp only [List.map_cons, List.nodup_cons] at hn
+    simp only [pushesOf]
+    rcases List.mem_cons.1 hc with rfl | hc
+    · split
+      · rename_i he
+        have := hp xs (pushesOf l cs ++ ss) r (pushesOf_none (ht _) h hn.1)
+        rw [pushes, List.isEmpty_iff.1 he] at this; exact this
+      · refine runs_if (r := .next (Going i (xs ++ ws) u)) (t := true) ?_ ?_ (.next (pushesOf_none (ht _) h hn.1))
+        · have := str_eq (c := c) (ht xs); rwa [decide_eq_true rfl] at this
+        · have := hp xs [] _ runs_nil; rwa [List.append_nil] at this
+    · have hne : c ≠ d.1 := fun e => hn.1 (e ▸ List.mem_map_of_mem (f := (·.1)) hc)
+      split
+      · exact ih hc hn.2
+      · refine runs_ifF ?_ (ih hc hn.2)
+        have := str_eq (c := d.1) (ht xs); rwa [decide_eq_false hne] at this
+
+omit [JHost] in
+/-- The tag's test, and those of its fields. -/
+theorem ctors_pass {ρ c fs qs} {cs : List (String × List (String × Ty))} {k : Nat} (hq : askCtors T vX cs = some qs) (hn : (cs.map (·.1)).Nodup) (hk : cs[k]? = some (c, fs))
+    (ht : Evals M ρ (.mem vX "tag") (.str (TSString.enc c.toList))) (h : ∀ as, asks T vX fs = some as → ∀ q ∈ as, Evals M ρ q (.bool true)) :
+    Evals M ρ (ors qs) (.bool true) := by
+  obtain ⟨as, ha, hk'⟩ := asks_ctors hq hk
+  refine ev_ors hk' (ev_ands (by have := str_eq (c := c) ht; rwa [decide_eq_true rfl] at this) (h as ha)) ?_
+  intro j y hj hy
+  have hjl : j < cs.length := by have : k < cs.length := (List.getElem?_eq_some_iff.1 hk).1; omega
+  obtain ⟨⟨c', fs'⟩, hj'⟩ : ∃ p, cs[j]? = some p := ⟨cs[j], List.getElem?_eq_getElem hjl⟩
+  obtain ⟨as', _, hy'⟩ := asks_ctors hq hj'
+  rw [hy] at hy'; cases hy'
+  have hne : c ≠ c' := fun e => by
+    have h1 : (cs.map (·.1))[j]? = some c := by rw [List.getElem?_map, hj', e]; rfl
+    have h2 : (cs.map (·.1))[k]? = some c := by rw [List.getElem?_map, hk]; rfl
+    have hj2 : j < (cs.map (·.1)).length := (List.getElem?_eq_some_iff.1 h1).1
+    exact absurd ((List.Nodup.getElem?_inj hj2 hn).1 (h1.trans h2.symm)) (by omega)
+  refine ev_andsF ?_
+  have := str_eq (c := c') ht; rwa [decide_eq_false hne] at this
 
 /-- What a type's function is written as, run at one of its values. -/
 theorem body_passes (H : Checked D T M) {t b v w u} (hb : checkBody D T t = some b) (B : Below D T M (sizeOf v)) (hr : Rep D t v w) (hs : Same w u) (hB : t ≠ .data "Bool") :
@@ -349,36 +517,55 @@ theorem body_passes (H : Checked D T M) {t b v w u} (hb : checkBody D T t = some
       | k + 1, hk => simp at hk
     · -- one of several
       rename_i cs e; cases e
-      obtain ⟨qs, hq, rfl⟩ := Option.map_eq_some_iff.1 hb
-      simp only [build] at hs
-      cases hs with | obj hs =>
-      cases hs with | cons st hs =>
-      cases st
-      obtain ⟨us, su, rfl⟩ := sameF_zip hs hlen
-      have htag : Evals M [("_v", .obj (("tag", .str (TSString.enc c.toList)) :: (fs.map (·.1)).zip us))] (.mem vX "tag") (.str (TSString.enc c.toList)) :=
-        ev_mem (ev_id rfl) (gives_eq rfl)
-      refine runs_ret (ev_ands (ev_isObj rfl rfl) ?_)
-      intro x hx
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl
-      · exact ev_notNull rfl nofun
-      obtain ⟨as, ha, hk'⟩ := asks_ctors hq hk
-      refine ev_ors hk' (ev_ands (by have := str_eq (c := c) htag; rwa [decide_eq_true rfl] at this) ?_) ?_
-      · refine fields_pass B (hA _) (ev_id rfl) hl su small ha fun p hp => ?_
-        have : p.1 ≠ "tag" := fun e => hf.2 (e ▸ (List.of_mem_zip (a := p.1) (b := p.2) hp).1)
-        rw [List.lookup_cons, beq_eq_false_iff_ne.2 this]; exact zip_look hf.1 p hp
-      · intro j y hj hy
-        have hjl : j < cs.length := by have : k < cs.length := (List.getElem?_eq_some_iff.1 hk).1; omega
-        obtain ⟨⟨c', fs'⟩, hj'⟩ : ∃ p, cs[j]? = some p := ⟨cs[j], List.getElem?_eq_getElem hjl⟩
-        obtain ⟨as', _, hy'⟩ := asks_ctors hq hj'
-        rw [hy] at hy'; cases hy'
-        have hne : c ≠ c' := fun e => by
-          have h1 : (cs.map (·.1))[j]? = some c := by rw [List.getElem?_map, hj', e]; rfl
-          have h2 : (cs.map (·.1))[k]? = some c := by rw [List.getElem?_map, hk]; rfl
-          have hj2 : j < (cs.map (·.1)).length := (List.getElem?_eq_some_iff.1 h1).1
-          exact absurd ((List.Nodup.getElem?_inj hj2 hsh.1.1).1 (h1.trans h2.symm)) (by omega)
-        refine ev_andsF ?_
-        have := str_eq (c := c') htag; rwa [decide_eq_false hne] at this
+      split at hb
+      · obtain ⟨qs, hq, rfl⟩ := Option.map_eq_some_iff.1 hb
+        simp only [build] at hs
+        cases hs with | obj hs =>
+        cases hs with | cons st hs =>
+        cases st
+        obtain ⟨us, su, rfl⟩ := sameF_zip hs hlen
+        have htag : Evals M [("_v", .obj (("tag", .str (TSString.enc c.toList)) :: (fs.map (·.1)).zip us))] (.mem vX "tag") (.str (TSString.enc c.toList)) :=
+          ev_mem (ev_id rfl) (gives_eq rfl)
+        refine runs_ret (ev_ands (ev_isObj rfl rfl) ?_)
+        intro x hx
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+        rcases hx with rfl | rfl
+        · exact ev_notNull rfl nofun
+        have look : ∀ us : List Val, ∀ p ∈ (fs.map (·.1)).zip us, List.lookup p.1 (("tag", Val.str (TSString.enc c.toList)) :: (fs.map (·.1)).zip us) = some p.2 := fun us p hp => by
+          have : p.1 ≠ "tag" := fun e => hf.2 (e ▸ (List.of_mem_zip (a := p.1) (b := p.2) hp).1)
+          rw [List.lookup_cons, beq_eq_false_iff_ne.2 this]; exact zip_look hf.1 p hp
+        exact ctors_pass hq hsh.1.1 hk htag fun as ha => fields_pass B (hA _) (ev_id rfl) hl su small ha (look us)
+      · -- some have parts of the type
+        obtain ⟨qs, hq, rfl⟩ := Option.map_eq_some_iff.1 hb
+        refine goes_passes (v := V.con k vs) ?_ (.data hd hk hl) hs
+        intro v w u hn hr hs i xs
+        cases hr with
+        | @data _ d k c fs vs js hd2 hk hl =>
+        rw [hd] at hd2; cases hd2
+        have hf := hsh.1.2 _ (List.mem_of_getElem? hk)
+        have hlen : js.length = (fs.map (·.1)).length := by have := hl.length; simp only [List.length_map] at this ⊢; omega
+        simp only [build] at hs
+        cases hs with | obj hs =>
+        cases hs with | cons st hs =>
+        cases st
+        obtain ⟨us, su, rfl⟩ := sameF_zip hs hlen
+        have look : ∀ p ∈ (fs.map (·.1)).zip us, List.lookup p.1 (("tag", Val.str (TSString.enc c.toList)) :: (fs.map (·.1)).zip us) = some p.2 := fun p hp => by
+          have : p.1 ≠ "tag" := fun e => hf.2 (e ▸ (List.of_mem_zip (a := p.1) (b := p.2) hp).1)
+          rw [List.lookup_cons, beq_eq_false_iff_ne.2 this]; exact zip_look hf.1 p hp
+        have htag : ∀ xs, Evals M (Going i xs (.obj (("tag", .str (TSString.enc c.toList)) :: (fs.map (·.1)).zip us))) (.mem vX "tag") (.str (TSString.enc c.toList)) :=
+          fun _ => ev_mem (ev_id rfl) (gives_eq rfl)
+        obtain ⟨m, ws, hw, hm, hp⟩ := pushes_run (M := M) (l := l) (i := i) hl su look
+        have small : ∀ x ∈ vs, sizeOf x < sizeOf (V.con k vs) := fun x hx => size_mem hx
+        refine ⟨m, ws, _, hw, by simp only [V.con.sizeOf_spec]; omega, runs_ifF (ev_not (b := true) (ev_ands (ev_isObj rfl rfl) ?_)) ?_, .inl rfl⟩
+        · intro x hx
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+          rcases hx with rfl | rfl
+          · exact ev_notNull rfl nofun
+          · refine ctors_pass (k := k) (fs := others l fs) hq (by simpa [List.map_map, Function.comp_def] using hsh.1.1) (by rw [List.getElem?_map, hk]; rfl) (htag xs) fun as ha => ?_
+            exact asks_pass B (apart_going H _ _ _) (ev_id rfl)
+              (fun p hp => has_fields hl su (fun x hx => Nat.lt_of_lt_of_le (small x hx) hn) look p (List.mem_filter.1 hp).1) ha
+        · have := pushesOf_run (xs := xs) (ss := []) htag hp runs_nil (List.mem_of_getElem? hk) hsh.1.1
+          rwa [List.append_nil] at this
     · -- `null` or a record
       rename_i z y fs' e; cases e
       have hz : z.2 = [] := by
@@ -399,23 +586,54 @@ theorem body_passes (H : Checked D T M) {t b v w u} (hb : checkBody D T t = some
           obtain ⟨us, su, rfl⟩ := sameF_zip hs hlen
           exact runs_ret (ev_orF (ev_eqNull rfl nofun) (ev_ands (ev_isObj rfl rfl) (fields_pass B (hA _) (ev_id rfl) hl su small hq (zip_look hf.1))))
         | k + 2, hk => simp at hk
+      have many : ∀ {qs}, asks T vX (others l fs') = some qs →
+          Runs M [("_v", u)] (goes (.ifS eqNull [.cont] none :: .ifS (.not (ands isObj qs)) [.ret (.bool false)] none :: pushes l fs')) (.ret (.bool true)) := by
+        intro qs hq
+        refine goes_passes (v := V.con k vs) ?_ (.data hd hk hl) hs
+        intro v w u hn hr hs i xs
+        cases hr with
+        | @data _ d k c fs vs js hd2 hk hl =>
+        rw [hd] at hd2; cases hd2
+        have hf := hsh.1.2 _ (List.mem_of_getElem? hk)
+        have hlen : js.length = (fs.map (·.1)).length := by have := hl.length; simp only [List.length_map] at this ⊢; omega
+        match k, hk with
+        | 0, hk =>
+          obtain ⟨z, zs⟩ := z; cases hz; cases hk
+          simp only [build, List.map_nil, List.isEmpty_nil, ite_true] at hs; cases hs
+          refine ⟨0, [], .cont (Going i xs .null), .nil, by simp only [V.con.sizeOf_spec]; omega, runs_if (t := true) (ev_vNull rfl) runs_cont .cont, .inr (by rw [List.append_nil])⟩
+        | 1, hk =>
+          cases hk
+          have hne : (fs'.map (·.1)).isEmpty = false := by
+            have := hsh.2; revert this; obtain ⟨z, zs⟩ := z; cases hz; cases fs' <;> simp
+          simp only [build, hne, Bool.false_eq_true, ite_false] at hs
+          cases hs with | obj hs =>
+          obtain ⟨us, su, rfl⟩ := sameF_zip hs hlen
+          obtain ⟨m, ws, hw, hm, hp⟩ := pushes_run (M := M) (l := l) (i := i) hl su (zip_look hf.1)
+          refine ⟨m, ws, _, hw, by simp only [V.con.sizeOf_spec]; omega, runs_ifF (ev_eqNull rfl nofun) (runs_ifF (ev_not (b := true) (ev_ands (ev_isObj rfl rfl) ?_)) ?_), .inl rfl⟩
+          · exact asks_pass B (apart_going H _ _ _) (ev_id rfl)
+              (fun p hp => has_fields hl su (fun x hx => Nat.lt_of_lt_of_le (size_mem hx) hn) (zip_look hf.1) p (List.mem_filter.1 hp).1) hq
+          · have := hp xs [] _ runs_nil; rwa [List.append_nil] at this
+        | k + 2, hk => simp at hk
+      have either : ∀ {b}, (if (selfs l fs').isEmpty then (asks T vX fs').map fun qs => [S.ret (.bin "||" eqNull (ands isObj qs))]
+          else (asks T vX (others l fs')).map fun qs => goes (.ifS eqNull [.cont] none :: .ifS (.not (ands isObj qs)) [.ret (.bool false)] none :: pushes l fs')) = some b →
+          Runs M [("_v", u)] b (.ret (.bool true)) := by
+        intro b hb
+        split at hb
+        · obtain ⟨qs, hq, rfl⟩ := Option.map_eq_some_iff.1 hb; exact plain hq
+        · obtain ⟨qs, hq, rfl⟩ := Option.map_eq_some_iff.1 hb; exact many hq
       split at hb
       · rename_i h a r b'
         split at hb
         · rename_i hrest
           obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.1 hb
-          have hb' : b' = .data l := by
-            unfold isRest at hrest; split at hrest
-            · rw [Names.same_eq] at hrest; rw [eq_of_beq hrest]
-            · cases hrest
-          subst hb'
+          cases isRest_eq (Bool.and_eq_true_iff.1 hrest).1
           have hne : h ≠ r := by
             have := (hsh.1.2 _ (List.mem_of_getElem? (i := 1) rfl)).1
             simpa using this
           obtain ⟨z, zs⟩ := z; cases hz
           exact list_passes H hd ⟨z, y, rfl, rfl⟩ hne hq B _ (Nat.le_refl _) (.data hd hk hl) hs
-        · obtain ⟨qs, hq, rfl⟩ := Option.map_eq_some_iff.1 hb; exact plain hq
-      · obtain ⟨qs, hq, rfl⟩ := Option.map_eq_some_iff.1 hb; exact plain hq
+        · exact either hb
+      · exact either hb
     · cases hb
   · cases hb
 
@@ -435,7 +653,7 @@ theorem Checked.below (H : Checked D T M) : ∀ n, Below D T M n := by
       · obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 hq
         have ht := Ty.same_eq (List.find?_some (p := fun p : Ty × String => Ty.same p.1 t) hp)
         have hm := List.mem_of_find?_eq_some hp
-        obtain ⟨g, b, hg, h1, h2, h3, h4, _, _⟩ := H.own p hm
+        obtain ⟨g, b, hg, h1, h2, h3, h4, _, _, _⟩ := H.own p hm
         refine ev_own (g := p.2) (by simp only [callee, hρ.2.2 p hm, hg, Option.isSome_some, ite_true]) (evs_cons he evs_nil) (calls hg (by rw [h1]; rfl) h4 ?_)
         rw [h1, h3]
         rw [ht] at h2

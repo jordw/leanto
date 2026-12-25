@@ -19,6 +19,7 @@ gen refuses types made of themselves and exported functions that take a proof (t
 gen says which functions are not loops, and what to limit (tests/genout/deep.sh) | bash tests/genout/deep.sh "$S"
 gen of a model that uses another proves its own file alone (tests/genout/dependency.sh) | bash tests/genout/dependency.sh "$S"
 what is not of the type of an argument is refused (tests/genout/refuses.sh) | bash tests/genout/refuses.sh "$S"
+an argument a million levels deep is checked (tests/genout/deep-values.sh) | bash tests/genout/deep-values.sh "$S"
 what the contract says is checked of the arguments, in each language (tests/genout/argument-checks.sh) | bash tests/genout/argument-checks.sh "$S"
 schema diff: field order; gen: the cache key and the schema path; api: Map and Except (tests/genout/audit.sh) | bash tests/genout/audit.sh "$S"
 code that wasn't proved, in a used model's file or the cache, is refused (tests/genout/tamper.sh): ts | bash tests/genout/tamper.sh "$S" ts

@@ -348,7 +348,7 @@ that rt.ts asks about. -/
 def checkers (st : St) (roots : List Name) : Checkers :=
   let ws := wrappers st roots
   let tys := (walkTysB st (ws.flatMap (·.2.1))).filter fun t => (rtCheck t).isNone && !t.isFn
-  let taken := ["_v", "_i", "rt"] ++ globals ++ reservedWords ++ st.fns.toList.flatMap (fun f => f.name :: f.params) ++ (coreRenames st roots).map (·.2)
+  let taken := ["_v", "_i", "_todo", "rt"] ++ globals ++ reservedWords ++ st.fns.toList.flatMap (fun f => f.name :: f.params) ++ (coreRenames st roots).map (·.2)
   tys.foldl (init := []) fun (T : List (Ty × String)) t =>
     let base := "is" ++ checkedName t.key
     let used (n : String) := taken.contains n || T.any fun p => p.2 == n

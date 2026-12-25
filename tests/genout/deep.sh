@@ -6,19 +6,21 @@ set -euo pipefail
 . tests/lanes/lib.sh
 d="$1/deep"; rm -rf "$d"; mkdir -p "$d"
 fail() { echo "FAIL: $1"; cat "$2"; exit 1; }
-F=tests.fixtures.small.Fixtures.RecursiveTypes; S=tests.fixtures.small.Fixtures.RecursiveShapes
-dev_build $F $S Examples.SplitBill Examples.Cart Examples.Raft
+F=tests.fixtures.small.Fixtures.RecursiveTypes; S=tests.fixtures.small.Fixtures.RecursiveShapes; N=tests.fixtures.small.Fixtures.NestedTypes
+dev_build $F $S $N Examples.SplitBill Examples.Cart Examples.Raft
 gen() { leanto gen "$1" --to "$2" --out "$d/$3" > "$d/$3.log" 2>&1 || fail "gen $1 --to $2" "$d/$3.log"; }
 says() { grep -rqF -- "$2" "$d/$1" || fail "$1 doesn't say: $2" "$d/$1.log"; }
 silent() { if grep -rqF -- "$2" "$d/$1" "$d/$1.log"; then fail "$1 says: $2" "$d/$1.log"; fi; }
 gen Examples.SplitBill ts split & a=$!; gen $F ts ts & b=$!; gen $F rs rs & c=$!; gen $F java java & e=$!; gen Examples.Cart ts cart & f=$!; gen Examples.Raft ts raft & g=$!
-gen $S rs shapes & h=$!; gen $S py shapespy & i=$!
-for p in $a $b $c $e $f $g $h $i; do wait $p; done
+gen $S rs shapes & h=$!; gen $S py shapespy & i=$!; gen $N ts nested & j=$!
+for p in $a $b $c $e $f $g $h $i $j; do wait $p; done
 # (it calls itself for the rest of the list that it makes)
 silent split 'Not a loop'
 says ts.log 'note: `depth` calls itself as deep as its `a` makes it.'
 says ts 'Not a loop: `depth` calls itself as deep as its `a` makes it.'
-says ts 'Not a loop: what checks `t` of `insert` calls itself as deep as `t` goes.'
+# (a loop checks what is made of fields; what is made of lists of itself is gone through by calls)
+silent ts 'what checks'
+says nested 'Not a loop: what converts and checks `c` of `count` calls itself as deep as `c` goes.'
 says ts 'a stack overflow is an error.'
 says rs 'Not a loop: what frees `t` of `insert` calls itself as deep as `t` goes.'
 says rs 'a stack overflow ends the process.'

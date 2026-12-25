@@ -61,7 +61,21 @@ def notNull : X := .bin "!==" vX .null
 def eqNull : X := .bin "===" vX .null
 /-- `[l]`: a list's rest is of the list's type. -/
 def isRest (l : String) : Ty → Bool | .data m => Names.same m l | _ => false
-/-- The code that asks whether `v` is a `t`. Of a list it goes round a loop, for a call for each element would be too deep. -/
+/-- The fields that are of the type `l` itself, and the others. -/
+def selfs (l : String) (fs : List (String × Ty)) : List (String × Ty) := fs.filter fun p => isRest l p.2
+def others (l : String) (fs : List (String × Ty)) : List (String × Ty) := fs.filter fun p => !isRest l p.2
+/-- Those that are of the type itself are asked about later. -/
+def pushes (l : String) (fs : List (String × Ty)) : List S := (selfs l fs).map fun p => .push "_todo" (.mem vX p.1)
+def pushesOf (l : String) : List (String × List (String × Ty)) → List S
+  | [] => []
+  | (c, fs) :: cs => (if (selfs l fs).isEmpty then [] else [.ifS (.bin "===" (.mem vX "tag") (.str c)) (pushes l fs) none]) ++ pushesOf l cs
+/-- `turn`, for `_v` and for everything that it puts into `_todo`. -/
+def goes (turn : List S) : List S :=
+  [.const "_todo" (.arr [vX]), .letE "_i" (.num 0 false),
+    .whileS (.bin "<" (.id "_i") (.mem (.id "_todo") "length"))
+      (.set "_v" (.idx (.id "_todo") (.id "_i")) :: .set "_i" (.bin "+" (.id "_i") (.num 1 false)) :: turn), .ret (.bool true)]
+/-- The code that asks whether `v` is a `t`. Of a list it goes round a loop, for a call for each element would be too deep; and so of what
+has parts of its own type. -/
 def checkBody (D : Types) (T : Checkers) (t : Ty) : Option (List S) :=
   let no : S := .ret (.bool false)
   match t with
@@ -75,12 +89,17 @@ def checkBody (D : Types) (T : Checkers) (t : Ty) : Option (List S) :=
       | some p, some q => some [.ret (ands isArr [.bin "===" (.mem vX "length") (.num 2 false), p, q])]
       | _, _ => none
     | some ⟨.struct, [(_, fs)]⟩ => (asks T vX fs).map fun qs => [.ret (ands isObj (notNull :: qs))]
-    | some ⟨.union, cs⟩ => (askCtors T vX cs).map fun qs => [.ret (ands isObj [notNull, ors qs])]
-    | some ⟨.nul, [_, (_, fs)]⟩ => match fs with
-      | [(h, a), (r, b)] => if isRest l b then
+    | some ⟨.union, cs⟩ => if cs.all fun c => (selfs l c.2).isEmpty then (askCtors T vX cs).map fun qs => [.ret (ands isObj [notNull, ors qs])]
+      else (askCtors T vX (cs.map fun c => (c.1, others l c.2))).map fun qs =>
+        goes (.ifS (.not (ands isObj [notNull, ors qs])) [no] none :: pushesOf l cs)
+    | some ⟨.nul, [_, (_, fs)]⟩ =>
+      let plain := if (selfs l fs).isEmpty then (asks T vX fs).map fun qs => [.ret (.bin "||" eqNull (ands isObj qs))]
+        else (asks T vX (others l fs)).map fun qs => goes (.ifS eqNull [.cont] none :: .ifS (.not (ands isObj qs)) [no] none :: pushes l fs)
+      match fs with
+      | [(h, a), (r, b)] => if isRest l b && !isRest l a then
           (ask T a (.mem vX h)).map fun q => [.whileS notNull [.ifS (.not (.bin "&&" isObj q)) [no] none, .set "_v" (.mem vX r)], .ret (.bool true)]
-        else (asks T vX fs).map fun qs => [.ret (.bin "||" eqNull (ands isObj qs))]
-      | _ => (asks T vX fs).map fun qs => [.ret (.bin "||" eqNull (ands isObj qs))]
+        else plain
+      | _ => plain
     | _ => none
   | _ => none
 /-- `if (!isT(x)) { return …; }`, for each argument, and then `last`. -/

@@ -6,7 +6,8 @@ A function that calls itself last is a loop in every language (`nonTailCall` is 
 argument makes it, and the engine's stack ends somewhere: in Go and Rust that ends the process. What gen writes says of each function
 that the host calls whether it gets to one, and which argument to limit.
 
-An argument of a type made of itself is gone through before the function starts, or after it: by what checks it (TypeScript, Go), by
+An argument of a type made of itself is gone through before the function starts, or after it: by what checks it (TypeScript, Go; in
+TypeScript a loop does it where the parts are fields, and only what is inside of a list or of another type is a call), by
 what converts it (a type with a host twin, a result too), or by what frees it (Rust, where that holds for what a loop builds too).
 -/
 open Lean Meta Leanto.Core
@@ -65,6 +66,13 @@ def recursiveIn (t : Expr) : MetaM (List Name) := do
   let env ← getEnv
   return (← nestedIn t).filter fun t => env.find? t matches some (.inductInfo { isRec := true, .. })
 
+/-- Whether values of the type `c` are inside of its own fields in another way than as the field itself: in a list, or by way of another type. -/
+def nests (c : Name) : MetaM Bool := do
+  let some (.inductInfo iv) := (← getEnv).find? c | return false
+  iv.ctors.anyM fun k => do forallTelescope (← getConstInfo k).type fun xs _ => xs.anyM fun x => do
+    let t ← inferType x
+    return !t.getAppFn.isConstOf c && (← nestedIn t).contains c
+
 /-- What goes through whole values besides the functions: an argument of `r` that is checked, converted or freed, a result that is
 converted, and in Rust the values that a loop builds, which are freed. `own`: what is said of `r` already; `reached`: the functions
 that it gets to. -/
@@ -76,7 +84,7 @@ def around (st : St) (r : Name) (p lang : String) (own : Option String) (reached
       let n := (← x.fvarId!.getUserName).eraseMacroScopes.getString!
       let within ← recursiveIn (← inferType x)
       let what := (if twin && within.any st.twinTypes.contains then ["converts"] else []) ++
-        (if lang == "ts" || lang == "go" then ["checks"] else if lang == "rs" then ["frees"] else [])
+        (if lang == "ts" && !(← within.anyM nests) then [] else if lang == "ts" || lang == "go" then ["checks"] else if lang == "rs" then ["frees"] else [])
       if within.isEmpty || what.isEmpty || own.any (fun s => (s.splitOn s!"`{n}`").length > 1) then return none
       return some (within, s!"what {" and ".intercalate what} `{n}` of `{me}` calls itself as deep as `{n}` goes")
     let out ← recursiveIn t

@@ -256,7 +256,7 @@ def isWrapper (F : File) (T : Checkers) (ts : List Ty) (f t : String) : Bool :=
 /-- Each function of `T` is one of the file's, and asks for its type. -/
 def checkerOk (D : Types) (T : Checkers) (F : File) (p : Ty × String) : Bool :=
   match findN F.own p.2, checkBody D T p.1 with
-  | some g, some b => (match g.params with | [x] => Names.same x "_v" | _ => false) && S.sameL b g.body && Func.ok (F.at fun _ _ => none) g && !Names.has ["_v", "_i"] p.2
+  | some g, some b => (match g.params with | [x] => Names.same x "_v" | _ => false) && S.sameL b g.body && Func.ok (F.at fun _ _ => none) g && !Names.has ["_v", "_i", "_todo"] p.2
   | _, _ => false
 def checkersOK (D : Types) (T : Checkers) (F : File) : Bool := T.all (checkerOk D T F)
 theorem checked_of {D : Types} {T : Checkers} {F : File} {h} (hD : D.all (fun (_, d) => ToJS.okShape D d) = true) (hF : F.free = true) (hT : checkersOK D T F = true) :
@@ -269,8 +269,8 @@ theorem checked_of {D : Types} {T : Checkers} {F : File} {h} (hD : D.all (fun (_
     split at this
     · rename_i g b hg hb
       simp only [Bool.and_eq_true, Bool.not_eq_true', Names.has_eq, List.contains_eq_mem, List.mem_cons, List.not_mem_nil, or_false, decide_eq_false_iff_not, not_or] at this
-      obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4, h5⟩ := this
-      refine ⟨g, b, by rw [← findN_eq]; exact hg, ?_, hb, (S.sameL_eq _ _ h2).symm, h3, h4, h5⟩
+      obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4, h5, h6⟩ := this
+      refine ⟨g, b, by rw [← findN_eq]; exact hg, ?_, hb, (S.sameL_eq _ _ h2).symm, h3, h4, h5, h6⟩
       split at h1
       · rename_i e; rw [Names.same_eq] at h1; rw [e, eq_of_beq h1]
       · cases h1
