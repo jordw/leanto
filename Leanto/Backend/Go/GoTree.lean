@@ -29,8 +29,10 @@ structure Out where
 abbrev G := StateT Out Option
 def G.none {α} : G α := fun _ => Option.none
 def of {α} (x : Option α) : G α := fun s => x.map (·, s)
+/-- A name like `x` that isn't in use, for what is no variable of the proved tree: `""`, which is no name, says so to `free`. -/
+def _root_.Leanto.Backend.Tree.Cx.other (c : Cx) (l : List String) (x : String) : String := c.free ("" :: l) x
 /-- A name that isn't in use, which then is. -/
-def fresh (c : Cx) (x : String) : G String := fun s => let y := c.free s.taken x; some (y, { s with taken := y :: s.taken })
+def fresh (c : Cx) (x : String) : G String := fun s => let y := c.other s.taken x; some (y, { s with taken := y :: s.taken })
 def put (ss : List S) : G Unit := fun s => some ((), { s with before := s.before ++ ss })
 
 /-! ## Expressions -/

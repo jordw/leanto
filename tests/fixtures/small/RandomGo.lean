@@ -375,6 +375,8 @@ def chosen : List (T × List String) := [
   (.nat, ["t := rt.PairOf(a, s)", "if t.B == \"a\" {", "\treturn b", "}", "return t.A"]),
   (.str, ["x := &Rec{A: a, S: s}", "return x.S + x.A.String()"]),
   (.nat, ["var x rt.Nat", "if q {", "\tx = a", "} else {", "\tx = b", "}", "return x"]),
+  -- a value that nothing uses, and a mention of a variable that has none yet
+  (.nat, ["_ = a.Add(b)", "var x rt.Nat", "_ = x", "if q {", "\tx = a", "} else {", "\tx = b", "}", "return x"]),
   (.bool, ["x := &rt.Map[rt.Nat, rt.Nat]{Size: rt.NatOf(1), Key: a, Val: b, Left: nil, Right: nil}",
     "y := &rt.Map[rt.Nat, rt.Nat]{Size: rt.NatOf(70), Key: b, Val: b, Left: x, Right: nil}", "return y.Asked(isFew) && x.Asked(isFew) && y.Asked(isFew)"])]
 /-- One that `Asked` asks. -/

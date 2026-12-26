@@ -235,7 +235,7 @@ theorem mem_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.ta
         exact .pure (has_field hx a2) a3
       split
       · rename_i k0 y hkn
-        obtain ⟨z, h1, h2⟩ := named_ok hs he hkn
+        obtain ⟨z, h1, h2⟩ := named_ok hs hd he hkn
         refine get hkn h2 (has_state hs hl fun σ' _ hy => ev_var ?_ h2.held)
         obtain ⟨p, hp⟩ := known_named hkn
         rw [hy _ (hs.still _ _ _ _ hp).1, h1]

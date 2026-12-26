@@ -138,7 +138,6 @@ def lookAt (runtime text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) 
   let w := { w with types, fns }
   let sp := spellingOf w js units
   let types := Table.of w.types; let sigs := Table.of w.sigs
-  let units := units.map fun u => { u with no := .of ((Tree.world sp types u.fns sigs).reserved.eraseDups.map (·, ())) }
   let W := Tree.world sp types (.of w.fns) sigs
   let checkers := if Tree.checkersOK W w.checkers all then w.checkers else []
   let calls := w.wraps.filter fun (p, n, ts) => Tree.isWrapper checkers all p n ts
@@ -166,7 +165,7 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
   unless found.not.isEmpty do return ([], found.not)
   let w := found.world
   let sp := toExpr found.spelling; let types := toExpr (Table.of w.types); let sigs := toExpr (Table.of w.sigs); let fns := toExpr (Table.of w.fns)
-  let str := mkConst ``String; let yes := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true)
+  let str := mkConst ``String
   let thms ← Text.prove
     { code := `golang, lang := ``goLang, val := ``Model.Val, holds := ``Tree.holds, world := ``Tree.W, worldOk := ``Tree.W.ok, fn := mkConst ``Fun
       textOk := ``Tree.text_ok, wrapped := (``Tree.areWrappers, ``Tree.areWrappers.head, ``Tree.areWrappers.tail, ``Tree.wrapped_ok), real := some ``Real.real_ok }
@@ -176,7 +175,7 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
       files := found.units, functions := toExpr found.own
       calls := found.calls.map fun (p, n, ts) => (n, p, toExpr (p, n, ts), #[mkStrLit p, mkStrLit n, toExpr ts]), callsT := toTypeExpr (String × String × List Ty)
       callsWith := fun known W => #[W, known[0]!], callsAsk := [`hW, `hN, `T], callsKnow := [`T]
-      facts := fun _ hW => [(`hB, mkAppN (mkConst ``Tree.unit_bases) #[sp, types, fns, sigs, hW, toExpr found.units, yes]), (`hC, mkAppN (mkConst ``Tree.unit_sigs) #[sp, types, fns, sigs]),
+      facts := fun _ hW => [(`hB, mkAppN (mkConst ``Tree.unit_bases) #[sp, types, fns, sigs, hW]), (`hC, mkAppN (mkConst ``Tree.unit_sigs) #[sp, types, fns, sigs]),
         (`hN, differ (Tree.builtins ++ found.own.map (·.name)) (mkConst ``Tree.builtins) (mkConst ``Fun.name) (toExpr found.own))] }
     cfg base (base ++ key) st roots
   -- (a twin that the host has no need of isn't in the file)

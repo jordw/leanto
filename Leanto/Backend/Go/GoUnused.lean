@@ -22,6 +22,10 @@ theorem Skip.lookup (h : Skip y m σ σ') {z} (hz : z ≠ y) : σ.lookup z = σ'
   induction h with
   | here => simp only [List.lookup, beq_eq_false_iff_ne.2 hz]
   | cons _ ih => simp only [List.lookup, ih]
+theorem Skip.mentions (h : Skip y m σ σ') {x e} (hu : uses y e = false) : Model.mentions σ x e = Model.mentions σ' x e := by
+  cases e with
+  | id z => simp only [uses, beq_eq_false_iff_ne] at hu; simp only [Model.mentions, h.lookup hu]
+  | _ => rfl
 theorem set_length {z v} : ∀ {σ : Model.Env}, (Model.set σ z v).length = σ.length
   | [] => rfl
   | p :: σ => by unfold Model.set; split <;> simp [set_length (σ := σ)]
@@ -154,7 +158,8 @@ theorem without : ∀ n, Without y m M n
         cases e with
         | none => exact .next (.cons h)
         | some e =>
-          simp only [uses1] at hu; dsimp only; rw [ih.ev h hu]
+          simp only [uses1] at hu; dsimp only; rw [ih.ev h hu, h.mentions hu]
+          split; exact .next h
           cases (eval n M σ' e).bind held with
           | none => exact .none
           | some v => simp only [Option.map_some]; split; exact .next h; exact .next (.cons h)

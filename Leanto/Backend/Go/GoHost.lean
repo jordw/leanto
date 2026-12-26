@@ -159,7 +159,7 @@ def holds (W : Tree.W) : Holds Val := ⟨Same W, SameL W, isData⟩
 /-- A call in a file of the core program's functions, with host functions that are as `HostFns` says: `core_to_go`, where nothing
 is left of the proved tree. -/
 theorem text_ok [J0 : JHost] [O : Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → String → Cx} {files} {W : Tree.W} {fns : List Fun} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D (holds W) h)
-    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u ∈ files, ∀ f, varsOk u.no (cx u f).vars = true → Base (W.names u.fns) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs)
+    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u f, Base (W.names u.fns) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs)
     (hM : W.fns ∈ files.map (·.fns)) (hN : (builtins ++ fns.map Fun.name).Nodup) (H : ∀ p ∈ P, fnWritten C (fnAgrees cx fns) files p = true)
     {f g ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, r)) (hv : Ev P (ps.zip vs) b v) :
     ∀ us, AreHeld C.D (holds W) ts vs us → ∃ u, IsHeld C.D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ g us) u := by
@@ -287,7 +287,7 @@ theorem wrapped_ok [J0 : JHost] {D : Types} {W : Tree.W} {T : Checkers} {fns : L
     split at hc
     · cases hc
     · rename_i e; simp only [Decidable.not_not] at e; rw [List.length_map, h0, e]
-  have hz : ((g.params.map (·.1)).zip us).map (·.1) = g.params.map (·.1) := Flow.zip_names hl
+  have hz : ((g.params.map (·.1)).zip us).map (·.1) = g.params.map (·.1) := List.map_fst_zip (Nat.le_of_eq hl)
   have look : ∀ p ∈ (g.params.map (·.1)).zip us, ((g.params.map (·.1)).zip us).reverse.lookup p.1 = some p.2 := fun p hp =>
     lookup_of_mem (by rw [List.map_reverse, hz]; exact (List.reverse_perm _).nodup_iff.2 h1) (List.mem_reverse.2 hp)
   obtain ⟨m, hm⟩ := ids_ev (M := ⟨fns, h⟩) h5 hl look held

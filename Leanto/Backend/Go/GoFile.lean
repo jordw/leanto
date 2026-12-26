@@ -15,39 +15,26 @@ attribute [local instance] goLang
 def world (s : Spelling) (types : Table Data) (fns : Table String) (sigs : Table (List Ty × Ty)) : W := ⟨types, named s.fields, named s.variants, fns, sigs⟩
 /-- What is known in the function `f` of the file `u`. (`s.vars`: names without the number at their end.) -/
 def unit (s : Spelling) (types : Table Data) (sigs : Table (List Ty × Ty)) (u : Unit') (f : String) : Cx :=
-  let vars := (u.vars.lookup f).getD []
-  { types, sigs, fns := u.fns, field := named s.fields, variant := named s.variants, vars
-    free := fun l x => freeFrom l (spell s.vars x) (l.length + 1) 1
-    taken := vars.map (·.2.1) ++ u.used ++ (world s types u.fns sigs).reserved }
-/-- No two variables have one name, and none has a name that means something else. -/
-def varsOk (no : Table Unit) : List (String × String × Ty) → Bool
-  | [] => true
-  | (_, y, _) :: vs => !no.has y && !Names.has (vs.map (·.2.1)) y && varsOk no vs
-theorem varsOk_iff {no} : ∀ {vs}, varsOk no vs = true → (vs.map (·.2.1)).Nodup ∧ ∀ y ∈ vs.map (·.2.1), no.has y = false
-  | [], _ => ⟨.nil, nofun⟩
-  | (x, y, t) :: vs, h => by
-    simp only [varsOk, Bool.and_eq_true, Bool.not_eq_true', Names.has_eq, List.contains_eq_mem, decide_eq_false_iff_not] at h
-    obtain ⟨a, b⟩ := varsOk_iff h.2
-    refine ⟨List.nodup_cons.2 ⟨h.1.2, a⟩, fun z hz => ?_⟩
-    rcases List.mem_cons.1 hz with rfl | hz
-    · simpa using h.1.1
-    · exact b z hz
-/-- No variable has a name that means something else, in each of the files. -/
-def noneOf (s : Spelling) (types : Table Data) (sigs : Table (List Ty × Ty)) (files : List Unit') : Bool :=
-  files.all fun u => (world s types u.fns sigs).reserved.all u.no.has
-theorem unit_base {s : Spelling} {types fns sigs} (h : (world s types fns sigs).ok = true) {u : Unit'} {f}
-    (hn : (world s types u.fns sigs).reserved.all u.no.has = true) (hv : varsOk u.no (unit s types sigs u f).vars = true) : Base ((world s types fns sigs).names u.fns) (unit s types sigs u f) where
+  { types, sigs, fns := u.fns, field := named s.fields, variant := named s.variants, free := naming (spell s.vars) ((u.vars.lookup f).getD [])
+    taken := u.used ++ (world s types u.fns sigs).reserved }
+theorem naming_ok {like' N l x} : naming like' N l x ∉ l := by
+  have other : ∀ {n}, freeFrom (l ++ N.map (·.2.1)) (like' x) n 1 ∉ l := fun h => freeFrom_ok _ _ _ _ (List.mem_append_left _ h)
+  unfold naming; dsimp only; split
+  · exact other
+  · split
+    · split
+      · exact other
+      · rename_i h; simpa [Names.has_eq] using h
+    · exact other
+theorem unit_bases {s : Spelling} {types fns sigs} (h : (world s types fns sigs).ok = true) (u : Unit') (f : String) : Base ((world s types fns sigs).names u.fns) (unit s types sigs u f) where
   w := rfl
   ok := h
-  free := fun _ _ => freeFrom_ok _ _ _ _
-  reserved := fun _ h => List.mem_append_right _ h
-  apart := (varsOk_iff hv).1
-  names := fun y hy => ⟨List.mem_append_left _ (List.mem_append_left _ hy), fun h => by have := List.all_eq_true.1 hn y h; rw [(varsOk_iff hv).2 y hy] at this; cases this⟩
+  free _ _ := naming_ok
+  reserved _ h := List.mem_append_right _ h
+  vars := rfl
   unset := rfl
   facts := rfl
   nots := rfl
-theorem unit_bases {s : Spelling} {types fns sigs} (h : (world s types fns sigs).ok = true) {files} (hn : noneOf s types sigs files = true) (u : Unit') (hu : u ∈ files) (f : String) :
-    varsOk u.no (unit s types sigs u f).vars = true → Base ((world s types fns sigs).names u.fns) (unit s types sigs u f) := unit_base h (List.all_eq_true.1 hn u hu)
 theorem unit_sigs {s : Spelling} {types fns sigs} (u : Unit') (f : String) : (unit s types sigs u f).sigs = (world s types fns sigs).sigs := rfl
 
 /-- `find?`, by the names' numbers (Leanto/Core/Names.lean). -/
@@ -59,11 +46,11 @@ def fnAgrees (cx : Unit' → String → Cx) (M : List Fun) : Agrees := fun u f f
   match c.sigs.lookup f with
   | none => false
   | some (ts, t) => match fn 1000 c g fn' ts t, entry Fun.name M (u.own.lookup g) g with
-    | some tr, some gf => decide fn'.params.Nodup && varsOk u.no c.vars && decide (gf.params.map (·.1) = tr.params.map (·.1)) && agreesS tr.body gf.body
+    | some tr, some gf => decide fn'.params.Nodup && decide (gf.params.map (·.1) = tr.params.map (·.1)) && agreesS tr.body gf.body
     | _, _ => false
 
 theorem file_of {C : ToJS.Cfg} {P : Prog} {JP : JProg} {cx : Unit' → String → Cx} {files} {W : Tree.W} {M : Module}
-    (hB : ∀ u ∈ files, ∀ f, varsOk u.no (cx u f).vars = true → Base (W.names u.fns) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs) (hJ : ToJS.toJS C P = some JP)
+    (hB : ∀ u f, Base (W.names u.fns) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs) (hJ : ToJS.toJS C P = some JP)
     (hS : (builtins ++ M.fns.map Fun.name).Nodup) (H : ∀ p ∈ P, fnWritten C (fnAgrees cx M.fns) files p = true) : File W (files.map (·.fns)) JP M := by
   refine ⟨absent hS, fun fs hfs f fn' g ts t hf hg hsig => ?_⟩
   obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hfs
@@ -72,8 +59,8 @@ theorem file_of {C : ToJS.Cfg} {P : Prog} {JP : JProg} {cx : Unit' → String �
   split at h
   · rename_i tr gf h1 h2
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨⟨⟨a, b⟩, d⟩, e⟩ := h
-    exact ⟨a, _, List.mem_map_of_mem hu', _, hB u' hu' f b, 1000, tr, gf, h1, entry_eq (List.nodup_append.1 hS).2.1 h2, d, e⟩
+    obtain ⟨⟨a, d⟩, e⟩ := h
+    exact ⟨a, _, List.mem_map_of_mem hu', _, hB u' f, 1000, tr, gf, h1, entry_eq (List.nodup_append.1 hS).2.1 h2, d, e⟩
   · cases h
 
 /-- From Lean to Go: what `f` gives in the core language, a call of it in the file gives. -/

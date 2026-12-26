@@ -1,5 +1,5 @@
-import Leanto.Backend.Go.GoHow
-import Leanto.Backend.Flow.FnProof
+import Leanto.Backend.Go.GoIf
+import Leanto.Backend.Flow.BodyFn
 import Leanto.Backend.Go.GoAgree
 /-!
 # Functions, and all of a file's
@@ -10,50 +10,61 @@ namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree
 open Check.Read Model
+open Flow.Body (Left)
 attribute [local instance] goLang
 
-/-- What a function is written with: `c` has the names and the types of all its variables. -/
+/-- What a function is written with, before its first name. -/
 structure Base (W : Tree.W) (c : Cx) : Prop where
   w : c.w = W
   ok : W.ok = true
   free : ∀ l x, c.free l x ∉ l
   reserved : ∀ y ∈ W.reserved, y ∈ c.taken
-  apart : (c.vars.map (·.2.1)).Nodup
-  names : ∀ y ∈ c.vars.map (·.2.1), y ∈ c.taken ∧ y ∉ W.reserved
+  vars : c.vars = []
   unset : c.unset = []
   facts : c.facts = []
   nots : c.nots = []
 
-variable [JHost] {W : W} {K : Calls} {M : Module} {c : Cx}
+variable [JHost] {W : W} {K : Calls} {M : Module} {c cx : Cx}
 
-/-- What the shared proof is about, where a function is written with `c`. -/
-abbrev Base.here (h : Base W c) (M : Module) : Flow.Side Val := side W M (Flow.Cx.fixed c) ⟨h.ok, h.w⟩
 omit [JHost] in
-theorem Base.flow (h : Base W c) : Flow.Base (h.here M) c where
-  fixed := rfl
-  fit := ⟨fun x x' y t t' h1 h2 => congrArg (·.1) (pick (f := fun p : String × String × Ty => p.2.1) (a := (x, y, t)) (b := (x', y, t')) rfl h.apart (lookup_mem h1) (lookup_mem h2)),
-    fun _ _ _ e => (h.names _ (List.mem_map_of_mem (f := fun p : String × String × Ty => p.2.1) (lookup_mem e))).2⟩
-  taken := fun _ => ⟨h.reserved, fun _ _ _ e => (h.names _ (List.mem_map_of_mem (f := fun p : String × String × Ty => p.2.1) (lookup_mem e))).1⟩
-  unset := h.unset
-  facts := h.facts
-  nots := h.nots
-omit [JHost] in
-theorem sames {cx hW} : ∀ {ts ws vs}, SameL W ts ws vs → Flow.Sames (side W M cx hW) ts ws vs
+theorem sames : ∀ {ts ws vs}, SameL W ts ws vs → Body.Sames (goSide W M cx) ts ws vs
   | [], _, _, h => by cases h; exact .nil
   | _ :: _, _, _, h => by cases h with | cons a b => exact .cons a (sames b)
 omit [JHost] in
-theorem loops {cx hW} : Flow.Loops (side W M cx hW) fun σ b v => Gives (loop · M σ b) v where
-  done := fun ⟨n, h⟩ => once_gives (n := n + 1) (fun n => (up n).lp _ _) (by have h := h n (Nat.le_refl _); dsimp only at h; rw [loop, h]; rfl)
-  again := fun {σ σ1 b r c A ρ} ⟨n, h⟩ hr hc hg => by
-    refine ⟨Model.pop σ σ1, popped hc hg, fun v ⟨m, h'⟩ => ?_⟩
-    have h := h (max n m) (by omega); have h' := h' (max n m) (by omega); dsimp only at h h'
-    refine once_gives (n := max n m + 1) (fun n => (up n).lp _ _) ?_
-    rw [loop, h]; rcases hr with rfl | rfl <;> exact h'
-  run := fun a => gives_one ((Gives.map (k := Ctl.ret) a).succ fun _ => by rw [stmt])
+theorem loops : Body.Loops (goSide W M cx) fun σ b P => ∃ v, Gives (loop · M σ b) v ∧ P v where
+  done := fun {σ} {b : List S} {P} h => by
+    obtain ⟨r, _, ⟨n, g⟩, l, v, rfl, p⟩ := h
+    cases l
+    exact ⟨v, once_gives (f := (loop · M σ b)) (n := n + 1) (fun n => (up n).lp _ _) (by have g := g n (Nat.le_refl _); dsimp only at g; rw [loop, g]; rfl), p⟩
+  again := fun {σ} {b : List S} {P} h => by
+    obtain ⟨r, r', ⟨n, g⟩, l, σ2, hr, q⟩ := h
+    have : ∃ σ1, (r = .next σ1 ∨ r = .cont σ1) ∧ Left σ σ2 (Model.pop σ σ1) := by
+      rcases hr with rfl | rfl
+      · cases l with | cont a b => exact ⟨_, .inr rfl, left_pop b⟩
+      · cases l with | next a b => exact ⟨_, .inl rfl, left_pop b⟩
+    obtain ⟨σ1, hr, h1⟩ := this
+    obtain ⟨v, ⟨m, g'⟩, p⟩ := q _ h1
+    refine ⟨v, ?_, p⟩
+    have g := g (max n m) (by omega); have g' := g' (max n m) (by omega); dsimp only at g g'
+    refine once_gives (f := (loop · M σ b)) (n := max n m + 1) (fun n => (up n).lp _ _) ?_
+    rw [loop, g]; rcases hr with rfl | rfl <;> exact g'
 /-- A function, where its calls and those of its callbacks do what they should. -/
 theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c name f ts r = some g) (hn : f.params.Nodup) {ws vs w} (hv : SameL W ts ws vs) (hr : DRuns K f ws w) :
-    g.params.length = vs.length ∧ ∃ v, Gives (stmts · M ((g.params.map (·.1)).zip vs).reverse g.body) (.ret v) ∧ Same W r w v :=
-  (have hE : ∀ n, Flow.WriteOk (hB.here M) c.vars K (write (ex n)) := fun n => write_ok hB.flow.fit hB.free (ex_does hM n) (ex_quiet n); Flow.fn_ok loops hE hE (how_ok (hB.flow (M := M)).fit hB.free) hB.flow h hn (sames hv) hr).imp id fun h => h _ (List.reverse_perm _)
+    g.params.length = vs.length ∧ ∃ v, Gives (stmts · M ((g.params.map (·.1)).zip vs).reverse g.body) (.ret v) ∧ Same W r w v := by
+  have hG := write_ok (cx := c) ⟨hB.ok, hB.w⟩ (fun n => ⟨ex_does hM n, ex_quiet n⟩) r n
+  obtain ⟨⟨ps, b⟩, hb, rfl⟩ := Option.map_eq_some_iff.1 h
+  have hB' : Body.Base (goSide W M c) c := ⟨hB.w, fun l x => ⟨hB.free l x, fun k h => hB.free l x (k _ h)⟩, hB.reserved, hB.vars, ⟨hB.unset, hB.facts, hB.nots⟩⟩
+  obtain ⟨hl, _, _, hg⟩ := Body.fn_ok loops hG (fun _ => rfl) hB' hb hn (sames hv) hr
+  have names : (ps.map (·, "")).map (·.1) = ps := by simp [Function.comp_def]
+  refine ⟨by simpa using hl, ?_⟩
+  dsimp only; rw [names]
+  split at hg <;> rename_i hlp <;> simp only [hlp, ite_true, Bool.false_eq_true, ite_false]
+  · obtain ⟨v, a, s⟩ := hg
+    exact ⟨v, gives_one ((Gives.map (k := Ctl.ret) a).succ fun _ => by rw [stmt]), s⟩
+  · obtain ⟨r1, r', g, l, v, hr, s⟩ := hg
+    rcases hr with rfl | ⟨σ1, rfl⟩
+    · cases l; exact ⟨v, g, s⟩
+    · cases l; have := Same.held s; cases this
 
 /-! ## Files -/
 

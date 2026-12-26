@@ -63,6 +63,9 @@ def set : Env → String → Val → Env
 /-- What is left of `ρ'` where a block ends that began in `ρ`. -/
 def pop (ρ ρ' : Env) : Env := ρ'.drop (ρ'.length - ρ.length)
 def Ctl.leave (ρ : Env) : Ctl → Ctl | .next ρ' => .next (pop ρ ρ') | .cont ρ' => .cont (pop ρ ρ') | r => r
+/-- Whether `x := e` is `_ = y`, of a variable `y`. -/
+def mentions (ρ : Env) (x : String) : X → Bool | .id y => x == "_" && (ρ.lookup y).isSome | _ => false
+theorem mentions_no {ρ : Env} {x : String} {e : X} (h : x ≠ "_") : mentions ρ x e = false := by cases e <;> simp [mentions, h]
 
 /-! ## Operators and functions -/
 
@@ -285,7 +288,8 @@ def stmts : Nat → Module → Env → List S → Option Ctl
 def stmt : Nat → Module → Env → S → Option Ctl
   | 0, _, _, _ => none
   | n + 1, M, ρ, s => match s with
-    | .decl x _ (some e) => (eval n M ρ e).bind held |>.map fun v => .next (if x = "_" then ρ else (x, v) :: ρ)
+    -- `_ = y` does nothing, whatever `y` holds
+    | .decl x _ (some e) => if mentions ρ x e then some (.next ρ) else (eval n M ρ e).bind held |>.map fun v => .next (if x = "_" then ρ else (x, v) :: ρ)
     -- (gen gives a variable a value before it is read; Go has its type's zero there)
     | .decl x _ none => some (.next ((x, .unset) :: ρ))
     | .set x e => (eval n M ρ e).bind held |>.bind fun v => if (ρ.lookup x).isSome then some (.next (set ρ x v)) else none

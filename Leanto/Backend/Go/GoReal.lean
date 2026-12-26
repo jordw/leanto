@@ -294,7 +294,7 @@ theorem over {M : Module} : ∀ n, Over M n
     · intro σ s
       rw [@stmt.eq_def model, @stmt.eq_def real]; dsimp only
       split
-      · exact ((ih.ev _ _).bind fun _ => .refl _).map
+      · split; exact .refl _; exact ((ih.ev _ _).bind fun _ => .refl _).map
       · exact .refl _
       · exact ((ih.ev _ _).bind fun _ => .refl _).bind fun _ => .refl _
       · exact ((ih.ev _ _).bind fun _ => .refl _).bind fun _ => .refl _

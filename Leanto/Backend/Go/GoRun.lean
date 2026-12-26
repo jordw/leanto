@@ -4,7 +4,7 @@ import Leanto.Backend.Go.GoFuel
 /-!
 # Running Go's statements
 
-What each statement does, for the proof of Go's own way to write them (GoHow.lean).
+What each statement does, for the proof of Go's own way to write them (GoBody.lean).
 -/
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
@@ -87,7 +87,8 @@ theorem gives_one {s : Check.Read.S} (h : Gives (stmt · M σ s) r) : Gives (stm
 theorem gives_end {s : S} (hr : ∀ σ1, r' ≠ .next σ1) (h : Gives (stmt · M σ s) r') {more : Code} : Gives (stmts · M σ (s :: more)) r' :=
   gives_stop (a := [s]) (b := more) hr (gives_one h)
 theorem run_decl {n : String} {x : X} (h : Evals M σ x v) (hv : held v = some v) (hy : y ≠ "_") : Gives (stmt · M σ (.decl y n (some x))) (.next ((y, v) :: σ)) :=
-  (Gives.map (k := fun v => Ctl.next ((y, v) :: σ)) (h.bind (k := fun _ => held) (.const hv))).succ fun _ => by rw [stmt]; simp only [hy, ite_false]
+  (Gives.map (k := fun v => Ctl.next ((y, v) :: σ)) (h.bind (k := fun _ => held) (.const hv))).succ fun _ => by
+    rw [stmt]; simp only [mentions_no hy, hy, Bool.false_eq_true, ite_false]
 theorem run_if {x : X} {a b : List S} {tt : Bool} (h : Evals M σ x (.bool tt)) (h' : Gives (stmts · M σ (if tt then a else b)) r') :
     Gives (stmt · M σ (.ifS x a b)) (Ctl.leave σ r') := by
   have hx : ∀ e ts z, x ≠ .isA e ts (some z) := by
@@ -108,8 +109,12 @@ theorem run_is {x : X} {ts : List String} {a b : List S} {is : Bool} (h : Evals 
   rw [hi]; cases is; exact Gives.map h'; exact Gives.map h'
 theorem run_block {a : List S} (h : Gives (stmts · M σ a) r') : Gives (stmt · M σ (.block a)) (Ctl.leave σ r') :=
   (Gives.map h).succ fun _ => by rw [stmt]
-theorem run_blank {n : String} {x : X} (h : Evals M σ x v) (hv : held v = some v) : Gives (stmt · M σ (.decl "_" n (some x))) (.next σ) :=
-  (Gives.map (k := fun _ => Ctl.next σ) (h.bind (k := fun _ => held) (.const hv))).succ fun _ => by rw [stmt]; simp only [ite_true]
+theorem run_blank {n : String} {x : X} (h : Evals M σ x v) (hv : held v = some v) : Gives (stmt · M σ (.decl "_" n (some x))) (.next σ) := by
+  cases hm : mentions σ "_" x with
+  | true => exact (Gives.const rfl).succ fun _ => by rw [stmt]; simp only [hm, ite_true]
+  | false => exact (Gives.map (k := fun _ => Ctl.next σ) (h.bind (k := fun _ => held) (.const hv))).succ fun _ => by rw [stmt]; simp only [hm, Bool.false_eq_true, ite_false, ite_true]
+theorem run_mention {n : String} (h : (σ.lookup y).isSome) : Gives (stmt · M σ (.decl "_" n (some (.id y)))) (.next σ) :=
+  (Gives.const rfl).succ fun _ => by rw [stmt]; simp only [Model.mentions, h, beq_self_eq_true, Bool.and_true, ite_true]
 theorem run_empty {n : String} : Gives (stmt · M σ (.decl y n none)) (.next ((y, .unset) :: σ)) := (Gives.const rfl).succ fun _ => by rw [stmt]
 theorem run_set {x : X} (h : Evals M σ x v) (hv : held v = some v) (hy : (σ.lookup y).isSome) : Gives (stmt · M σ (.set y x)) (.next (Model.set σ y v)) :=
   (Gives.bind (h.bind (k := fun _ => held) (.const hv)) (k := fun _ v => if (σ.lookup y).isSome then some (.next (Model.set σ y v)) else none) (.const (by rw [hy]; rfl))).succ

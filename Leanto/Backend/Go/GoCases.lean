@@ -35,7 +35,7 @@ theorem case_chosen (hW : W.ok = true) (hd : W.data t = some d) {n fl} (hn : n �
 
 end
 
-theorem swArm_name {go : Flow.Go} {c : Cx} {e : JE} {kt : Ty} {y : String} {tagged : Bool} {p : String × List JS} {a : Arm} (h : swArm go c e kt y tagged p = some a) : a.1 = [p.1] := by
+theorem swArm_name {c : Cx} {e : JE} {kt : Ty} {y : String} {tagged : Bool} {p : String × To} {a : Arm} (h : swArm c e kt y tagged p = some a) : a.1 = [p.1] := by
   unfold swArm at h; split at h
   · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.1 h; obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.1 h; cases h; rfl
   · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.1 h; cases h; rfl

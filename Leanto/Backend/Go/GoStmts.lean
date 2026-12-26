@@ -1,16 +1,16 @@
 import Leanto.Backend.Go.GoTree
-import Leanto.Backend.Flow.Stmts
+import Leanto.Backend.Flow.BodyWrite
 import Leanto.Backend.Flow.Cases
+import Leanto.Backend.File
 /-!
 # Go's statements
 
-What Go does in its own way where the shared `sts` (Flow/Stmts.lean) writes statements.
+How Go puts code together (`code`), and how it writes a test and a `switch` (`splits`): the rest is Flow/BodyWrite.lean's.
 -/
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
 open Check.Read Leanto.Backend.Tree
-open Flow hiding Cx
 
 mutual
 /-- Whether `e` mentions the variable `x`. -/
@@ -79,97 +79,134 @@ def keeps (y : String) (ss : List S) : Option (List S) := if putsS y ss then non
 def declared (ss : List S) : List String := ss.filterMap fun | .decl x _ _ => if x == "_" then none else some x | _ => none
 /-- Some statements, then others: a block only if both declare some name. -/
 def sequence (a b : List S) : List S := if (declared a).any (declared b).contains then .block a :: b else a ++ b
-/-- `mayUse`: the statements after a declaration, and a mention of the variable if they have none. -/
-def mention (y : String) (ss : List S) : List S := if usesS y ss then ss else .decl "_" "" (some (.id y)) :: ss
+def blank (y : String) : S := .decl "_" "" (some (.id y))
+/-- `b` after `y := x`. Go refuses a variable that nothing uses. -/
+def first (y : String) (x : X) (b : List S) : List S :=
+  if usesS y b then .decl y "" (some x) :: b else if putsS y b then .decl y "" (some x) :: blank y :: b else .decl "_" "" (some x) :: b
+/-- `mayUse`: a mention of `y` after the statement that gives it its value, if what comes then has none. -/
+def mention (y : String) : List S → List S
+  | [] => [blank y]
+  | s :: ss => if puts1 y s then s :: (if usesS y ss then ss else blank y :: ss) else s :: mention y ss
+/-- The variables that some statements declare, the last first. -/
+def news (ss : List S) : List String :=
+  (ss.filterMap fun | .decl x _ none => some x | .decl x _ (some _) => if x == "_" then none else some x | _ => none).reverse
+
+/-- Go's code. An expression comes with the statements before it. -/
+@[reducible] def code : Flow.Body.Code where
+  B := List S
+  X := List S × X
+  empty := []
+  names x := news x.1
+  inner := false
+  letE _ y x b := x.1 ++ first y x.2 b
+  letN _ y b := .decl y "" none :: mention y b
+  assign y x b := x.1 ++ if sameX x.2 (.id y) then b else .set y x.2 :: b
+  ret x := x.1 ++ [.ret x.2]
+  cont := [.cont]
+  seq := sequence
+  tail := false
+  value _ := []
+  letB _ a b := a ++ b
+/-- Statements, where that is known. -/
+abbrev To := Cx → Option (List S)
 /-- What a case is for, what it does, and whether it uses the value's name. -/
 abbrev Arm := List String × List S × Bool
 /-- Whether two cases are written alike, and neither uses that name. -/
 def alike (a b : List S × Bool) : Bool := !a.2 && !b.2 && sameSs a.1 b.1
 /-- What a case does; `y`: the value's name in it, if its constructor has a type. -/
-def swArm (go : Flow.Go) (c : Cx) (e : JE) (kt : Ty) (y : String) (tagged : Bool) (p : String × List JS) : Option Arm :=
+def swArm (c : Cx) (e : JE) (kt : Ty) (y : String) (tagged : Bool) (p : String × To) : Option Arm :=
   if tagged then do
     let q ← key e
-    let ss ← go { c with facts := (q, kt, p.1, some y) :: c.facts, taken := y :: c.taken } false p.2 >>= keeps y
+    let ss ← p.2 { c with facts := (q, kt, p.1, some y) :: c.facts, taken := y :: c.taken } >>= keeps y
     some ([p.1], ss, usesS y ss)
-  else do let ss ← go c false p.2; some ([p.1], ss, false)
+  else do let ss ← p.2 c; some ([p.1], ss, false)
 
-/-- What `r` writes, and before it. -/
-def write (r : Rec) : Write := fun c sure t e => (r c sure t e { taken := c.taken }).map fun (x, o) => (o.taken, o.before, x)
+/-- What `r` writes, and before it; and what it writes where nothing can go before it. -/
+def before (r : Rec) (c : Cx) (t : Ty) (e : JE) : Option (List S × X) := (r c true t e { taken := c.taken }).map fun (x, o) => (o.before, x)
+def bare (r : Rec) (c : Cx) (t : Ty) (e : JE) : Option X := (r c false t e { taken := c.taken }).map (·.1)
 
 section
-variable (ex : Write) (go : Flow.Go)
+variable (r : Rec)
 /-- `b`, where the values at `es` whose constructors `c'` knows and `c` doesn't get names, if they are used. -/
-def settle (c : Cx) (last : Bool) (b : List JS) : Cx → List (List String) → List JE → Option (List S)
-  | c', _, [] => go c' last b
+def settle (c : Cx) (b : To) : Cx → List (List String) → List JE → Option (List S)
+  | c', _, [] => b c'
   | c', seen, e :: es => match key e, (ty c e) with
     | some p, some t => match c.data t with
-      | some d => if seen.contains p || d.shape != .union || (c.known t d e).isSome then settle c last b c' (p :: seen) es else match c'.known t d e with
-        | none => settle c last b c' (p :: seen) es
+      | some d => if seen.contains p || d.shape != .union || (c.known t d e).isSome then settle c b c' (p :: seen) es else match c'.known t d e with
+        | none => settle c b c' (p :: seen) es
         | some (k, _) => do
-          let y := c'.free c'.taken (c.hint e)
-          let (_, _, x) ← ex c' false t e
-          let ss ← settle c last b { c' with facts := (p, t, k, some y) :: c'.facts, taken := y :: c'.taken } (p :: seen) es >>= keeps y
+          let y := c'.other c'.taken (c.hint e)
+          let x ← bare r c' t e
+          let ss ← settle c b { c' with facts := (p, t, k, some y) :: c'.facts, taken := y :: c'.taken } (p :: seen) es >>= keeps y
           if usesS y ss then some (.decl y "" (some (.cast (c.ctor d k) x)) :: ss) else some ss
-      | none => settle c last b c' seen es
-    | _, _ => settle c last b c' seen es
+      | none => settle c b c' seen es
+    | _, _ => settle c b c' seen es
+def learns (c : Cx) (qs : List (Bool × JE)) : Cx := qs.foldl (fun c (v, q) => c.learn v q) c
 /-- `b` where each of the tests `qs` came out as said. -/
-def assuming (c : Cx) (last : Bool) (qs : List (Bool × JE)) (b : List JS) : Option (List S) :=
-  settle ex go c last b (qs.foldl (fun c (v, q) => c.learn v q) c) [] (qs.flatMap fun (v, q) => let s := says v q; (s.1 ++ s.2).map (·.1))
-def testPlain (c : Cx) (q : JE) (a : List JS) (b : List S) : Option (List String × List S) := do
-  let (l, p, x) ← ex c true boolTy q
-  let a ← assuming ex go { c with taken := l } false [(true, q)] a
-  some (l, p ++ [.ifS x a b])
-/-- `if q { a } else { b }`; a value whose constructor `q` tests is named as that constructor's. -/
-def test (c : Cx) (q : JE) (a : List JS) (b : List S) : Option (List String × List S) := match q with
+def assuming (c : Cx) (qs : List (Bool × JE)) (b : To) : Option (List S) :=
+  settle r c b (learns c qs) [] (qs.flatMap fun (v, q) => let s := says v q; (s.1 ++ s.2).map (·.1))
+/-- `if q { a } else { b }`, and the names that it needs before it. -/
+def testPlain (c : Cx) (q : JE) (a : To) (b : List S) : Option (List String × List S) := do
+  let (p, x) ← before r c boolTy q
+  let a ← assuming r (Body.uses (news p) c) [(true, q)] a
+  some (news p, p ++ [.ifS x a b])
+/-- The same; a value whose constructor `q` tests is named as that constructor's. -/
+def test (c : Cx) (q : JE) (a : To) (b : List S) : Option (List String × List S) := match q with
   | .eqs (.mem e "tag") n => do
     let t ← ty c e; let d ← c.data t; let p ← key e
-    if (c.known t d e).isSome then testPlain ex go c q a b else if (d.ctors.lookup n).isNone then none else do
-      let y := c.free c.taken (c.hint e)
-      let (_, _, x) ← ex c false t e
-      let a ← go { c with facts := (p, t, n, some y) :: c.facts, taken := y :: c.taken } false a >>= keeps y
-      some (c.taken, [.block [.ifS (.isA x [c.ctor d n] (if usesS y a then some y else none)) a b]])
-  | _ => testPlain ex go c q a b
+    if (c.known t d e).isSome then testPlain r c q a b else if (d.ctors.lookup n).isNone then none else do
+      let y := c.other c.taken (c.hint e)
+      let x ← bare r c t e
+      let a ← a { c with facts := (p, t, n, some y) :: c.facts, taken := y :: c.taken } >>= keeps y
+      some ([], [.block [.ifS (.isA x [c.ctor d n] (if usesS y a then some y else none)) a b]])
+  | _ => testPlain r c q a b
+def branch (c : Cx) (q : JE) (yes no : To) (rest : List String → Option (List S)) : Option (List S) := do
+  let b ← assuming r c [(false, q)] no
+  let (ns, s) ← test r c q yes b
+  some (s ++ (← rest ns))
+def guard (c : Cx) (q : JE) (yes no : To) : Option (List S) := do
+  let (ns, s) ← test r c q yes []
+  some (s ++ (← assuming r (Body.uses ns c) [(false, q)] no))
 /-- `switch` on `x`, which is what `e` gives, or tells its constructor. -/
-def swBody (c : Cx) (last : Bool) (k e : JE) (tagged : Bool) (kt : Ty) (data : Data) (x : X) (cs : List (String × List JS)) (d rest : List JS) : Option (List S) := do
-  let y := c.free c.taken (c.hint e)
-  let dl ← assuming ex go (if tagged then { c with taken := y :: c.taken } else c) false (cs.map fun (n, _) => (false, .eqs k n)) d
-  let arms ← cs.mapM (swArm go c e kt y tagged)
-  if !decide (cs.map (·.1)).Nodup || cs.any (fun (n, _) => (data.ctors.lookup n).isNone) then none else do
-  let more ← go (c.past (.switch k cs d)) last rest
+def swBody (out : String → Bool) (c : Cx) (k e : JE) (tagged : Bool) (kt : Ty) (data : Data) (x : X) (cs : List (String × To)) (d : To) (more : List S) : Option (List S) := do
+  let y := c.other c.taken (c.hint e)
+  let dl ← assuming r (if tagged then { c with taken := y :: c.taken } else c) (cs.map fun (n, _) => (false, .eqs k n)) d
+  let arms ← cs.mapM (swArm c e kt y tagged)
+  if cs.any (fun (n, _) => (data.ctors.lookup n).isNone) then none else
   let arms := arms.filter fun a => !alike a.2 (dl, false)
   match arms, cs.filter (fun (n, _) => arms.any (·.1 == [n])) with
   | [], _ => some (sequence dl more)
-  | [_], (n, b) :: _ =>
-    if TypeScript.leaves b && rest.isEmpty then (test ex go c (.eqs k n) b []).map (·.2 ++ dl) else (test ex go c (.eqs k n) b dl).map (·.2 ++ more)
+  | [_], (n, b) :: _ => if out n then (test r c (.eqs k n) b []).map (·.2 ++ dl) else (test r c (.eqs k n) b dl).map (·.2 ++ more)
   | arms, _ =>
     let body (ss : List S) : List S := if arms.any (·.2.2) then .decl y "" (some x) :: ss else ss
     some (.switch x ((Flow.merge alike arms).map fun (ns, ss, _) => (ns.map fun n => .id (c.ctor data n), none, body ss)) (some (body dl)) :: more)
-def swOn (c : Cx) (last : Bool) (k e : JE) (tagged : Bool) (cs : List (String × List JS)) (d rest : List JS) : Option (List S) := do
+def swOn (out : String → Bool) (c : Cx) (k e : JE) (tagged : Bool) (cs : List (String × To)) (d : To) (rest : List String → Option (List S)) : Option (List S) := do
   let kt ← ty c e; let data ← c.data kt
-  let (l, p, x) ← ex c true kt e
-  let ss ← swBody ex go { c with taken := l } last k e tagged kt data x cs d rest
-  some (p ++ ss)
+  let (p, x) ← before r c kt e
+  let more ← rest (news p)
+  some (p ++ (← swBody r out (Body.uses (news p) c) k e tagged kt data x cs d more))
 end
-def how : How where
-  inner := false
-  first y _ x ss := if usesS y ss then some (.decl y "" (some x) :: ss) else if putsS y ss then none else some (.decl "_" "" (some x) :: ss)
-  decl go c last x y u b := match b with
-    | .block a :: b => if giving x a then do
-        let c := { c.forget x with vars := (x, y, u) :: c.vars, unset := x :: c.unset }
-        let a' ← go c false a
-        let b ← go (c.past (.block a)) last b
-        some (.decl y "" none :: sequence a' (mention y b))
-      else none
-    | _ => none
-  set y x := if sameX x (.id y) then [] else [.set y x]
-  seq _ a b := some (sequence a b)
-  within := assuming
-  test ex go c _ := test ex go c
-  switch ex go c last k cs d b := match k with
-    | .mem e "tag" => swOn ex go c last k e true cs d b
-    | k => swOn ex go c last k k false cs d b
+/-- `r`: what writes the expressions. -/
+def splits (r : Rec) : Body.Splits String code where
+  branch _ := branch r
+  guard _ := guard r
+  cases out _ c _ k cs d rest := match k with
+    | .mem e "tag" => swOn r out c k e true cs d rest
+    | k => swOn r out c k k false cs d rest
 
-/-- A function's body; `c` has the names and the types of all its variables. -/
-abbrev fn (fuel : Nat) (c : Cx) (name : String) (f : JFn) (ts : List Ty) (r : Ty) : Option Fun := Flow.fn (fun n => write (ex n)) how fuel c name f ts r
+/-- The name in `N` of a variable, or, if that is in use, one that isn't; what is no variable gets a name like `like' x`, which isn't in `N` either. -/
+def naming (like' : String → String) (N : List (String × String × Ty)) (l : List String) (x : String) : String :=
+  let other (_ : Unit) := let l := l ++ N.map (·.2.1); freeFrom l (like' x) (l.length + 1) 1
+  match l with
+  | "" :: _ => other ()
+  | _ => match Names.look x N with
+    | some (y, _) => if Names.has l y then other () else y
+    | none => other ()
+
+/-- The body of a function that gives a `T`, or some statements of it. -/
+def write (T : Ty) (n : Nat) : Body.GoOf String code := Body.sts T (fun n => before (ex n)) (Body.branches (fun n => splits (ex n)) (fun n => before (ex n)) Body.nothing) n
+/-- A function of type `ts → r`. -/
+def fn (fuel : Nat) (c : Cx) (name : String) (f : JFn) (ts : List Ty) (r : Ty) : Option Fun :=
+  (Body.fnBody (write r fuel) c f ts).map fun (ps, b) => ⟨name, ps.map (·, ""), if f.loop then [.loop b] else b⟩
 
 end Leanto.Backend.Go.Tree

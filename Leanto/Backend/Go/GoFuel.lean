@@ -91,7 +91,7 @@ theorem up {M : Module} : ∀ n, Up M n
     · intro σ s
       rw [stmt.eq_def, stmt.eq_def (n + 1 + 1)]; dsimp only
       split
-      · exact ((ih.ev _ _).bind fun _ => .refl _).map
+      · split; exact .refl _; exact ((ih.ev _ _).bind fun _ => .refl _).map
       · exact .refl _
       · exact ((ih.ev _ _).bind fun _ => .refl _).bind fun _ => .refl _
       · exact ((ih.ev _ _).bind fun _ => .refl _).bind fun _ => .refl _

@@ -33,10 +33,8 @@ elab "#tree_go " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
     let names := reserved ++ w.types.flatMap (fun (_, d) => if d.kind == .user then d.base :: d.ctors.map (d.base ++ exported ·.1) else []) ++ w.fns.map (·.2)
     let locals := (f.params.zip ts ++ decls f.body).foldl (init := []) fun ls (x, t) =>
       if ls.any (·.1 == x) then ls else ls ++ [(x, freeName (names ++ ls.map (·.2.1)) x, t)]
-    let free := fun taken (x : String) =>
-      let x := match (x.toList.reverse.dropWhile Char.isDigit).reverse with | [] => "x" | cs => String.ofList cs
-      freeName (reserved ++ taken) x
-    let c : Tree.Cx := { types := .of w.types, sigs := .of w.sigs, fns := .of w.fns, field := w.field, variant := exported, free, vars := locals, taken := names ++ locals.map (·.2.1) }
+    let stem (x : String) := match (x.toList.reverse.dropWhile Char.isDigit).reverse with | [] => "x" | cs => String.ofList cs
+    let c : Tree.Cx := { types := .of w.types, sigs := .of w.sigs, fns := .of w.fns, field := w.field, variant := exported, free := Tree.naming stem locals, taken := names }
     match Tree.fn 1000 c g.name f ts r with
     | none => bad.modify (m!"{name}: no tree\n{text}" :: ·)
     | some t => unless t.params.map (·.1) == g.params.map (·.1) && Model.agreesS t.body g.body do

@@ -222,8 +222,8 @@ theorem copy_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.t
   obtain ⟨y, s₃, e1, e'⟩ := bind_eq.1 e'
   obtain ⟨_, s₄, e2, e'⟩ := bind_eq.1 e'
   obtain ⟨rfl, rfl⟩ := pure_eq.1 e'
-  have hyn : c.free s₂.taken (c.hint e) ∉ s₂.taken := hs.free _ _
-  generalize hY : c.free s₂.taken (c.hint e) = Y at hyn
+  have hyn : c.other s₂.taken (c.hint e) ∉ s₂.taken := fun h => hs.free _ _ (.tail _ h)
+  generalize hY : c.other s₂.taken (c.hint e) = Y at hyn
   have e1 : some (Y, { s₂ with taken := Y :: s₂.taken }) = some (y, s₃) := by rw [← hY]; exact e1
   cases e1; cases e2
   have hy_ : y ≠ "_" := by
@@ -258,7 +258,7 @@ theorem copy_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.t
     refine ⟨n + 1, fun m hm => ?_⟩
     obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
     have h := h m (by omega); dsimp only at h ⊢
-    rw [stmt]; simp only [h, Option.bind_some, held, Option.map_some, hy_, ite_false]
+    rw [stmt]; simp only [h, Option.bind_some, held, Option.map_some, hy_, mentions_no hy_, Bool.false_eq_true, ite_false]
   · refine ev_var ?_ rfl
     rw [hm.lookup (.head _)]; simp [List.lookup]
   · rw [rz]

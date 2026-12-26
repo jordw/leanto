@@ -1,5 +1,5 @@
 import Leanto.Backend.Go.GoData
-import Leanto.Backend.Flow.Scope
+import Leanto.Backend.Flow.Learn
 /-!
 # What is known where an expression is
 
@@ -30,7 +30,7 @@ structure State (W : W) (c : Cx) (ρ : JEnv) (σ : Model.Env) : Prop where
   vars : ∀ x y t w, c.vars.lookup x = some (y, t) → c.unset.contains x = false → ρ.lookup x = some w → ∃ v, σ.lookup y = some v ∧ Same W t w v
   facts : ∀ p t k y, (p, t, k, y) ∈ c.facts → ∀ w v d, look ρ p = some w → W.data t = some d → Same W t w v → Is d k w
   /-- A name for a value whose constructor is known holds that value. -/
-  named : ∀ p t k y, (p, t, k, some y) ∈ c.facts → ∀ w, look ρ p = some w → ∃ v, σ.lookup y = some v ∧ Same W t w v
+  named : ∀ p t k y, (p, t, k, some y) ∈ c.facts → ∀ w d, look ρ p = some w → W.data t = some d → ∃ v, σ.lookup y = some v ∧ Same W t w v
   /-- (It is no variable's, so it doesn't change.) -/
   still : ∀ p t k y, (p, t, k, some y) ∈ c.facts → y ∈ c.taken ∧ ∀ x t', c.vars.lookup x ≠ some (y, t')
   nots : ∀ p t k, (p, t, k) ∈ c.nots → ∀ w v d, look ρ p = some w → W.data t = some d → Same W t w v → ¬ Is d k w
@@ -111,7 +111,7 @@ theorem State.knows (hs : State W c ρ σ) : Knows (Typed W) c ρ where
 theorem known_ok (hs : State W c ρ σ) (hd : W.data t = some d) (ht : tagged d) (h : Same W t w v) (he : DEv K ρ e w) {k y}
     (hk : c.known t d e = some (k, y)) : Is d k w := hs.knows.known hs.kinds (by rwa [hs.data]) ht ⟨v, h⟩ he hk
 /-- The name of a value whose constructor is known holds it. -/
-theorem named_ok (hs : State W c ρ σ) (he : DEv K ρ e w) {k y} (hk : c.known t d e = some (k, some y)) : ∃ v, σ.lookup y = some v ∧ Same W t w v := by
+theorem named_ok (hs : State W c ρ σ) (hd : W.data t = some d) (he : DEv K ρ e w) {k y} (hk : c.known t d e = some (k, some y)) : ∃ v, σ.lookup y = some v ∧ Same W t w v := by
   simp only [Cx.known, Option.bind_eq_bind, Option.bind_eq_some_iff] at hk
   obtain ⟨p, hp, hk⟩ := hk
   have hl := (key_look he hp).2
@@ -122,7 +122,7 @@ theorem named_ok (hs : State W c ρ σ) (he : DEv K ρ e w) {k y} (hk : c.known 
     obtain ⟨q, t', k', y'⟩ := f
     cases hk
     simp at e'; obtain ⟨rfl, rfl⟩ := e'
-    exact hs.named _ _ _ _ hm _ hl
+    exact hs.named _ _ _ _ hm _ _ hl hd
   · split at hk <;> cases hk
 
 theorem learn_ok {e : JE} {b} (hs : State W c ρ σ) (h : DEv K ρ e (.bool b)) : State W (c.learn b e) ρ σ := by
@@ -179,7 +179,7 @@ theorem State.more (hs : State W c ρ σ) {σ'} (h : More c.taken σ σ') : Stat
       · exact ha y hy (hs.reserved y hr)
       · exact hs.names y hy hr
     vars := fun x y t w hx hu hw => by rw [h.lookup (hs.used _ _ _ hx).1]; exact hs.vars x y t w hx hu hw
-    named := fun p t k y hm w hw => by rw [h.lookup (hs.still _ _ _ _ hm).1]; exact hs.named p t k y hm w hw }
+    named := fun p t k y hm w d hw hd => by rw [h.lookup (hs.still _ _ _ _ hm).1]; exact hs.named p t k y hm w d hw hd }
 
 /-! ## What is written of an expression -/
 

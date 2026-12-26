@@ -120,6 +120,8 @@ theorem askedBy_agrees : ∀ {xs ys}, agreesL xs ys = true → askedBy xs = aske
   | [_], _ :: _ :: _, h | _ :: _ :: _, [_], h => absurd h (by simp [agreesL])
 
 /-- With the same fuel they do the same. -/
+theorem mentions_agree {x y : X} (h : agrees x y = true) {ρ z} : mentions ρ z x = mentions ρ z y := by
+  cases y <;> cases x <;> simp only [agrees, Bool.false_eq_true, decide_eq_true_eq] at h <;> first | rfl | (subst h; rfl)
 structure Agree (M : Module) (n : Nat) : Prop where
   eval : ∀ {x y}, agrees x y = true → ∀ ρ, eval n M ρ x = eval n M ρ y
   evals : ∀ {x y}, agreesL x y = true → ∀ ρ, evals n M ρ x = evals n M ρ y
@@ -204,7 +206,7 @@ theorem agree (M : Module) (n : Nat) : Agree M n := by
         obtain ⟨rfl, h⟩ := h
         cases f <;> cases e <;> simp only [agreesO, Option.isNone_some, Bool.false_eq_true] at h
         · rw [Model.stmt, Model.stmt]
-        · rw [Model.stmt, Model.stmt, ih.eval h ρ]
+        · rw [Model.stmt, Model.stmt, ih.eval h ρ, mentions_agree h]
       | ifS q b b' =>
         cases x <;> simp only [agrees1, Bool.false_eq_true, Bool.and_eq_true] at h
         rename_i p a a'
