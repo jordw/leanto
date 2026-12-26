@@ -89,17 +89,23 @@ theorem loop_ok {Go} (hL : Loops L Go) (hG : GoOk L K T go) (hp : Plain c) (free
       exact ih h hP.state
     exact hL.again (hG.does (S := sets body) (.start (ghost_state hs)) (fun _ => rfl) (fun _ h => h) done_normal h (free _) hd fun σ1 h => ⟨⟨σ1, .inl rfl, next σ1 h⟩, fun _ => ⟨σ1, .inr rfl, next σ1 h⟩⟩)
 
-/-- **What `fnBody` writes gives what the function of the proved tree gives.** -/
-theorem fn_ok {Go} (hL : Loops L Go) (hG : GoOk L K T go) (free : ∀ b, L.Free [] b) (hB : Base L c) {f : JFn} {ts ps} (h : fnBody go c f ts = some (ps, b)) (hn : f.params.Nodup)
-    {ws vs} (hv : Sames L ts ws vs) (hr : DRuns K f ws w) : ps.length = vs.length ∧ ps.Nodup ∧ (∀ y ∈ ps, ¬ L.R y) ∧
-      if f.loop then Go (ps.zip vs).reverse b (L.Same T w) else L.Runs (ps.zip vs).reverse b fun r => ∃ v, (r = .ret v ∨ ∃ σ1, r = .val v σ1) ∧ L.Same T w v := by
+/-- **What `fnBody` writes gives what the function of the proved tree gives,** where its parameters have their values. -/
+theorem fn_at {Go} (hL : Loops L Go) (hG : GoOk L K T go) (free : ∀ b, L.Free [] b) (hB : Base L c) {f : JFn} {ts ps} (h : fnBody go c f ts = some (ps, b)) (hn : f.params.Nodup)
+    {ws vs} (hv : Sames L ts ws vs) (hr : DRuns K f ws w) : ps.length = vs.length ∧ ps.Nodup ∧ (∀ y ∈ ps, ¬ L.R y) ∧ ∀ σ : Env V, (∀ y, σ.lookup y = (ps.zip vs).reverse.lookup y) →
+      if f.loop then Go σ b (L.Same T w) else L.Runs σ b fun r => ∃ v, (r = .ret v ∨ ∃ σ1, r = .val v σ1) ∧ L.Same T w v := by
   obtain ⟨hl, hr⟩ := hr
   simp only [fnBody, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨b, h, rfl, rfl⟩ := h
   obtain ⟨hs, hp, hlen, hnd, hR⟩ := params_ok hB.state hB.plain (fun x _ => ⟨nofun, by rw [hB.vars]; rfl⟩) hn hv hl
   simp only [List.nil_append, List.append_nil] at hs
-  refine ⟨hlen, hnd, fun y hy => (hR y hy).2, ?_⟩
+  refine ⟨hlen, hnd, fun y hy => (hR y hy).2, fun σ hσ => ?_⟩
+  replace hs := hs.congr hσ
   split at hr <;> rename_i hlp <;> simp only [hlp, ite_true, Bool.false_eq_true, ite_false] at h ⊢
   · exact loop_ok hL hG hp free h hr hs
   · exact hG.does (S := sets f.body) (.start (ghost_state hs)) (fun _ => rfl) (fun _ h => h) done_normal h (free _) hr fun v hv => ⟨⟨v, .inl rfl, hv⟩, fun _ σ1 => ⟨v, .inr ⟨σ1, rfl⟩, hv⟩⟩
+theorem fn_ok {Go} (hL : Loops L Go) (hG : GoOk L K T go) (free : ∀ b, L.Free [] b) (hB : Base L c) {f : JFn} {ts ps} (h : fnBody go c f ts = some (ps, b)) (hn : f.params.Nodup)
+    {ws vs} (hv : Sames L ts ws vs) (hr : DRuns K f ws w) : ps.length = vs.length ∧ ps.Nodup ∧ (∀ y ∈ ps, ¬ L.R y) ∧
+      if f.loop then Go (ps.zip vs).reverse b (L.Same T w) else L.Runs (ps.zip vs).reverse b fun r => ∃ v, (r = .ret v ∨ ∃ σ1, r = .val v σ1) ∧ L.Same T w v :=
+  let ⟨a, b, d, e⟩ := fn_at hL hG free hB h hn hv hr
+  ⟨a, b, d, e _ fun _ => rfl⟩
 end Leanto.Backend.Body

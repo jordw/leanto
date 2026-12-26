@@ -190,7 +190,7 @@ end
 def splits (r : Rec) : Body.Splits String code where
   branch _ := branch r
   guard _ := guard r
-  cases out _ c _ k cs d rest := match k with
+  cases last lv _ _ c _ k cs d rest := let out n := last && lv n; match k with
     | .mem e "tag" => swOn r out c k e true cs d rest
     | k => swOn r out c k k false cs d rest
 

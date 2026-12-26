@@ -187,20 +187,11 @@ theorem swBody_ok (hW : W.ok = true ∧ cx.w = W) (hr : Writes W K M r) {out : S
     (hA : Here W M cx c0 c ρ σ0 σ) (hv0 : c.vars = c0.vars) (hnd : (cs.map (·.1)).Nodup) (hO : ∀ n, out n = true → more = [])
     (hxv : Evals M σ x v) (hsv : Same W kt w v) (hv : ∃ fl, v = .data (W.ctor d n) fl) (he : DEv K ρ e w) (hd : W.data kt = some d) (hn : n ∈ d.ctors.map (·.1))
     (hi : tagged = true → Is d n w) (hk : DEv K ρ k (.str n))
-    (D : out n = false → Body.Does (goSide W M cx) c0 ρ σ0 ((cs.lookup n).getD no) (After σ0 (Then (more = []) .unset (BRuns M · more Q) Q)))
+    (D0 : Body.Does (goSide W M cx) c0 ρ σ0 ((cs.lookup n).getD no) (After σ0 (Then (more = []) .unset (BRuns M · more Q) Q)))
     (D' : out n = true → Body.Does (goSide W M cx) c0 ρ σ0 ((cs.lookup n).getD no) fun r => (∀ v σ1, r ≠ .val v σ1) ∧ After σ0 Q r) : BRuns M σ ss Q := by
   have hs := side_state hW hA.state
   have hE : ∃ E, σ.map (·.1) = E ++ σ0.map (·.1) := hA.since.ext'.imp fun _ h => h.1
-  -- in any case
-  have D0 : Body.Does (goSide W M cx) c0 ρ σ0 ((cs.lookup n).getD no) (After σ0 (Then (more = []) .unset (BRuns M · more Q) Q)) := by
-    cases ho : out n with
-    | false => exact D ho
-    | true =>
-      exact fun c1 b1 σ1 γ1 h1 h2 h3 h4 => (D' ho c1 b1 σ1 γ1 h1 h2 h3 h4).mono fun r h => by
-        cases r with
-        | val v σ1 => exact absurd rfl (h.1 v σ1)
-        | ret | cont => exact h.2
-  generalize hP : After σ0 (Then (more = []) Val.unset (BRuns M · more Q) Q) = P at D D0
+  generalize hP : After σ0 (Then (more = []) Val.unset (BRuns M · more Q) Q) = P at D0
   have after : ∀ {a}, BRuns M σ a P → BRuns M σ (a ++ more) Q := fun h => app_ok hE (hP ▸ h)
   unfold swBody at h; dsimp only at h
   have hy : c.other c.taken (c.hint e) ∉ c.taken := fun h => hs.free _ _ (.tail _ h)
@@ -324,7 +315,8 @@ theorem splits_ok (hW : W.ok = true ∧ cx.w = W) (hr : Writes W K M r) : Body.S
     cases h
     refine test_then hW hr hg ⟨[], rfl⟩ h3 hq h1 fun e σ1 h => ?_
     subst e; exact assuming_ok hW hr (h2 rfl) h4 h rfl (by simpa using hq)
-  cases {out _ c la k cs no rest b ρ σ γ n Q} _ h hnd _ hO _ _ hg hf hk hD hD' := by
+  cases {last lv _ _ c la k cs no rest b ρ σ γ n Q} _ h hnd _ hO _ _ _ hg hf hk hD hD' := by
+    let out n := last && lv n
     obtain rfl : γ = [] := List.map_eq_nil_iff.1 hf
     have on : ∀ {e : JE} {tagged : Bool}, swOn r out c k e tagged cs no rest = some b →
         (∃ w, DEv K ρ e w ∧ ∀ v t d, Same W t w v → W.data t = some d → (∃ fl, v = .data (W.ctor d n) fl) ∧ n ∈ d.ctors.map (·.1) ∧ (tagged = true → Is d n w)) → BRuns M σ b Q := by
@@ -340,7 +332,10 @@ theorem splits_ok (hW : W.ok = true ∧ cx.w = W) (hr : Writes W K M r) : Body.S
       obtain ⟨hv, hm, hi⟩ := hw v kt d hsv hd
       have hA := (Body.At.start (S := []) hg).grow (new := new) (fun y hy => hn y (by
         have := gives_names g; rw [List.map_append] at this; show y ∈ news p; rw [← List.append_cancel_right this]; exact hy)) (news p)
-      exact .after g (swBody_ok hW hr h2 hA rfl hnd (fun n ho => hO n ho _ _ h3) hx hsv hv he hd hm hi hk (fun ho => hD ho _ _ h3 rfl) hD')
+      exact .after g (swBody_ok hW hr h2 hA rfl hnd (fun n ho => hO (Bool.and_eq_true_iff.1 ho).1 _ _ h3) hx hsv hv he hd hm hi hk
+        (by cases hl : lv n with
+          | false => exact hD hl _ _ h3 rfl
+          | true => exact (hD' hl).then) fun ho => hD' (Bool.and_eq_true_iff.1 ho).2)
     unfold splits at h; dsimp only at h; split at h
     · refine on h ?_
       generalize hj : J.str n = j at hk

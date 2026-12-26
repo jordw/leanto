@@ -9,8 +9,8 @@ and what comes after them, is told here.
 namespace Leanto.Backend.Body
 open Flow.Body (Lang Env Ctl Then After)
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS Leanto.Backend.Tree
-open Leanto.Backend.Go (Data Kind)
 open Leanto.Backend.TypeScript (leaves)
+open Leanto.Backend.Go (Data Kind)
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
 
@@ -30,12 +30,19 @@ structure SplitsOk (L : Side V β) (K : Calls) (G : Rec L → Prop) (w : Splits 
   guard_normal : ∀ {r c q yes no b}, w.guard r c q yes no = some b → (∀ c b, no c = some b → L.Normal b) → L.Normal b
   guard : ∀ {r c q yes no b ρ σ γ tt Q}, G r → w.guard r c q yes no = some b → (∀ c b, yes c = some b → L.Normal b) → (∀ c b, no c = some b → L.Normal b) → Ghost L c ρ σ γ → L.Free (Names γ) b →
     DEv K ρ q (.bool tt) → (tt = true → Does L c ρ σ yes fun r => (∀ v σ1, r ≠ .val v σ1) ∧ After σ Q r) → (tt = false → Does L c ρ σ no Q) → L.Runs σ b Q
-  cases_normal : ∀ {out r c la key cs no rest b}, w.cases out r c la key cs no rest = some b → (∀ c b, no c = some b → L.Normal b) → (∀ ns bm, rest ns = some bm → L.Normal bm) → L.Normal b
-  /-- (Where `out` says so, the chosen body leaves, and nothing comes after.) -/
-  cases : ∀ {out r c la key cs no rest b ρ σ γ s Q}, G r → w.cases out r c la key cs no rest = some b → (cs.map (·.1)).Nodup → (∀ ns bm, rest ns = some bm → L.Normal bm) → (∀ n, out n = true → ∀ ns bm, rest ns = some bm → bm = L.empty) → (∀ p ∈ cs, ∀ c b, p.2 c = some b → L.Normal b) →
+  cases_normal : ∀ {last lv ld r c la key cs no rest b}, w.cases last lv ld r c la key cs no rest = some b → (∀ c b, no c = some b → L.Normal b) → (∀ ns bm, rest ns = some bm → L.Normal bm) → L.Normal b
+  /-- (Where `lv` says so, the chosen body leaves; where `last` does, nothing comes after.) -/
+  cases : ∀ {last lv ld r c la key cs no rest b ρ σ γ s Q}, G r → w.cases last lv ld r c la key cs no rest = some b → (cs.map (·.1)).Nodup → (∀ ns bm, rest ns = some bm → L.Normal bm) → (last = true → ∀ ns bm, rest ns = some bm → bm = L.empty) → (cs.lookup s = none → lv s = ld) → (∀ p ∈ cs, ∀ c b, p.2 c = some b → L.Normal b) →
     (∀ c b, no c = some b → L.Normal b) → Ghost L c ρ σ γ → L.Free (Names γ) b → DEv K ρ key (.str s) →
-    (out s = false → ∀ ns bm, rest ns = some bm → L.Free (Names γ) bm → Does L c ρ σ ((cs.lookup s).getD no) (After σ (Then (bm = L.empty) L.unit (L.Runs · bm Q) Q))) →
-    (out s = true → Does L c ρ σ ((cs.lookup s).getD no) fun r => (∀ v σ1, r ≠ .val v σ1) ∧ After σ Q r) → L.Runs σ b Q
+    (lv s = false → ∀ ns bm, rest ns = some bm → L.Free (Names γ) bm → Does L c ρ σ ((cs.lookup s).getD no) (After σ (Then (bm = L.empty) L.unit (L.Runs · bm Q) Q))) →
+    (lv s = true → Does L c ρ σ ((cs.lookup s).getD no) fun r => (∀ v σ1, r ≠ .val v σ1) ∧ After σ Q r) → L.Runs σ b Q
+
+/-- What leaves does whatever comes after it. -/
+theorem Does.then {b : Rest L} {bm : L.B} (h : Does L c ρ σ b fun r => (∀ v σ1, r ≠ .val v σ1) ∧ After σ Q r) : Does L c ρ σ b (After σ (Then (bm = L.empty) L.unit (L.Runs · bm Q) Q)) :=
+  fun c1 b1 σ1 γ1 h1 hA hv f1 => L.run_mono (fun r h => by
+    cases r with
+    | val v σ1 => exact absurd rfl (h.1 v σ1)
+    | ret | cont => exact h.2) (h c1 b1 σ1 γ1 h1 hA hv f1)
 
 /-- What is asked of a language that gets the rest as it is written. -/
 structure ToldOk (L : Side V β) (K : Calls) (G : Rec L → Prop) (wb : Rec L → Cx β → JE → Rest L → Rest L → L.B → Option L.B) (wg : Rec L → Cx β → JE → Rest L → Rest L → Option L.B)
@@ -58,16 +65,12 @@ theorem ToldOk.ok {G : Rec L → Prop} {wb wg wc} (H : ToldOk L K G wb wg wc) : 
   guard_normal := H.guard_normal
   guard := H.guard
   cases_normal h hn hb := by obtain ⟨_, hm, h⟩ := Option.bind_eq_some_iff.1 h; exact H.cases_normal h hn (hb _ _ hm)
-  cases {out r c la key cs no rest b ρ σ γ s Q} hr h hn hb _ hy hd hg hf hq hD hD' := by
+  cases {last lv ld r c la key cs no rest b ρ σ γ s Q} hr h hn hb _ _ hy hd hg hf hq hD hD' := by
     obtain ⟨_, hm, h⟩ := Option.bind_eq_some_iff.1 h
     refine H.cases hr h hn (hb _ _ hm) hy hd hg hf hq ?_
-    cases ho : out s with
+    cases ho : lv s with
     | false => exact hD ho _ _ hm (H.cases_free h hf)
-    | true =>
-      exact fun c1 b1 σ1 γ1 h1 hA hv f1 => L.run_mono (fun r h => by
-        cases r with
-        | val v σ1 => exact absurd rfl (h.1 v σ1)
-        | ret | cont => exact h.2) (hD' ho c1 b1 σ1 γ1 h1 hA hv f1)
+    | true => exact (hD' ho).then
 
 /-- More is known, and the variables are as they were. -/
 theorem At.into (hA : At L S c0 ρ0 σ0 c ρ σ γ) (h : At L [] c ρ σ c1 ρ σ1 γ1) : At L S c0 ρ0 σ0 c1 ρ σ1 γ1 := by
@@ -164,29 +167,35 @@ theorem stSwitch_ok {G : Rec L → Prop} (hw : SplitsOk L K G w) (hr : G r) (hG 
     (hq : DEv K ρ key (.str s)) (hd : DSs K ρ ((cs.lookup s).getD d) o') (hs : Seq K ρ rest (Verification.pop ρ) o o') (E : Ends L T S c0 ρ0 σ0 c last (.switch key cs d :: rest) k Q o) :
     L.Runs σ b Q := by
   have sel : DSel K ρ (.switch key cs d) ((cs.lookup s).getD d) := .switch hq
+  -- the body that is written for `s`
+  have body : ∀ {v c1 b1}, (((cs.map fun p => (p.1, fun c => go c ((L.within last rest).no (!L.inner && !L.tail && leaves ((cs.lookup p.1).getD d))) p.2 done)).lookup s).getD
+        fun c => go c ((L.within last rest).no (!L.inner && !L.tail && leaves d)) d done) c1 = some b1 →
+      (!L.inner && !L.tail && leaves ((cs.lookup s).getD d)) = v → go c1 ((L.within last rest).no v) ((cs.lookup s).getD d) done = some b1 := by
+    intro v c1 b1 h1 ho
+    rw [lookup_bodies (F := fun n a c => go c ((L.within last rest).no (!L.inner && !L.tail && leaves ((cs.lookup n).getD d))) a done)] at h1
+    subst ho
+    cases hc : cs.lookup s with
+    | none => rw [hc] at h1; exact h1
+    | some a => rw [hc] at h1; exact h1
   unfold stSwitch at h; dsimp only at h; split at h
   · rename_i hn
-    refine hw.cases hr h (by simpa [List.map_map, Function.comp_def] using hn) (fun _ _ hm => hG.normal hkn hm) (fun n ho ns bm hm => ?_) (fun p hp _ _ h => ?_) (fun _ _ h => hG.normal done_normal h) hA.ghost hf hq
+    refine hw.cases hr h (by simpa [List.map_map, Function.comp_def] using hn) (fun _ _ hm => hG.normal hkn hm) (fun ho ns bm hm => ?_) (fun hno => ?_) (fun p hp _ _ h => ?_) (fun _ _ h => hG.normal done_normal h) hA.ghost hf hq
       (fun ho ns bm hm f2 c1 b1 σ1 γ1 h1 hA1 hv f1 => ?_) fun ho c1 b1 σ1 γ1 h1 hA1 hv f1 => ?_
     · simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_iff] at ho
-      obtain ⟨⟨⟨_, ht⟩, rfl⟩, _⟩ := ho
+      obtain ⟨ht, rfl⟩ := ho
       have := hG.nil hm; rw [hk (.inr ht)] at this; cases this; rfl
+    · cases hc : cs.lookup s with
+      | none => rfl
+      | some a =>
+        rw [List.lookup_eq_none_iff] at hno
+        simpa using hno _ (List.mem_map_of_mem (f := fun p : String × List JS => (p.1, fun c => go c ((L.within last rest).no _) p.2 done)) (lookup_mem hc))
     · obtain ⟨_, _, rfl⟩ := List.mem_map.1 hp; exact hG.normal done_normal h
     · have E' := scope_ends (ci := c) hG hA hk hS hkn ns hm f2 (fun _ => dsel_giving sel) .refl rfl hs E
       have E' := E'.more hA1.under hv
-      have hA' := (At.start (S := sets1 (.switch key cs d)) hA.ghost).into hA1
-      rw [lookup_bodies (F := fun n a c => go c ((L.within last rest).no (!L.inner && !L.tail && rest.isEmpty && (cs.lookup n).any leaves)) a done)] at h1
-      cases hc : cs.lookup s with
-      | none => rw [hc] at h1 hd E' sel; exact hG.does hA' (fun _ => rfl) (dsel_sets sel) done_normal h1 f1 hd E'
-      | some a => rw [hc] at h1 hd E' sel ho; dsimp only at h1; rw [ho] at h1; exact hG.does hA' (fun _ => rfl) (dsel_sets sel) done_normal h1 f1 hd E'
-    · rw [lookup_bodies (F := fun n a c => go c ((L.within last rest).no (!L.inner && !L.tail && rest.isEmpty && (cs.lookup n).any leaves)) a done)] at h1
-      cases hc : cs.lookup s with
-      | none => simp [hc] at ho
-      | some a =>
-        rw [hc] at h1 hd sel ho; dsimp only at h1; rw [ho] at h1
-        have hl : leaves a = true := by simpa using (Bool.and_eq_true .. ▸ ho).2
-        exact hG.does ((At.start (S := sets1 (.switch key cs d)) hA.ghost).into hA1) (fun _ => rfl) (dsel_sets sel) done_normal h1 f1 hd
-          (leave_ends hA (fun x hx => hS x (by rw [sets]; exact List.mem_append_left _ hx)) hs (fun _ => no_next hd hl) E (fun _ h => ⟨nofun, h⟩) fun _ h => ⟨nofun, h⟩)
+      exact hG.does ((At.start (S := sets1 (.switch key cs d)) hA.ghost).into hA1) (fun _ => rfl) (dsel_sets sel) done_normal (body h1 ho) f1 hd E'
+    · have hl : leaves ((cs.lookup s).getD d) = true := by simpa using (Bool.and_eq_true .. ▸ ho).2
+      exact hG.does ((At.start (S := sets1 (.switch key cs d)) hA.ghost).into hA1) (fun _ => rfl) (dsel_sets sel) done_normal (body h1 ho) f1 hd
+        (leave_ends hA (fun x hx => hS x (by rw [sets]; exact List.mem_append_left _ hx)) hs (fun _ => no_next hd hl) E (fun _ h => ⟨nofun, h⟩) fun _ h => ⟨nofun, h⟩)
   · cases h
 
 theorem branches_ok {G : Rec L → Prop} (hw : ∀ n, SplitsOk L K G (ws n)) {ex : Nat → Rec L} (hr : ∀ n, G (ex n)) {more : Nat → Go L → Go L} (hM : ∀ n go, GoOk L K T go → GoOk L K T (more n go))

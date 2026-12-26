@@ -97,8 +97,8 @@ structure Splits (β : Type) (C : Code) where
   /-- `if q yes`, which leaves, and otherwise `no` -/
   guard : RecOf β C → Cx β → JE → RestOf β C → RestOf β C → Option C.B
   /-- `switch` on a string, one body for each and one for the others, and then the rest; the ends of the bodies are followed by what `Tail` says.
-  The first: whether nothing is after it, and the body for this string leaves -/
-  cases : (String → Bool) → RecOf β C → Cx β → Tail → JE → List (String × RestOf β C) → RestOf β C → (List String → Option C.B) → Option C.B
+  The first: whether nothing is after it (`last`); whether the body for this string leaves (`lv`), and the one for the others (`ld`) -/
+  cases : Bool → (String → Bool) → Bool → RecOf β C → Cx β → Tail → JE → List (String × RestOf β C) → RestOf β C → (List String → Option C.B) → Option C.B
 
 def stIf (w : Splits β C) (r : RecOf β C) (go : GoOf β C) (c : Cx β) (last : Tail) (q : JE) (a b rest : List JS) (k : RestOf β C) : Option C.B :=
   let la := C.within last rest
@@ -110,8 +110,10 @@ def stIf (w : Splits β C) (r : RecOf β C) (go : GoOf β C) (c : Cx β) (last :
 def stSwitch (w : Splits β C) (r : RecOf β C) (go : GoOf β C) (c : Cx β) (last : Tail) (key : JE) (cs : List (String × List JS)) (d rest : List JS) (k : RestOf β C) : Option C.B :=
   let la := C.within last rest
   if (cs.map (·.1)).Nodup then
-    let out (n : String) := !C.inner && !C.tail && rest.isEmpty && (cs.lookup n).any leaves
-    w.cases out r c la key (cs.map fun p => (p.1, fun c => go c (la.no (out p.1)) p.2 done)) (fun c => go c la d done)
+    -- (whether they leave matters where the text would go on)
+    let leave (b : List JS) := !C.inner && !C.tail && leaves b
+    let lv (n : String) := leave ((cs.lookup n).getD d)
+    w.cases (!C.tail && rest.isEmpty) lv (leave d) r c la key (cs.map fun p => (p.1, fun c => go c (la.no (lv p.1)) p.2 done)) (fun c => go c (la.no (leave d)) d done)
       fun ns => go (uses ns (c.past (.switch key cs d))) last rest k
   else none
 
@@ -120,7 +122,7 @@ def stSwitch (w : Splits β C) (r : RecOf β C) (go : GoOf β C) (c : Cx β) (la
     (cases : RecOf β C → Cx β → Tail → JE → List (String × RestOf β C) → RestOf β C → C.B → Option C.B) : Splits β C where
   branch r c q yes no rest := do branch r c q yes no (← rest [])
   guard := guard
-  cases _ r c la key cs no rest := do cases r c la key cs no (← rest [])
+  cases _ _ _ r c la key cs no rest := do cases r c la key cs no (← rest [])
 
 /-- `if` and `switch`, and the statements that `more` writes. -/
 def branches (w : Nat → Splits β C) (ex : Nat → RecOf β C) (more : Nat → GoOf β C → GoOf β C) (n : Nat) (go : GoOf β C) : GoOf β C
