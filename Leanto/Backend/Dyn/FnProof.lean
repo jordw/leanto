@@ -66,13 +66,13 @@ variable [Dy] {wr : Wr} {how : How} {W : W} {R : String → Prop} {K : Calls} {M
 
 /-- What the shared proof is about, where a function is written with `c`. -/
 abbrev Base.here (h : Base W R c) (M : Module) : Flow.Side Val := side W R M (Flow.Cx.fixed c) ⟨h.ok, h.w⟩
-omit [JHost] in
+omit [Verification.Lang] [JHost] in
 theorem Base.flow (h : Base W R c) : Flow.Base (h.here M) c := ⟨rfl, ⟨h.fit.apart, h.fit.clear⟩, nofun, h.unset, h.facts, h.nots⟩
-omit [JHost] in
+omit [Verification.Lang] [JHost] in
 theorem sames {cx hW} : ∀ {ts ws vs}, SameL W ts ws vs → Flow.Sames (side W R M cx hW) ts ws vs
   | [], _, _, h => by cases h; exact .nil
   | _ :: _, _, _, h => by cases h with | cons a b => exact .cons a (sames b)
-omit [JHost] in
+omit [Verification.Lang] [JHost] in
 theorem loops {cx hW} : Flow.Loops (side W R M cx hW) fun σ b v => Gives (loop · M σ b) v where
   done := fun ⟨n, h⟩ => once_gives (n := n + 1) (fun n => (up n).lp _ _) (by have h := h n (Nat.le_refl _); dsimp only at h; rw [loop, h]; rfl)
   again := fun {σ σ1 b r c A ρ} ⟨n, h⟩ hr hc hg => by
