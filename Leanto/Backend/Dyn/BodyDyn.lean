@@ -12,26 +12,26 @@ open Leanto.Verification Leanto.Backend.Tree Leanto.Backend.Dyn
 
 variable [Hold] [Dy]
 
-/-- The variables `τ` of the language hold what `σ` says; of one without a value, nothing is said. -/
-structure Has (R : String → Prop) (σ τ : Env) : Prop where
-  vals : ∀ y v, σ.lookup y = some v → v = .unset ∨ τ.lookup y = some v
+/-- The variables `τ` of the language hold what `σ` says; `none`: a variable that has no value yet, of which nothing is said. -/
+structure Has (R : String → Prop) (σ : Flow.Body.Env (Option Val)) (τ : Env) : Prop where
+  vals : ∀ y v, σ.lookup y = some (some v) → τ.lookup y = some v
   clear : ∀ y, R y → τ.lookup y = none
 /-- How code ends in the language, and as it is told. -/
-inductive Like (R : String → Prop) : Ctl → Flow.Body.Ctl Val → Prop where
-  | next {σ τ} : Has R σ τ → Like R (.next τ) (.val .unset σ)
-  | ret {v} : Like R (.ret v) (.ret v)
+inductive Like (R : String → Prop) : Ctl → Flow.Body.Ctl (Option Val) → Prop where
+  | next {σ τ} : Has R σ τ → Like R (.next τ) (.val none σ)
+  | ret {v} : Like R (.ret v) (.ret (some v))
   | cont {σ τ} : Has R σ τ → Like R (.cont τ) (.cont σ)
 
-variable {R : String → Prop} {σ τ : Env} {y : String} {v : Val}
+variable {R : String → Prop} {σ : Flow.Body.Env (Option Val)} {τ : Env} {y : String} {v : Val}
 omit [Hold] [Dy] in
-theorem Has.set (h : Has R σ τ) (hy : ¬ R y) {σ' : Env} (h1 : σ'.lookup y = some v) (h2 : ∀ z, z ≠ y → σ'.lookup z = σ.lookup z) : Has R σ' ((y, v) :: τ) where
+theorem Has.set (h : Has R σ τ) (hy : ¬ R y) {σ' : Flow.Body.Env (Option Val)} (h1 : σ'.lookup y = some (some v)) (h2 : ∀ z, z ≠ y → σ'.lookup z = σ.lookup z) : Has R σ' ((y, v) :: τ) where
   vals z w hz := by
     by_cases e : z = y
-    · subst e; rw [h1] at hz; cases hz; exact .inr look_cons_eq
+    · subst e; rw [h1] at hz; cases hz; exact look_cons_eq
     · rw [h2 z e] at hz; rw [look_cons_ne e]; exact h.vals z w hz
   clear z hz := by rw [look_cons_ne (by rintro rfl; exact hy hz)]; exact h.clear z hz
 omit [Hold] [Dy] in
-theorem set_look {z} : ∀ {σ : Env}, (Flow.Body.set σ y v).lookup z = if z = y then (σ.lookup y).map (fun _ => v) else σ.lookup z
+theorem set_look {z} {v : Option Val} : ∀ {σ : Flow.Body.Env (Option Val)}, (Flow.Body.set σ y v).lookup z = if z = y then (σ.lookup y).map (fun _ => v) else σ.lookup z
   | [] => by simp [Flow.Body.set, List.lookup]
   | (x, w) :: σ => by
     unfold Flow.Body.set
@@ -45,13 +45,13 @@ theorem set_look {z} : ∀ {σ : Env}, (Flow.Body.set σ y v).lookup z = if z = 
       · rw [look_cons_ne e', look_cons_ne e', set_look, look_cons_ne (Ne.symm e)]
 
 /-- `declares`: whether a variable that has no value yet is written. -/
-def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang Val where
+def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang (Option Val) where
   B := List S
   X := X
   R := R
-  unit := .unset
-  hole := .unset
-  Ev σ x v := ∀ τ, Has R σ τ → Evals M τ x v
+  unit := none
+  hole := none
+  Ev σ x P := ∀ τ, Has R σ τ → ∃ v, Evals M τ x v ∧ P (some v)
   Runs σ ss Q := ∀ τ, Has R σ τ → ∃ r r', Gives (stmts · M τ ss) r ∧ Like R r r' ∧ Q r'
   Normal _ := True
   empty := []
@@ -61,39 +61,59 @@ def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang Val wh
   ret x := [.ret x]
   cont := [.cont]
   seq a b := a ++ b
+  tail := false
+  value _ := []
+  Free D _ := D = []
+  FreeX D _ := D = []
   normal_empty := trivial
   normal_letE _ := trivial
   normal_letN _ := trivial
   normal_assign _ := trivial
   normal_seq _ _ := trivial
+  normal_ret := trivial
+  normal_cont := trivial
+  normal_value := trivial
+  free_letE h := ⟨h, h⟩
+  free_letN h := h
+  free_assign h := ⟨h, h⟩
+  free_ret h := h
+  free_value h := h
+  free_seq h := ⟨h, h⟩
+  there h := by cases List.map_eq_nil_iff.1 h; exact id
+  run_value := nofun
+  run_mono i h τ ht := let ⟨r, r', a, b, c⟩ := h τ ht; ⟨r, r', a, b, i _ c⟩
   run_empty h _ ht := ⟨_, _, ss_nil, .next ht, h⟩
   run_letE _ hy hx h τ ht :=
-    let ⟨r, r', a, b, c⟩ := h _ (ht.set hy look_cons_eq fun _ hz => look_cons_ne hz)
-    ⟨r, r', ss_cons (st_set (hx τ ht)) a, b, c⟩
+    let ⟨_, hv, p⟩ := hx τ ht
+    let ⟨r, r', a, b, c⟩ := h _ p _ (ht.set hy look_cons_eq fun _ hz => look_cons_ne hz)
+    ⟨r, r', ss_cons (st_set hv) a, b, c⟩
   run_letN := by
     intro σ y b Q _ hy h τ ht
-    split
-    · obtain ⟨r, r', a, b, c⟩ := h _ (ht.set hy look_cons_eq fun _ hz => look_cons_ne hz)
-      exact ⟨r, r', ss_cons st_none a, b, c⟩
-    · refine h τ ⟨fun z w hz => ?_, ht.clear⟩
+    have old : ∀ z w, List.lookup z ((y, none) :: σ) = some (some w) → z ≠ y ∧ σ.lookup z = some (some w) := fun z w hz => by
       by_cases e : z = y
-      · subst e; rw [look_cons_eq] at hz; cases hz; exact .inl rfl
-      · rw [look_cons_ne e] at hz; exact ht.vals z w hz
+      · subst e; rw [look_cons_eq] at hz; cases hz
+      · rw [look_cons_ne e] at hz; exact ⟨e, hz⟩
+    split
+    · obtain ⟨r, r', a, b, c⟩ := h ((y, .unset) :: τ) ⟨fun z w hz => by obtain ⟨e, hz⟩ := old z w hz; rw [look_cons_ne e]; exact ht.vals z w hz,
+        fun z hz => by rw [look_cons_ne (by rintro rfl; exact hy hz)]; exact ht.clear z hz⟩
+      exact ⟨r, r', ss_cons st_none a, b, c⟩
+    · exact h τ ⟨fun z w hz => ht.vals z w (old z w hz).2, ht.clear⟩
   run_assign := by
-    intro σ y x v b Q _ hy hx hs h τ ht
+    intro σ y x P b Q _ hy hx hs h τ ht
     obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 hs
-    obtain ⟨r, r', a, b, c⟩ := h _ (ht.set hy (by rw [set_look, ite_eq_left rfl, hw]; rfl) fun z hz => by rw [set_look, ite_eq_right hz])
-    exact ⟨r, r', ss_cons (st_set (hx τ ht)) a, b, c⟩
-  run_ret hx h τ ht := ⟨_, _, ss_one (st_ret (hx τ ht)), .ret, h⟩
+    obtain ⟨v, hv, p⟩ := hx τ ht
+    obtain ⟨r, r', a, b, c⟩ := h _ p _ (ht.set hy (by rw [set_look, ite_eq_left rfl, hw]; rfl) fun z hz => by rw [set_look, ite_eq_right hz])
+    exact ⟨r, r', ss_cons (st_set hv) a, b, c⟩
+  run_ret hx h τ ht := let ⟨_, hv, p⟩ := hx τ ht; ⟨_, _, ss_one (st_ret hv), .ret, h _ p⟩
   run_cont h _ ht := ⟨_, _, ss_one st_cont, .cont ht, h⟩
   run_seq := by
     intro σ a b Q _ h τ ht
     obtain ⟨r, r', h1, h2, h3⟩ := h τ ht
     cases h2 with
     | next h2 =>
-      by_cases e : b = []
-      · subst e; exact ⟨_, _, by rw [List.append_nil]; exact h1, .next h2, h3.1 rfl⟩
-      · obtain ⟨r, r', g1, g2, g3⟩ := h3.2 e _ h2; exact ⟨r, r', ss_append h1 g1, g2, g3⟩
+      rcases h3 with ⟨e, h3⟩ | ⟨_, h3⟩
+      · subst e; exact ⟨_, _, by rw [List.append_nil]; exact h1, .next h2, h3⟩
+      · obtain ⟨r, r', g1, g2, g3⟩ := h3 _ h2; exact ⟨r, r', ss_append h1 g1, g2, g3⟩
     | ret => exact ⟨_, _, ss_append_leave h1 nofun, .ret, h3⟩
     | cont h2 => exact ⟨_, _, ss_append_leave h1 nofun, .cont h2, h3⟩
 end Leanto.Backend.Dyn.Tree

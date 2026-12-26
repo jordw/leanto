@@ -1,5 +1,5 @@
 import Leanto.Backend.Flow.Body
-import Leanto.Backend.Rust.RustSeq
+import Leanto.Backend.Rust.RustStepProof
 /-!
 # Rust as a `Body.Lang`
 -/
@@ -8,7 +8,7 @@ open Leanto.Backend.Flow (Body.Lang Body.Then)
 open Read (RE St B Pat blockLike)
 open Model
 
-def told : Ctl → Flow.Body.Ctl Val | .val v σ => .val v σ | .ret v => .ret v | .cont σ => .cont σ
+def asTold : Ctl → Flow.Body.Ctl Val | .val v σ => .val v σ | .ret v => .ret v | .cont σ => .cont σ
 theorem set_eq {y v} : ∀ {σ : Model.Env}, Flow.Body.set σ y v = Model.set σ y v
   | [] => rfl
   | (x, w) :: σ => by unfold Flow.Body.set Model.set; rw [set_eq]
@@ -20,8 +20,8 @@ def body (reserved : List String) (M : Module) : Body.Lang Val where
   R := (· ∈ reserved)
   unit := .unit
   hole := .unit
-  Ev := Evals M
-  Runs σ b Q := Runs M σ b fun r => Q (told r)
+  Ev σ x P := ∃ v, Evals M σ x v ∧ P v
+  Runs σ b Q := Runs M σ b fun r => Q (asTold r)
   Normal := Normal
   empty := .mk [] none
   letE y x b := after (.letS y [] (some x)) b
@@ -30,18 +30,34 @@ def body (reserved : List String) (M : Module) : Body.Lang Val where
   ret x := block [.run (.ret x)]
   cont := block [.run .cont]
   seq a b := andThen a b
+  tail := true
+  value := gives
+  Free D b := Free D (usesB · b)
+  FreeX D x := Free D (uses · x)
   normal_empty := normal_empty
   normal_letE := normal_after
   normal_letN := normal_after
   normal_assign := normal_after
   normal_seq := normal_then
+  normal_ret := normal_block _ _
+  normal_cont := normal_block _ _
+  normal_value := trivial
+  free_letE h := by simpa only [uses1, usesO] using free_after.1 h
+  free_letN h := (free_after.1 h).2
+  free_assign h := let ⟨a, b⟩ := free_after.1 h; ⟨(Free.or.1 a).2, b⟩
+  free_ret h := by simpa only [uses_block, usesS, uses1, uses, usesO, Bool.or_false] using h
+  free_value h := by simpa only [uses_gives] using h
+  free_seq := free_then.1
+  there h := fun ⟨v, a, p⟩ => ⟨v, evals_there h ghost_rel a, p⟩
+  run_value _ := fun ⟨v, a, p⟩ q => .gives (evals_runs a (q v p))
+  run_mono i h := h.imp fun _ q => i _ q
   run_empty h := .empty h
-  run_letE hb _ hx h := after_let hb hx h
+  run_letE hb _ := fun ⟨_, hx, p⟩ h => after_let hb hx (h _ p)
   run_letN hb _ h := after_decl hb h
-  run_assign hb _ hx hy h := after_assign hb hx hy (by rw [← set_eq]; exact h)
+  run_assign hb _ := fun ⟨_, hx, p⟩ hy h => after_assign hb hx hy (by rw [← set_eq]; exact h _ p)
   run_ret := by
-    intro σ x v Q ⟨n, hx⟩ h
-    refine runs_one (r := .ret v) ⟨n + 3, ?_⟩ (fun e he => by cases he; rfl) h
+    intro σ x P Q ⟨v, ⟨n, hx⟩, p⟩ h
+    refine runs_one (r := .ret v) ⟨n + 3, ?_⟩ (fun e he => by cases he; rfl) (h v p)
     have hx := hx (n + 1) (by omega); dsimp only at hx
     have e : eval (n + 2) M σ (.ret x) = some (.ret v) := by rw [eval, hx]; rfl
     simp only [stmts]; rw [e]; rfl
@@ -53,8 +69,10 @@ def body (reserved : List String) (M : Module) : Body.Lang Val where
     refine then_runs hb (h.imp fun r hr => ?_)
     cases r with
     | val v σ1 =>
-      unfold Go'; dsimp only; split
-      · rename_i e; exact hr.1 (empty_eq e)
-      · rename_i e; exact hr.2 fun e' => e (by rw [e']; rfl)
+      rcases hr with ⟨e, hq⟩ | ⟨e, hq⟩
+      · subst e; exact hq
+      · rcases e with e | e
+        · subst e; exact go_unit hq
+        · unfold Go'; dsimp only; rw [ite_eq_right fun e' => e (empty_eq e')]; exact hq
     | ret | cont => exact hr
 end Leanto.Backend.Rust.Tree
