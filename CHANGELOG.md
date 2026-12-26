@@ -18,6 +18,31 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## Unreleased
 
+## [0.12.3] - 2026-12-26
+
+Fixes Go that didn't compile, and leaves out about 3,300 lines of leanto. Code that was
+right is the same.
+
+### Fixed
+
+- **Go: an exported function that takes a list of characters compiles.** Its signature
+  said `rt.Chars` where the function that it calls takes `[]rune`. It takes and returns
+  `[]rune` now.
+
+### Changed
+
+- Python, Ruby and Java share the table of what each operation gives, and its proof.
+- The theorem about a function's tree in those three (`f.python`, `f.ruby`, `f.java`)
+  speaks of Lean's own arithmetic, no longer of copies by hand of the runtimes'
+  functions. The theorem about the file is the one it was.
+
+### Removed
+
+- The printers' own conversion of lists for the host, which `leanto gen` no longer
+  used: the conversion is Lean, and proved.
+- Definitions and theorems that nothing used, among them most of `Leanto.Impl` and
+  `Leanto.Impl.Proofs`. No document names these, but `import Leanto` had them.
+
 ## [0.12.2] - 2026-12-25
 
 Fixes code that didn't compile, and models that were refused, mostly where one model
