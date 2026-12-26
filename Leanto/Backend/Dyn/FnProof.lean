@@ -79,7 +79,7 @@ theorem loops : Body.Loops (bodySide W R d M cx) fun σ b P => ∀ τ, Has R σ 
       · cases l with | cont h => exact ⟨_, .inr rfl, h⟩
       · cases l with | next h => exact ⟨_, .inl rfl, h⟩
     obtain ⟨τ1, hr, h1⟩ := this
-    obtain ⟨v, ⟨m, g'⟩, p⟩ := q σ1 (.inl rfl) τ1 h1
+    obtain ⟨v, ⟨m, g'⟩, p⟩ := q σ1 .refl τ1 h1
     refine ⟨v, ?_, p⟩
     have g := g (max n m) (by omega); have g' := g' (max n m) (by omega); dsimp only at g g'
     refine once_gives (n := max n m + 1) (fun n => (up n).lp _ _) ?_

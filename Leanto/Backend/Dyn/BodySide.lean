@@ -18,7 +18,7 @@ def bodySide (W : W) (R : String → Prop) (declares : Bool) (M : Module) (cx : 
   of h := (congrArg Cx.w h).trans
   Keep _ := True
   keep _ _ := trivial
-  Named _ _ _ _ _ := True
+  Named _ _ _ _ _ _ := True
   called _ := []
   named _ _ := trivial
 
@@ -37,7 +37,7 @@ theorem body_state (hW : W.okTypes = true ∧ cx.w = W) (h : Body.State (bodySid
 /-- **The statements of the general proof, in Python, Ruby and Java.** -/
 theorem body_ok (hW : W.okTypes = true ∧ cx.w = W) {ex : Nat → Rec} (hr : ∀ n, Good W R K M (ex n)) {more} (hM : ∀ n go, Body.GoOk (bodySide W R b M cx) K T go → Body.GoOk (bodySide W R b M cx) K T (more n go)) (n : Nat) :
     Body.GoOk (bodySide W R b M cx) K T (Body.sts T ex more n) :=
-  Body.sts_ok (fun n _ _ _ _ _ _ hs hx _ hw _ ht =>
+  Body.sts_ok (fun n _ _ _ _ _ _ hs hx _ hw => ⟨fun _ h => absurd h List.not_mem_nil, fun _ ht =>
     let ⟨v, a, s⟩ := hr n (body_state hW hs ht) hx hw
-    ⟨v, a, v, rfl, s⟩) hM n
+    ⟨v, a, v, rfl, s⟩⟩) hM n
 end Leanto.Backend.Dyn.Tree

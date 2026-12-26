@@ -216,7 +216,7 @@ theorem At.pending (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hx : c.vars.lookup x = n
     · rw [hx] at hz; cases hz
     · exact h
 /-- `ρb`: the variables that the rest has. -/
-theorem stGives_ok {ρb : JEnv} (hT : L.tail = true) (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more → k = done) {s : JS} (hS : ∀ x ∈ sets (s :: rest), x ∈ S)
+theorem stGives_ok {ρb : JEnv} (hT : L.tail = true) (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more ∨ L.tail = false → k = done) {s : JS} (hS : ∀ x ∈ sets (s :: rest), x ∈ S)
     (hkn : ∀ c b, k c = some b → L.Normal b) (h : stGives go c last x t s rest k = some b) (hf : L.Free (Names γ) b)
     (hx : c.vars.lookup x = none) (hlx : last.gave x = none) (hS' : x ∈ ρ0.map (·.1) → x ∈ S) (hs : giving1 x s = true) (d1 : DSs K ρ [s] o') (d2 : Seq K ρ rest (Verification.pop ρb) o o')
     (hb : ∃ E, ρ.map (·.1) = E ++ ρb.map (·.1)) (hb0 : ∃ E, ρb.map (·.1) = E ++ ρ0.map (·.1))
@@ -234,7 +234,7 @@ theorem stGives_ok {ρb : JEnv} (hT : L.tail = true) (hG : GoOk L K T go) (hA : 
   | ret w => cases d2; exact fun v hv => ⟨(E v hv).1, nofun⟩
   | cont ρ' =>
     cases d2; intro σ1 h
-    have := hA.since.scope hA.under hA.used hS1 h (.inr rfl)
+    have := hA.since.scope hA.under hA.used hS1 h .pop
     rw [d3 ρ' (.inr rfl)] at this
     exact ⟨(E _ (this.drop (ext' h) hb0)).1, nofun⟩
   | next ρ' =>
@@ -245,9 +245,9 @@ theorem stGives_ok {ρb : JEnv} (hT : L.tail = true) (hG : GoOk L K T go) (hA : 
         intro z y t' w' a b _
         have := gives_one d1 rfl (x := z) (y := x) (by simpa only [giving] using b) (by simpa only [giving] using hs)
         subst this; rw [hx] at a; cases a
-      have g := ghost_past hA.ghost h (fun _ h => h) hv0 (.inr rfl)
+      have g := ghost_past hA.ghost h (fun _ h => h) hv0 .pop
       rw [d3 ρ' (.inl rfl)] at g
-      have sn := hA.since.scope hA.under hA.used hS1 h (.inr rfl)
+      have sn := hA.since.scope hA.under hA.used hS1 h .pop
       rw [d3 ρ' (.inl rfl)] at sn
       have g : Ghost L (c.past s) (Verification.pop ρb ρ') (Flow.Body.pop σ σ1) γ := ⟨g.state.drop (ext' h), g.clear⟩
       have sn := sn.drop (ext' h) hb0
@@ -269,7 +269,7 @@ theorem stGives_ok {ρb : JEnv} (hT : L.tail = true) (hG : GoOk L K T go) (hA : 
 /-- `binding`, where `x` is there and has no value yet. `ρb`: the variables that the rest has, without those of a block that `s` ends. -/
 structure BindOk (L : Side V β) (K : Calls) (T : Ty) (top : Bool) (bind : Cx β → Tail → String → Ty → JS → List JS → Rest L → Option L.B) : Prop where
   normal : ∀ {c last x t s rest k b}, (∀ c b, k c = some b → L.Normal b) → bind c last x t s rest k = some b → L.Normal b
-  does : ∀ {S c0 ρ0 σ0 c ρ ρb σ γ last x t s rest k b o Q}, At L S c0 ρ0 σ0 c ρ σ γ → (last ≠ .more → k = done) → (∀ x ∈ sets (s :: rest), x ∈ S) →
+  does : ∀ {S c0 ρ0 σ0 c ρ ρb σ γ last x t s rest k b o Q}, At L S c0 ρ0 σ0 c ρ σ γ → (last ≠ .more ∨ L.tail = false → k = done) → (∀ x ∈ sets (s :: rest), x ∈ S) →
     (∀ c b, k c = some b → L.Normal b) → bind c last x t s rest k = some b → L.Free (Names γ) b → (x ∈ ρ0.map (·.1) → x ∈ S) →
     (∃ E, ρ.map (·.1) = E ++ ρb.map (·.1)) → (∃ E, ρb.map (·.1) = E ++ ρ0.map (·.1)) →
     (giving1 x s = true → ∃ o', DSs K ρ [s] o' ∧ Seq K ρ rest (Verification.pop ρb) o o') → (top = true → DSs K ρ (s :: rest) o) →
@@ -332,7 +332,7 @@ theorem binding_ok (hT : L.tail = true) (hr : Good L K r) (hG : GoOk L K T go) {
             | ret => cases d4; exact d2
             | cont => cases d4; exact d2.trans (by simp only [pop_twice hb])
             | next => cases d4; simp only [Seq, pop_twice hb] at d2; exact d2
-          refine hG.does hA (fun h => absurd rfl h) hSp (fun _ _ h => hB.normal hkn h) h hf d5 ?_
+          refine hG.does hA (fun h => h.elim (absurd rfl) fun h => by rw [hT] at h; cases h) hSp (fun _ _ h => hB.normal hkn h) h hf d5 ?_
           have ex : ∀ {ρ1 σ1}, Since L S c0 ρ0 σ0 ρ1 σ1 → (∃ E, ρ1.map (·.1) = E ++ ρ.map (·.1)) → ∃ E, ρ1.map (·.1) = E ++ ρb.map (·.1) := fun _ h => by
             obtain ⟨E1, h1⟩ := h; obtain ⟨E2, h2⟩ := hb; exact ⟨E1 ++ E2, by rw [h1, h2, List.append_assoc]⟩
           have ext1 := fun ρ' => dss_ext (ρ' := ρ') d5
@@ -369,7 +369,7 @@ theorem binding_ok (hT : L.tail = true) (hr : Good L K r) (hG : GoOk L K T go) {
         have hn' : ((ρ.set x w).map (·.1)).Nodup := by rw [jset_names]; exact hA.state.once
         obtain ⟨p1, p2, p3⟩ := jpop hb' hn'
         obtain ⟨q1, q2, q3⟩ := jpop hb hA.state.once
-        refine stConst_ok hr hG (hA.drop hb hb0) hA hk hS2 hkn h hf hx hS' (fun z hz => ?_) (fun u hu => ?_) p2 ⟨[], by rw [p1, q1]; rfl⟩ h1 d2 (E.rest (declare_under hA hx) ?_ ?_)
+        refine stConst_ok hr hG (hA.drop hb hb0) hA hk hS2 hkn h hf hx hS' (fun z hz => ?_) (fun u hu => ?_) p2 ⟨[], by rw [p1, q1]; rfl⟩ h1 d2 (fun ns => E.rest (declare_under hA hx ns) ?_ ?_)
         · by_cases hm : z ∈ ρb.map (·.1)
           · rw [p3 z hm, q3 z hm, jset_look, ite_eq_right hz]
           · rw [look_none (by rw [p1]; exact hm), look_none (by rw [q1]; exact hm)]
@@ -396,7 +396,7 @@ theorem stDecl_normal (hr : Good L K r) (hG : GoOk L K T go) {n} (hk : ∀ c b, 
     · exact (bindings_ok ‹_› hr hG _ _).normal hk h
     · exact stLater_normal hG hk h
   · exact stLater_normal hG hk h
-theorem stDecl_ok (hr : Good L K r) (hG : GoOk L K T go) {n} (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more → k = done) (hS : ∀ y ∈ sets rest, y ∈ S)
+theorem stDecl_ok (hr : Good L K r) (hG : GoOk L K T go) {n} (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more ∨ L.tail = false → k = done) (hS : ∀ y ∈ sets rest, y ∈ S)
     (hkn : ∀ c b, k c = some b → L.Normal b) (h : stDecl r go n c last x t rest k = some b) (hf : L.Free (Names γ) b) (hh : c.has x = false)
     (hd : DSs K ((x, .undef) :: ρ) rest o) (E : Ends L T S c0 ρ0 σ0 c last (.decl x t :: rest) k Q o) : L.Runs σ b Q := by
   obtain ⟨n1, n2, n3⟩ := hA.new (w := .undef) hh

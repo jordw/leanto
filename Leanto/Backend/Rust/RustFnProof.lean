@@ -22,7 +22,7 @@ structure Base (W : Tree.W) (c : Cx) : Prop where
   plain : Body.Plain c
 
 /-- The body of a function that gives a `T`, or some statements of it. -/
-def write (n : Nat) (T : Ty) : Body.GoOf (List (String × String)) code := Body.sts T ex (Body.branches splits ex Body.nothing) n
+def write (n : Nat) (T : Ty) : Body.GoOf (List (String × String)) code := Body.sts T ex (Body.branches (fun _ => splits) ex Body.nothing) n
 /-- A function of type `ts → r`. -/
 def fn (fuel : Nat) (c : Cx) (name : String) (f : JFn) (ts : List Ty) (r : Ty) : Option Read.Fn :=
   (Body.fnBody (write fuel r) c f ts).map fun (ps, b) => ⟨name, ps, f.loop, b⟩
@@ -47,7 +47,7 @@ theorem loops {cx} : Body.Loops (bodySide W M cx) fun σ b P => ∃ v, (∃ n, l
     cases b with | mk ss e =>
     exact ⟨v, ⟨m + 2, by simp only [loop, Model.block]; rw [show stmts m M σ ss e = _ from hm]; rfl⟩, p⟩
   again := fun {σ} {b : B} {P} ⟨r, hr, σ1, hq, h⟩ => by
-    obtain ⟨v, ⟨m2, h2⟩, p⟩ := h _ (.inr rfl)
+    obtain ⟨v, ⟨m2, h2⟩, p⟩ := h _ .pop
     obtain ⟨m, hm⟩ := fuel hr
     cases b with | mk ss e =>
     refine ⟨v, ⟨max (m + 1) m2 + 1, ?_⟩, p⟩

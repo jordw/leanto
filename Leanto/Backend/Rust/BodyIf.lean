@@ -67,7 +67,7 @@ def guardOf (r : Rec) (c : Cx) (q : JE) (yes no : Cx → Option B) : Option B :=
       let test ← r c boolTy q
       some (after (if names then .letElse p x a else .run (.ifE test a none)) b)
     | none => do some (after (.run (.ifE (← r c boolTy q) (← settled r c true q yes) none)) (← settled r c false q no))
-def splits : Body.Splits (List (String × String)) code := ⟨branchOf, guardOf, casesOf⟩
+def splits : Body.Splits (List (String × String)) code := .told branchOf guardOf casesOf
 
 variable [JHost] {W : W} {K : Calls} {M : Module} {cx c c1 : Cx} {ρ : JEnv} {σ σ1 γ γ1 : Model.Env}
 omit [JHost] in
@@ -98,13 +98,13 @@ theorem settled_ok (hW : W.ok = true ∧ cx.w = W) {r : Rec} (hr : Good W K M r)
     hA .refl rfl rfl (told_ok hg.state hq) h hf
 omit [JHost] in
 /-- What comes after a branch, as it is told and as Rust's model has it. -/
-theorem after_go {bm : B} {Q : Flow.Body.Ctl Val → Prop} {r : Ctl} (h : Body.After σ (Flow.Body.Then (bm = .mk [] none) Val.unit (fun σ => (bodySide W M cx).Runs σ bm Q) Q) (asTold r)) :
+theorem after_go {bm : B} {Q : Flow.Body.Ctl Val → Prop} {r : Ctl} (h : Flow.Body.After σ (Flow.Body.Then (bm = .mk [] none) Val.unit (fun σ => (bodySide W M cx).Runs σ bm Q) Q) (asTold r)) :
     Go' M bm (fun r => Q (asTold r)) (r.leave σ) := by
   cases r with
   | ret => exact h
-  | cont => exact h _ (.inr rfl)
+  | cont => exact h _ .pop
   | val v σ1 =>
-    have h : Flow.Body.Then _ _ _ _ (.val v (Model.pop σ σ1)) := h _ (.inr rfl)
+    have h : Flow.Body.Then _ _ _ _ (.val v (Model.pop σ σ1)) := h _ .pop
     rcases h with ⟨e, hq⟩ | ⟨e | e, hq⟩
     · subst e; exact hq
     · subst e; exact go_unit hq
@@ -137,7 +137,7 @@ theorem guard_normal {r c q yes no} {b : B} (h : guardOf r c q yes no = some b) 
 variable {Q : Flow.Body.Ctl Val → Prop} {tt : Bool}
 theorem branch_ok (hW : W.ok = true ∧ cx.w = W) {r c q yes no} {bm b : B} (hr : Good W K M r) (h : branchOf r c q yes no bm = some b) (hb : Normal bm) (ny : ∀ c b, yes c = some b → Normal b)
     (nn : ∀ c b, no c = some b → Normal b) (hg : Ghost W c ρ σ γ) (hf : Free (Model.names γ) (usesB · b)) (hq : DEv K ρ q (.bool tt))
-    (hD : Body.Does (bodySide W M cx) c ρ σ (if tt then yes else no) (Body.After σ (Flow.Body.Then (bm = .mk [] none) Val.unit (fun σ => (bodySide W M cx).Runs σ bm Q) Q))) : (bodySide W M cx).Runs σ b Q := by
+    (hD : Body.Does (bodySide W M cx) c ρ σ (if tt then yes else no) (Flow.Body.After σ (Flow.Body.Then (bm = .mk [] none) Val.unit (fun σ => (bodySide W M cx).Runs σ bm Q) Q))) : (bodySide W M cx).Runs σ b Q := by
     have hA := At.start (S := []) hg
     simp only [branchOf] at h; split at h <;> rename_i ht <;> simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     · rename_i e n
@@ -175,13 +175,13 @@ theorem branch_ok (hW : W.ok = true ∧ cx.w = W) {r c q yes no} {bm b : B} (hr 
       · exact (settled_ok hW hr hg hq nn hD ha' f4).imp fun r h => after_go h
 theorem guard_ok (hW : W.ok = true ∧ cx.w = W) {r c q yes no} {b : B} (hr : Good W K M r) (h : guardOf r c q yes no = some b) (ny : ∀ c b, yes c = some b → Normal b)
     (nn : ∀ c b, no c = some b → Normal b) (hg : Ghost W c ρ σ γ) (hf : Free (Model.names γ) (usesB · b)) (hq : DEv K ρ q (.bool tt))
-    (h1 : tt = true → Body.Does (bodySide W M cx) c ρ σ yes fun r => (∀ v σ1, r ≠ .val v σ1) ∧ Body.After σ Q r) (h2 : tt = false → Body.Does (bodySide W M cx) c ρ σ no Q) :
+    (h1 : tt = true → Body.Does (bodySide W M cx) c ρ σ yes fun r => (∀ v σ1, r ≠ .val v σ1) ∧ Flow.Body.After σ Q r) (h2 : tt = false → Body.Does (bodySide W M cx) c ρ σ no Q) :
     (bodySide W M cx).Runs σ b Q := by
     have hA := At.start (S := []) hg
-    have gone : ∀ {r : Ctl}, ((∀ v σ1, asTold r ≠ .val v σ1) ∧ Body.After σ Q (asTold r)) → (∀ v σ1, r ≠ .val v σ1) ∧ Q (asTold (r.leave σ)) := fun {r} h => by
+    have gone : ∀ {r : Ctl}, ((∀ v σ1, asTold r ≠ .val v σ1) ∧ Flow.Body.After σ Q (asTold r)) → (∀ v σ1, r ≠ .val v σ1) ∧ Q (asTold (r.leave σ)) := fun {r} h => by
       cases r with
       | ret => exact ⟨nofun, h.2⟩
-      | cont => exact ⟨nofun, h.2 _ (.inr rfl)⟩
+      | cont => exact ⟨nofun, h.2 _ .pop⟩
       | val v σ1 => exact absurd rfl (h.1 v σ1)
     have go : ∀ {bm} {r : Ctl}, (∀ v σ1, r ≠ .val v σ1) ∧ Q (asTold (r.leave σ)) → Go' M bm (fun r => Q (asTold r)) (r.leave σ) := fun {bm r} h => by
       cases r with
@@ -230,13 +230,13 @@ theorem guard_ok (hW : W.ok = true ∧ cx.w = W) {r c q yes no} {b : B} (hr : Go
       · exact (settled_ok hW hr hg hq ny (h1 rfl) ha f3).imp fun r h => go (gone h)
       · exact go_unit (settled_ok hW hr hg hq nn (h2 rfl) ha' f2)
 omit [JHost] in
-theorem after_stay {bm : B} {Q : Flow.Body.Ctl Val → Prop} {r : Ctl} (h : Body.After σ (Flow.Body.Then (bm = .mk [] none) Val.unit (fun σ => (bodySide W M cx).Runs σ bm Q) Q) (asTold r)) :
+theorem after_stay {bm : B} {Q : Flow.Body.Ctl Val → Prop} {r : Ctl} (h : Flow.Body.After σ (Flow.Body.Then (bm = .mk [] none) Val.unit (fun σ => (bodySide W M cx).Runs σ bm Q) Q) (asTold r)) :
     Go' M bm (fun r => Q (asTold r)) r := by
   cases r with
   | ret => exact h
-  | cont => exact h _ (.inl rfl)
+  | cont => exact h _ .refl
   | val v σ1 =>
-    have h : Flow.Body.Then _ _ _ _ (.val v σ1) := h _ (.inl rfl)
+    have h : Flow.Body.Then _ _ _ _ (.val v σ1) := h _ .refl
     rcases h with ⟨e, hq⟩ | ⟨e | e, hq⟩
     · subst e; exact hq
     · subst e; exact go_unit hq

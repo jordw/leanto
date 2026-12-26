@@ -14,6 +14,10 @@ def set {V} : Env V → String → V → Env V
   | (y, w) :: σ, x, v => if y = x then (x, v) :: σ else (y, w) :: set σ x v
 /-- What is left of `σ'` where a block ends that began in `σ`. -/
 def pop {V} (σ σ' : Env V) : Env V := σ'.drop (σ'.length - σ.length)
+/-- `σ2`: what may be left where a block ends that began in `σ`, with `σ1`: some of its own variables may be gone. -/
+def Left {V} (σ σ1 σ2 : Env V) : Prop :=
+  ∀ E, σ1.map (·.1) = E ++ σ.map (·.1) → ∃ F, σ2.map (·.1) = F ++ σ.map (·.1) ∧ (∀ y ∈ F, y ∈ E) ∧ ∀ y, y ∉ E → σ2.lookup y = σ1.lookup y
+theorem Left.refl {V} {σ σ1 : Env V} : Left σ σ1 σ1 := fun E h => ⟨E, h, fun _ h => h, fun _ _ => rfl⟩
 /-- How code ends: with a value, maybe, and what the variables are then; or it leaves. -/
 inductive Ctl (V : Type) where
   | val (v : V) (σ : Env V) | ret (v : V) | cont (σ : Env V)
@@ -28,11 +32,24 @@ def Given {V} (σ : Env V) (run : V → Env V → Prop) (Q : Ctl V → Prop) : C
   | .cont σ1 => Q (.cont (pop σ σ1))
   | .ret v => Q (.ret v)
 
+/-- What `P` says of code is so where the block it is in ended, whether or not its variables are gone then. -/
+def After {V} (σ : Env V) (P : Ctl V → Prop) : Ctl V → Prop
+  | .ret v => P (.ret v)
+  | .cont σ1 => ∀ σ2, Left σ σ1 σ2 → P (.cont σ2)
+  | .val v σ1 => ∀ σ2, Left σ σ1 σ2 → P (.val v σ2)
+theorem After.here {V} {σ : Env V} {P : Ctl V → Prop} : ∀ {r}, After σ P r → P r
+  | .ret _, h => h
+  | .cont _, h | .val _ _, h => h _ .refl
+
 /-- How code is written: bodies, and expressions. -/
 structure Code where
   B : Type
   X : Type
   empty : B
+  /-- the names of the variables that an expression needs before it -/
+  names : X → List String := fun _ => []
+  /-- whether a `continue` can be left out where a loop's body ends inside of a statement -/
+  inner : Bool := true
   /-- a new variable of this type, with its value or without, and what comes after it -/
   letE : Ty → String → X → B → B
   letN : Ty → String → B → B
@@ -82,12 +99,12 @@ structure Lang (V : Type) extends Code where
   there : ∀ {γ σ x P}, FreeX (γ.map (·.1)) x → Ev (γ ++ σ) x P → Ev σ x P
   run_mono : ∀ {σ b} {Q Q' : Ctl V → Prop}, (∀ r, Q r → Q' r) → Runs σ b Q → Runs σ b Q'
   run_empty : ∀ {σ Q}, Q (.val unit σ) → Runs σ empty Q
-  run_letE : ∀ {σ t y x P b Q}, Normal b → ¬ R y → Ev σ x P → (∀ v, P v → Runs ((y, v) :: σ) b Q) → Runs σ (letE t y x b) Q
+  run_letE : ∀ {σ t y x P b Q}, Normal b → ¬ R y → Ev σ x P → (∀ v new, P v → new.map (·.1) = names x → Runs ((y, v) :: (new ++ σ)) b Q) → Runs σ (letE t y x b) Q
   run_letN : ∀ {σ t y b Q}, Normal b → ¬ R y → Runs ((y, hole) :: σ) b Q → Runs σ (letN t y b) Q
-  run_assign : ∀ {σ y x P b Q}, Normal b → ¬ R y → Ev σ x P → (σ.lookup y).isSome → (∀ v, P v → Runs (set σ y v) b Q) → Runs σ (assign y x b) Q
+  run_assign : ∀ {σ y x P b Q}, Normal b → ¬ R y → Ev σ x P → (σ.lookup y).isSome → (∀ v new, P v → new.map (·.1) = names x → Runs (set (new ++ σ) y v) b Q) → Runs σ (assign y x b) Q
   run_ret : ∀ {σ x P} {Q : Ctl V → Prop}, Ev σ x P → (∀ v, P v → Q (.ret v)) → Runs σ (ret x) Q
   run_cont : ∀ {σ} {Q : Ctl V → Prop}, Q (.cont σ) → Runs σ cont Q
-  run_seq : ∀ {σ a b Q}, Normal b → Runs σ a (Then (b = empty) unit (Runs · b Q) Q) → Runs σ (seq a b) Q
+  run_seq : ∀ {σ a b Q}, Normal b → Runs σ a (After σ (Then (b = empty) unit (Runs · b Q) Q)) → Runs σ (seq a b) Q
   run_value : ∀ {σ x P} {Q : Ctl V → Prop}, tail = true → Ev σ x P → (∀ v, P v → Q (.val v σ)) → Runs σ (value x) Q
   run_letB : ∀ {σ y a b Q}, tail = true → Normal b → ¬ R y → Runs σ a (Given σ (fun v σ1 => Runs ((y, v) :: σ1) b Q) Q) → Runs σ (letB y a b) Q
 

@@ -56,9 +56,9 @@ def body (reserved : List String) (M : Module) : Body.Lang Val where
   run_value _ := fun ⟨v, a, p⟩ q => .gives (evals_runs a (q v p))
   run_mono i h := h.imp fun _ q => i _ q
   run_empty h := .empty h
-  run_letE hb _ := fun ⟨_, hx, p⟩ h => after_let hb hx (h _ p)
+  run_letE hb _ := fun ⟨_, hx, p⟩ h => after_let hb hx (h _ [] p rfl)
   run_letN hb _ h := after_decl hb h
-  run_assign hb _ := fun ⟨_, hx, p⟩ hy h => after_assign hb hx hy (by rw [← set_eq]; exact h _ p)
+  run_assign hb _ := fun ⟨_, hx, p⟩ hy h => after_assign hb hx hy (by rw [← set_eq]; exact h _ [] p rfl)
   run_letB _ hb _ h := after_letE hb (asValue_runs (h.imp fun r hr => by cases r <;> exact hr))
   run_ret := by
     intro σ x P Q ⟨v, ⟨n, hx⟩, p⟩ h
@@ -72,6 +72,7 @@ def body (reserved : List String) (M : Module) : Body.Lang Val where
   run_seq := by
     intro σ a b Q hb h
     refine then_runs hb (h.imp fun r hr => ?_)
+    replace hr := hr.here
     cases r with
     | val v σ1 =>
       rcases hr with ⟨e, hq⟩ | ⟨e, hq⟩

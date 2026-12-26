@@ -71,7 +71,7 @@ variable [Verification.Lang] [JHost] {K : Calls} {T : Ty} {go : Go L} {b : L.B} 
 /-- `Go σ b P`: `b`, over and over from `σ`, returns what `P` says. -/
 structure Loops (L : Side V β) (Go : Env V → L.B → (V → Prop) → Prop) : Prop where
   done : ∀ {σ b P}, L.Runs σ b (fun r => ∃ v, r = .ret v ∧ P v) → Go σ b P
-  again : ∀ {σ b P}, L.Runs σ b (fun r => ∃ σ1, (r = .cont σ1 ∨ r = .val L.unit σ1) ∧ ∀ σ2, (σ2 = σ1 ∨ σ2 = Flow.Body.pop σ σ1) → Go σ2 b P) → Go σ b P
+  again : ∀ {σ b P}, L.Runs σ b (fun r => ∃ σ1, (r = .cont σ1 ∨ r = .val L.unit σ1) ∧ ∀ σ2, Flow.Body.Left σ σ1 σ2 → Go σ2 b P) → Go σ b P
 
 omit [Verification.Lang] [JHost] in
 theorem ghost_state (hs : State L c ρ σ) : Ghost L c ρ σ [] := ⟨hs, nofun⟩
@@ -82,7 +82,7 @@ theorem loop_ok {Go} (hL : Loops L Go) (hG : GoOk L K T go) (hp : Plain c) (free
     exact fun hs => hL.done (hG.does (S := sets body) (.start (ghost_state hs)) (fun _ => rfl) (fun _ h => h) done_normal h (free _) hd fun v hv => ⟨⟨v, rfl, hv⟩, nofun⟩)
   | @again ρ' body ρ1 w hd _ ih =>
     intro σ hs
-    have next : ∀ σ1, Since L (sets body) c ρ' σ ρ1 σ1 → ∀ σ2, (σ2 = σ1 ∨ σ2 = Flow.Body.pop σ σ1) → Go σ2 b (L.Same T w) := fun σ1 hS σ2 h2 => by
+    have next : ∀ σ1, Since L (sets body) c ρ' σ ρ1 σ1 → ∀ σ2, Flow.Body.Left σ σ1 σ2 → Go σ2 b (L.Same T w) := fun σ1 hS σ2 h2 => by
       have hP := ghost_past (s := .block body) (ghost_state hs) hS (fun x hx => by simpa only [sets1] using hx)
         (fun x y t w a _ d => hS.vals x y t w a (by rw [hp.unset]; rfl) d) h2
       rw [hp.past] at hP

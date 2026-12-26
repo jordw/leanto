@@ -94,7 +94,7 @@ def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang (Optio
   run_empty h _ ht := ⟨_, _, ss_nil, .next ht, h⟩
   run_letE _ hy hx h τ ht :=
     let ⟨_, hv, p⟩ := hx τ ht
-    let ⟨r, r', a, b, c⟩ := h _ p _ (ht.set hy look_cons_eq fun _ hz => look_cons_ne hz)
+    let ⟨r, r', a, b, c⟩ := h _ [] p rfl _ (ht.set hy look_cons_eq fun _ hz => look_cons_ne hz)
     ⟨r, r', ss_cons (st_set hv) a, b, c⟩
   run_letN := by
     intro σ _ y b Q _ hy h τ ht
@@ -112,13 +112,14 @@ def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang (Optio
     intro σ y x P b Q _ hy hx hs h τ ht
     obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 hs
     obtain ⟨v, hv, p⟩ := hx τ ht
-    obtain ⟨r, r', a, b, c⟩ := h _ p _ (ht.set hy (by rw [set_look, ite_eq_left rfl, hw]; rfl) fun z hz => by rw [set_look, ite_eq_right hz])
+    obtain ⟨r, r', a, b, c⟩ := h _ [] p rfl _ (ht.set hy (by show List.lookup _ (Flow.Body.set σ _ _) = _; rw [set_look, ite_eq_left rfl, hw]; rfl) fun z hz => by show List.lookup _ (Flow.Body.set σ _ _) = _; rw [set_look, ite_eq_right hz])
     exact ⟨r, r', ss_cons (st_set hv) a, b, c⟩
   run_ret hx h τ ht := let ⟨_, hv, p⟩ := hx τ ht; ⟨_, _, ss_one (st_ret hv), .ret, h _ p⟩
   run_cont h _ ht := ⟨_, _, ss_one st_cont, .cont ht, h⟩
   run_seq := by
     intro σ a b Q _ h τ ht
     obtain ⟨r, r', h1, h2, h3⟩ := h τ ht
+    replace h3 := h3.here
     cases h2 with
     | next h2 =>
       rcases h3 with ⟨e, h3⟩ | ⟨_, h3⟩
@@ -126,4 +127,15 @@ def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang (Optio
       · obtain ⟨r, r', g1, g2, g3⟩ := h3 _ h2; exact ⟨r, r', ss_append h1 g1, g2, g3⟩
     | ret => exact ⟨_, _, ss_append_leave h1 nofun, .ret, h3⟩
     | cont h2 => exact ⟨_, _, ss_append_leave h1 nofun, .cont h2, h3⟩
+omit [Hold] in
+/-- `a`, and then `b`, in the same scope. -/
+theorem seq_runs {declares M} {a b : List S} {Q} (h : (body R declares M).Runs σ a (Body.Then (b = []) none ((body R declares M).Runs · b Q) Q)) : (body R declares M).Runs σ (a ++ b) Q := fun τ ht => by
+  obtain ⟨r, r', h1, h2, h3⟩ := h τ ht
+  cases h2 with
+  | next h2 =>
+    rcases h3 with ⟨e, h3⟩ | ⟨_, h3⟩
+    · subst e; exact ⟨_, _, by simp only [List.append_nil]; exact h1, .next h2, h3⟩
+    · obtain ⟨r, r', g1, g2, g3⟩ := h3 _ h2; exact ⟨r, r', ss_append h1 g1, g2, g3⟩
+  | ret => exact ⟨_, _, ss_append_leave h1 nofun, .ret, h3⟩
+  | cont h2 => exact ⟨_, _, ss_append_leave h1 nofun, .cont h2, h3⟩
 end Leanto.Backend.Dyn.Tree

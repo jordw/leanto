@@ -77,12 +77,12 @@ def casesOf (how : How) (r : Rec) (c : Cx) (_ : Body.Tail) (k : JE) (cs : List (
   let arms ← cs.mapM fun p => do some ([p.1], ← p.2 (c.learn true (.eqs k p.1)))
   let sw ← how.switch r c k (Flow.merge oneSs (arms.filter fun a => !oneSs a.2 d)) d
   some (sw ++ more)
-def How.splits (how : How) : Body.Splits String how.code := ⟨branchOf how, guardOf how, casesOf how⟩
+def How.splits (how : How) : Body.Splits String how.code := .told (branchOf how) (guardOf how) (casesOf how)
 
 /-- The body of a function that gives a `T`, or some statements of it. -/
 def write (w : Wr) (h : How) (T : Ty) (n : Nat) : Body.GoOf String h.code :=
   -- (a test isn't given to a variable, or to the caller)
-  Body.sts T (fun n c t e => (ex w n c t e).map (h.given t)) (Body.parting h.before (Body.branches h.splits (ex w) Body.nothing)) n
+  Body.sts T (fun n c t e => (ex w n c t e).map (h.given t)) (Body.parting h.before (Body.branches (fun _ => h.splits) (ex w) Body.nothing)) n
 /-- A function of type `ts → r`. -/
 def fn (w : Wr) (h : How) (fuel : Nat) (c : Cx) (name : String) (f : JFn) (ts : List Ty) (r : Ty) : Option Fun :=
   (Body.fnBody (write w h r fuel) c f ts).map fun (ps, b) => ⟨name, ps.map (·, ""), if f.loop then [.loop b] else b⟩

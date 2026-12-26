@@ -134,7 +134,7 @@ theorem cases_free {la key more b D} (h : casesOf r c la key cs d more = some b)
     obtain ⟨_, _, rfl⟩ := h; exact fun z hz => uses_matchOf (hf z hz)
 theorem cases_ok (hW : W.ok = true ∧ cx.w = W) {la key more b} {P : Flow.Body.Ctl Val → Prop} (hr : Good W K M r) (h : casesOf r c la key cs d more = some b) (hnd : (cs.map (·.1)).Nodup)
     (hb : Normal more) (_ : ∀ p ∈ cs, ∀ c b, p.2 c = some b → Normal b) (hdn : ∀ c b, d c = some b → Normal b) (hA : Ghost W c ρ σ γ) (hf : Free (names γ) (usesB · b))
-    (hq : DEv K ρ key (.str s)) (hD : Body.Does (bodySide W M cx) c ρ σ ((cs.lookup s).getD d) (Body.After σ (Flow.Body.Then (more = .mk [] none) Val.unit (fun σ => (bodySide W M cx).Runs σ more P) P))) :
+    (hq : DEv K ρ key (.str s)) (hD : Body.Does (bodySide W M cx) c ρ σ ((cs.lookup s).getD d) (Flow.Body.After σ (Flow.Body.Then (more = .mk [] none) Val.unit (fun σ => (bodySide W M cx).Runs σ more P) P))) :
     (bodySide W M cx).Runs σ b P := by
   have f2 := cases_free h hf
   -- what the chosen body does, whether or not its variables are gone
@@ -208,7 +208,7 @@ theorem cases_ok (hW : W.ok = true ∧ cx.w = W) {la key more b} {P : Flow.Body.
           exact (m1 g hm).right new h3
 
 /-- **Rust's tests do what is asked of a language's.** -/
-theorem splits_ok (hW : W.ok = true ∧ cx.w = W) : Body.SplitsOk (bodySide W M cx) K (Good W K M) splits :=
+theorem splits_ok (hW : W.ok = true ∧ cx.w = W) : Body.ToldOk (bodySide W M cx) K (Good W K M) branchOf guardOf casesOf :=
   { branch_normal := branch_normal, branch_free := branch_free, guard_normal := guard_normal
     branch := fun hr h hb ny nn hg hf hq hD => branch_ok hW hr h hb ny nn (ghost_in hW hg) hf hq hD
     guard := fun hr h ny nn hg hf hq h1 h2 => guard_ok hW hr h ny nn (ghost_in hW hg) hf hq h1 h2
@@ -217,6 +217,6 @@ theorem splits_ok (hW : W.ok = true ∧ cx.w = W) : Body.SplitsOk (bodySide W M 
 /-- **The statements of the general proof with `if` and `switch`, in Rust.** -/
 theorem body_if_ok (hW : W.ok = true ∧ cx.w = W) {ex : Nat → Rec} (hr : ∀ n, Good W K M (ex n)) {more} {T : Ty}
     (hM : ∀ n go, Body.GoOk (bodySide W M cx) K T go → Body.GoOk (bodySide W M cx) K T (more n go)) (n : Nat) :
-    Body.GoOk (bodySide W M cx) K T (Body.sts T ex (Body.branches splits ex more) n) :=
-  body_ok hW hr (Body.branches_ok (splits_ok hW) hr hM) n
+    Body.GoOk (bodySide W M cx) K T (Body.sts T ex (Body.branches (fun _ => splits) ex more) n) :=
+  body_ok hW hr (Body.branches_ok (fun _ => (splits_ok hW).ok) hr hM) n
 end Leanto.Backend.Rust.Tree

@@ -7,7 +7,7 @@ The proof is told of one that has a scope for every block, whose bodies can end 
 statements where it writes them, so that names can be used there. A language that has less of that uses less.
 -/
 namespace Leanto.Backend.Body
-open Flow.Body (Lang Env Ctl Then)
+open Flow.Body (Lang Env Ctl Then Left After)
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS Leanto.Backend.Tree
 open Leanto.Backend.Go (Data Kind)
 set_option linter.unusedVariables false
@@ -26,9 +26,9 @@ structure Side (V β : Type) extends Lang V where
   Keep : List String → Prop
   keep : ∀ {l l'}, (∀ y ∈ l, y ∈ l') → Keep l → Keep l'
   /-- a name that it has for such a value, or for a part of it, holds what it should -/
-  Named : Data → Env V → String → J → β → Prop
+  Named : Ty → Data → Env V → String → J → β → Prop
   called : β → List String
-  named : ∀ {d σ σ' k w n}, (∀ y ∈ called n, σ'.lookup y = σ.lookup y) → Named d σ k w n → Named d σ' k w n
+  named : ∀ {t d σ σ' k w n}, (∀ y ∈ called n, σ'.lookup y = σ.lookup y) → Named t d σ k w n → Named t d σ' k w n
 
 abbrev Names {V} (σ : Env V) : List String := σ.map (·.1)
 variable {V β : Type} {L : Side V β}
@@ -78,7 +78,7 @@ structure State (L : Side V β) (c : Cx β) (ρ : JEnv) (σ : Env V) : Prop wher
   apart : ∀ x x' y t t', c.vars.lookup x = some (y, t) → c.vars.lookup x' = some (y, t') → x = x'
   vars : ∀ x y t w, c.vars.lookup x = some (y, t) → c.unset.contains x = false → ρ.lookup x = some w → ∃ v, σ.lookup y = some v ∧ L.Same t w v
   facts : ∀ p t k ns, (p, t, k, ns) ∈ c.facts → ∀ w v d, look ρ p = some w → L.cx.data t = some d → L.Same t w v → Is d k w
-  named : ∀ p t k ns, (p, t, k, some ns) ∈ c.facts → ∀ w d, look ρ p = some w → L.cx.data t = some d → L.Named d σ k w ns
+  named : ∀ p t k ns, (p, t, k, some ns) ∈ c.facts → ∀ w d, look ρ p = some w → L.cx.data t = some d → L.Named t d σ k w ns
   still : ∀ p t k ns, (p, t, k, some ns) ∈ c.facts → ∀ y ∈ L.called ns, y ∈ c.taken ∧ ∀ x t', c.vars.lookup x ≠ some (y, t')
   nots : ∀ p t k, (p, t, k) ∈ c.nots → ∀ w v d, look ρ p = some w → L.cx.data t = some d → L.Same t w v → ¬ Is d k w
 /-- The same in Rust, for names that no new variable has. -/
@@ -208,6 +208,16 @@ theorem state_set {τ : Env V} (hs : State L c ρ τ) (hx : c.vars.lookup x = so
   · intro p t' k hm w v' d h1 h2 h3
     have hm := List.mem_filter.1 hm
     exact hs.nots p t' k hm.1 w v' d (by rw [← root hm.2]; exact h1) h2 h3
+theorem _root_.Leanto.Backend.Flow.Body.Left.pop : Left σ σ1 (Flow.Body.pop σ σ1) := fun E h =>
+  ⟨[], names_pop ⟨E, h⟩, nofun, fun y hy => rpop (T := [y]) ⟨E, h, fun z hz e => hy (by simpa using List.mem_singleton.1 e ▸ hz)⟩ (.head _)⟩
+/-- More names are in use, and there may be more variables. -/
+theorem State.more (hs : State L c ρ σ) (h : ∀ y ∈ c.taken, σ'.lookup y = σ.lookup y) (hR : ∀ y, L.R y → σ'.lookup y = none) (ns : List String) : State L (uses ns c) ρ σ' := by
+  refine { hs with w := L.of (c := c) rfl hs.w, keeps := L.keep (fun _ h => List.mem_append_right _ h) hs.keeps, reserved := hR, bound := ?_, used := ?_, vars := ?_, named := ?_, still := ?_ }
+  · intro x y t hx; rw [h y (hs.used _ _ _ hx)]; exact hs.bound x y t hx
+  · exact fun x y t hx => List.mem_append_right _ (hs.used _ _ _ hx)
+  · intro x y t w a b d; rw [h y (hs.used _ _ _ a)]; exact hs.vars x y t w a b d
+  · intro p t k n a w d b e; exact L.named (fun y hy => h y (hs.still _ _ _ _ a y hy).1) (hs.named p t k n a w d b e)
+  · intro p t k n a y hy; have := hs.still p t k n a y hy; exact ⟨List.mem_append_right _ this.1, this.2⟩
 /-- From `ρ0` and `σ0`, where `c0` was known, to `ρ` and `σ`: no variable but those of `S` has a new value. -/
 structure Since (L : Side V β) (S : List String) (c0 : Cx β) (ρ0 : JEnv) (σ0 : Env V) (ρ : JEnv) (σ : Env V) : Prop where
   ext : ∃ E, ρ.map (·.1) = E ++ ρ0.map (·.1)
@@ -281,29 +291,27 @@ theorem Since.set (h : Since L S c0 ρ0 σ0 ρ σ) (hu : Under c0 c) (hs : Ghost
   · refine look_none ?_
     show z ∉ Names _; rw [names_set]
     exact fun h' => by have := in_vnames.1 h'; rw [h.clear z hz] at this; cases this
-theorem clear_past (h : ∀ y, L.R y → σ.lookup y = none) (h1 : Since L S' c ρ σ ρ1 σ1) {σ2} (h2 : σ2 = σ1 ∨ σ2 = Flow.Body.pop σ σ1) : ∀ y, L.R y → σ2.lookup y = none := by
-  rcases h2 with rfl | rfl
-  · exact h1.clear
-  · obtain ⟨F, f1, _⟩ := h1.ext'
-    refine fun y hy => look_none ?_
-    show y ∉ Names _; rw [names_pop ⟨F, f1⟩]
-    exact fun h' => by have := in_vnames.1 h'; rw [h y hy] at this; cases this
+theorem clear_past (h : ∀ y, L.R y → σ.lookup y = none) (h1 : Since L S' c ρ σ ρ1 σ1) {σ2} (h2 : Left σ σ1 σ2) : ∀ y, L.R y → σ2.lookup y = none := by
+  obtain ⟨E, e1, _⟩ := h1.ext'
+  obtain ⟨_, _, _, h2⟩ := h2 E e1
+  refine fun y hy => (h2 y fun he => ?_).trans (h1.clear y hy)
+  have := in_vnames.1 (show y ∈ Names σ1 by rw [e1]; exact List.mem_append_left _ he)
+  rw [h1.clear y hy] at this; cases this
 /-- What statements in a scope of their own have done, seen from before. -/
 theorem Since.scope (h : Since L S c0 ρ0 σ0 ρ σ) (hu : Under c0 c) (h0 : ∀ x y t, c0.vars.lookup x = some (y, t) → y ∈ c0.taken)
-    (hS : ∀ x ∈ S', x ∈ S) (h1 : Since L S' c ρ σ ρ1 σ1) {σ2} (h2 : σ2 = σ1 ∨ σ2 = Flow.Body.pop σ σ1) : Since L S c0 ρ0 σ0 (Verification.pop ρ ρ1) σ2 := by
+    (hS : ∀ x ∈ S', x ∈ S) (h1 : Since L S' c ρ σ ρ1 σ1) {σ2} (h2 : Left σ σ1 σ2) : Since L S c0 ρ0 σ0 (Verification.pop ρ ρ1) σ2 := by
   obtain ⟨p1, p2, p3⟩ := jpop h1.ext h1.once
   have look2 : ∀ y ∈ c.taken, σ2.lookup y = σ1.lookup y := by
-    intro y hy; rcases h2 with rfl | rfl; rfl; exact rpop h1.ext' hy
+    intro y hy; obtain ⟨E, e1, e2⟩ := h1.ext'
+    obtain ⟨_, _, _, h2⟩ := h2 E e1; exact h2 y fun h => e2 y h hy
   refine ⟨by rw [p1]; exact h.ext, p2, ?_, ?_, ?_, ?_, clear_past h.clear h1 h2⟩
   · intro x hx hS'; have hx1 := h.vars_mem hx
     rw [p3 x hx1, h1.same x hx1 fun h => hS' (hS x h)]; exact h.same x hx hS'
   · obtain ⟨E, e1, e2⟩ := h.ext'
-    rcases h2 with rfl | rfl
-    · obtain ⟨F, f1, f2⟩ := h1.ext'
-      refine ⟨F ++ E, by rw [f1, e1, List.append_assoc], fun y hy => ?_⟩
-      rcases List.mem_append.1 hy with h | h; exact fun h' => f2 y h (hu.taken _ h'); exact e2 y h
-    · obtain ⟨F, f1, _⟩ := h1.ext'
-      exact ⟨E, by rw [names_pop ⟨F, f1⟩]; exact e1, e2⟩
+    obtain ⟨F, f1, f2⟩ := h1.ext'
+    obtain ⟨G, g1, g2, _⟩ := h2 F f1
+    refine ⟨G ++ E, by simp only [Names] at e1 ⊢; rw [g1, e1, List.append_assoc], fun y hy => ?_⟩
+    rcases List.mem_append.1 hy with h | h; exact fun h' => f2 y (g2 y h) (hu.taken _ h'); exact e2 y h
   · intro y hy hy'
     have hy1 := hu.taken _ hy
     rw [look2 y hy1, h1.same' y hy1 ?_]; exact h.same' y hy hy'
@@ -322,11 +330,12 @@ theorem Since.scope (h : Since L S c0 ρ0 σ0 ρ σ) (hu : Under c0 c) (h0 : ∀
 /-- What is known after the statement `s`, which changed what it sets and gave the variables that it gives. -/
 theorem ghost_past (hs : Ghost L c ρ σ γ) {s} (h1 : Since L S' c ρ σ ρ1 σ1) (hS : ∀ x ∈ S', x ∈ sets1 s)
     (hg : ∀ x y t w, c.vars.lookup x = some (y, t) → giving1 x s = true → ρ1.lookup x = some w → ∃ v, σ1.lookup y = some v ∧ L.Same t w v)
-    {σ2} (h2 : σ2 = σ1 ∨ σ2 = Flow.Body.pop σ σ1) : Ghost L (c.past s) (Verification.pop ρ ρ1) σ2 γ := by
+    {σ2} (h2 : Left σ σ1 σ2) : Ghost L (c.past s) (Verification.pop ρ ρ1) σ2 γ := by
   obtain ⟨p1, p2, p3⟩ := jpop h1.ext h1.once
   have H := hs.state
   have look2 : ∀ y ∈ c.taken, σ2.lookup y = σ1.lookup y := by
-    intro y hy; rcases h2 with rfl | rfl; rfl; exact rpop h1.ext' hy
+    intro y hy; obtain ⟨E, e1, e2⟩ := h1.ext'
+    obtain ⟨_, _, _, h2⟩ := h2 E e1; exact h2 y fun h => e2 y h hy
   -- a name that isn't of a variable that has changed
   have keep : ∀ y ∈ c.taken, (∀ x ∈ S', ∀ t, c.vars.lookup x ≠ some (y, t)) → (γ ++ σ2).lookup y = (γ ++ σ).lookup y := by
     intro y hy hn; rw [lookup_append, lookup_append, look2 y hy, h1.same' y hy hn]
@@ -350,9 +359,8 @@ theorem ghost_past (hs : Ghost L c ρ σ γ) {s} (h1 : Since L S' c ρ σ ρ1 σ
     have hb := in_vnames.2 hb
     refine in_vnames.1 ?_
     obtain ⟨F, f1, _⟩ := h1.ext'
-    rcases h2 with rfl | rfl
-    · show y ∈ Names _; rw [f1]; exact List.mem_append_right _ hb
-    · show y ∈ Names _; rw [names_pop ⟨F, f1⟩]; exact hb
+    obtain ⟨G, g1, _⟩ := h2 F f1
+    rw [g1]; exact List.mem_append_right _ hb
   · intro x hx; rw [p1] at hx
     have := H.only x hx
     unfold Cx.has at this ⊢
@@ -398,9 +406,9 @@ variable [Verification.Lang] [JHost] {K : Calls} {T : Ty} {S S' : List String} {
   {t : Ty} {w : J} {v : V} {x y : String} {Q : Ctl V → Prop} {k : Rest L} {last la : Tail} {b : L.B} {ss : List JS} {o : Out}
 /-- What `r` writes for an expression gives what it gives. -/
 def Good (L : Side V β) (K : Calls) (r : Rec L) : Prop :=
-  ∀ c t e x ρ σ, State L c ρ σ → r c t e = some x → ∀ w, DEv K ρ e w → L.Ev σ x (L.Same t w)
+  ∀ c t e x ρ σ, State L c ρ σ → r c t e = some x → ∀ w, DEv K ρ e w → (∀ y ∈ L.names x, y ∉ c.taken ∧ ¬ L.R y) ∧ L.Ev σ x (L.Same t w)
 theorem ghost_ev (h : Ghost L c ρ σ γ) {r : Rec L} (hr : Good L K r) {e x} (hx : r c t e = some x) (hf : L.FreeX (Names γ) x) (hw : DEv K ρ e w) :
-    L.Ev σ x (L.Same t w) := L.there hf (hr _ _ _ _ _ _ h.state hx _ hw)
+    L.Ev σ x (L.Same t w) := L.there hf (hr _ _ _ _ _ _ h.state hx _ hw).2
 /-- `c` tells of `ρ` and of `γ ++ σ`, and what has changed since `c0`. -/
 structure At (L : Side V β) (S : List String) (c0 : Cx β) (ρ0 : JEnv) (σ0 : Env V) (c : Cx β) (ρ : JEnv) (σ γ : Env V) : Prop where
   ghost : Ghost L c ρ σ γ
@@ -409,6 +417,24 @@ structure At (L : Side V β) (S : List String) (c0 : Cx β) (ρ0 : JEnv) (σ0 : 
   used : ∀ x y t, c0.vars.lookup x = some (y, t) → y ∈ c0.taken
 theorem At.start (h : Ghost L c ρ σ γ) : At L S c ρ σ c ρ σ γ := ⟨h, .refl h, .refl, h.state.used⟩
 theorem At.state (h : At L S c0 ρ0 σ0 c ρ σ γ) : State L c ρ (γ ++ σ) := h.ghost.state
+theorem uses_under {ns} : Under c (uses ns c) :=
+  ⟨fun _ _ h => h, fun _ h => List.mem_append_right _ h, fun _ _ h => h, fun _ _ _ h h' => by rw [show c.vars.lookup _ = _ from h] at h'; cases h'⟩
+/-- There are more variables, and more names are in use. -/
+theorem At.wider (hA : At L S c0 ρ0 σ0 c ρ σ γ) (h : ∃ F, Names σ1 = F ++ Names σ ∧ ∀ y ∈ F, y ∉ c.taken) (hl : ∀ y ∈ c.taken, σ1.lookup y = σ.lookup y) (hR : ∀ y, L.R y → σ1.lookup y = none)
+    (ns : List String) : At L S c0 ρ0 σ0 (uses ns c) ρ σ1 γ := by
+  have hs := hA.state
+  have at' : ∀ y ∈ c.taken, (γ ++ σ1).lookup y = (γ ++ σ).lookup y := fun y hy => by rw [lookup_append, lookup_append, hl y hy]
+  refine ⟨⟨hs.more at' (fun y hy => ?_) ns, fun y hy => ?_⟩, { hA.since with ext' := ?_, same' := fun y hy hn => ?_, vals := fun x y t w a b d => ?_, clear := hR }, hA.under.trans uses_under, hA.used⟩
+  · have := hs.reserved y hy; rw [lookup_append, Option.or_eq_none_iff] at this ⊢; exact ⟨this.1, hR y hy⟩
+  · have := hA.ghost.clear y hy; exact ⟨List.mem_append_right _ this.1, this.2⟩
+  · obtain ⟨F, e, f⟩ := h; obtain ⟨E, e', f'⟩ := hA.since.ext'
+    exact ⟨F ++ E, by rw [e, e', List.append_assoc], fun y hy => (List.mem_append.1 hy).elim (fun h h' => f y h (hA.under.taken _ h')) (f' y)⟩
+  · rw [hl y (hA.under.taken _ hy)]; exact hA.since.same' y hy hn
+  · rw [hl y (hA.under.taken _ (hA.used _ _ _ a))]; exact hA.since.vals x y t w a b d
+/-- An expression needed more variables. -/
+theorem At.grow (hA : At L S c0 ρ0 σ0 c ρ σ γ) {new : Env V} (hn : ∀ y ∈ Names new, y ∉ c.taken ∧ ¬ L.R y) (ns : List String) : At L S c0 ρ0 σ0 (uses ns c) ρ (new ++ σ) γ :=
+  hA.wider ⟨_, List.map_append, fun y hy => (hn y hy).1⟩ (fun _ hy => look_app fun h => (hn _ h).1 hy) (fun y hy => (look_app fun h => (hn _ h).2 hy).trans (hA.since.clear y hy)) ns
+theorem At.uses (hA : At L S c0 ρ0 σ0 c ρ σ γ) (ns : List String) : At L S c0 ρ0 σ0 (uses ns c) ρ σ γ := hA.grow (new := []) nofun ns
 /-- What the end of `ss` is known to be, where the rest begins with `c1`. -/
 structure Ended (c : Cx β) (last : Tail) (ss : List JS) (c1 : Cx β) : Prop where
   under : Under c c1
@@ -425,7 +451,7 @@ def Ends (L : Side V β) (T : Ty) (S : List String) (c0 : Cx β) (ρ0 : JEnv) (�
 structure GoOk (L : Side V β) (K : Calls) (T : Ty) (go : Go L) : Prop where
   nil : ∀ {c last k b}, go c last [] k = some b → k c = some b
   normal : ∀ {c last ss k b}, (∀ c b, k c = some b → L.Normal b) → go c last ss k = some b → L.Normal b
-  does : ∀ {S c0 ρ0 σ0 c ρ σ γ last ss k b o Q}, At L S c0 ρ0 σ0 c ρ σ γ → (last ≠ .more → k = done) → (∀ x ∈ sets ss, x ∈ S) →
+  does : ∀ {S c0 ρ0 σ0 c ρ σ γ last ss k b o Q}, At L S c0 ρ0 σ0 c ρ σ γ → (last ≠ .more ∨ L.tail = false → k = done) → (∀ x ∈ sets ss, x ∈ S) →
     (∀ c b, k c = some b → L.Normal b) → go c last ss k = some b → L.Free (Names γ) b → DSs K ρ ss o →
     Ends L T S c0 ρ0 σ0 c last ss k Q o → L.Runs σ b Q
 theorem done_normal : ∀ c b, (done : Rest L) c = some b → L.Normal b := fun _ _ h => by cases h; exact L.normal_empty
@@ -455,28 +481,27 @@ theorem Ends.rest {s : JS} (E : Ends L T S c0 ρ0 σ0 c last (s :: ss) k Q o) (h
     · cases ss with
       | nil => exact hn rfl x t ht
       | cons s' ss => rw [giving, he.still x t ht, Bool.and_false]; nofun
-theorem no_more {rest : List JS} {go : Go L} {bm} (hG : GoOk L K T go) (hk : last ≠ .more → k = done) (hm : go c last rest k = some bm)
-    (h : (last.no !rest.isEmpty) ≠ .more) : rest = [] ∧ (last.no !rest.isEmpty) = last ∧ bm = L.empty := by
+theorem no_more {rest : List JS} {go : Go L} {bm} (hG : GoOk L K T go) (hk : last ≠ .more ∨ L.tail = false → k = done) (hm : go c last rest k = some bm)
+    (h : L.within last rest ≠ .more) : rest = [] ∧ L.within last rest = last ∧ bm = L.empty := by
   cases rest with
-  | cons => exact absurd rfl h
+  | cons => exact absurd (ite_self _) h
   | nil =>
-    have hl : last ≠ .more := h
-    refine ⟨rfl, rfl, ?_⟩
-    have := hG.nil hm; rw [hk hl] at this; cases this; rfl
-/-- What `P` says of code is so where the block it is in ended, whether or not its variables are gone then. -/
-def After (σ : Env V) (P : Ctl V → Prop) : Ctl V → Prop
-  | .ret v => P (.ret v)
-  | .cont σ1 => ∀ σ2, (σ2 = σ1 ∨ σ2 = Flow.Body.pop σ σ1) → P (.cont σ2)
-  | .val v σ1 => ∀ σ2, (σ2 = σ1 ∨ σ2 = Flow.Body.pop σ σ1) → P (.val v σ2)
+    have e : L.within last ([] : List JS) = last := by
+      unfold Flow.Body.Code.within Tail.wait at h ⊢; split
+      · rename_i e; exact absurd (ite_eq_left e) h
+      · rfl
+    have hl : last ≠ .more := e ▸ h
+    refine ⟨rfl, e, ?_⟩
+    have := hG.nil hm; rw [hk (.inl hl)] at this; cases this; rfl
 /-- What is asked of a scope of its own, for the whole and the statements after it to do what they should. -/
-theorem scope_ends {s : JS} {rest : List JS} {go : Go L} {bm bd ci o'} (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more → k = done)
-    (hS : ∀ x ∈ sets (s :: rest), x ∈ S) (hkn : ∀ c b, k c = some b → L.Normal b) (hm : go (c.past s) last rest k = some bm) (hf : L.Free (Names γ) bm)
+theorem scope_ends {s : JS} {rest : List JS} {go : Go L} {bm bd ci o'} (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more ∨ L.tail = false → k = done)
+    (hS : ∀ x ∈ sets (s :: rest), x ∈ S) (hkn : ∀ c b, k c = some b → L.Normal b) (ns : List String) (hm : go (uses ns (c.past s)) last rest k = some bm) (hf : L.Free (Names γ) bm)
     (hgive : ∀ z, giving1 z s = true → giving z bd = true) (_hci : Under c ci) (hcv : ci.vars = c.vars)
     (hs : Seq K ρ rest (Verification.pop ρ) o o') (E : Ends L T S c0 ρ0 σ0 c last (s :: rest) k Q o) :
-    Ends L T (sets1 s) c ρ σ ci (last.no !rest.isEmpty) bd done (After σ (Then (bm = L.empty) L.unit (L.Runs · bm Q) Q)) o' := by
+    Ends L T (sets1 s) c ρ σ ci (L.within last rest) bd done (After σ (Then (bm = L.empty) L.unit (L.Runs · bm Q) Q)) o' := by
   have hS' : ∀ x ∈ sets1 s, x ∈ S := fun x hx => hS x (by rw [sets]; exact List.mem_append_left _ hx)
   have hS2 : ∀ x ∈ sets rest, x ∈ S := fun x hx => hS x (by rw [sets]; exact List.mem_append_right _ hx)
-  have stop : ∀ {la}, (last.no !rest.isEmpty) = la → la ≠ .more → rest = [] ∧ last = la ∧ bm = L.empty := by
+  have stop : ∀ {la}, L.within last rest = la → la ≠ .more → rest = [] ∧ last = la ∧ bm = L.empty := by
     rintro _ rfl h; obtain ⟨a, b, d⟩ := no_more hG hk hm h; exact ⟨a, b.symm, d⟩
   cases o' with
   | ret w =>
@@ -502,7 +527,7 @@ theorem scope_ends {s : JS} {rest : List JS} {go : Go L} {bm bd ci o'} (hG : GoO
         exact ⟨v, by rw [hB.ghost.look a'] at e1; exact e1, e2⟩
       have hP : At L S c0 ρ0 σ0 (c.past s) (Verification.pop ρ ρ') σ2 γ :=
         ⟨ghost_past hA.ghost hB.since (fun _ h => h) hgave h2, hA.since.scope hA.under hA.used hS' hB.since h2, hA.under.trans past_under, hA.used⟩
-      refine hG.does hP hk hS2 hkn hm hf hs (E.rest past_under ?_ ?_)
+      refine hG.does (hP.uses ns) hk hS2 hkn hm hf hs (E.rest (past_under.trans uses_under) ?_ ?_)
       · intro _ z hz hv
         rw [Bool.eq_false_iff]; intro h
         have := (List.mem_filter.1 (List.contains_iff_mem.1 h)).2
@@ -510,7 +535,7 @@ theorem scope_ends {s : JS} {rest : List JS} {go : Go L} {bm bd ci o'} (hG : GoO
       · rintro rfl x t rfl
         cases e : giving1 x s with
         | false => rfl
-        | true => have := he.still x t rfl; rw [hgive x e] at this; cases this
+        | true => have := he.still x t (ite_eq_right fun h => nomatch h.2); rw [hgive x e] at this; cases this
     · intro σ2 h2
       obtain ⟨rfl, h5, rfl⟩ := stop hl nofun
       cases hs
@@ -555,21 +580,22 @@ theorem stConst_normal (hG : GoOk L K T go) (hk : ∀ c b, k c = some b → L.No
   simp only [stConst, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨_, _, _, h, rfl⟩ := h; exact L.normal_letE (hG.normal hk h)
 /-- (The value is told where more of the proved tree's variables are there, `ρ1`, than the statements after it have.) -/
-theorem stConst_ok (hr : Good L K r) (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hA1 : At L S c0 ρ0 σ0 c ρ1 σ γ) (hk : last ≠ .more → k = done) (hS : ∀ x ∈ sets rest, x ∈ S)
+theorem stConst_ok (hr : Good L K r) (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hA1 : At L S c0 ρ0 σ0 c ρ1 σ γ) (hk : last ≠ .more ∨ L.tail = false → k = done) (hS : ∀ x ∈ sets rest, x ∈ S)
     (hkn : ∀ c b, k c = some b → L.Normal b) {e} (h : stConst r go c last x t e rest k = some b) (hf : L.Free (Names γ) b)
     (hx : c.vars.lookup x = none) (hS' : x ∈ ρ0.map (·.1) → x ∈ S) (hl : ∀ z, z ≠ x → ρ'.lookup z = ρ.lookup z) (hl' : ∀ u, ρ'.lookup x = some u → u = w)
     (hn : (ρ'.map (·.1)).Nodup) (he : ∃ E, ρ'.map (·.1) = E ++ ρ.map (·.1)) (hw : DEv K ρ1 e w) (hd : DSs K ρ' rest o)
-    (E : Ends L T S c0 ρ0 σ0 (c.declare x t).1 last rest k Q o) : L.Runs σ b Q := by
+    (E : ∀ ns, Ends L T S c0 ρ0 σ0 ((uses ns c).declare x t).1 last rest k Q o) : L.Runs σ b Q := by
   simp only [stConst, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨s, hs, bm, hm, rfl⟩ := h
   obtain ⟨f1, f2⟩ := L.free_letE hf
-  refine L.run_letE (hG.normal hkn hm) hA.state.fresh (ghost_ev hA1.ghost hr hs f1 hw) fun v sv => hG.does ?_ hk hS hkn hm f2 hd E
-  refine hA.declare (U := c.unset.filter (· != x)) hx hS' hl hn he (fun z hz => ?_) fun _ u hu => hl' u hu ▸ sv
+  have hn1 := (hr _ _ _ _ _ _ hA1.state hs _ hw).1
+  refine L.run_letE (hG.normal hkn hm) (hA.uses _).state.fresh (ghost_ev hA1.ghost hr hs f1 hw) fun v new sv en => hG.does ?_ hk hS hkn hm f2 hd (E _)
+  refine (hA.grow (new := new) (by rw [Names, en]; exact hn1) _).declare (U := c.unset.filter (· != x)) hx hS' hl hn he (fun z hz => ?_) fun _ u hu => hl' u hu ▸ sv
   simp [hz]
 theorem stLater_normal (hG : GoOk L K T go) (hk : ∀ c b, k c = some b → L.Normal b) (h : stLater go c last x t rest k = some b) : L.Normal b := by
   simp only [stLater, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨_, h, rfl⟩ := h; exact L.normal_letN (hG.normal hk h)
-theorem stLater_ok (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more → k = done) (hS : ∀ x ∈ sets rest, x ∈ S)
+theorem stLater_ok (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more ∨ L.tail = false → k = done) (hS : ∀ x ∈ sets rest, x ∈ S)
     (hkn : ∀ c b, k c = some b → L.Normal b) (h : stLater go c last x t rest k = some b) (hf : L.Free (Names γ) b)
     (hx : c.vars.lookup x = none) (hS' : x ∈ ρ0.map (·.1) → x ∈ S) (hl : ∀ z, z ≠ x → ρ'.lookup z = ρ.lookup z)
     (hn : (ρ'.map (·.1)).Nodup) (he : ∃ E, ρ'.map (·.1) = E ++ ρ.map (·.1)) (hd : DSs K ρ' rest o)
@@ -591,7 +617,7 @@ theorem stSet_normal (hG : GoOk L K T go) (hk : ∀ c b, k c = some b → L.Norm
   · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨_, _, _, h, rfl⟩ := h; exact L.normal_assign (hG.normal hk h)
   · cases h
-theorem stSet_ok (hr : Good L K r) (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more → k = done) {e} (hS : ∀ z ∈ sets (.set x e :: rest), z ∈ S)
+theorem stSet_ok (hr : Good L K r) (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more ∨ L.tail = false → k = done) {e} (hS : ∀ z ∈ sets (.set x e :: rest), z ∈ S)
     (hkn : ∀ c b, k c = some b → L.Normal b) (h : stSet r go c last x e rest k = some b) (hf : L.Free (Names γ) b)
     (hw : DEv K ρ e w) (hd : DSs K (ρ.set x w) rest o) (E : Ends L T S c0 ρ0 σ0 c last (.set x e :: rest) k Q o) : L.Runs σ b Q := by
   have hxS : x ∈ S := hS x (by simp [sets, sets1])
@@ -626,16 +652,17 @@ theorem stSet_ok (hr : Good L K r) (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 
     obtain ⟨f1, f2⟩ := L.free_assign hf
     have hb := hA.state.bound _ _ _ hx; rw [hA.ghost.look hx] at hb
     have hyγ : y ∉ γ.map (·.1) := fun h => (hA.ghost.clear y h).2 x t hx
-    have hu : Under c (c.forget x) := ⟨fun _ _ h => h, fun _ h => h, fun z _ h => List.contains_iff_mem.2 (List.mem_filter.1 (List.contains_iff_mem.1 h)).1,
+    have hu : ∀ c : Cx β, Under c (c.forget x) := fun c => ⟨fun _ _ h => h, fun _ h => h, fun z _ h => List.contains_iff_mem.2 (List.mem_filter.1 (List.contains_iff_mem.1 h)).1,
       fun _ _ _ h h' => by rw [show c.vars.lookup _ = _ from h] at h'; cases h'⟩
-    have hA' : ∀ v, L.Same t w v → At L S c0 ρ0 σ0 (c.forget x) (ρ.set x w) (Flow.Body.set σ y v) γ := fun v sv => by
+    have hA' : ∀ {c σ}, At L S c0 ρ0 σ0 c ρ σ γ → c.vars.lookup x = some (y, t) → y ∉ γ.map (·.1) → Under c (c.forget x) → ∀ v, L.Same t w v → At L S c0 ρ0 σ0 (c.forget x) (ρ.set x w) (Flow.Body.set σ y v) γ := fun hA hx hyγ hu v sv => by
       refine ⟨⟨(state_set hA.state hx sv).congr fun z => ?_, hA.ghost.clear⟩, hA.since.set hA.under hA.ghost hA.used hx hxS sv, hA.under.trans hu, hA.used⟩
       rw [set_look, lookup_append, set_look, look_app hyγ]
       by_cases hz : z = y
       · subst hz; rw [look_none hyγ]; simp
       · simp only [ite_eq_right hz, lookup_append]
     have hR : ¬ L.R y := fun h => by have := hA.state.bound _ _ _ hx; rw [hA.state.reserved y h] at this; cases this
-    refine L.run_assign (hG.normal hkn hm) hR (ghost_ev hA.ghost hr hs f1 hw) hb fun v sv => hG.does (hA' v sv) hk hS2 hkn hm f2 hd (E.rest hu ?_ ?_)
+    refine L.run_assign (hG.normal hkn hm) hR (ghost_ev hA.ghost hr hs f1 hw) hb fun v new sv en =>
+      hG.does (hA' (hA.grow (new := new) (by rw [Names, en]; exact (hr _ _ _ _ _ _ hA.state hs _ hw).1) _) hx hyγ (hu _) v sv) hk hS2 hkn hm f2 hd (E.rest (uses_under.trans (hu _)) ?_ ?_)
     · intro _ z hz _
       simp only [giving1, beq_iff_eq] at hz; subst hz
       rw [Bool.eq_false_iff]; intro h
@@ -656,27 +683,24 @@ theorem At.fresh (hA : At L S c0 ρ0 σ0 c ρ σ γ) (h : c.has x = false) : x �
 theorem At.new (hA : At L S c0 ρ0 σ0 c ρ σ γ) (h : c.has x = false) : (((x, w) :: ρ).map (·.1)).Nodup ∧ (∃ E, ((x, w) :: ρ).map (·.1) = E ++ ρ.map (·.1)) ∧
     (x ∈ ρ0.map (·.1) → x ∈ S) :=
   ⟨List.nodup_cons.2 ⟨hA.fresh h, hA.state.once⟩, ⟨[x], rfl⟩, fun hm => absurd (hA.since.vars_mem hm) (hA.fresh h)⟩
-theorem declare_under (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hv : c.vars.lookup x = none) : Under c (c.declare x t).1 := by
-  have fr : (c.declare x t).2 ∉ c.taken := (hA.state.free _ _).1
-  refine ⟨fun z p h => ?_, fun _ h => .tail _ h, fun z _ h => List.contains_iff_mem.2 (List.mem_filter.1 (List.contains_iff_mem.1 h)).1, fun z y t' h h' => ?_⟩
+theorem declare_under (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hv : c.vars.lookup x = none) (ns : List String) : Under c ((uses ns c).declare x t).1 := by
+  have fr : ((uses ns c).declare x t).2 ∉ c.taken := fun h => (hA.state.free _ _).1 (List.mem_append_right ns h)
+  refine ⟨fun z p h => ?_, fun _ h => .tail _ (List.mem_append_right _ h), fun z _ h => List.contains_iff_mem.2 (List.mem_filter.1 (List.contains_iff_mem.1 h)).1, fun z y t' h h' => ?_⟩
   · have : z ≠ x := fun e => by subst e; rw [hv] at h; cases h
     exact (look_cons_ne this).trans h
   · by_cases hz : z = x
-    · subst hz; have h : List.lookup z ((z, (c.declare z t).2, t) :: c.vars) = _ := h
+    · subst hz; have h : List.lookup z ((z, ((uses ns c).declare z t).2, t) :: c.vars) = _ := h
       rw [look_cons_eq] at h; cases h; exact fr
-    · have h : List.lookup z ((x, (c.declare x t).2, t) :: c.vars) = _ := h
+    · have h : List.lookup z ((x, ((uses ns c).declare x t).2, t) :: c.vars) = _ := h
       rw [look_cons_ne hz, h'] at h; cases h
 /-- Its declarations stay where the rest is run. -/
-theorem stBlock_ok (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more → k = done) {bd} (hS : ∀ x ∈ sets (.block bd :: rest), x ∈ S)
-    (hkn : ∀ c b, k c = some b → L.Normal b) {a bm} (ha : go c (last.no !rest.isEmpty) bd done = some a) (hm : go (c.past (.block bd)) last rest k = some bm)
+theorem stBlock_ok (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more ∨ L.tail = false → k = done) {bd} (hS : ∀ x ∈ sets (.block bd :: rest), x ∈ S)
+    (hkn : ∀ c b, k c = some b → L.Normal b) {a bm} (ha : go c (L.within last rest) bd done = some a) (hm : go (c.past (.block bd)) last rest k = some bm)
     (hf : L.Free (Names γ) (L.seq a bm)) (hd : DSs K ρ bd o') (hs : Seq K ρ rest (Verification.pop ρ) o o') (E : Ends L T S c0 ρ0 σ0 c last (.block bd :: rest) k Q o) :
     L.Runs σ (L.seq a bm) Q := by
   obtain ⟨f1, f2⟩ := L.free_seq hf
-  refine L.run_seq (hG.normal hkn hm) (L.run_mono (fun r h => ?_) (hG.does (.start hA.ghost) (fun _ => rfl) (S := sets1 (.block bd)) (fun x hx => by simpa only [sets1] using hx) done_normal ha f1 hd
-    (scope_ends hG hA hk hS hkn hm f2 (fun z h => by simpa only [giving1] using h) .refl rfl hs E)))
-  cases r with
-  | ret => exact h
-  | cont | val => exact h _ (.inl rfl)
+  refine L.run_seq (hG.normal hkn hm) (hG.does (.start hA.ghost) (fun _ => rfl) (S := sets1 (.block bd)) (fun x hx => by simpa only [sets1] using hx) done_normal ha f1 hd
+    (scope_ends hG hA hk hS hkn [] hm f2 (fun z h => by simpa only [giving1] using h) .refl rfl hs E))
 def compound : JS → Bool | .block _ | .ifS .. | .switch .. => true | _ => false
 theorem sel_ok {s : JS} (hs : compound s = true) (h : DSs K ρ (s :: ss) o) : ∃ b o', DSel K ρ s b ∧ DSs K ρ b o' ∧ Seq K ρ ss (Verification.pop ρ) o o' := by
   cases h <;> simp [compound] at hs

@@ -20,7 +20,7 @@ def bodySide (W : W) (M : Module) (cx : Cx) : Body.Side Val (List (String × Str
   of h := (congrArg Cx.w h).trans
   Keep l := ∀ y ∈ W.reserved, y ∈ l
   keep h a y hy := h y (a y hy)
-  Named := Named W
+  Named _ := Named W
   called ns := ns.map (·.2)
   named h hn := hn.congr fun _ _ hy => h _ (List.mem_map_of_mem (f := (·.2)) (lookup_mem hy))
 
@@ -44,5 +44,5 @@ theorem body_state (hW : W.ok = true ∧ cx.w = W) (h : Body.State (bodySide W M
 /-- **The statements of the general proof, in Rust.** -/
 theorem body_ok (hW : W.ok = true ∧ cx.w = W) {ex : Nat → Rec} (hr : ∀ n, Good W K M (ex n)) {more} (hM : ∀ n go, Body.GoOk (bodySide W M cx) K T go → Body.GoOk (bodySide W M cx) K T (more n go)) (n : Nat) :
     Body.GoOk (bodySide W M cx) K T (Body.sts T ex more n) :=
-  Body.sts_ok (L := bodySide W M cx) (fun n c t e x ρ σ hs hx w hw => hr n c t e x ρ σ (body_state hW hs) hx w hw) hM n
+  Body.sts_ok (L := bodySide W M cx) (fun n c t e x ρ σ hs hx w hw => ⟨fun _ h => absurd h List.not_mem_nil, hr n c t e x ρ σ (body_state hW hs) hx w hw⟩) hM n
 end Leanto.Backend.Rust.Tree

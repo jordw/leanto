@@ -17,6 +17,10 @@ the result), or the end of what gives a variable its value. -/
 inductive Tail where | more | round | result | gives (x : String) (t : Ty) deriving DecidableEq
 def Tail.gave (x : String) : Tail → Option Ty | .gives z t => if z = x then some t else none | _ => none
 def Tail.no (t : Tail) (b : Bool) : Tail := if b then .more else t
+/-- Where the round of a loop ends, but a `continue` is written all the same. -/
+def Tail.wait (t : Tail) (b : Bool) : Tail := if b = true ∧ t = .round then .more else t
+/-- What comes after the last statement inside of one, which `rest` comes after. -/
+def _root_.Leanto.Backend.Flow.Body.Code.within (C : Code) (last : Tail) (rest : List JS) : Tail := (last.no !rest.isEmpty).wait !C.inner
 
 abbrev Cx (β : Type) := Tree.Cx β
 abbrev RecOf (β : Type) (C : Code) := Cx β → Ty → JE → Option C.X
@@ -24,6 +28,8 @@ abbrev RestOf (β : Type) (C : Code) := Cx β → Option C.B
 abbrev GoOf (β : Type) (C : Code) := Cx β → Tail → List JS → RestOf β C → Option C.B
 variable {β : Type} {C : Code}
 def done : RestOf β C := fun _ => some C.empty
+/-- `c` where more names are in use. -/
+@[reducible] def uses (ns : List String) (c : Cx β) : Cx β := { c with taken := ns ++ c.taken }
 section
 variable (T : Ty) (r : RecOf β C) (go : GoOf β C)
 def stLater (c : Cx β) (last : Tail) (x : String) (t : Ty) (rest : List JS) (k : RestOf β C) : Option C.B :=
@@ -31,14 +37,14 @@ def stLater (c : Cx β) (last : Tail) (x : String) (t : Ty) (rest : List JS) (k 
   do some (C.letN t y (← go { c with unset := x :: c.unset } last rest k))
 def stConst (c : Cx β) (last : Tail) (x : String) (t : Ty) (e : JE) (rest : List JS) (k : RestOf β C) : Option C.B := do
   let s ← r c t e
-  let (c, y) := c.declare x t
+  let (c, y) := (uses (C.names s) c).declare x t
   some (C.letE t y s (← go c last rest k))
 def stSet (c : Cx β) (last : Tail) (x : String) (e : JE) (rest : List JS) (k : RestOf β C) : Option C.B :=
   match if rest.isEmpty then last.gave x else none, c.vars.lookup x with
   | some t, none => if C.tail then do some (C.value (← r c t e)) else none
   | none, some (y, t) => do
     let s ← r c t e
-    some (C.assign y s (← go (c.forget x) last rest k))
+    some (C.assign y s (← go ((uses (C.names s) c).forget x) last rest k))
   | _, _ => none
 end
 /-- `let x = …;`, of a statement that gives `x` its value. -/
@@ -79,39 +85,47 @@ def sts (T : Ty) (ex : Nat → RecOf β C) (more : Nat → GoOf β C → GoOf β
       some (if C.tail ∧ last = .result then C.value s else C.ret s)
     | .cont :: _ => some (if last = .round then C.empty else C.cont)
     | .block b :: rest => do
-      some (C.seq (← sts T ex more n c (last.no !rest.isEmpty) b done) (← sts T ex more n (c.past (.block b)) last rest k))
+      some (C.seq (← sts T ex more n c (C.within last rest) b done) (← sts T ex more n (c.past (.block b)) last rest k))
     | ss => more n (sts T ex more n) c last ss k
 
 /-! ## `if` and `switch` -/
 
 /-- How a language writes a test and what is done where it came out so, each with more known than before. -/
 structure Splits (β : Type) (C : Code) where
-  /-- `if q yes else no`, and then the rest -/
-  branch : RecOf β C → Cx β → JE → RestOf β C → RestOf β C → C.B → Option C.B
+  /-- `if q yes else no`, and then the rest, which is told what names the test needed -/
+  branch : RecOf β C → Cx β → JE → RestOf β C → RestOf β C → (List String → Option C.B) → Option C.B
   /-- `if q yes`, which leaves, and otherwise `no` -/
   guard : RecOf β C → Cx β → JE → RestOf β C → RestOf β C → Option C.B
-  /-- `switch` on a string, one body for each and one for the others, and then the rest; the ends of the bodies are followed by what `Tail` says -/
-  cases : RecOf β C → Cx β → Tail → JE → List (String × RestOf β C) → RestOf β C → C.B → Option C.B
+  /-- `switch` on a string, one body for each and one for the others, and then the rest; the ends of the bodies are followed by what `Tail` says.
+  The first: whether nothing is after it, and the body for this string leaves -/
+  cases : (String → Bool) → RecOf β C → Cx β → Tail → JE → List (String × RestOf β C) → RestOf β C → (List String → Option C.B) → Option C.B
 
-/-- Where the round of a loop ends, but a `continue` is written all the same. -/
-def Tail.wait (t : Tail) (b : Bool) : Tail := if b = true ∧ t = .round then .more else t
 def stIf (w : Splits β C) (r : RecOf β C) (go : GoOf β C) (c : Cx β) (last : Tail) (q : JE) (a b rest : List JS) (k : RestOf β C) : Option C.B :=
-  let la := last.no !rest.isEmpty
+  let la := C.within last rest
   if leaves a && b.isEmpty then w.guard r c q (fun c => go c .more a done) (fun c => go c last rest k)
-  else do
+  else
     -- (a language of statements writes the `continue` that ends an `if` without an `else`)
-    w.branch r c q (fun c => go c (la.wait (!C.tail && b.isEmpty)) a done) (fun c => go c la b done) (← go (c.past (.ifS q a b)) last rest k)
+    w.branch r c q (fun c => go c (la.wait (!C.tail && b.isEmpty)) a done) (fun c => go c la b done) fun ns => go (uses ns (c.past (.ifS q a b))) last rest k
 
 def stSwitch (w : Splits β C) (r : RecOf β C) (go : GoOf β C) (c : Cx β) (last : Tail) (key : JE) (cs : List (String × List JS)) (d rest : List JS) (k : RestOf β C) : Option C.B :=
-  let la := last.no !rest.isEmpty
-  if (cs.map (·.1)).Nodup then do
-    w.cases r c la key (cs.map fun p => (p.1, fun c => go c la p.2 done)) (fun c => go c la d done) (← go (c.past (.switch key cs d)) last rest k)
+  let la := C.within last rest
+  if (cs.map (·.1)).Nodup then
+    let out (n : String) := !C.inner && !C.tail && rest.isEmpty && (cs.lookup n).any leaves
+    w.cases out r c la key (cs.map fun p => (p.1, fun c => go c (la.no (out p.1)) p.2 done)) (fun c => go c la d done)
+      fun ns => go (uses ns (c.past (.switch key cs d))) last rest k
   else none
 
+/-- Of a language whose tests need no names, which gets the rest as it is written. -/
+@[reducible] def Splits.told (branch : RecOf β C → Cx β → JE → RestOf β C → RestOf β C → C.B → Option C.B) (guard : RecOf β C → Cx β → JE → RestOf β C → RestOf β C → Option C.B)
+    (cases : RecOf β C → Cx β → Tail → JE → List (String × RestOf β C) → RestOf β C → C.B → Option C.B) : Splits β C where
+  branch r c q yes no rest := do branch r c q yes no (← rest [])
+  guard := guard
+  cases _ r c la key cs no rest := do cases r c la key cs no (← rest [])
+
 /-- `if` and `switch`, and the statements that `more` writes. -/
-def branches (w : Splits β C) (ex : Nat → RecOf β C) (more : Nat → GoOf β C → GoOf β C) (n : Nat) (go : GoOf β C) : GoOf β C
-  | c, last, .ifS q a b :: rest, k => stIf w (ex n) go c last q a b rest k
-  | c, last, .switch key cs d :: rest, k => stSwitch w (ex n) go c last key cs d rest k
+def branches (w : Nat → Splits β C) (ex : Nat → RecOf β C) (more : Nat → GoOf β C → GoOf β C) (n : Nat) (go : GoOf β C) : GoOf β C
+  | c, last, .ifS q a b :: rest, k => stIf (w n) (ex n) go c last q a b rest k
+  | c, last, .switch key cs d :: rest, k => stSwitch (w n) (ex n) go c last key cs d rest k
   | c, last, ss, k => more n go c last ss k
 /-- Where a language writes no other statements. -/
 def nothing (_ : Nat) (_ : GoOf β C) : GoOf β C := fun _ _ _ _ => none

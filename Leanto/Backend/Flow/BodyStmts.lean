@@ -49,7 +49,7 @@ theorem sts_ok (hr : ∀ n, Good L K (ex n)) (hM : ∀ n go, GoOk L K T go → G
         | @const _ _ _ _ w _ _ h1 h2 =>
         obtain ⟨n1, n2, n3⟩ := hA.new (w := w) hh
         exact stConst_ok (hr n) hG hA hA hk (fun x hx => hS x (by simpa [sets, sets1] using hx)) hkn h hf hv n3 (fun z hz => look_cons_ne hz) (fun u hu => by rw [look_cons_eq] at hu; cases hu; rfl) n1 n2 h1 h2
-          (E.rest (declare_under hA hv) (fun _ z hz => by simp [giving1] at hz) fun _ _ _ _ => by simp [giving1])
+          (fun ns => E.rest (declare_under hA hv ns) (fun _ z hz => by simp [giving1] at hz) fun _ _ _ _ => by simp [giving1])
       · split at h; · cases h
         rename_i x t rest hh
         have hh : c.has x = false := by simpa using hh
