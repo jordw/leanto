@@ -12,9 +12,11 @@ root="$(cd "$(dirname "$0")/../../../.." && pwd)"
 work="$(mktemp -d "${TMPDIR:-/tmp}/host-$name.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 fail() { echo "$name-host FAIL: $*" >&2; [ -f "$work/$1.log" ] && cat "$work/$1.log" >&2; exit 1; }
-(cd "$root/dev" && lake build -q "$answers") || fail answers
+# (a command that hangs says which it is, and doesn't take the lane's whole time)
+within() { local st=0; timeout 600 "$@" || st=$?; [ $st != 124 ] || echo "$name-host: stopped after 600s: $*" >&2; return $st; }
+(cd "$root/dev" && within lake build -q "$answers") || fail answers
 file="../$(echo "${answers//./\/}").lean"
-(cd "$root/dev" && lake env lean --run "$file") > "$work/expected" || fail answers
+(cd "$root/dev" && within lake env lean --run "$file") > "$work/expected" || fail answers
 [ -s "$work/expected" ] || fail answers
 check() { # <lang> <output file>
   if ! diff -u "$work/expected" "$2" > "$work/$1.diff" 2>&1; then
@@ -25,8 +27,8 @@ check() { # <lang> <output file>
   echo "$name-host: $1 agrees with Lean"
 }
 cp "$host/main.ts" "$gen/${pre}ts/${name}_host.ts"
-(cd "$gen/${pre}ts" && tsc "${name}_host.ts" --outDir "$work/ts-out" --module nodenext --target es2022 --moduleResolution nodenext --rewriteRelativeImportExtensions --strict --skipLibCheck) > "$work/ts.log" 2>&1 || fail ts
-node "$work/ts-out/${name}_host.js" > "$work/ts.out" 2>> "$work/ts.log" || fail ts
+(cd "$gen/${pre}ts" && within tsc "${name}_host.ts" --outDir "$work/ts-out" --module nodenext --target es2022 --moduleResolution nodenext --rewriteRelativeImportExtensions --strict --skipLibCheck) > "$work/ts.log" 2>&1 || fail ts
+within node "$work/ts-out/${name}_host.js" > "$work/ts.out" 2>> "$work/ts.log" || fail ts
 check ts "$work/ts.out"
 mkdir -p "$work/pyhost"
 ln -s "$gen/${pre}py" "$work/pyhost/genpy"
@@ -43,8 +45,8 @@ cp "$host/main.go" "$gen/${pre}go/host_$name/main.go"
 check go "$work/go.out"
 cp "$host/Main.java" "$gen/${pre}java/Main.java"
 mkdir -p "$work/java-classes"
-javac --release 21 -d "$work/java-classes" $(find "$gen/${pre}java" -name "*.java") > "$work/java.log" 2>&1 || fail java
-java -cp "$work/java-classes" Main > "$work/java.out" 2>> "$work/java.log" || fail java
+within javac --release 21 -d "$work/java-classes" $(find "$gen/${pre}java" -name "*.java") > "$work/java.log" 2>&1 || fail java
+within java -cp "$work/java-classes" Main > "$work/java.out" 2>> "$work/java.log" || fail java
 check java "$work/java.out"
 mkdir -p "$gen/${pre}rs/examples"
 cp "$host/host.rs" "$gen/${pre}rs/examples/${name}_host.rs"
