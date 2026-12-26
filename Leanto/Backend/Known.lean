@@ -216,8 +216,26 @@ theorem ty_mem {c : Cx β} {e : JE} {t : Ty} {d : Data} {f u} (hn : ∀ t d, c.d
   obtain ⟨u0, rfl, h⟩ := ty_mem_narrow h ht hd
   rwa [narrow_eq hn]
 
-/-! ## What statements give values to -/
+/-! ## Which statements leave, and what they give values to -/
 
+mutual
+/-- `b` always returns, or goes round the loop. -/
+def leaves (b : List JS) : Bool :=
+  match b with
+  | [] => false
+  | s :: ss => leavesS s || leaves ss
+def leavesS (s : JS) : Bool :=
+  match s with
+  | .ret _ | .cont => true
+  | .ifS _ a b => leaves a && leaves b
+  | .switch _ cs d => leavesC cs && leaves d
+  | .block b => leaves b
+  | _ => false
+def leavesC (cs : List (String × List JS)) : Bool :=
+  match cs with
+  | [] => true
+  | (_, b) :: cs => leaves b && leavesC cs
+end
 mutual
 /-- The variables that statements give new values. -/
 def sets : List JS → List String

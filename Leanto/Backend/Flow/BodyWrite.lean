@@ -9,7 +9,6 @@ What is written for the statements of the proved tree. A language says how its c
 namespace Leanto.Backend.Body
 open Flow.Body (Code)
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS Leanto.Backend.Tree
-open Leanto.Backend.TypeScript (leaves)
 set_option linter.unusedVariables false
 
 /-- What comes after some statements: something else, the next round of the loop, the function's end (the last value is

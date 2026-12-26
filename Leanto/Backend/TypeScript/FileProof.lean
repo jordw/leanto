@@ -88,8 +88,9 @@ def fnWritten (C : ToJS.Cfg) (N : Names') (Ns : List (String × Names')) (F : Fi
   | some _, none => true
   | some fn, some n => match path n with
     | .id _ => match findN F.own n with
-      | some g => isOwn n && Names.has R n && fn.params.all (fun x => !Names.has R x) && okSs ⟨N⟩ R fn.body &&
-        (funcOf ⟨N⟩ (fun _ => some "") [] p.1 fn).agrees g && Func.ok (F.at fun _ _ => none) g
+      | some g => isOwn n && Names.has R n && Names.distinct (fn.params.map Names.key) &&
+        (match funcOf ⟨N⟩ (proved ⟨N⟩ fun _ => some "") R (fn.params.map fun _ => .nat) p.1 fn with | some g' => g'.agrees g | none => false) &&
+        Func.ok (F.at fun _ _ => none) g
       | none => false
     | .mem (.id g) m => match F.files.lookup g, Ns.lookup g with
       | some F', some N' => Names.has R g && !Names.same g "rt" && (findN F.own g).isNone && F'.exports.contains m && isOwn m &&
@@ -176,9 +177,12 @@ theorem written_of [JHost] {C : ToJS.Cfg} {P : Prog} {JP : JProg} {N F} {h : Nat
         | none => rw [hg] at this; cases this
         | some g =>
           rw [hg] at this
-          simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_true_eq, decide_eq_false_iff_not] at this
-          obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := this
-          exact .inl ⟨g, h2, isOwn_eq h1, h3, h4, rfl, h5, h6⟩
+          simp only [Bool.and_eq_true, List.contains_eq_mem, decide_eq_true_eq] at this
+          obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := this
+          split at h4
+          · rename_i g' hw
+            exact .inl ⟨g, g', h2, isOwn_eq h1, (Names.distinct_nodup h3).of_map _ fun _ _ h e => h (e ▸ rfl), hw, rfl, h4, h5⟩
+          · cases h4
       · rename_i g m hp
         split at this
         · rename_i F' N' hF hN
@@ -188,8 +192,8 @@ theorem written_of [JHost] {C : ToJS.Cfg} {P : Prog} {JP : JProg} {N F} {h : Nat
           · rename_i m' hm'
             have e := eq_of_beq h6; subst e
             have W := linked_at hJ hosts Ls hF hN
-            refine .inr ⟨g, m', F', hp, h1, h2, h3, hF, by simpa using h4, fun hl hr s => ?_⟩
-            obtain ⟨v, s, c⟩ := calls_same W (by rw [hm']; rfl) (by rw [name_eq hm']; exact isOwn_eq h5) hf hl hr s
+            refine .inr ⟨g, m', F', hp, h1, h2, h3, hF, by simpa using h4, fun h s => ?_⟩
+            obtain ⟨v, s, c⟩ := calls_same W (by rw [hm']; rfl) (by rw [name_eq hm']; exact isOwn_eq h5) h s
             exact ⟨v, s, by rwa [name_eq hm'] at c⟩
           · cases h6
         · cases this

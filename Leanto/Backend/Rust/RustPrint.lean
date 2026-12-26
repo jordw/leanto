@@ -667,7 +667,7 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
   | .cont :: _ => return block (if last == .round then [] else [.run .cont])
   | .block b :: rest => return andThen (← stmts f c (last.no !rest.isEmpty) (live f.loop later rest) b) (← stmts f (past c (.block b)) last later rest)
   | .ifS q a b :: rest => do
-    let on := TypeScript.leaves a && b.isEmpty
+    let on := Tree.leaves a && b.isEmpty
     let la := last.no !rest.isEmpty
     let reads := live f.loop later rest
     let more (c : Env) : P B := stmts f (if on then c else past c (.ifS q a b)) last later rest

@@ -1,4 +1,4 @@
-import Leanto.Backend.TypeScript.TSTree
+import Leanto.Backend.TypeScript.TSStmts
 import Leanto.Backend.TypeScript.Checks
 import Leanto.Backend.TypeScript.Model
 import Leanto.Frontend.TwinRun
@@ -7,7 +7,7 @@ import Leanto.Verification.JSOps
 /-!
 # JavaScript trees to TypeScript text, and modules
 
-A function's body becomes a tree of TypeScript's syntax (TSTree.lean), which TSSyntax.lean writes as text and reads back:
+A function's body becomes a tree of TypeScript's syntax (TSTree.lean, TSStmts.lean), which TSSyntax.lean writes as text and reads back:
 a gen fails if the text doesn't read as that tree. Types are only for `tsc`: JavaScript ignores them.
 -/
 namespace Leanto.Backend.TypeScript
@@ -459,6 +459,9 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
   let several (t : Ty) : Option String := do
     let .data l := t | none
     if deep 8 t then texts.lookup l else none
+  -- the functions, as they are called in the file, and the names that no variable has
+  let namesB : Cx := ⟨js.map fun (f, _) => (f, (coreRenamesB.lookup f).getD f)⟩
+  let reservedB := "rt" :: globals ++ namesB.names.map (·.2)
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     if ("rt" :: globals ++ reservedWords).contains f.name then
       throwError "{f.name}: a function can't have this name in a TypeScript file, where it means something else; rename it"
@@ -468,8 +471,8 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
       let ph ← (fn.params.zip xs.toList).mapM fun (p, x) => return s!"{p}: {← tsHostType (← inferType x) mirrorNamesB}"
       return (", ".intercalate ps, ← tsType (← inferType b) mirrorNamesB, ", ".intercalate ph, ← tsHostType (← inferType b) mirrorNamesB)
     let ⟨psC, retC, psH, retH⟩ := sig
-    let Γ := fn.params.zip ((cfg.S.lookup f.name).map (·.1) |>.getD [])
-    let g := funcOf ⟨coreRenamesB⟩ several Γ f.name fn
+    let some g := funcOf namesB (proved namesB several) reservedB ((cfg.S.lookup f.name).map (·.1) |>.getD []) f.name fn |
+      throwError "{f.name}: leanto can't write this function in TypeScript in a way that its proofs cover"
     let g := { g with body := S.clearL g.body }
     let exp := if isExp f then "export " else ""
     if wrappedB.contains f.name then

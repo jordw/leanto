@@ -1,5 +1,4 @@
 import Leanto.Backend.Known
-import Leanto.Backend.TypeScript.TSTree
 /-!
 # What statements of the proved tree do, by how they look
 
@@ -7,7 +6,6 @@ Whether they leave, and which variables get values, for every language whose sta
 -/
 namespace Leanto.Backend.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
-open Leanto.Backend.TypeScript (leaves leavesS leavesC)
 
 variable [Lang] [JHost] {K : Calls} {ρ : JEnv} {x : String} {ss : List JS}
 

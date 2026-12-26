@@ -102,7 +102,7 @@ partial def scan (h : How) (D : List (String × Data)) (c : Cx) (ss : List JS) :
   | .set x _ :: b => scan h D (c.forget x) b
   | .block a :: b => scan h D c a ++ scan h D (c.past (.block a)) b
   | .ifS q a a' :: b => scan h D (c.learn true q) a ++ scan h D (c.learn false q) a' ++
-    scan h D (if TypeScript.leaves a && a'.isEmpty then c.learn false q else c.past (.ifS q a a')) b
+    scan h D (if Tree.leaves a && a'.isEmpty then c.learn false q else c.past (.ifS q a a')) b
   | .switch k cs d :: b => scan h D (cs.foldl (fun c (m, _) => c.learn false (.eqs k m)) c) d ++
     cs.flatMap (fun (m, b) => scan h D (c.learn true (.eqs k m)) b) ++ scan h D (c.past (.switch k cs d)) b
 

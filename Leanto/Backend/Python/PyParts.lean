@@ -10,7 +10,6 @@ both use it.
 -/
 namespace Leanto.Backend.Python.Parts
 open Leanto.Core Leanto.Verification Leanto.Backend.Tree
-open Leanto.Backend.TypeScript (leaves)
 
 /-- The values that a condition tests before anything else. -/
 def looked : JE → List JE

@@ -9,7 +9,6 @@ and what comes after them, is told here.
 namespace Leanto.Backend.Body
 open Flow.Body (Lang Env Ctl Then After)
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS Leanto.Backend.Tree
-open Leanto.Backend.TypeScript (leaves)
 open Leanto.Backend.Go (Data Kind)
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false

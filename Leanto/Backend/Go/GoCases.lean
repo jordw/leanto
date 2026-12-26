@@ -9,7 +9,6 @@ Cases that do what the default does aren't written, and those that do the same a
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree
-open Leanto.Backend.TypeScript (leaves leavesS leavesC)
 open Leanto.Backend.Go (Data Kind)
 open Check.Read Model
 attribute [local instance] goLang

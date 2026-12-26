@@ -689,7 +689,7 @@ partial def stmts' (c : Ctx) (r : Ty) (last : Bool) : List JS → P (List String
     return sequence ls (← stmts c r last rest)
   | .ifS q a [] :: rest => do
     let (head, a) ← ifThen c r q a
-    let more ← if TypeScript.leaves a.1 then assuming c r last [(false, q)] rest else stmts c r last rest
+    let more ← if Tree.leaves a.1 then assuming c r last [(false, q)] rest else stmts c r last rest
     return [head] ++ inner a.2 ++ ["}"] ++ more
   | .ifS q a b :: rest => do
     let (head, a) ← ifThen c r q a
@@ -719,7 +719,7 @@ partial def stmts' (c : Ctx) (r : Ty) (last : Bool) : List JS → P (List String
     | [] => return sequence dl more
     | [(n, b, _, _)] =>
       let (head, _, ls) ← ifThen c r (eq n) b
-      if TypeScript.leaves b && rest.isEmpty then return [head] ++ inner ls ++ ["}"] ++ dl
+      if Tree.leaves b && rest.isEmpty then return [head] ++ inner ls ++ ["}"] ++ dl
       return [head] ++ inner ls ++ elseLines dl ++ more
     | _ =>
       let groups := arms.foldl (init := ([] : List (List String × List String × Bool))) fun gs (n, _, ls, used) =>

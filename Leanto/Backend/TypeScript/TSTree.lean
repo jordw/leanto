@@ -4,8 +4,8 @@ import Leanto.Verification.JS
 /-!
 # JavaScript trees to trees of TypeScript's syntax
 
-All that is decided about how generated code is written: `expr` for an expression, `stmts` for statements. These are total
-functions, so that what they write can be proved to mean what the tree of Leanto/Verification/JS.lean means.
+How generated code is written: `expr` for an expression, and what its statements (TSStmts.lean) are put together with. `expr` is a total
+function, so that what it writes can be proved to mean what the tree of Leanto/Verification/JS.lean means.
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Frontend Leanto.Verification Leanto.Core
@@ -123,25 +123,6 @@ def named (C : Cx) (e : JE) : X :=
   | .cond c a b => .cond (expr C c) (named C a) (named C b)
   | e => expr C e
 
-mutual
-/-- `b` always returns, or goes round the loop. -/
-def leaves (b : List JS) : Bool :=
-  match b with
-  | [] => false
-  | s :: ss => leavesS s || leaves ss
-def leavesS (s : JS) : Bool :=
-  match s with
-  | .ret _ | .cont => true
-  | .ifS _ a b => leaves a && leaves b
-  | .switch _ cs d => leavesC cs && leaves d
-  | .block b => leaves b
-  | _ => false
-def leavesC (cs : List (String × List JS)) : Bool :=
-  match cs with
-  | [] => true
-  | (_, b) :: cs => leaves b && leavesC cs
-end
-
 /-- What `e` says of its value's constructor is less than its type does: TypeScript would take it for the whole type. -/
 def written : JE → Bool
   | .null | .arr _ | .str _ | .obj .. | .spread .. => true
@@ -152,51 +133,6 @@ def value (C : Cx) (T : Ty → Option String) (t : Option Ty) (e : JE) : X :=
   match t.bind T with
   | some ty => if written e then .as (expr C e) ty else expr C e
   | none => named C e
-
-/-- A variable, or a part of one. -/
-inductive Step where | field (f : String) | item (i : Nat)
-  deriving DecidableEq
-structure Key where
-  root : String
-  steps : List Step
-  deriving DecidableEq
-def keyOf : JE → Option Key
-  | .var x => some ⟨x, []⟩
-  | .mem e f => (keyOf e).map fun k => ⟨k.root, .field f :: k.steps⟩
-  | .idx e i => (keyOf e).map fun k => ⟨k.root, .item i :: k.steps⟩
-  | _ => none
-
-/-- What the code before has found: `key`, a constructor's name, is `name`, or isn't. TypeScript knows it too, and refuses to
-test it again. -/
-structure Fact where
-  key : Key
-  name : String
-  is : Bool
-def told (F : List Fact) (key : Option Key) (n : String) : Option Bool :=
-  match key with
-  | none => none
-  | some key => F.findSome? fun f => if f.key ≠ key then none else if f.name = n then some f.is else if f.is then some false else none
-def know (key : Option Key) (n : String) (is : Bool) (F : List Fact) : List Fact :=
-  match key with | some k => ⟨k, n, is⟩ :: F | none => F
-mutual
-/-- The variables that some statements give a value. -/
-def sets (ss : List JS) : List String :=
-  match ss with
-  | [] => []
-  | s :: ss => setsS s ++ sets ss
-def setsS (s : JS) : List String :=
-  match s with
-  | .set x _ | .const x _ _ | .decl x _ => [x]
-  | .block b => sets b
-  | .ifS _ a b => sets a ++ sets b
-  | .switch _ cs d => setsC cs ++ sets d
-  | _ => []
-def setsC (cs : List (String × List JS)) : List String :=
-  match cs with
-  | [] => []
-  | (_, b) :: cs => sets b ++ setsC cs
-end
-def forget (s : JS) (F : List Fact) : List Fact := F.filter fun f => !(setsS s).contains f.key.root
 
 /-! ## Equality of trees -/
 
@@ -258,8 +194,6 @@ end
 def S.names : S → Bool | .const .. | .decl .. => true | _ => false
 /-- `ss`, among other statements: in braces if they name anything. -/
 def inBraces (ss : List S) : List S := if ss.any S.names then [.block ss] else ss
-/-- An `else`, if there is anything in it. -/
-def orElse (b : List JS) (ss : List S) : Option (List S) := if b.isEmpty then none else some ss
 /-- `b`, the case `n`, with the cases before it: those that do the same are written together. -/
 def addCase (n : String) (b : List S) (gs : List (List String × List S)) : List (List String × List S) :=
   match gs with
@@ -276,45 +210,5 @@ def switchS (k : X) (cs : List (String × List S × Bool)) (dl : List S) (out : 
     let c := X.bin "===" k (.str n)
     if out then .ifS c b none :: after else [.ifS c b (some dl)]
   | cs => [.switch k (cs.foldl (init := []) fun gs (n, b, out) => addCase n (if out then b else b ++ [.brk]) gs) dl]
-
-mutual
-/-- Some statements, as they are written. `last`: they are the end of the loop's body, where `continue` says nothing. -/
-def stmts (C : Cx) (T : Ty → Option String) (Γ : List (String × Ty)) (F : List Fact) (last : Bool) (ss : List JS) : List S :=
-  match ss with
-  | [] => []
-  | s :: r => stmtS C T Γ F (last && r.isEmpty) s ++
-    stmts C T (match s with | .const x t _ | .decl x t => (x, t) :: Γ | _ => Γ) (forget s F) last r
-def stmtS (C : Cx) (T : Ty → Option String) (Γ : List (String × Ty)) (F : List Fact) (last : Bool) (s : JS) : List S :=
-  match s with
-  | .const x t e => [.const x (value C T (some t) e)]
-  | .decl x _ => [.decl x]
-  -- (of a variable whose type isn't known any is as good: a file is compared but for types)
-  | .set x e => [.set x (value C T (some ((Γ.lookup x).getD .nat)) e)]
-  | .ret e => [.ret (expr C e)]
-  | .cont => if last then [] else [.cont]
-  | .block b => inBraces (stmts C T Γ F false b)
-  | .ifS (.eqs k n) a b =>
-    match told F (keyOf k) n with
-    | some true => inBraces (stmts C T Γ F false a)
-    | some false => inBraces (stmts C T Γ F false b)
-    | none => [.ifS (expr C (.eqs k n)) (stmts C T Γ (know (keyOf k) n true F) false a)
-        (orElse b (stmts C T Γ (know (keyOf k) n false F) false b))]
-  | .ifS c a b => [.ifS (expr C c) (stmts C T Γ F false a) (orElse b (stmts C T Γ F false b))]
-  | .switch k cs d =>
-    switchS (expr C k) (casesS C T Γ F (keyOf k) cs) (stmts C T Γ (cs.foldr (fun c => know (keyOf k) c.1 false) F) false d) (leaves d)
-/-- The cases of a `switch` on `key` that it can still be. -/
-def casesS (C : Cx) (T : Ty → Option String) (Γ : List (String × Ty)) (F : List Fact) (key : Option Key) (cs : List (String × List JS)) :
-    List (String × List S × Bool) :=
-  match cs with
-  | [] => []
-  | (n, b) :: cs =>
-    let rest := casesS C T Γ F key cs
-    if told F key n = some false then rest else (n, stmts C T Γ (know key n true F) false b, leaves b) :: rest
-end
-
-/-- A function, as it is written. `Γ`: its parameters' types. -/
-def funcOf (C : Cx) (T : Ty → Option String) (Γ : List (String × Ty)) (f : String) (fn : JFn) : Func :=
-  let body := stmts C T Γ [] fn.loop fn.body
-  ⟨C.name f, fn.params, if fn.loop then [.loop body] else body⟩
 
 end Leanto.Backend.TypeScript

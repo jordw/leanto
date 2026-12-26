@@ -8,7 +8,6 @@ import Leanto.Backend.Flow.Learn
 -/
 namespace Leanto.Backend.Python.Parts
 open Leanto.Core Leanto.Verification Leanto.Backend.Tree
-open Leanto.Backend.TypeScript (leaves leavesS leavesC)
 
 /-! ## One variable more -/
 
