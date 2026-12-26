@@ -28,11 +28,11 @@ section
 variable (T : Ty) (r : RecOf β C) (go : GoOf β C)
 def stLater (c : Cx β) (last : Tail) (x : String) (t : Ty) (rest : List JS) (k : RestOf β C) : Option C.B :=
   let (c, y) := c.declare x t
-  do some (C.letN y (← go { c with unset := x :: c.unset } last rest k))
+  do some (C.letN t y (← go { c with unset := x :: c.unset } last rest k))
 def stConst (c : Cx β) (last : Tail) (x : String) (t : Ty) (e : JE) (rest : List JS) (k : RestOf β C) : Option C.B := do
   let s ← r c t e
   let (c, y) := c.declare x t
-  some (C.letE y s (← go c last rest k))
+  some (C.letE t y s (← go c last rest k))
 def stSet (c : Cx β) (last : Tail) (x : String) (e : JE) (rest : List JS) (k : RestOf β C) : Option C.B :=
   match if rest.isEmpty then last.gave x else none, c.vars.lookup x with
   | some t, none => if C.tail then do some (C.value (← r c t e)) else none
@@ -115,4 +115,19 @@ def branches (w : Splits β C) (ex : Nat → RecOf β C) (more : Nat → GoOf β
   | c, last, ss, k => more n go c last ss k
 /-- Where a language writes no other statements. -/
 def nothing (_ : Nat) (_ : GoOf β C) : GoOf β C := fun _ _ _ _ => none
+
+/-- `more`, after `before` has been done to the proved tree, where it has something to do. -/
+def parting (before : Cx β → List JS → Option (List JS)) (more : Nat → GoOf β C → GoOf β C) (n : Nat) (go : GoOf β C) : GoOf β C := fun c last ss k =>
+  match before c ss with | some ss => go c last ss k | none => more n go c last ss k
+
+/-! ## Functions -/
+
+/-- The names of the parameters, and what is known where the body begins. -/
+def params (c : Cx β) : List (String × Ty) → Cx β × List String
+  | [] => (c, [])
+  | (x, t) :: ps => let (c, y) := c.declare x t; let (c, ys) := params c ps; (c, y :: ys)
+/-- The parameters and the body of a function; the body of a loop is that of each round. -/
+def fnBody (write : GoOf β C) (c : Cx β) (f : JFn) (ts : List Ty) : Option (List String × C.B) :=
+  let (c, ps) := params c (f.params.zip ts)
+  do some (ps, ← write c (if f.loop then .round else .result) f.body done)
 end Leanto.Backend.Body

@@ -22,6 +22,9 @@ structure Side (V β : Type) extends Lang V where
   /-- it is of this file -/
   Of : Tree.Cx β → Prop
   of : ∀ {c c'}, fixed c' = fixed c → Of c → Of c'
+  /-- what the names in use have to be for a new one to be none of `R` -/
+  Keep : List String → Prop
+  keep : ∀ {l l'}, (∀ y ∈ l, y ∈ l') → Keep l → Keep l'
   /-- a name that it has for such a value, or for a part of it, holds what it should -/
   Named : Data → Env V → String → J → β → Prop
   called : β → List String
@@ -65,8 +68,9 @@ theorem names_pop (h : ∃ E, Names σ1 = E ++ Names σ) : Names (Flow.Body.pop 
 
 structure State (L : Side V β) (c : Cx β) (ρ : JEnv) (σ : Env V) : Prop where
   w : L.Of c
-  free : ∀ l x, c.free l x ∉ l
-  reserved : ∀ y, L.R y → y ∈ c.taken ∧ σ.lookup y = none
+  free : ∀ l x, c.free l x ∉ l ∧ (L.Keep l → ¬ L.R (c.free l x))
+  keeps : L.Keep c.taken
+  reserved : ∀ y, L.R y → σ.lookup y = none
   bound : ∀ x y t, c.vars.lookup x = some (y, t) → (σ.lookup y).isSome
   used : ∀ x y t, c.vars.lookup x = some (y, t) → y ∈ c.taken
   once : (ρ.map (·.1)).Nodup
@@ -99,21 +103,21 @@ structure Ghost (L : Side V β) (c : Cx β) (ρ : JEnv) (σ γ : Env V) : Prop w
 variable {γ : Env V}
 theorem Ghost.look (h : Ghost L c ρ σ γ) (hx : c.vars.lookup x = some (y, t)) : (γ ++ σ).lookup y = σ.lookup y :=
   look_app fun hy => (h.clear y hy).2 x t hx
-theorem State.fresh {τ : Env V} (hs : State L c ρ τ) : ¬ L.R (c.declare x t).2 := fun h => hs.free _ _ (hs.reserved _ h).1
+theorem State.fresh {τ : Env V} (hs : State L c ρ τ) : ¬ L.R (c.declare x t).2 := (hs.free _ _).2 hs.keeps
 /-- `x`, which wasn't declared in Rust, is now, as `y`; it has its value, or is unset. -/
 theorem state_declare {τ : Env V} (hs : State L c ρ τ) (hx : c.vars.lookup x = none) (hl : ∀ z, z ≠ x → ρ'.lookup z = ρ.lookup z)
     (hn : (ρ'.map (·.1)).Nodup) {U : List String} (hU : ∀ z, z ≠ x → c.unset.contains z = true → U.contains z = true)
     (hv : U.contains x = false → ∀ w, ρ'.lookup x = some w → L.Same t w v) (hU' : ∀ z, z ≠ x → U.contains z = true → c.unset.contains z = true) :
     State L { (c.declare x t).1 with unset := U } ρ' (((c.declare x t).2, v) :: τ) := by
-  have hy : c.free c.taken x ∉ c.taken := hs.free _ _
+  have hy : c.free c.taken x ∉ c.taken := (hs.free _ _).1
   have old : ∀ z ∈ c.taken, List.lookup z ((c.free c.taken x, v) :: τ) = τ.lookup z := fun z hz => look_cons_ne fun e => hy (e ▸ hz)
   have vs : ∀ x' p, List.lookup x' ((x, c.free c.taken x, t) :: c.vars) = some p → (x' = x ∧ p = (c.free c.taken x, t)) ∨ (x' ≠ x ∧ c.vars.lookup x' = some p) := by
     intro x' p h; by_cases e : x' = x
     · subst e; rw [look_cons_eq] at h; cases h; exact .inl ⟨rfl, rfl⟩
     · rw [look_cons_ne e] at h; exact .inr ⟨e, h⟩
   have root : ∀ {p : List String}, (p.getLast? != some x) = true → look ρ' p = look ρ p := fun h => look_root hl (by simpa using h)
-  refine ⟨L.of (c := c) rfl hs.w, hs.free, ?_, ?_, ?_, hn, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro z hz; have := hs.reserved z hz; exact ⟨.tail _ this.1, by show List.lookup z ((c.free c.taken x, v) :: τ) = none; rw [old z this.1]; exact this.2⟩
+  refine ⟨L.of (c := c) rfl hs.w, hs.free, L.keep (fun _ h => .tail _ h) hs.keeps, ?_, ?_, ?_, hn, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro z hz; show List.lookup z ((c.free c.taken x, v) :: τ) = none; rw [look_cons_ne (by rintro rfl; exact hs.fresh (x := x) (t := t) hz)]; exact hs.reserved z hz
   · intro x' y t' h
     rcases vs _ _ h with ⟨_, e⟩ | ⟨_, h⟩
     · cases e; show (List.lookup _ ((c.free c.taken x, v) :: τ)).isSome; rw [look_cons_eq]; rfl
@@ -153,7 +157,7 @@ theorem state_declare {τ : Env V} (hs : State L c ρ τ) (hx : c.vars.lookup x 
     have := hs.still p t' k ns hm.1 y hy
     refine ⟨.tail _ this.1, fun x' t2 h => ?_⟩
     rcases vs _ _ h with ⟨_, e⟩ | ⟨_, h⟩
-    · cases e; exact absurd this.1 (hs.free _ _)
+    · cases e; exact absurd this.1 (hs.free _ _).1
     · exact this.2 _ _ h
   · intro p t' k hm w v' d h1 h2 h3
     have hm := List.mem_filter.1 hm
@@ -166,7 +170,7 @@ theorem state_set {τ : Env V} (hs : State L c ρ τ) (hx : c.vars.lookup x = so
   have root : ∀ {p : List String}, (p.getLast? != some x) = true → look (ρ.set x w) p = look ρ p := fun h => look_root (fun _ => jne) (by simpa using h)
   refine { hs with w := L.of (c := c) rfl hs.w, reserved := ?_, bound := ?_, once := ?_, only := ?_, vars := ?_, facts := ?_, named := ?_, still := ?_, nots := ?_ }
   · intro z hz; have := hs.reserved z hz
-    exact ⟨this.1, by rw [ne fun e => by subst e; rw [this.2] at hb; cases hb]; exact this.2⟩
+    rw [ne fun e => by subst e; rw [this] at hb; cases hb]; exact this
   · intro x' y' t' h; rw [set_look]; split
     · obtain ⟨u, hu⟩ := Option.isSome_iff_exists.1 hb; rw [hu]; rfl
     · exact hs.bound _ _ _ h
@@ -212,6 +216,7 @@ structure Since (L : Side V β) (S : List String) (c0 : Cx β) (ρ0 : JEnv) (σ0
   ext' : ∃ E, Names σ = E ++ Names σ0 ∧ ∀ y ∈ E, y ∉ c0.taken
   same' : ∀ y ∈ c0.taken, (∀ x ∈ S, ∀ t, c0.vars.lookup x ≠ some (y, t)) → σ.lookup y = σ0.lookup y
   vals : ∀ x y t w, c0.vars.lookup x = some (y, t) → c0.unset.contains x = false → ρ.lookup x = some w → ∃ v, σ.lookup y = some v ∧ L.Same t w v
+  clear : ∀ y, L.R y → σ.lookup y = none
 /-- `c` is `c0` with more. -/
 structure Under (c0 c : Cx β) : Prop where
   vars : ∀ x p, c0.vars.lookup x = some p → c.vars.lookup x = some p
@@ -228,14 +233,15 @@ theorem Under.trans {c1 c2 c3 : Cx β} (h : Under c1 c2) (h' : Under c2 c3) : Un
     | some p => have := h'.vars _ _ e; rw [a] at this; cases this; exact h.fresh _ _ _ e b
 theorem Since.refl (h : Ghost L c ρ σ γ) : Since L S c ρ σ ρ σ :=
   ⟨⟨[], rfl⟩, h.state.once, fun _ _ _ => rfl, ⟨[], rfl, nofun⟩, fun _ _ _ => rfl, fun x y t w a b d => by
-    obtain ⟨v, e, s⟩ := h.state.vars x y t w a b d; exact ⟨v, by rw [h.look a] at e; exact e, s⟩⟩
+    obtain ⟨v, e, s⟩ := h.state.vars x y t w a b d; exact ⟨v, by rw [h.look a] at e; exact e, s⟩,
+    fun y hy => by have := h.state.reserved y hy; rw [lookup_append, Option.or_eq_none_iff] at this; exact this.2⟩
 theorem Since.vars_mem (h : Since L S c0 ρ0 σ0 ρ σ) {z} (hz : z ∈ ρ0.map (·.1)) : z ∈ ρ.map (·.1) := by
   obtain ⟨E, h⟩ := h.ext; rw [h]; exact List.mem_append_right _ hz
 /-- Rust has more Names. -/
-theorem Since.grow (h : Since L S c0 ρ0 σ0 ρ σ) {new : Env V} (hn : ∀ y ∈ Names new, y ∉ c0.taken) (hu : ∀ x y t, c0.vars.lookup x = some (y, t) → y ∈ c0.taken) :
+theorem Since.grow (h : Since L S c0 ρ0 σ0 ρ σ) {new : Env V} (hn : ∀ y ∈ Names new, y ∉ c0.taken) (hR : ∀ y ∈ Names new, ¬ L.R y) (hu : ∀ x y t, c0.vars.lookup x = some (y, t) → y ∈ c0.taken) :
     Since L S c0 ρ0 σ0 ρ (new ++ σ) := by
   have old : ∀ y ∈ c0.taken, (new ++ σ).lookup y = σ.lookup y := fun y hy => look_app fun h => hn y h hy
-  refine { h with ext' := ?_, same' := ?_, vals := ?_ }
+  refine { h with ext' := ?_, same' := ?_, vals := ?_, clear := fun y hy => (look_app fun h => hR y h hy).trans (h.clear y hy) }
   · obtain ⟨E, h1, h2⟩ := h.ext'
     refine ⟨Names new ++ E, by simp only [Names, List.map_append] at h1 ⊢; rw [h1, List.append_assoc], fun y hy => ?_⟩
     rcases List.mem_append.1 hy with h | h; exact hn y h; exact h2 y h
@@ -252,7 +258,7 @@ theorem Since.own (h : Since L S c0 ρ0 σ0 ρ σ) (hx : x ∈ ρ0.map (·.1) �
 theorem Since.set (h : Since L S c0 ρ0 σ0 ρ σ) (hu : Under c0 c) (hs : Ghost L c ρ σ γ) (_h0 : ∀ x y t, c0.vars.lookup x = some (y, t) → y ∈ c0.taken)
     (hx : c.vars.lookup x = some (y, t)) (hS : x ∈ S) (hv : L.Same t w v) : Since L S c0 ρ0 σ0 (ρ.set x w) (Flow.Body.set σ y v) := by
   have hb := hs.state.bound _ _ _ hx; rw [hs.look hx] at hb
-  refine ⟨by rw [jset_names]; exact h.ext, by rw [jset_names]; exact h.once, ?_, by rw [names_set]; exact h.ext', ?_, ?_⟩
+  refine ⟨by rw [jset_names]; exact h.ext, by rw [jset_names]; exact h.once, ?_, by rw [names_set]; exact h.ext', ?_, ?_, fun z hz => ?_⟩
   · intro z hz hz'; rw [jset_look, ite_eq_right fun (e : z = x) => hz' (e ▸ hS)]; exact h.same z hz hz'
   · intro z hz hz'
     rw [set_look, ite_eq_right]; exact h.same' z hz hz'
@@ -272,13 +278,23 @@ theorem Since.set (h : Since L S c0 ρ0 σ0 ρ σ) (hu : Under c0 c) (hs : Ghost
     · rw [jset_look, ite_eq_right e] at d
       rw [set_look, ite_eq_right fun e' => e (hs.state.apart _ _ _ _ _ (e' ▸ a') hx)]
       exact h.vals x' y' t' w' a b d
+  · refine look_none ?_
+    show z ∉ Names _; rw [names_set]
+    exact fun h' => by have := in_vnames.1 h'; rw [h.clear z hz] at this; cases this
+theorem clear_past (h : ∀ y, L.R y → σ.lookup y = none) (h1 : Since L S' c ρ σ ρ1 σ1) {σ2} (h2 : σ2 = σ1 ∨ σ2 = Flow.Body.pop σ σ1) : ∀ y, L.R y → σ2.lookup y = none := by
+  rcases h2 with rfl | rfl
+  · exact h1.clear
+  · obtain ⟨F, f1, _⟩ := h1.ext'
+    refine fun y hy => look_none ?_
+    show y ∉ Names _; rw [names_pop ⟨F, f1⟩]
+    exact fun h' => by have := in_vnames.1 h'; rw [h y hy] at this; cases this
 /-- What statements in a scope of their own have done, seen from before. -/
 theorem Since.scope (h : Since L S c0 ρ0 σ0 ρ σ) (hu : Under c0 c) (h0 : ∀ x y t, c0.vars.lookup x = some (y, t) → y ∈ c0.taken)
     (hS : ∀ x ∈ S', x ∈ S) (h1 : Since L S' c ρ σ ρ1 σ1) {σ2} (h2 : σ2 = σ1 ∨ σ2 = Flow.Body.pop σ σ1) : Since L S c0 ρ0 σ0 (Verification.pop ρ ρ1) σ2 := by
   obtain ⟨p1, p2, p3⟩ := jpop h1.ext h1.once
   have look2 : ∀ y ∈ c.taken, σ2.lookup y = σ1.lookup y := by
     intro y hy; rcases h2 with rfl | rfl; rfl; exact rpop h1.ext' hy
-  refine ⟨by rw [p1]; exact h.ext, p2, ?_, ?_, ?_, ?_⟩
+  refine ⟨by rw [p1]; exact h.ext, p2, ?_, ?_, ?_, ?_, clear_past h.clear h1 h2⟩
   · intro x hx hS'; have hx1 := h.vars_mem hx
     rw [p3 x hx1, h1.same x hx1 fun h => hS' (hS x h)]; exact h.same x hx hS'
   · obtain ⟨E, e1, e2⟩ := h.ext'
@@ -326,9 +342,8 @@ theorem ghost_past (hs : Ghost L c ρ σ γ) {s} (h1 : Since L S' c ρ σ ρ1 σ
   have still {p t k ns} (hm : (p, t, k, some ns) ∈ c.facts) {y} (hy : y ∈ L.called ns) := H.still p t k ns hm y hy
   refine ⟨{ H with w := L.of (c := c) rfl H.w, reserved := ?_, bound := ?_, once := p2, only := ?_, vars := ?_, facts := ?_, named := ?_, still := ?_, nots := ?_ }, hs.clear⟩
   · intro y hy; have := H.reserved y hy
-    refine ⟨this.1, ?_⟩
-    rw [keep y this.1 fun x _ t h => ?_]; exact this.2
-    have := H.bound _ _ _ h; rw [(H.reserved y hy).2] at this; cases this
+    rw [lookup_append, Option.or_eq_none_iff] at this ⊢
+    exact ⟨this.1, clear_past (fun z hz => by have := H.reserved z hz; rw [lookup_append, Option.or_eq_none_iff] at this; exact this.2) h1 h2 y hy⟩
   · intro x y t h
     have hb := H.bound _ _ _ h; rw [hs.look h] at hb
     rw [hv x y t h, ← look2 y (H.used _ _ _ h)]
@@ -507,7 +522,7 @@ theorem At.declare (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hx : c.vars.lookup x = n
     (hv : U.contains x = false → ∀ w, ρ'.lookup x = some w → L.Same t w v) :
     At L S c0 ρ0 σ0 { (c.declare x t).1 with unset := U } ρ' (((c.declare x t).2, v) :: σ) γ := by
   have hs := hA.state
-  have fr : (c.declare x t).2 ∉ c.taken := hs.free _ _
+  have fr : (c.declare x t).2 ∉ c.taken := (hs.free _ _).1
   have h0 : c0.vars.lookup x = none := by
     cases e : c0.vars.lookup x with
     | none => rfl
@@ -523,7 +538,7 @@ theorem At.declare (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hx : c.vars.lookup x = n
       rw [look_cons_eq] at h; cases h; exact fr this.1
     · have h : List.lookup z ((x, (c.declare x t).2, t) :: c.vars) = _ := h
       rw [look_cons_ne hz] at h; exact this.2 z t' h
-  · refine .own (.grow (new := [_]) hA.since ?_ hA.used) hS hn he hl h0
+  · refine .own (.grow (new := [_]) hA.since ?_ (fun y hy => by simp only [Names, List.map_cons, List.map_nil, List.mem_singleton] at hy; subst hy; exact hs.fresh) hA.used) hS hn he hl h0
     intro y hy h; simp only [Names, List.map_cons, List.map_nil, List.mem_singleton] at hy; subst hy
     exact fr (hA.under.taken _ h)
   · refine hA.under.trans ⟨fun z p h => ?_, fun _ h => .tail _ h, fun z hz h => ?_, fun z y t' h h' => ?_⟩
@@ -619,7 +634,7 @@ theorem stSet_ok (hr : Good L K r) (hG : GoOk L K T go) (hA : At L S c0 ρ0 σ0 
       by_cases hz : z = y
       · subst hz; rw [look_none hyγ]; simp
       · simp only [ite_eq_right hz, lookup_append]
-    have hR : ¬ L.R y := fun h => by have := hA.state.bound _ _ _ hx; rw [(hA.state.reserved y h).2] at this; cases this
+    have hR : ¬ L.R y := fun h => by have := hA.state.bound _ _ _ hx; rw [hA.state.reserved y h] at this; cases this
     refine L.run_assign (hG.normal hkn hm) hR (ghost_ev hA.ghost hr hs f1 hw) hb fun v sv => hG.does (hA' v sv) hk hS2 hkn hm f2 hd (E.rest hu ?_ ?_)
     · intro _ z hz _
       simp only [giving1, beq_iff_eq] at hz; subst hz
@@ -642,7 +657,7 @@ theorem At.new (hA : At L S c0 ρ0 σ0 c ρ σ γ) (h : c.has x = false) : (((x,
     (x ∈ ρ0.map (·.1) → x ∈ S) :=
   ⟨List.nodup_cons.2 ⟨hA.fresh h, hA.state.once⟩, ⟨[x], rfl⟩, fun hm => absurd (hA.since.vars_mem hm) (hA.fresh h)⟩
 theorem declare_under (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hv : c.vars.lookup x = none) : Under c (c.declare x t).1 := by
-  have fr : (c.declare x t).2 ∉ c.taken := hA.state.free _ _
+  have fr : (c.declare x t).2 ∉ c.taken := (hA.state.free _ _).1
   refine ⟨fun z p h => ?_, fun _ h => .tail _ h, fun z _ h => List.contains_iff_mem.2 (List.mem_filter.1 (List.contains_iff_mem.1 h)).1, fun z y t' h h' => ?_⟩
   · have : z ≠ x := fun e => by subst e; rw [hv] at h; cases h
     exact (look_cons_ne this).trans h

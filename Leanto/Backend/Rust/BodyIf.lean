@@ -77,6 +77,9 @@ theorem state_out (hW : W.ok = true ∧ cx.w = W) (s : State W c ρ σ) : Body.S
   have hd : ∀ t, cx.data t = W.data t := fun t => by rw [← hW.2]; cases t <;> rfl
   { s with
     w := s.w
+    free := fun l x => ⟨s.free l x, fun k h => s.free l x (k _ h)⟩
+    keeps := fun y hy => (s.reserved y hy).1
+    reserved := fun y hy => (s.reserved y hy).2
     facts := fun p t k ns a w v d b e => s.facts p t k ns a w v d b ((hd t).symm.trans e)
     named := fun p t k ns a w d b e => s.named p t k ns a w d b ((hd t).symm.trans e)
     still := fun p t k ns a y hy => by obtain ⟨⟨f, y⟩, hm, rfl⟩ := List.mem_map.1 hy; exact s.still p t k ns a f y hm
@@ -84,7 +87,8 @@ theorem state_out (hW : W.ok = true ∧ cx.w = W) (s : State W c ρ σ) : Body.S
 omit [JHost] in
 theorem at_out (hW : W.ok = true ∧ cx.w = W) (h : At W [] c ρ σ c1 ρ σ1 γ1) : Body.At (bodySide W M cx) [] c ρ σ c1 ρ σ1 γ1 := by
   exact ⟨⟨state_out hW h.state, h.ghost.clear⟩,
-    ⟨h.since.ext, h.since.once, h.since.same, h.since.ext', h.since.same', h.since.vals⟩, ⟨h.under.vars, h.under.taken, h.under.unset, h.under.fresh⟩, h.used⟩
+    ⟨h.since.ext, h.since.once, h.since.same, h.since.ext', h.since.same', h.since.vals,
+      fun y hy => by have := (h.state.reserved y hy).2; rw [lookup_append, Option.or_eq_none_iff] at this; exact this.2⟩, ⟨h.under.vars, h.under.taken, h.under.unset, h.under.fresh⟩, h.used⟩
 omit [JHost] in
 theorem settled_normal {r : Rec} {v q body b} (hb : ∀ c b, body c = some b → Normal b) (h : settled r c v q body = some b) : Normal b := settle_normal hb h
 theorem settled_ok (hW : W.ok = true ∧ cx.w = W) {r : Rec} (hr : Good W K M r) (hg : Ghost W c ρ σ γ) {v q} (hq : DEv K ρ q (.bool v)) {body b} (hb : ∀ c b, body c = some b → Normal b)

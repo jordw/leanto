@@ -110,7 +110,7 @@ variable [Dy]
 of the proved tree. -/
 theorem text_of (lok : ∀ [JHost], LangOK) [J0 : JHost] [O : Oracle] {wr : Wr} {how : How} {bad} {C : ToJS.Cfg} {P : Prog} {cx : Unit' → String → Cx} {files} {W : Dyn.W} {M : Module} {taken : List String} {Ok : Dyn.Env → Prop}
     (hT : C.TypesOK) (hh : HostFns C.D (holds W) M.host) (hJ : (ToJS.toJS C P).isSome = true) (hW : W.okTypes = true) (hD : Whole)
-    (hB : ∀ u ∈ files, ∀ f, varsOk u.no (cx u f).vars = true → Base (W.names u.fns) (· ∈ taken) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs) (hM : W.fns ∈ files.map (·.fns))
+    (hB : ∀ u ∈ files, ∀ f, Base (W.names u.fns) (· ∈ taken) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs) (hM : W.fns ∈ files.map (·.fns))
     (hS : (M.fns.map Fun.name).Nodup) (hF : ∀ f ∈ M.fns, f.name ∈ taken) (hb : BadOk W M bad Ok) (hO : ∀ σ, Clear (· ∈ taken) σ → Ok σ)
     (L : ∀ [JHost] fs K, CallOk (W.names fs) (· ∈ taken) K M → HostOk (W.names fs) M → Laws wr (W.names fs) (· ∈ taken) K M ∧ HowOk how (W.names fs) (· ∈ taken) K M)
     (H : ∀ p ∈ P, fnWritten C (fnAgrees wr how bad cx M.fns) files p = true)

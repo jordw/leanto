@@ -1,4 +1,5 @@
 import Leanto.Backend.Rust.BodySwitch
+import Leanto.Backend.Flow.BodyFn
 /-!
 # Functions do what the proved tree's do
 
@@ -11,18 +12,6 @@ open Read (RE St B Pat blockLike)
 open Model
 attribute [local instance] rustLang
 
-section
-variable {W : W} {c c' : Cx} {ρ : JEnv} {σ : Model.Env} {t : Ty}
-
-/-- Nothing is known but the variables, which all have their values. -/
-structure Plain (c : Cx) : Prop where
-  unset : c.unset = []
-  facts : c.facts = []
-  nots : c.nots = []
-theorem Plain.declare (h : Plain c) {x} : Plain (c.declare x t).1 := by
-  obtain ⟨a, b, d⟩ := h; constructor <;> simp [Cx.declare, Cx.forget, a, b, d]
-theorem Plain.past (h : Plain c) {s} : c.past s = c := by
-  obtain ⟨a, b, d⟩ := h; cases c; simp_all [Cx.past]
 /-- What a file is written with, before the first name of a function. -/
 structure Base (W : Tree.W) (c : Cx) : Prop where
   w : c.w = W
@@ -30,63 +19,19 @@ structure Base (W : Tree.W) (c : Cx) : Prop where
   free : ∀ l x, c.free l x ∉ l
   reserved : ∀ y ∈ W.reserved, y ∈ c.taken
   vars : c.vars = []
-  plain : Plain c
-theorem Base.state (h : Base W c) : State W c [] [] := by
-  refine ⟨h.w, h.ok, h.free, fun y hy => ⟨h.reserved y hy, rfl⟩, ?_, ?_, .nil, nofun, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    simp [h.vars, h.plain.facts, h.plain.nots]
-
-/-- The parameters' names. -/
-def params (c : Cx) : List (String × Ty) → Cx × List String
-  | [] => (c, [])
-  | (x, t) :: ps => let (c', y) := c.declare x t; let r := params c' ps; (r.1, y :: r.2)
-theorem params_eq : ∀ {l : List (String × Ty)} {c : Cx} {ps}, l.foldl (init := (c, ps)) (fun (p : Cx × List String) (q : String × Ty) => ((p.1.declare q.1 q.2).1, p.2 ++ [(p.1.declare q.1 q.2).2])) =
-    ((params c l).1, ps ++ (params c l).2)
-  | [], _, _ => by simp [params]
-  | (x, t) :: l, c, ps => by rw [List.foldl_cons, params_eq]; simp [params]
-theorem params_ok : ∀ {xs : List String} {ts js vs c ρ σ}, State W c ρ σ → Plain c → (∀ x ∈ xs, x ∉ ρ.map (·.1) ∧ c.vars.lookup x = none) → xs.Nodup → SameL W ts js vs → xs.length = js.length →
-    State W (params c (xs.zip ts)).1 (ρ ++ xs.zip js) (((params c (xs.zip ts)).2.zip vs).reverse ++ σ) ∧ Plain (params c (xs.zip ts)).1 ∧ (params c (xs.zip ts)).2.length = vs.length
-  | [], _, _, _, _, _, _, hs, hp, _, _, h, hl => by
-    cases h with
-    | nil => simpa [params] using ⟨hs, hp⟩
-    | cons => simp at hl
-  | x :: xs, _, _, _, c, ρ, σ, hs, hp, hx, hn, h, hl => by
-    cases h with
-    | nil => simp at hl
-    | @cons t ts j js v vs h1 h2 =>
-    obtain ⟨hx0, hv⟩ := hx x (.head _)
-    obtain ⟨n1, n2⟩ := List.nodup_cons.1 hn
-    have hl' : ∀ z, z ≠ x → (ρ ++ [(x, j)]).lookup z = ρ.lookup z := fun z hz => by
-      rw [lookup_append, look_cons_ne hz]; simp
-    have hd := state_declare (t := t) (v := v) (ρ' := ρ ++ [(x, j)]) (U := (c.declare x t).1.unset) hs hv hl'
-      (by rw [List.map_append]; exact List.nodup_append.2 ⟨hs.once, by simp, by rintro a ha b hb rfl; simp at hb; exact hx0 (hb ▸ ha)⟩)
-      (fun z hz h => by simp [hp.unset] at h)
-      (fun _ w hw => by rw [lookup_append, look_none hx0, look_cons_eq] at hw; cases hw; exact h1) (fun z hz h => by simp [hp.declare.unset] at h)
-    have hx' : ∀ z ∈ xs, z ∉ (ρ ++ [(x, j)]).map (·.1) ∧ (c.declare x t).1.vars.lookup z = none := fun z hz => by
-      have ne : z ≠ x := fun e => n1 (e ▸ hz)
-      obtain ⟨b1, b2⟩ := hx z (.tail _ hz)
-      refine ⟨by simp only [List.map_append, List.mem_append, not_or]; exact ⟨b1, by simp [ne]⟩, ?_⟩
-      exact (look_cons_ne ne).trans b2
-    obtain ⟨a1, a2, a3⟩ := params_ok hd hp.declare hx' n2 h2 (by simpa using hl)
-    rw [List.append_assoc] at a1
-    refine ⟨?_, a2, by simp only [List.zip_cons_cons, params, List.length_cons, a3]⟩
-    simp only [List.zip_cons_cons, params, List.reverse_cons, List.append_assoc, List.singleton_append]
-    exact a1
-end
+  plain : Body.Plain c
 
 /-- The body of a function that gives a `T`, or some statements of it. -/
 def write (n : Nat) (T : Ty) : Body.GoOf (List (String × String)) code := Body.sts T ex (Body.branches splits ex Body.nothing) n
 /-- A function of type `ts → r`. -/
-def fn (fuel : Nat) (c : Cx) (name : String) (f : JFn) (ts : List Ty) (r : Ty) : Option Read.Fn := do
-  let (c, ps) := (f.params.zip ts).foldl (init := (c, ([] : List String))) fun (c, ps) (x, t) => let (c, y) := c.declare x t; (c, ps ++ [y])
-  some ⟨name, ps, f.loop, ← write fuel r c (if f.loop then .round else .result) f.body Body.done⟩
+def fn (fuel : Nat) (c : Cx) (name : String) (f : JFn) (ts : List Ty) (r : Ty) : Option Read.Fn :=
+  (Body.fnBody (write fuel r) c f ts).map fun (ps, b) => ⟨name, ps, f.loop, b⟩
 
 variable [JHost] {W : W} {K : Calls} {M : Module} {c : Cx} {ρ : JEnv} {σ : Model.Env} {t : Ty} {w : J}
 
 /-- What a function's body gives, as `call` runs it. -/
 def runFn (n : Nat) (M : Module) (lp : Bool) (σ : Model.Env) (b : B) : Option Val :=
   if lp then loop n M σ b else match Model.block n M σ b with | some (.val v _) | some (.ret v) => some v | _ => none
-omit [JHost] in
-theorem ghost_state (hs : Body.State (bodySide W M c) c ρ σ) : Body.Ghost (bodySide W M c) c ρ σ [] := ⟨hs, nofun⟩
 
 omit [JHost] in
 theorem told {r : Ctl} : (∀ {v}, asTold r = .ret v → r = .ret v) ∧ (∀ {σ}, asTold r = .cont σ → r = .cont σ) ∧ ∀ {v σ}, asTold r = .val v σ → r = .val v σ := by
@@ -94,55 +39,37 @@ theorem told {r : Ctl} : (∀ {v}, asTold r = .ret v → r = .ret v) ∧ (∀ {�
 /-- **What `write` writes for statements does what they do.** -/
 theorem write_ok (hM : World W K M) (hW : W.ok = true ∧ c.w = W) (n : Nat) (T : Ty) : Body.GoOk (bodySide W M c) K T (write n T) := by
   exact body_if_ok hW (ex_does hM) (more := Body.nothing) (fun n go _ => Body.nothing_ok (go := go) (n := n)) n
-/-- A loop. -/
-theorem loop_ok {F : Ty} (hM : World W K M) (hp : Plain c) (hW : W.ok = true ∧ c.w = W) {n b body} (h : write n F c .round body Body.done = some b) {ρ w} (hl : DLoop K ρ body w) :
-    ∀ {σ}, Body.State (bodySide W M c) c ρ σ → ∃ v, (∃ n, loop n M σ b = some v) ∧ Same W F w v := by
-  have hG := write_ok hM hW n F
-  induction hl with
-  | @done _ body _ hd =>
-    intro σ hs
-    obtain ⟨r, hr, v, hq, sv⟩ := hG.does (S := sets body) (Q := fun r => ∃ v, r = asTold (.ret v) ∧ Same W F _ v) (.start (ghost_state hs)) (fun _ => rfl) (fun _ h => h) Body.done_normal h
-      (fun _ h => by cases h) hd (fun v hv => ⟨⟨v, rfl, hv⟩, nofun⟩)
+omit [JHost] in
+theorem loops {cx} : Body.Loops (bodySide W M cx) fun σ b P => ∃ v, (∃ n, loop n M σ b = some v) ∧ P v where
+  done := fun {σ} {b : B} {P} ⟨r, hr, v, hq, p⟩ => by
     obtain rfl := told.1 hq
     obtain ⟨m, hm⟩ := fuel hr
     cases b with | mk ss e =>
-    exact ⟨v, ⟨m + 2, by simp only [loop, Model.block]; rw [show stmts m M σ ss e = _ from hm]; rfl⟩, sv⟩
-  | @again ρ' body ρ1 w hd _ ih =>
-    intro σ hs
-    obtain ⟨r, hr, σ1, hq, hS⟩ := hG.does (S := sets body) (Q := fun r => ∃ σ1, (r = .cont σ1 ∨ r = .val .unit σ1) ∧ Body.Since (bodySide W M c) (sets body) c ρ' σ ρ1 σ1) (.start (ghost_state hs)) (fun _ => rfl) (fun _ h => h)
-      Body.done_normal h (fun _ h => by cases h) hd (fun σ1 h => ⟨⟨σ1, .inl rfl, h⟩, fun _ => ⟨σ1, .inr rfl, h⟩⟩)
-    have hP := Body.ghost_past (s := .block body) (ghost_state hs) hS (fun x hx => by simpa only [sets1] using hx)
-      (fun x y t w a _ d => hS.vals x y t w a (by rw [hp.unset]; rfl) d) (.inr rfl)
-    rw [hp.past] at hP
-    obtain ⟨v, ⟨m2, h2⟩, sv⟩ := ih h hP.state
+    exact ⟨v, ⟨m + 2, by simp only [loop, Model.block]; rw [show stmts m M σ ss e = _ from hm]; rfl⟩, p⟩
+  again := fun {σ} {b : B} {P} ⟨r, hr, σ1, hq, h⟩ => by
+    obtain ⟨v, ⟨m2, h2⟩, p⟩ := h _ (.inr rfl)
     obtain ⟨m, hm⟩ := fuel hr
     cases b with | mk ss e =>
-    refine ⟨v, ⟨max (m + 1) m2 + 1, ?_⟩, sv⟩
+    refine ⟨v, ⟨max (m + 1) m2 + 1, ?_⟩, p⟩
     have h1 : Model.block (m + 1) M σ (.mk ss e) = some (r.leave σ) := by simp only [Model.block]; rw [show stmts m M σ ss e = _ from hm]; rfl
     simp only [loop]; rw [block_more (Nat.le_max_left _ _) _ h1]
     rcases hq.imp told.2.1 told.2.2 with rfl | rfl <;> exact loop_more (Nat.le_max_right _ _) _ h2
+omit [JHost] in
+theorem sames {cx} : ∀ {ts ws vs}, SameL W ts ws vs → Body.Sames (bodySide W M cx) ts ws vs
+  | [], _, _, h => by cases h; exact .nil
+  | _ :: _, _, _, h => by cases h with | cons a b => exact .cons a (sames b)
 
 /-- A function's body, where its calls and those of its callbacks do what they should. -/
 theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c name f ts r = some g) (hn : f.params.Nodup) {ws vs w} (hv : SameL W ts ws vs) (hr : DRuns K f ws w) :
     g.params.length = vs.length ∧ ∃ v, (∃ n, runFn n M g.loop (g.params.zip vs).reverse g.body = some v) ∧ Same W r w v := by
-  obtain ⟨hl, hr⟩ := hr
-  unfold fn at h
-  simp only [Option.bind_eq_bind] at h
-  rw [params_eq] at h
-  simp only [List.nil_append, Option.bind_eq_some_iff, Option.some.injEq] at h
-  obtain ⟨b, h, rfl⟩ := h
-  obtain ⟨hs, hp, hlen⟩ := params_ok hB.state hB.plain (fun x _ => ⟨nofun, by rw [hB.vars]; rfl⟩) hn hv hl
-  simp only [List.nil_append, List.append_nil] at hs
-  have hW : W.ok = true ∧ _ = W := ⟨hB.ok, hs.w⟩
-  have hs := state_out (M := M) hW hs
-  refine ⟨hlen, ?_⟩
+  obtain ⟨⟨ps, b⟩, hb, rfl⟩ := Option.map_eq_some_iff.1 h
+  have hB' : Body.Base (bodySide W M c) c := ⟨hB.w, fun l x => ⟨hB.free l x, fun hk hr => hB.free l x (hk _ hr)⟩, hB.reserved, hB.vars, hB.plain⟩
+  obtain ⟨h1, _, _, h4⟩ := Body.fn_ok loops (write_ok hM ⟨hB.ok, hB.w⟩ n r) (fun _ _ h => by cases h) hB' hb hn (sames hv) hr
+  refine ⟨h1, ?_⟩
   unfold runFn
-  split at hr
-  · rename_i hlp; simp only [hlp, ite_true] at h ⊢
-    exact loop_ok hM hp hW h hr hs
-  · rename_i hlp; simp only [hlp, Bool.false_eq_true, ite_false] at h ⊢
-    obtain ⟨res, hr, v, hq, sv⟩ := (write_ok hM hW n r).does (S := sets f.body) (Q := fun res => ∃ v, (res = .ret v ∨ ∃ σ1, res = .val v σ1) ∧ Same W r w v) (.start (ghost_state hs)) (fun _ => rfl)
-      (fun _ h => h) Body.done_normal h (fun _ h => by cases h) hr (fun v hv => ⟨⟨v, .inl rfl, hv⟩, fun _ σ1 => ⟨v, .inr ⟨σ1, rfl⟩, hv⟩⟩)
+  split at h4 <;> rename_i hlp <;> simp only [hlp, ite_true, Bool.false_eq_true, ite_false]
+  · exact h4
+  · obtain ⟨res, hr, v, hq, sv⟩ := h4
     obtain ⟨m, hm⟩ := fuel hr
     cases b with | mk ss e =>
     refine ⟨v, ⟨m + 1, ?_⟩, sv⟩

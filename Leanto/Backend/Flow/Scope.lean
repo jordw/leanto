@@ -1,4 +1,5 @@
 import Leanto.Backend.Flow.Stmts
+import Leanto.Backend.Flow.Learn
 /-!
 # Variables while statements run
 
@@ -15,8 +16,6 @@ abbrev Env (V : Type) := List (String × V)
 /-- How code ends. -/
 inductive Ctl (V : Type) where
   | next (σ : Env V) | ret (v : V) | cont (σ : Env V)
-/-- What a `Cx` says of a whole file. -/
-def Cx.fixed (c : Cx) : Cx := { c with vars := [], taken := [], unset := [], facts := [], nots := [] }
 
 /-- What a language's code does, and how its values are those of the proved tree. -/
 structure Side (V : Type) where
@@ -81,49 +80,13 @@ inductive Ok (L : Side V) (T : Ty) (last : Bool) (c : Cx) (S : List String) (G :
   | cont {ρ' : JEnv} {σ' : Env V} : After L c S (fun _ => false) ρ σ ρ' σ' → Ok L T last c S G ρ σ (.cont ρ') (.cont σ')
   | last {ρ' : JEnv} {σ' : Env V} : last = true → After L c S (fun _ => false) ρ σ ρ' σ' → Ok L T last c S G ρ σ (.cont ρ') (.next σ')
 
-theorem data_fixed (t : Ty) : (Cx.fixed c).data t = c.data t := by cases t <;> rfl
 theorem At.data (hs : At L N c ρ σ) (t : Ty) : c.data t = L.cx.data t := by rw [← hs.fixed, data_fixed]
 theorem At.kinds (hs : At L N c ρ σ) : Kinds c.data fun t w => ∃ v, L.Same t w v := by rw [show c.data = L.cx.data from funext hs.data]; exact L.kinds
 
 /-! ## What is known -/
 
-theorem learn_named : ∀ {e : JE} {c : Cx} {b}, Cx.fixed (c.learn b e) = Cx.fixed c ∧ (∀ f ∈ c.facts, f ∈ (c.learn b e).facts) ∧ ∀ p t k y, (p, t, k, some y) ∈ (c.learn b e).facts → (p, t, k, some y) ∈ c.facts
-  | .and x y, c, b => by
-    simp only [Cx.learn]; split
-    · obtain ⟨a1, a2, a3⟩ := learn_named (e := y) (c := c.learn true x) (b := true); obtain ⟨b1, b2, b3⟩ := learn_named (e := x) (c := c) (b := true)
-      exact ⟨a1.trans b1, fun f h => a2 f (b2 f h), fun p t k y h => b3 _ _ _ _ (a3 _ _ _ _ h)⟩
-    · exact ⟨rfl, fun _ h => h, fun _ _ _ _ h => h⟩
-  | .or x y, c, b => by
-    simp only [Cx.learn]; split
-    · exact ⟨rfl, fun _ h => h, fun _ _ _ _ h => h⟩
-    · obtain ⟨a1, a2, a3⟩ := learn_named (e := y) (c := c.learn false x) (b := false); obtain ⟨b1, b2, b3⟩ := learn_named (e := x) (c := c) (b := false)
-      exact ⟨a1.trans b1, fun f h => a2 f (b2 f h), fun p t k y h => b3 _ _ _ _ (a3 _ _ _ _ h)⟩
-  | .not e, c, b => by simp only [Cx.learn]; exact learn_named (e := e)
-  | .var _, _, _ | .big .., _, _ | .num .., _, _ | .str _, _, _ | .bool _, _, _ | .null, _, _ | .obj .., _, _
-  | .arr _, _, _ | .spread .., _, _ | .mem .., _, _ | .idx .., _, _ | .cond .., _, _ | .call .., _, _
-  | .prim .., _, _ | .host .., _, _ | .isNull _, _, _ | .ncmp .., _, _ | .eqs .., _, _ => ⟨rfl, fun _ h => List.mem_append_right _ h, fun _ _ _ _ h => learn'_named h⟩
 section
 variable [Lang] [JHost]
-theorem learn_knows {P : Ty → J → Prop} : ∀ {e : JE} {c : Cx} {b}, Kinds c.data P → Knows P c ρ → DEv K ρ e (.bool b) → Knows P (c.learn b e) ρ
-  | .and x y, c, b, hk, hs, h => by
-    cases b
-    · simpa [Cx.learn] using hs
-    · cases h with | andT h1 h2 =>
-      have e : (c.learn true x).data = c.data := funext fun t => by rw [← data_fixed, learn_named.1, data_fixed]
-      simpa [Cx.learn] using learn_knows (by rw [e]; exact hk) (learn_knows hk hs h1) h2
-  | .or x y, c, b, hk, hs, h => by
-    cases b
-    · cases h with | orF h1 h2 =>
-      have e : (c.learn false x).data = c.data := funext fun t => by rw [← data_fixed, learn_named.1, data_fixed]
-      simpa [Cx.learn] using learn_knows (by rw [e]; exact hk) (learn_knows hk hs h1) h2
-    · simpa [Cx.learn] using hs
-  | .not e, c, b, hk, hs, h => by
-    generalize hj : J.bool b = j at h
-    cases h with | not h => cases hj; simpa only [Cx.learn, Bool.not_not] using learn_knows hk hs h
-  | .var _, _, _, hk, hs, h | .big .., _, _, hk, hs, h | .num .., _, _, hk, hs, h | .str _, _, _, hk, hs, h | .bool _, _, _, hk, hs, h | .null, _, _, hk, hs, h
-  | .obj .., _, _, hk, hs, h | .arr _, _, _, hk, hs, h | .spread .., _, _, hk, hs, h | .mem .., _, _, hk, hs, h | .idx .., _, _, hk, hs, h | .cond .., _, _, hk, hs, h
-  | .call .., _, _, hk, hs, h | .prim .., _, _, hk, hs, h | .host .., _, _, hk, hs, h | .isNull _, _, _, hk, hs, h | .ncmp .., _, _, hk, hs, h | .eqs .., _, _, hk, hs, h =>
-    hs.learn' hk (norm_means h)
 theorem At.learn (hs : At L N c ρ σ) {e : JE} {b} (h : DEv K ρ e (.bool b)) : At L N (c.learn b e) ρ σ := by
   obtain ⟨a, a', d⟩ := learn_rest (e := e) (c := c) (b := b)
   obtain ⟨f, _, g⟩ := learn_named (e := e) (c := c) (b := b)
@@ -308,13 +271,7 @@ structure Less (c c1 : Cx) (S : List String) (G : String → Bool) : Prop where
   unset : ∀ x, (c.vars.lookup x).isSome → c1.unset.contains x = false → c.unset.contains x = false ∨ G x = true
   facts : ∀ f ∈ c1.facts, f ∈ c.facts ∧ ∀ x, f.1.getLast? = some x → x ∉ S
   nots : ∀ f ∈ c1.nots, f ∈ c.nots ∧ ∀ x, f.1.getLast? = some x → x ∉ S
-theorem root_in : ∀ {p : List String} {w}, look ρ p = some w → ∃ x, p.getLast? = some x ∧ x ∈ ρ.map (·.1)
-  | [], _, h => by cases h
-  | [x], w, h => ⟨x, rfl, in_vnames.2 (by rw [show ρ.lookup x = some w from h]; rfl)⟩
-  | f :: g :: p, w, h => by
-    rw [look_cons (by simp)] at h
-    obtain ⟨_, h, _⟩ := Option.bind_eq_some_iff.1 h
-    obtain ⟨x, a, b⟩ := root_in h; exact ⟨x, by rwa [List.getLast?_cons_cons], b⟩
+
 /-- The state after statements whose own variables have ended in the proved tree. -/
 theorem After.at (hs : At L N c ρ σ) (h : After L c S G ρ σ ρ' σ') (he : ρ'.map (·.1) = ρ.map (·.1)) (hl : Less c c1 S G) : At L N c1 ρ' σ' := by
   have roots : ∀ z, ¬ z ∈ S → ρ'.lookup z = ρ.lookup z := fun z hz => by

@@ -18,6 +18,8 @@ def bodySide (W : W) (M : Module) (cx : Cx) : Body.Side Val (List (String × Str
   cx := cx
   Of (c : Cx) := c.w = W
   of h := (congrArg Cx.w h).trans
+  Keep l := ∀ y ∈ W.reserved, y ∈ l
+  keep h a y hy := h y (a y hy)
   Named := Named W
   called ns := ns.map (·.2)
   named h hn := hn.congr fun _ _ hy => h _ (List.mem_map_of_mem (f := (·.2)) (lookup_mem hy))
@@ -27,8 +29,8 @@ omit [JHost] in
 theorem body_state (hW : W.ok = true ∧ cx.w = W) (h : Body.State (bodySide W M cx) c ρ σ) : State W c ρ σ where
   w := h.w
   ok := hW.1
-  free := h.free
-  reserved := h.reserved
+  free l x := (h.free l x).1
+  reserved y hy := ⟨h.keeps y hy, h.reserved y hy⟩
   bound := h.bound
   used := h.used
   once := h.once

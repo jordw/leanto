@@ -545,7 +545,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
     let some n := fns.lookup f.name | throwError f.name
     -- (the tree that the proofs are about, and what the text says of types)
     let vars := localsOf typesT cx used fn ts
-    let some tree := Dyn.Tree.fn (wrText types' objs) (howText types') 1000 { cx with vars } n fn ts r | throwError "{f.name}: leanto has no Java for a part of it"
+    let some tree := Dyn.Tree.fn (wrText types' objs) (howText types') 1000 { cx with free := Dyn.Tree.naming .empty vars } n fn ts r | throwError "{f.name}: leanto has no Java for a part of it"
     let go : P (List (List String) × List String) := do
       let body ← stmts [] tree.body
       let ps := tree.params.map (·.1)

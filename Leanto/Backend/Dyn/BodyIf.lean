@@ -11,18 +11,19 @@ open Leanto.Backend.Tree Leanto.Backend.Dyn
 variable [Verification.Lang] [JHost] [Hold] [Dy]
 variable {W : W} {R : String → Prop} {K : Calls} {M : Module} {cx c : Cx} {ρ : JEnv} {σ γ : Flow.Body.Env (Option Val)} {d : Bool}
 
-/-- `if q yes else no`, and then `more`. -/
-def branchOf (how : How) (r : Rec) (c : Cx) (q : JE) (yes no : Cx → Option (List S)) (more : List S) : Option (List S) := do
-  let x ← r c boolTy q; let a ← yes (c.learn true q); let b ← no (c.learn false q); some (how.ifs x a b ++ more)
-/-- `if q yes`, which leaves, and otherwise `no`. -/
-def guardOf (how : How) (r : Rec) (c : Cx) (q : JE) (yes no : Cx → Option (List S)) : Option (List S) := do
-  let x ← r c boolTy q; let a ← yes (c.learn true q); let b ← no (c.learn false q); some (how.ifs x a [] ++ b)
-def casesOf (how : How) (r : Rec) (c : Cx) (_ : Body.Tail) (k : JE) (cs : List (String × (Cx → Option (List S)))) (no : Cx → Option (List S)) (more : List S) : Option (List S) := do
-  let d ← no ((cs.map fun p => (false, JE.eqs k p.1)).foldl (fun c (v, q) => c.learn v q) c)
-  let arms ← cs.mapM fun p => do some ([p.1], ← p.2 (c.learn true (.eqs k p.1)))
-  let sw ← how.switch r c k (Flow.merge oneSs (arms.filter fun a => !oneSs a.2 d)) d
-  some (sw ++ more)
-def splits {d : Bool} (how : How) : Body.Splits String (code d) := ⟨branchOf how, guardOf how, casesOf how⟩
+/-! ## What is asked of a language -/
+
+export Flow (chosen)
+
+/-- `h.switch` writes the case that the value of `k` takes. -/
+def SwitchOk (sw : Switch) (W : Dyn.W) (R : String → Prop) (K : Calls) (M : Module) : Prop :=
+  ∀ {r c k as d ss ρ σ s x}, Good W R K M r → sw r c k as d = some ss → State W R c ρ σ → DEv K ρ k (.str s) → Gives (stmts · M σ (chosen s d as)) x → Gives (stmts · M σ ss) x
+structure HowOk (h : How) (W : Dyn.W) (R : String → Prop) (K : Calls) (M : Module) : Prop where
+  before : ∀ {d cx}, Body.BeforeOk (bodySide W R d M cx) K h.before := by exact ⟨fun _ => rfl, nofun, nofun⟩
+  switch : SwitchOk h.switch W R K M
+  ifs : ∀ {x a b tt σ r}, Clear R σ → Evals M σ x (.bool tt) → Gives (stmts · M σ (if tt then a else b)) r → Gives (stmts · M σ (h.ifs x a b)) r := by exact fun _ h g => ss_one (st_if h (no_named h) g)
+  given : ∀ {σ t x w v}, Evals M σ x v → Same W t w v → Evals M σ (h.given t x) v := by exact fun h _ => h
+  typed : h.typed = none := by rfl
 
 section
 variable {how : How} {r : Rec} {q k : JE} {yes no : Cx → Option (List S)} {bm b : List S} {cs : List (String × (Cx → Option (List S)))} {la : Body.Tail} {c : Cx}
@@ -50,7 +51,7 @@ theorem body_learn (hW : W.okTypes = true ∧ cx.w = W) (h : Body.Ghost (bodySid
   have kn := Flow.learn_knows hk ⟨fun p t k ns m w d' x y ⟨v, z⟩ => hs.facts p t k ns m w _ d' x (hd ▸ y) ⟨v, rfl, z⟩, fun p t k m w d' x y ⟨v, z⟩ => hs.nots p t k m w _ d' x (hd ▸ y) ⟨v, rfl, z⟩⟩ hq
   have hd' : (c.learn b q).data = (bodySide W R d M cx).cx.data := (funext fun t => by rw [← Flow.data_fixed, hf, Flow.data_fixed]).trans hd
   refine ⟨⟨{ hs with
-    w := (congrArg Cx.w hf).trans hw, free := ?_, reserved := by rw [a']; exact hs.reserved, bound := by rw [a]; exact hs.bound, used := by rw [a, a']; exact hs.used
+    w := (congrArg Cx.w hf).trans hw, free := ?_, keeps := by rw [a']; exact hs.keeps, bound := by rw [a]; exact hs.bound, used := by rw [a, a']; exact hs.used
     only := by unfold Cx.has; rw [a, e]; exact hs.only, apart := by rw [a]; exact hs.apart, vars := by rw [a, e]; exact hs.vars
     facts := fun p t k ns m w _ d' x y ⟨v, _, z⟩ => kn.facts p t k ns m w d' x (hd' ▸ y) ⟨v, z⟩
     named := fun _ _ _ _ _ _ _ _ _ => trivial, still := nofun
@@ -90,7 +91,7 @@ theorem switch_runs {how : How} (hH : HowOk how W R K M) (hW : W.okTypes = true 
   cases r' with
   | ret => exact q
   | cont | val => exact q _ (.inl rfl)
-theorem splits_ok {how : How} (hH : HowOk how W R K M) (hW : W.okTypes = true ∧ cx.w = W) : Body.SplitsOk (bodySide W R d M cx) K (Good W R K M) (splits how) where
+theorem splits_ok {how : How} (hH : HowOk how W R K M) (hW : W.okTypes = true ∧ cx.w = W) : Body.SplitsOk (bodySide W R d M cx) K (Good W R K M) ⟨branchOf how, guardOf how, casesOf how⟩ where
   branch_normal _ _ := trivial
   branch_free _ h := h
   guard_normal _ _ := trivial
@@ -140,9 +141,12 @@ theorem splits_ok {how : How} (hH : HowOk how W R K M) (hW : W.okTypes = true �
       refine (bodySide W R d M cx).run_seq trivial (switch_runs hH hW hr hg.state h3 hk (e.trans h6) ?_)
       exact hD _ _ _ _ h7 (body_learn hW hg (by simpa using test s)) learn_rest.1 rfl
 
-/-- **The statements of the general proof with `if` and `switch`, in Python, Ruby and Java.** -/
-theorem body_if_ok {how : How} (hH : HowOk how W R K M) (hW : W.okTypes = true ∧ cx.w = W) {ex : Nat → Rec} (hr : ∀ n, Good W R K M (ex n)) {more} {T : Ty}
-    (hM : ∀ n go, Body.GoOk (bodySide W R d M cx) K T go → Body.GoOk (bodySide W R d M cx) K T (more n go)) (n : Nat) :
-    Body.GoOk (bodySide W R d M cx) K T (Body.sts T ex (Body.branches (splits how) ex more) n) :=
-  body_ok hW hr (Body.branches_ok (splits_ok hH hW) hr hM) n
+/-- **What `write` writes for statements does what they do, in Python, Ruby and Java.** -/
+theorem write_ok {wr : Wr} {before switch declares ifs given} (hH : HowOk ⟨before, switch, declares, ifs, given, none⟩ W R K M) (hW : W.okTypes = true ∧ cx.w = W) (hr : ∀ n, Good W R K M (ex wr n)) (T : Ty) (n : Nat) :
+    Body.GoOk (bodySide W R declares M cx) K T (write wr ⟨before, switch, declares, ifs, given, none⟩ T n) := by
+  have hg : ∀ n, Good W R K M fun c t e => (ex wr n c t e).map (given t) := fun n _ _ _ _ _ _ _ hs h hw => by
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
+    obtain ⟨v, a, s⟩ := hr n hs hx hw
+    exact ⟨v, hH.given a s, s⟩
+  exact body_ok hW hg (Body.parting_ok hH.before (Body.branches_ok (splits_ok hH hW) hr fun _ _ _ => Body.nothing_ok)) n
 end Leanto.Backend.Dyn.Tree

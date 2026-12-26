@@ -371,7 +371,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
     let text' : Except String (List (List String) × List String) := do
       let some n := fns.lookup f.name | throw f.name
       -- (the tree that the proofs are about, and what the text says of types)
-      let some tree := Dyn.Tree.fn wrText (howText types') 1000 { cx with vars := localsOf typesT cx used fn ts } n fn ts r | throw "leanto has no Python for a part of it"
+      let some tree := Dyn.Tree.fn wrText (howText types') 1000 { cx with free := Dyn.Tree.naming .empty (localsOf typesT cx used fn ts) } n fn ts r | throw "leanto has no Python for a part of it"
       let body := stmts tree.body
       let ps := tree.params.map (·.1)
       let head (n : String) : List String := lines (call s!"def {n}" ((ps.zip ts).map fun (p, t) => s!"{p}: {text data t}") ++ s!" -> {text data r}:")

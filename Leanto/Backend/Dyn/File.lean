@@ -18,36 +18,32 @@ def world (s : Spelling) (words : Table String) (types : Table Data) (fns : Tabl
   ⟨types, Backend.Tree.named s.fields, Backend.Tree.named s.variants, Backend.Tree.named words, fns, sigs⟩
 /-- What is known in the function `f` of the file `u`. -/
 def unit (s : Spelling) (words : Table String) (types : Table Data) (sigs : Table (List Ty × Ty)) (u : Unit') (f : String) : Cx :=
-  { types, sigs, fns := u.fns, field := Backend.Tree.named s.fields, variant := Backend.Tree.named s.variants, word := Backend.Tree.named words, vars := (u.vars.lookup f).getD [], free := fun _ x => x }
-/-- No two variables have one name, and none has a name that means something else. -/
-def varsOk (no : Table Unit) : List (String × String × Ty) → Bool
-  | [] => true
-  | (_, y, _) :: vs => !no.has y && !Names.has (vs.map (·.2.1)) y && varsOk no vs
-theorem varsOk_iff {no} : ∀ {vs}, varsOk no vs = true → (vs.map (·.2.1)).Nodup ∧ ∀ y ∈ vs.map (·.2.1), no.has y = false
-  | [], _ => ⟨.nil, nofun⟩
-  | (x, y, t) :: vs, h => by
-    simp only [varsOk, Bool.and_eq_true, Bool.not_eq_true', Names.has_eq, List.contains_eq_mem, decide_eq_false_iff_not] at h
-    obtain ⟨a, b⟩ := varsOk_iff h.2
-    refine ⟨List.nodup_cons.2 ⟨h.1.2, a⟩, fun z hz => ?_⟩
-    rcases List.mem_cons.1 hz with rfl | hz
-    · simpa using h.1.1
-    · exact b z hz
+  { types, sigs, fns := u.fns, field := Backend.Tree.named s.fields, variant := Backend.Tree.named s.variants, word := Backend.Tree.named words, free := naming u.no ((u.vars.lookup f).getD []) }
+theorem naming_ok {no : Table Unit} {N l x} : naming no N l x ∉ l ∧ no.has (naming no N l x) = false := by
+  have other : ∀ {n}, freeFrom (l ++ no.list.map (·.1)) x n 1 ∉ l ∧ no.has (freeFrom (l ++ no.list.map (·.1)) x n 1) = false := fun {n} => by
+    have h := freeFrom_ok (l ++ no.list.map (·.1)) x n 1
+    rw [List.mem_append, not_or] at h
+    refine ⟨h.1, Bool.eq_false_iff.2 fun hn => h.2 ?_⟩
+    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 hn
+    exact List.mem_map_of_mem (f := (·.1)) (Table.mem ha)
+  unfold naming; dsimp only; split
+  · split
+    · exact other
+    · rename_i h; simpa [Names.has_eq] using h
+  · exact other
 /-- What `taken` has, no variable may be called, in each of the files. -/
 def noneOf (taken : List String) (files : List Unit') : Bool := files.all fun u => taken.all u.no.has
 theorem unit_base [Hold] {s : Spelling} {words types fns sigs} {taken : List String} (h : (world s words types fns sigs).okTypes = true) {u : Unit'} {f}
-    (hn : taken.all u.no.has = true) (hv : varsOk u.no (unit s words types sigs u f).vars = true) : Base ((world s words types fns sigs).names u.fns) (· ∈ taken) (unit s words types sigs u f) where
+    (hn : taken.all u.no.has = true) : Base ((world s words types fns sigs).names u.fns) (· ∈ taken) (unit s words types sigs u f) where
   w := rfl
   ok := h
-  fit := by
-    obtain ⟨h1, h2⟩ := varsOk_iff hv
-    refine ⟨fun x x' y t t' a b => ?_, fun x y t a hy => ?_⟩
-    · exact congrArg (·.1) (nodup_inj h1 (lookup_mem a) (lookup_mem b) rfl)
-    · have := h2 y (List.mem_map_of_mem (f := (·.2.1)) (lookup_mem a)); rw [List.all_eq_true.1 hn y hy] at this; cases this
+  free _ _ := ⟨naming_ok.1, fun h => Bool.eq_false_iff.1 naming_ok.2 (List.all_eq_true.1 hn _ h)⟩
+  vars := rfl
   unset := rfl
   facts := rfl
   nots := rfl
 theorem unit_bases [Hold] {s : Spelling} {words types fns sigs} {taken : List String} (h : (world s words types fns sigs).okTypes = true) {files} (hn : noneOf taken files = true) (u : Unit') (hu : u ∈ files) (f : String) :
-    varsOk u.no (unit s words types sigs u f).vars = true → Base ((world s words types fns sigs).names u.fns) (· ∈ taken) (unit s words types sigs u f) := unit_base h (List.all_eq_true.1 hn u hu)
+    Base ((world s words types fns sigs).names u.fns) (· ∈ taken) (unit s words types sigs u f) := unit_base h (List.all_eq_true.1 hn u hu)
 theorem unit_sigs {s : Spelling} {words types fns sigs} (u : Unit') (f : String) : (unit s words types sigs u f).sigs = (world s words types fns sigs).sigs := rfl
 
 /-- `find?`, by the names' numbers (Leanto/Core/Names.lean). -/
@@ -63,7 +59,7 @@ def fnAgrees (wr : Wr) (how : How) (bad : X → Ty → S → Bool) (cx : Unit' �
   | some (ts, t) => match fn wr how 1000 c g fn' ts t, entry Fun.name M (u.own.lookup g) g with
     | some tr, some gf =>
       let k := gf.body.length - tr.body.length
-      decide fn'.params.Nodup && varsOk u.no c.vars && decide (gf.params.map (·.1) = tr.params.map (·.1)) && decide (gf.params.map (·.1)).Nodup &&
+      decide fn'.params.Nodup && decide (gf.params.map (·.1) = tr.params.map (·.1)) && decide (gf.params.map (·.1)).Nodup &&
         (gf.body.take k).all (isCheck bad (paramsOf gf ts)) && oneSs (bareS (gf.body.drop k)) tr.body
     | _, _ => false
 
@@ -90,7 +86,7 @@ theorem passes {W : Dyn.W} {M : Module} {bad} {Ok : Dyn.Env → Prop} (hb : BadO
 variable [JHost]
 omit [JHost] in
 theorem file_of {wr : Wr} {how : How} {bad} {C : ToJS.Cfg} {P : Prog} {JP : JProg} {cx : Unit' → String → Cx} {files} {W : Dyn.W} {M : Module} {taken : List String} {Ok : Dyn.Env → Prop}
-    (hB : ∀ u ∈ files, ∀ f, varsOk u.no (cx u f).vars = true → Base (W.names u.fns) (· ∈ taken) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs) (hJ : ToJS.toJS C P = some JP)
+    (hB : ∀ u ∈ files, ∀ f, Base (W.names u.fns) (· ∈ taken) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs) (hJ : ToJS.toJS C P = some JP)
     (hS : (M.fns.map Fun.name).Nodup) (hT : ∀ f ∈ M.fns, f.name ∈ taken) (hb : BadOk W M bad Ok) (hO : ∀ σ, Clear (· ∈ taken) σ → Ok σ)
     (H : ∀ p ∈ P, fnWritten C (fnAgrees wr how bad cx M.fns) files p = true) : File wr how W (· ∈ taken) (files.map (·.fns)) JP M := by
   refine ⟨fun fs hfs f fn' g ts t hf hg hsig => ?_⟩
@@ -100,10 +96,10 @@ theorem file_of {wr : Wr} {how : How} {bad} {C : ToJS.Cfg} {P : Prog} {JP : JPro
   split at h
   · rename_i tr gf h1 h2
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨⟨⟨⟨⟨a, b⟩, d⟩, e⟩, e1⟩, e2⟩ := h
+    obtain ⟨⟨⟨⟨a, d⟩, e⟩, e1⟩, e2⟩ := h
     have hfind := entry_eq hS h2
     have hname : gf.name = g := by simpa using List.find?_some hfind
-    have base := hB u' hu' f b
+    have base := hB u' hu' f
     refine ⟨hname ▸ hT _ (List.mem_of_find?_eq_some hfind), a, _, List.mem_map_of_mem hu', _, base, 1000, tr, gf, _, _, h1, hfind, d, (List.take_append_drop _ _).symm, oneSs_eq e2,
       passes hb e (fun vs => hO _ fun y hy => ?_) e1⟩
     -- no parameter has the name of a function or a class
@@ -111,13 +107,7 @@ theorem file_of {wr : Wr} {how : How} {bad} {C : ToJS.Cfg} {P : Prog} {JP : JPro
     obtain ⟨⟨_, v⟩, hm', rfl⟩ := List.mem_map.1 hm
     have hm := (List.of_mem_zip hm').1
     rw [d] at hm
-    unfold fn at h1
-    obtain ⟨ps, h3, h1⟩ := Option.bind_eq_some_iff.1 h1
-    obtain ⟨_, _, h1⟩ := Option.bind_eq_some_iff.1 h1
-    cases h1
-    simp only [List.map_map, Function.comp_def, List.map_id'] at hm
-    obtain ⟨x, _, t', hx⟩ := (Flow.names_ok h3).2 _ hm
-    exact base.fit.clear _ _ _ hx hy
+    exact fn_names base h1 _ hm hy
   · cases h
 
 /-- From Lean to the language: what `f` gives in the core language, a call of it in the file gives. -/

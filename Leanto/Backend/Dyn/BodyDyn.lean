@@ -1,5 +1,6 @@
 import Leanto.Backend.Flow.Body
-import Leanto.Backend.Dyn.HowProof
+import Leanto.Backend.Dyn.ExprProof
+import Leanto.Backend.Dyn.Stmts
 /-!
 # Python, Ruby and Java as a `Body.Lang`
 
@@ -11,6 +12,21 @@ open Check.Read hiding Lang
 open Leanto.Verification Leanto.Backend.Tree Leanto.Backend.Dyn
 
 variable [Hold] [Dy]
+
+section
+variable {M : Module} {σ : Env}
+omit [Hold] in
+theorem ss_one {s : S} {r} (h : Gives (stmt · M σ s) r) : Gives (stmts · M σ [s]) r := by
+  cases r with
+  | next => exact ss_cons h ss_nil
+  | ret => exact ss_leave h nofun
+  | cont => exact ss_leave h nofun
+omit [Hold] in
+/-- A test that names what it finds is no value. -/
+theorem no_named {q v} (h : Evals M σ q v) : ∀ e ts y, q ≠ .isA e ts (some y) := by
+  rintro e ts y rfl
+  obtain ⟨n, h⟩ := h; have h := h (n + 1) (by omega); simp [eval] at h
+end
 
 /-- The variables `τ` of the language hold what `σ` says; `none`: a variable that has no value yet, of which nothing is said. -/
 structure Has (R : String → Prop) (σ : Flow.Body.Env (Option Val)) (τ : Env) : Prop where
@@ -45,22 +61,8 @@ theorem set_look {z} {v : Option Val} : ∀ {σ : Flow.Body.Env (Option Val)}, (
       · rw [look_cons_ne e', look_cons_ne e', set_look, look_cons_ne (Ne.symm e)]
 
 /-- `declares`: whether a variable that has no value yet is written. -/
-@[reducible] def code (declares : Bool) : Flow.Body.Code where
-  B := List S
-  X := X
-  empty := []
-  letE y x b := .set y x :: b
-  letN y b := if declares then .decl y "" none :: b else b
-  assign y x b := .set y x :: b
-  ret x := [.ret x]
-  cont := [.cont]
-  seq a b := a ++ b
-  tail := false
-  value _ := []
-  letB _ a b := a ++ b
-/-- `declares`: whether a variable that has no value yet is written. -/
 def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang (Option Val) where
-  toCode := code declares
+  toCode := code declares none
   R := R
   unit := none
   hole := none
@@ -95,7 +97,7 @@ def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang (Optio
     let ⟨r, r', a, b, c⟩ := h _ p _ (ht.set hy look_cons_eq fun _ hz => look_cons_ne hz)
     ⟨r, r', ss_cons (st_set hv) a, b, c⟩
   run_letN := by
-    intro σ y b Q _ hy h τ ht
+    intro σ _ y b Q _ hy h τ ht
     have old : ∀ z w, List.lookup z ((y, none) :: σ) = some (some w) → z ≠ y ∧ σ.lookup z = some (some w) := fun z w hz => by
       by_cases e : z = y
       · subst e; rw [look_cons_eq] at hz; cases hz

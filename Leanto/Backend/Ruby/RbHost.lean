@@ -170,7 +170,7 @@ abbrev holds (W : Dyn.W) : Holds Val := Dyn.Tree.holds W
 omit [JHost] in
 theorem text_ok [J0 : JHost] [O : Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → String → Cx} {files} {W : Dyn.W} {fns : List Fun} {cs : List Cls} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D (holds W) h)
     (hJ : (ToJS.toJS C P).isSome = true) (hW : W.okTypes = true) (hN : (taken fns cs).Nodup) (hD : classesOk W cs = true)
-    (hB : ∀ u ∈ files, ∀ f, varsOk u.no (cx u f).vars = true → Base (W.names u.fns) (· ∈ taken fns cs) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs) (hM : W.fns ∈ files.map (·.fns))
+    (hB : ∀ u ∈ files, ∀ f, Base (W.names u.fns) (· ∈ taken fns cs) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs) (hM : W.fns ∈ files.map (·.fns))
     (H : ∀ p ∈ P, fnWritten C (fnAgrees wr how (badArg W) cx fns) files p = true)
     {f g ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, r)) (hv : Ev P (ps.zip vs) b v) :
     ∀ us, AreHeld C.D (holds W) ts vs us → ∃ u, IsHeld C.D (holds W) r v u ∧ Gives (Dyn.call · ⟨fns, cs, h⟩ g us) u :=

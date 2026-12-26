@@ -1,5 +1,6 @@
 import Leanto.Backend.Dyn.Tree
-import Leanto.Backend.Flow.Stmts
+import Leanto.Backend.File
+import Leanto.Backend.Flow.BodyWrite
 import Leanto.Backend.Flow.Cases
 /-!
 # Statements
@@ -32,13 +33,6 @@ structure How where
 partial def newIn (ss : List S) : List String := ss.flatMap fun
   | .decl x _ _ => [x] | .block b | .loop b => newIn b | .ifS _ a b => newIn a ++ newIn b
   | .switch _ cs d => cs.flatMap (newIn ·.2.2) ++ newIn (d.getD []) | _ => []
-/-- A new variable, with its first value. -/
-def How.first (h : How) (y : String) (t : Ty) (x : X) : S := match h.typed with | none => .set y x | some f => .decl y (f t) (some x)
-def How.type (h : How) (t : Ty) : String := match h.typed with | none => "" | some f => f t
-/-- `a`, whose variables are its own, and then `b`. -/
-def How.seq (h : How) (a b : List S) : List S := match h.typed with
-  | none => a ++ b | some _ => if (newIn a).any (newIn b).contains then .block a :: b else a ++ b
-
 section
 variable (r : Rec) (c : Cx)
 /-- Whether `k` is one of `ns`. -/
@@ -54,30 +48,50 @@ def chain (w : Wr) (k : JE) : List Arm → List S → Option (List S)
   | (ns, b) :: as, d => do some [.ifS (← among r c w k ns) b (← chain w k as d)]
 end
 
-/-- What `r` writes, for the statements of Flow/Stmts.lean: nothing goes before an expression. -/
-def write (r : Rec) : Flow.Write := fun c _ t e => (r c t e).map fun x => (c.taken, [], x)
-def reads (ex : Flow.Write) : Rec := fun c t e => (ex c false t e).map (·.2.2)
-theorem reads_write (r : Rec) : reads (write r) = r := by funext c t e; simp [reads, write, Function.comp_def]
-/-- Blocks have no variables of their own, and a case is written where it is chosen. -/
-def How.flow (h : How) : Flow.How where
-  before := h.before
-  given := h.given
-  first y t x more := some (h.first y t x :: more)
-  decl go c last x y t b := do
-    some ((if h.declares then [.decl y (h.type t) none] else []) ++ (← go { c.forget x with vars := (x, y, t) :: c.vars, unset := x :: c.unset } last b))
-  set y x := [.set y x]
-  seq _ a b := some (h.seq a b)
-  within _ go c last qs b := go (qs.foldl (fun c (v, q) => c.learn v q) c) last b
-  test ex go c la q a a' := do some (c.taken, h.ifs (← reads ex c boolTy q) (← go (c.learn true q) la a) a')
-  switch ex go c last k cs d b := do
-    let la := last && b.isEmpty
-    let dl ← go ((cs.map fun p => (false, JE.eqs k p.1)).foldl (fun c (v, q) => c.learn v q) c) la d
-    let arms ← cs.mapM fun (m, b) => do some ([m], ← go (c.learn true (.eqs k m)) la b)
-    if !decide (cs.map (·.1)).Nodup then none else
-    some ((← h.switch (reads ex) c k (Flow.merge oneSs (arms.filter fun a => !oneSs a.2 dl)) dl) ++ (← go (c.past (.switch k cs d)) last b))
+/-- Code of these languages. `declares`: whether a variable that has no value yet is written; `typed`: see `How`. A block whose variables
+have the names of later ones is one in the text. -/
+@[reducible] def code (declares : Bool) (typed : Option (Ty → String)) : Flow.Body.Code where
+  B := List S
+  X := X
+  empty := []
+  letE t y x b := (match typed with | none => .set y x | some f => .decl y (f t) (some x)) :: b
+  letN t y b := if declares then .decl y (match typed with | none => "" | some f => f t) none :: b else b
+  assign y x b := .set y x :: b
+  ret x := [.ret x]
+  cont := [.cont]
+  seq a b := match typed with
+    | none => a ++ b | some _ => if (newIn a).any (newIn b).contains then .block a :: b else a ++ b
+  tail := false
+  value _ := []
+  letB _ a b := a ++ b
+@[reducible] def How.code (h : How) : Flow.Body.Code := Tree.code h.declares h.typed
 
-/-- A function's body; `c` has the names and the types of all its variables. -/
-abbrev fn (w : Wr) (h : How) : Nat → Cx → String → JFn → List Ty → Ty → Option Fun := Flow.fn (fun n => write (ex w n)) h.flow
+/-- `if q yes else no`, and then `more`. -/
+def branchOf (how : How) (r : Rec) (c : Cx) (q : JE) (yes no : Cx → Option (List S)) (more : List S) : Option (List S) := do
+  let x ← r c boolTy q; let a ← yes (c.learn true q); let b ← no (c.learn false q); some (how.ifs x a b ++ more)
+/-- `if q yes`, which leaves, and otherwise `no`. -/
+def guardOf (how : How) (r : Rec) (c : Cx) (q : JE) (yes no : Cx → Option (List S)) : Option (List S) := do
+  let x ← r c boolTy q; let a ← yes (c.learn true q); let b ← no (c.learn false q); some (how.ifs x a [] ++ b)
+def casesOf (how : How) (r : Rec) (c : Cx) (_ : Body.Tail) (k : JE) (cs : List (String × (Cx → Option (List S)))) (no : Cx → Option (List S)) (more : List S) : Option (List S) := do
+  let d ← no ((cs.map fun p => (false, JE.eqs k p.1)).foldl (fun c (v, q) => c.learn v q) c)
+  let arms ← cs.mapM fun p => do some ([p.1], ← p.2 (c.learn true (.eqs k p.1)))
+  let sw ← how.switch r c k (Flow.merge oneSs (arms.filter fun a => !oneSs a.2 d)) d
+  some (sw ++ more)
+def How.splits (how : How) : Body.Splits String how.code := ⟨branchOf how, guardOf how, casesOf how⟩
+
+/-- The body of a function that gives a `T`, or some statements of it. -/
+def write (w : Wr) (h : How) (T : Ty) (n : Nat) : Body.GoOf String h.code :=
+  -- (a test isn't given to a variable, or to the caller)
+  Body.sts T (fun n c t e => (ex w n c t e).map (h.given t)) (Body.parting h.before (Body.branches h.splits (ex w) Body.nothing)) n
+/-- A function of type `ts → r`. -/
+def fn (w : Wr) (h : How) (fuel : Nat) (c : Cx) (name : String) (f : JFn) (ts : List Ty) (r : Ty) : Option Fun :=
+  (Body.fnBody (write w h r fuel) c f ts).map fun (ps, b) => ⟨name, ps.map (·, ""), if f.loop then [.loop b] else b⟩
+/-- The name in `N` of a variable, or, if that is in use, one that isn't; none is in `no`. -/
+def naming (no : Table Unit) (N : List (String × String × Ty)) (l : List String) (x : String) : String :=
+  let other (_ : Unit) := freeFrom (l ++ no.list.map (·.1)) x (l.length + no.list.length + 1) 1
+  match Names.look x N with
+  | some (y, _) => if Names.has l y || no.has y then other () else y
+  | none => other ()
 
 /-- The variables of a function that its text declares, in order, and their types. (No part of the proofs.) -/
 partial def scan (h : How) (D : List (String × Data)) (c : Cx) (ss : List JS) : List (String × Ty) :=

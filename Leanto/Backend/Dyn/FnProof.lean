@@ -1,4 +1,5 @@
-import Leanto.Backend.Dyn.HowProof
+import Leanto.Backend.Dyn.BodyIf
+import Leanto.Backend.Flow.BodyFn
 /-!
 # Functions, and all of a file's
 
@@ -49,42 +50,92 @@ theorem bare_same {n σ ss} : stmts n M σ (bareS ss) = stmts n M σ ss := (bare
 end
 
 variable [Verification.Lang] [JHost] [Hold]
-/-- What is so of the names of a function's variables. -/
-structure Fit (R : String → Prop) (N : Flow.Names) : Prop where
-  apart : ∀ x x' y t t', N.lookup x = some (y, t) → N.lookup x' = some (y, t') → x = x'
-  clear : ∀ x y t, N.lookup x = some (y, t) → ¬ R y
-/-- What a function is written with: `c` has the names and the types of all its variables. -/
+/-- What a function is written with, before its first name. -/
 structure Base (W : Dyn.W) (R : String → Prop) (c : Cx) : Prop where
   w : c.w = W
   ok : W.okTypes = true
-  fit : Fit R c.vars
+  free : ∀ l x, c.free l x ∉ l ∧ ¬ R (c.free l x)
+  vars : c.vars = []
   unset : c.unset = []
   facts : c.facts = []
   nots : c.nots = []
 
-variable [Dy] {wr : Wr} {how : How} {W : W} {R : String → Prop} {K : Calls} {M : Module} {c : Cx}
+variable [Dy] {wr : Wr} {how : How} {W : W} {R : String → Prop} {K : Calls} {M : Module} {c cx : Cx} {d : Bool}
 
-/-- What the shared proof is about, where a function is written with `c`. -/
-abbrev Base.here (h : Base W R c) (M : Module) : Flow.Side Val := side W R M (Flow.Cx.fixed c) ⟨h.ok, h.w⟩
 omit [Verification.Lang] [JHost] in
-theorem Base.flow (h : Base W R c) : Flow.Base (h.here M) c := ⟨rfl, ⟨h.fit.apart, h.fit.clear⟩, nofun, h.unset, h.facts, h.nots⟩
-omit [Verification.Lang] [JHost] in
-theorem sames {cx hW} : ∀ {ts ws vs}, SameL W ts ws vs → Flow.Sames (side W R M cx hW) ts ws vs
+theorem sames : ∀ {ts ws vs}, SameL W ts ws vs → Body.Sames (bodySide W R d M cx) ts ws (vs.map some)
   | [], _, _, h => by cases h; exact .nil
-  | _ :: _, _, _, h => by cases h with | cons a b => exact .cons a (sames b)
+  | _ :: _, _, _, h => by cases h with | cons a b => exact .cons ⟨_, rfl, a⟩ (sames b)
 omit [Verification.Lang] [JHost] in
-theorem loops {cx hW} : Flow.Loops (side W R M cx hW) fun σ b v => Gives (loop · M σ b) v where
-  done := fun ⟨n, h⟩ => once_gives (n := n + 1) (fun n => (up n).lp _ _) (by have h := h n (Nat.le_refl _); dsimp only at h; rw [loop, h]; rfl)
-  again := fun {σ σ1 b r c A ρ} ⟨n, h⟩ hr hc hg => by
-    refine ⟨σ1, ⟨fun _ _ => rfl, hc, hg⟩, fun v ⟨m, h'⟩ => ?_⟩
-    have h := h (max n m) (by omega); have h' := h' (max n m) (by omega); dsimp only at h h'
+theorem loops : Body.Loops (bodySide W R d M cx) fun σ b P => ∀ τ, Has R σ τ → ∃ v, Gives (loop · M τ b) v ∧ P (some v) where
+  done := fun {σ} {b : List S} {P} h τ ht => by
+    obtain ⟨r, _, ⟨n, g⟩, l, v, rfl, p⟩ := h τ ht
+    cases l with | @ret v =>
+    exact ⟨v, once_gives (n := n + 1) (fun n => (up n).lp _ _) (by have g := g n (Nat.le_refl _); dsimp only at g; rw [loop, g]), p⟩
+  again := fun {σ} {b : List S} {P} h τ ht => by
+    obtain ⟨r, r', ⟨n, g⟩, l, σ1, hr, q⟩ := h τ ht
+    have : ∃ τ1, (r = .next τ1 ∨ r = .cont τ1) ∧ Has R σ1 τ1 := by
+      rcases hr with rfl | rfl
+      · cases l with | cont h => exact ⟨_, .inr rfl, h⟩
+      · cases l with | next h => exact ⟨_, .inl rfl, h⟩
+    obtain ⟨τ1, hr, h1⟩ := this
+    obtain ⟨v, ⟨m, g'⟩, p⟩ := q σ1 (.inl rfl) τ1 h1
+    refine ⟨v, ?_, p⟩
+    have g := g (max n m) (by omega); have g' := g' (max n m) (by omega); dsimp only at g g'
     refine once_gives (n := max n m + 1) (fun n => (up n).lp _ _) ?_
-    rw [loop, h]; rcases hr with rfl | rfl <;> exact h'
-  run := fun a => ss_one ((Gives.map (k := Ctl.ret) a).succ fun _ => by rw [stmt])
+    rw [loop, g]; rcases hr with rfl | rfl <;> exact g'
+omit [Dy] [Verification.Lang] [JHost] [Hold] in
+/-- The names of a function's parameters have what it was given. -/
+theorem at_zip : ∀ {ps : List String} {vs : List Val}, ps.Nodup → ∀ {p v}, (p, v) ∈ ps.zip vs → (ps.zip vs).lookup p = some v
+  | q :: ps, u :: vs, hn, p, v, h => by
+    simp only [List.nodup_cons] at hn
+    simp only [List.zip_cons_cons] at h ⊢
+    rcases List.mem_cons.1 h with e | h'
+    · cases e; exact look_cons_eq
+    · rw [look_cons_ne (by rintro rfl; exact hn.1 (List.of_mem_zip h').1)]; exact at_zip hn.2 h'
+omit [Dy] [Verification.Lang] [JHost] [Hold] in
+/-- What the parameters have, told with the last first. -/
+theorem has_params {ps : List String} (hn : ps.Nodup) (hR : ∀ y ∈ ps, ¬ R y) {vs : List Val} : Has R (ps.zip (vs.map some)).reverse (ps.zip vs) where
+  vals y v h := by
+    have hm := List.mem_reverse.1 (lookup_mem h)
+    rw [List.zip_map_right] at hm
+    obtain ⟨⟨a, b⟩, hm, e⟩ := List.mem_map.1 hm
+    cases e; exact at_zip hn hm
+  clear y hy := look_none fun h => by
+    obtain ⟨⟨a, b⟩, hm, rfl⟩ := List.mem_map.1 h
+    exact hR _ (List.of_mem_zip hm).1 hy
+omit [Dy] [Verification.Lang] [JHost] [Hold] in
+theorem params_names : ∀ {l : List (String × Ty)} {c : Cx}, (∀ l x, ¬ R (c.free l x)) → ∀ y ∈ (Body.params c l).2, ¬ R y
+  | [], _, _, _, h => by cases h
+  | (x, t) :: l, c, hf, y, h => by
+    rcases List.mem_cons.1 h with rfl | h
+    · exact hf _ _
+    · exact params_names (c := (c.declare x t).1) hf y h
+omit [Dy] [Verification.Lang] [JHost] [Hold] in
+theorem fn_names (hB : Base W R c) {n name f ts r g} (h : fn wr how n c name f ts r = some g) : ∀ y ∈ g.params.map (·.1), ¬ R y := by
+  obtain ⟨⟨ps, b⟩, hb, rfl⟩ := Option.map_eq_some_iff.1 h
+  simp only [Body.fnBody, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq, Prod.mk.injEq] at hb
+  obtain ⟨_, _, rfl, _⟩ := hb
+  simpa [Function.comp_def] using params_names fun l x => (hB.free l x).2
 /-- A function, where its calls and those of its callbacks do what they should. -/
 theorem fn_ok (L : Laws wr W R K M) (hH : HowOk how W R K M) (hB : Base W R c) {n name f ts r g} (h : fn wr how n c name f ts r = some g) (hn : f.params.Nodup) {ws vs w} (hv : SameL W ts ws vs)
-    (hr : DRuns K f ws w) : g.params.length = vs.length ∧ ∃ v, Gives (stmts · M ((g.params.map (·.1)).zip vs) g.body) (.ret v) ∧ Same W r w v :=
-  (Flow.fn_ok loops (fun n => write_ok (ex_does L n)) (fun n => ⟨_, ex_does L n, rfl⟩) (flow_ok hH (hB.flow (M := M)).fit) hB.flow h hn (sames hv) hr).imp id fun h => h _ (.refl _)
+    (hr : DRuns K f ws w) : g.params.length = vs.length ∧ ∃ v, Gives (stmts · M ((g.params.map (·.1)).zip vs) g.body) (.ret v) ∧ Same W r w v := by
+  have ht := hH.typed
+  obtain ⟨before, sw, declares, ifs, given, typed⟩ := how
+  dsimp only at ht; subst ht
+  have hG := write_ok (cx := c) hH ⟨hB.ok, hB.w⟩ (ex_does L) r n
+  obtain ⟨⟨ps, b⟩, hb, rfl⟩ := Option.map_eq_some_iff.1 h
+  have hB' : Body.Base (bodySide W R declares M c) c := ⟨hB.w, fun l x => ⟨(hB.free l x).1, fun _ => (hB.free l x).2⟩, trivial, hB.vars, ⟨hB.unset, hB.facts, hB.nots⟩⟩
+  obtain ⟨h1, h2, h3, h4⟩ := Body.fn_ok loops hG (fun _ => rfl) hB' hb hn (sames hv) hr
+  have e : (ps.map fun y => (y, "")).map (·.1) = ps := by simp [Function.comp_def]
+  refine ⟨by simpa using h1, ?_⟩
+  dsimp only; rw [e]
+  split at h4 <;> rename_i hlp <;> simp only [hlp, ite_true, Bool.false_eq_true, ite_false]
+  · obtain ⟨v, a, _, e, s⟩ := h4 _ (has_params h2 h3); cases e
+    exact ⟨v, ss_one ((Gives.map (k := Ctl.ret) a).succ fun _ => by rw [stmt]), s⟩
+  · obtain ⟨r, r', a, l, v, hr, u, rfl, s⟩ := h4 _ (has_params h2 h3)
+    rcases hr with rfl | ⟨_, rfl⟩ <;> cases l
+    exact ⟨u, a, s⟩
 
 /-! ## Files -/
 
@@ -176,15 +227,6 @@ theorem make_ok {M : Module} {t : String} {c : Cls} {vs us : List Val} (hc : M.c
   have hn := hn i (by omega); have hm := hm i (by omega); dsimp only at hn hm ⊢
   rw [make, hc, Option.bind_some, ite_eq_right (by simp [hl]), hn, Option.bind_some]
   dsimp only; rw [hm]
-omit [Dy] in
-/-- The names of a function's parameters have what it was given. -/
-theorem at_zip : ∀ {ps : List String} {vs : List Val}, ps.Nodup → ∀ {p v}, (p, v) ∈ ps.zip vs → (ps.zip vs).lookup p = some v
-  | q :: ps, u :: vs, hn, p, v, h => by
-    simp only [List.nodup_cons] at hn
-    simp only [List.zip_cons_cons] at h ⊢
-    rcases List.mem_cons.1 h with e | h'
-    · cases e; exact look_cons_eq
-    · rw [look_cons_ne (by rintro rfl; exact hn.1 (List.of_mem_zip h').1)]; exact at_zip hn.2 h'
 /-- Parameters under their own names give what they were given. -/
 theorem ids_give {M : Module} {σ : Dyn.Env} : ∀ {ps : List String} {vs : List Val}, ps.length = vs.length → (∀ p v, (p, v) ∈ ps.zip vs → σ.lookup p = some v ∧ held v = some v) → EvalsL M σ (ps.map X.id) vs
   | [], [], _, _ => evl_nil

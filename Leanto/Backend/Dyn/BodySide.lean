@@ -16,6 +16,8 @@ def bodySide (W : W) (R : String → Prop) (declares : Bool) (M : Module) (cx : 
   cx := cx
   Of (c : Cx) := c.w = W
   of h := (congrArg Cx.w h).trans
+  Keep _ := True
+  keep _ _ := trivial
   Named _ _ _ _ _ := True
   called _ := []
   named _ _ := trivial

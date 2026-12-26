@@ -41,7 +41,7 @@ theorem At.into (hA : At L S c0 ρ0 σ0 c ρ σ γ) (h : At L [] c ρ σ c1 ρ �
   have same : ∀ y ∈ c.taken, σ1.lookup y = σ.lookup y := fun y hy => h.since.same' y hy nofun
   obtain ⟨E0, e0, f0⟩ := hA.since.ext'
   obtain ⟨E1, e1, f1⟩ := h.since.ext'
-  refine ⟨h.ghost, ⟨hA.since.ext, hA.since.once, hA.since.same, ⟨E1 ++ E0, by rw [e1, e0, List.append_assoc], fun y hy => ?_⟩, fun y hy hn => ?_, fun x y t w' a b d => ?_⟩, hA.under.trans h.under, hA.used⟩
+  refine ⟨h.ghost, ⟨hA.since.ext, hA.since.once, hA.since.same, ⟨E1 ++ E0, by rw [e1, e0, List.append_assoc], fun y hy => ?_⟩, fun y hy hn => ?_, fun x y t w' a b d => ?_, h.since.clear⟩, hA.under.trans h.under, hA.used⟩
   · exact (List.mem_append.1 hy).elim (fun h h' => f1 y h (hA.under.taken y h')) (f0 y)
   · rw [same y (hA.under.taken y hy)]; exact hA.since.same' y hy hn
   · obtain ⟨v, e, s⟩ := hA.since.vals x y t w' a b d
@@ -139,5 +139,24 @@ theorem branches_ok {G : Rec L → Prop} (hw : SplitsOk L K G w) {ex : Nat → R
       cases sel with | ifS hq => exact stIf_ok hw (hr n) hG hA hk hS hkn h hf hq d1 d2 E
     · obtain ⟨bd, o', sel, d1, d2⟩ := sel_ok rfl hd
       cases sel with | switch hq => exact stSwitch_ok hw (hr n) hG hA hk hS hkn h hf hq d1 d2 E
+    · exact (hM n go hG).does hA hk hS hkn h hf hd E
+
+/-- What `before` gives does what the statements do that it was given. -/
+structure BeforeOk (L : Side V β) (K : Calls) (before : Cx β → List JS → Option (List JS)) : Prop where
+  nil : ∀ c, before c [] = none
+  sets : ∀ {c ss ss'}, before c ss = some ss' → sets ss' = sets ss
+  does : ∀ {T S c0 ρ0 σ0 c ρ σ γ last k Q o ss ss'}, before c ss = some ss' → At L S c0 ρ0 σ0 c ρ σ γ → DSs K ρ ss o → Ends L T S c0 ρ0 σ0 c last ss k Q o →
+    ∃ o', DSs K ρ ss' o' ∧ Ends L T S c0 ρ0 σ0 c last ss' k Q o'
+theorem parting_ok {before : Cx β → List JS → Option (List JS)} (hb : BeforeOk L K before) {more : Nat → Go L → Go L} (hM : ∀ n go, GoOk L K T go → GoOk L K T (more n go)) (n : Nat) (go : Go L) (hG : GoOk L K T go) :
+    GoOk L K T (parting before more n go) := by
+  refine ⟨fun h => ?_, fun hk h => ?_, fun hA hk hS hkn h hf hd E => ?_⟩ <;> unfold parting at h
+  · rw [hb.nil] at h; exact (hM n go hG).nil h
+  · split at h
+    · exact hG.normal hk h
+    · exact (hM n go hG).normal hk h
+  · split at h
+    · rename_i hs
+      obtain ⟨o', a, b⟩ := hb.does hs hA hd E
+      exact hG.does hA hk (by rw [hb.sets hs]; exact hS) hkn h hf a b
     · exact (hM n go hG).does hA hk hS hkn h hf hd E
 end Leanto.Backend.Body

@@ -194,8 +194,7 @@ theorem At.pending (hA : At L S c0 ρ0 σ0 c ρ σ γ) (hx : c.vars.lookup x = n
   have un : ∀ z, (x :: (c.declare x t).1.unset).contains z = true ↔ z = x ∨ c.unset.contains z = true := fun z => by
     by_cases h : z = x <;> simp [Cx.declare, Cx.forget, h]
   refine ⟨⟨?_, fun y hy => ?_⟩, hA.since, hA.under.trans ?_, hA.used⟩
-  · refine { hs with w := L.of (c := c) rfl hs.w, reserved := ?_, used := ?_, only := ?_, vars := ?_, facts := ?_, named := ?_, still := ?_, nots := ?_ }
-    · exact fun y hy => ⟨.tail _ (hs.reserved y hy).1, (hs.reserved y hy).2⟩
+  · refine { hs with w := L.of (c := c) rfl hs.w, keeps := L.keep (fun _ h => .tail _ h) hs.keeps, used := ?_, only := ?_, vars := ?_, facts := ?_, named := ?_, still := ?_, nots := ?_ }
     · exact fun a b d h => .tail _ (hs.used a b d h)
     · intro z hz
       have := hs.only z hz

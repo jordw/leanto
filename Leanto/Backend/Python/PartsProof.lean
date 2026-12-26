@@ -1,5 +1,6 @@
 import Leanto.Backend.Python.PyParts
-import Leanto.Backend.Flow.StmtProof
+import Leanto.Backend.Flow.BodyBranch
+import Leanto.Backend.Flow.Learn
 /-!
 # Naming a part changes nothing
 
@@ -390,26 +391,70 @@ theorem root_key : ∀ {p : JE} {v k}, rootOf p = some v → key p = some k → 
     cases q with | nil => cases this | cons => rw [List.getLast?_cons_cons]; exact this
 
 section
-open Leanto.Backend.Flow
+open Leanto.Backend.Body (Side Since At State Ends Ended BeforeOk)
+variable {V β : Type} {L : Side V β}
 omit [Verification.Lang] [JHost] in
-theorem after_less {V} {L : Side V} {c S G σ σ'} (hn : n ∉ ρ.map (·.1)) (hv : c.vars.lookup n = none) (h : After L c S G ρ σ ρ1' σ') (hi : Ins n w ρ.length ρ1 ρ1') : After L c S G ρ σ ρ1 σ' := by
-  obtain ⟨A, B, e1, e2, hl⟩ := hi.split
+/-- A path that has a value has it with `n` there as well. -/
+theorem path_more (hi : Ins n w m ρ1 ρ1') (hn : ρ1.lookup n = none) {p u} (h : look ρ1 p = some u) : look ρ1' p = some u := by
+  by_cases e : p.getLast? = some n
+  · obtain ⟨x, e', hx⟩ := Flow.root_in h
+    rw [e] at e'; cases e'
+    exact absurd hx fun hx => by have := in_vnames.1 hx; rw [hn] at this; cases this
+  · rw [← h]; exact look_root (x := n) (fun z hz => hi.look hz) e
+omit [Verification.Lang] [JHost] in
+/-- What has changed, told without `n`. -/
+theorem since_less {S c0 ρ0 σ0 σ} (hl : ρ0.length ≤ ρ.length) (hn : n ∉ ρ0.map (·.1)) (hi : Ins n w ρ.length ρ1 ρ1') (hv : c0.vars.lookup n = none)
+    (h : Since L S c0 ρ0 σ0 ρ1' σ) : Since L S c0 ρ0 σ0 ρ1 σ := by
+  obtain ⟨A, B, e1, e2, hb⟩ := hi.split
   obtain ⟨E, e⟩ := h.ext
-  have eB : B.map (·.1) = ρ.map (·.1) := by
-    have := e; rw [e2, List.map_append, List.map_cons, show A.map (·.1) ++ (n, w).1 :: B.map (·.1) = (A.map (·.1) ++ [n]) ++ B.map (·.1) by simp] at this
-    exact (List.append_inj' this (by simp [hl])).2
-  have ne : ∀ x ∈ ρ.map (·.1), x ≠ n := fun x hx e => hn (e ▸ hx)
+  have eB : ∃ F, B.map (·.1) = F ++ ρ0.map (·.1) := by
+    rw [e2, List.map_append, List.map_cons, show A.map (·.1) ++ (n, w).1 :: B.map (·.1) = (A.map (·.1) ++ [n]) ++ B.map (·.1) by simp] at e
+    rcases List.append_eq_append_iff.1 e with ⟨F, _, a⟩ | ⟨F, _, a⟩
+    · exact ⟨F, a⟩
+    · have := congrArg List.length a; simp only [List.length_append, List.length_map] at this
+      obtain rfl : F = [] := List.length_eq_zero_iff.1 (by omega)
+      exact ⟨[], by simpa using a.symm⟩
+  obtain ⟨F, eB⟩ := eB
+  have ne : ∀ x ∈ ρ0.map (·.1), x ≠ n := fun x hx e => hn (e ▸ hx)
   refine { h with
-    ext := ⟨A.map (·.1), by rw [e1, List.map_append, eB]⟩, once := ?_, same := fun x hx hs => by rw [← hi.look (ne x hx)]; exact h.same x hx hs
+    ext := ⟨A.map (·.1) ++ F, by rw [e1, List.map_append, eB, List.append_assoc]⟩, once := ?_, same := fun x hx hs => by rw [← hi.look (ne x hx)]; exact h.same x hx hs
     vals := fun x y t w a b d => h.vals x y t w a b (by rw [hi.look (by rintro rfl; rw [hv] at a; cases a)]; exact d) }
   have := h.once
   rw [e2] at this; rw [e1]
   exact this.sublist (List.Sublist.map _ ((List.Sublist.refl A).append (List.sublist_cons_self _ _)))
+theorem at_less {S c0 ρ0 σ0 c1 σ γ} (hl : ρ0.length ≤ ρ.length) (hn : n ∉ ρ0.map (·.1)) (hi : Ins n w ρ.length ρ1 ρ1') (hv : c0.vars.lookup n = none) (hn1 : ρ1.lookup n = none)
+    (h : At L S c0 ρ0 σ0 c1 ρ1' σ γ) : At L S c0 ρ0 σ0 c1 ρ1 σ γ := by
+  have s := since_less hl hn hi hv h.since
+  have hs := h.state
+  refine ⟨⟨{ hs with
+    once := s.once, only := fun x hx => ?_, vars := fun x y t w a b d => ?_
+    facts := fun p t k ns a w v d b => hs.facts p t k ns a w v d (path_more hi hn1 b)
+    named := fun p t k ns a w d b => hs.named p t k ns a w d (path_more hi hn1 b)
+    nots := fun p t k a w v d b => hs.nots p t k a w v d (path_more hi hn1 b) }, h.ghost.clear⟩, s, h.under, h.used⟩
+  · have hx' : x ≠ n := fun e => by subst e; have := in_vnames.1 hx; rw [hn1] at this; cases this
+    exact hs.only x (in_vnames.2 (by rw [hi.look hx']; exact in_vnames.1 hx))
+  · exact hs.vars x y t w a b (hi.more hn1 x w d)
+omit [Verification.Lang] [JHost] in
+theorem parted_is {f : JE → Option Ty} {vars ss ss'} (h : parted f vars ss = some ss') : ∃ n t p k v s rest, ss = s :: rest ∧ ss' = .const n t p :: (renameS k n v (s :: rest)).1 := by
+  cases ss with
+  | nil => cases h
+  | cons s rest =>
+    simp only [parted, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨p, _, v, _, k, _, t, _, h⟩ := h
+    split at h
+    · cases h
+    · cases h; exact ⟨_, _, _, _, _, _, _, rfl, rfl⟩
 /-- **What `parted` gives does what the statements do that it was given.** -/
-theorem parted_ok {V} {L : Side V} {N} : BeforeOk L N K (fun c ss => parted (ty c) (c.vars.map (·.1) ++ c.unset) ss) where
+theorem parted_ok {ty : Tree.Cx β → JE → Option Ty} : BeforeOk L K (fun c ss => parted (ty c) (c.vars.map (·.1) ++ c.unset) ss) where
   nil _ := rfl
-  ok := by
-    intro c ss ss' ρ σ o h hs hd
+  sets := by
+    intro c ss ss' h
+    obtain ⟨n, t, p, k, v, s, rest, rfl, rfl⟩ := parted_is h
+    simp only [sets, sets1, List.nil_append, (rename_sets (k := k) (n := n) (v := v) (s :: rest)).1]
+  does := by
+    intro T S c0 ρ0 σ0 c ρ σ γ last _ Q o ss ss' h hA hd E
+    have hs := hA.state
+
     cases ss with
     | nil => cases h
     | cons s rest =>
@@ -434,21 +479,25 @@ theorem parted_ok {V} {L : Side V} {N} : BeforeOk L N K (fun c ss => parted (ty 
           cases hsel with | switch hq => cases hq with | mem hq => simp only [List.mem_singleton] at hm; subst hm; exact ⟨_, hq⟩
         · cases hm
       obtain ⟨w, hw⟩ := hw
-      obtain ⟨o', a, b, _, _⟩ := rename_ss (n := n) (w := w) (m := ρ.length) (root_key hv hk) hd (.here rfl) (look_none hnρ) ⟨n2, n3⟩ (key_look hw hk).2
+      obtain ⟨o', a, b, hno', _⟩ := rename_ss (n := n) (w := w) (m := ρ.length) (root_key hv hk) hd (.here rfl) (look_none hnρ) ⟨n2, n3⟩ (key_look hw hk).2
       refine ⟨o', .const hw a, ?_⟩
-      obtain ⟨g1, g2⟩ := rename_sets (k := k) (n := n) (v := v) (s :: rest)
-      have eS : sets (JS.const n t p :: (renameS k n v (s :: rest)).1) = sets (s :: rest) := by simp only [sets, sets1, List.nil_append, g1]
       have eG : ∀ x, giving x (JS.const n t p :: (renameS k n v (s :: rest)).1) = giving x (s :: rest) := by
         intro x
         have : ∃ s' r', (renameS k n v (s :: rest)).1 = s' :: r' := by rw [renameS_cons]; split <;> exact ⟨_, _, rfl⟩
         obtain ⟨s', r', e⟩ := this
-        rw [← g2 x, e]; simp [giving, sets1]
-      intro T last r h
-      rw [eS, show (fun x => giving x (JS.const n t p :: (renameS k n v (s :: rest)).1)) = fun x => giving x (s :: rest) from funext eG] at h
-      cases h with
-      | ret h => cases b; exact .ret h
-      | next h => cases b with | next b => exact .next (after_less hnρ hv0 h b)
-      | cont h => cases b with | cont b => exact .cont (after_less hnρ hv0 h b)
-      | last e h => cases b with | cont b => exact .last e (after_less hnρ hv0 h b)
+        rw [← (rename_sets (k := k) (n := n) (v := v) (s :: rest)).2 x, e]; simp [giving, sets1]
+      have hl : ρ0.length ≤ ρ.length := by obtain ⟨E, e⟩ := hA.since.ext; have := congrArg List.length e; simp at this; omega
+      have hn0 : n ∉ ρ0.map (·.1) := fun h => hnρ (hA.since.vars_mem h)
+      have hc0 : c0.vars.lookup n = none := by
+        cases e : c0.vars.lookup n with
+        | none => rfl
+        | some q => rw [hA.under.vars _ _ e] at hv0; cases hv0
+      cases b with
+      | ret => exact E
+      | cont hi => exact fun σ1 h1 => E σ1 (since_less hl hn0 hi hc0 h1)
+      | next hi =>
+        refine ⟨fun c1 b1 σ1 γ1 h1 hB hf he => E.1 c1 b1 σ1 γ1 h1 (at_less hl hn0 hi hc0 hno' hB) hf ⟨he.under, fun z hz => he.gave z ((eG z).trans hz), fun x t ht => (eG x).symm.trans (he.still x t ht)⟩, ?_⟩
+        exact fun x t v w σ1 h1 h2 h3 h4 _ => E.2 x t v w σ1 h1 (fun u hu => h2 u (hi.more hno' x u hu)) h3 (since_less hl hn0 hi hc0 h4) (by simp)
+
 end
 end Leanto.Backend.Python.Parts

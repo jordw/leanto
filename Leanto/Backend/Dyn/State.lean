@@ -1,6 +1,6 @@
 import Leanto.Backend.Dyn.Tree
 import Leanto.Backend.Dyn.Gives
-import Leanto.Backend.Flow.Scope
+import Leanto.Backend.Flow.Learn
 /-!
 # What is known where an expression is
 

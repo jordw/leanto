@@ -42,65 +42,6 @@ theorem ghost_rel : Rel (names γ) (γ ++ σ) σ := by
     simp only [Bool.not_eq_true', Bool.not_eq_false]; exact List.contains_iff_mem.2 (List.mem_map_of_mem hp)
   simp only [Rel, keep, List.filter_append] at hk ⊢; rw [hk]; rfl
 
-/-- `x`, which wasn't declared in Rust, is now, as `y`; it has its value, or is unset. -/
-theorem state_declare {τ : Model.Env} (hs : State W c ρ τ) (hx : c.vars.lookup x = none) (hl : ∀ z, z ≠ x → ρ'.lookup z = ρ.lookup z)
-    (hn : (ρ'.map (·.1)).Nodup) {U : List String} (hU : ∀ z, z ≠ x → c.unset.contains z = true → U.contains z = true)
-    (hv : U.contains x = false → ∀ w, ρ'.lookup x = some w → Same W t w v) (hU' : ∀ z, z ≠ x → U.contains z = true → c.unset.contains z = true) :
-    State W { (c.declare x t).1 with unset := U } ρ' (((c.declare x t).2, v) :: τ) := by
-  have hy : c.free c.taken x ∉ c.taken := hs.free _ _
-  have old : ∀ z ∈ c.taken, List.lookup z ((c.free c.taken x, v) :: τ) = τ.lookup z := fun z hz => look_cons_ne fun e => hy (e ▸ hz)
-  have vs : ∀ x' p, List.lookup x' ((x, c.free c.taken x, t) :: c.vars) = some p → (x' = x ∧ p = (c.free c.taken x, t)) ∨ (x' ≠ x ∧ c.vars.lookup x' = some p) := by
-    intro x' p h; by_cases e : x' = x
-    · subst e; rw [look_cons_eq] at h; cases h; exact .inl ⟨rfl, rfl⟩
-    · rw [look_cons_ne e] at h; exact .inr ⟨e, h⟩
-  have root : ∀ {p : List String}, (p.getLast? != some x) = true → look ρ' p = look ρ p := fun h => look_root hl (by simpa using h)
-  refine ⟨hs.w, hs.ok, hs.free, ?_, ?_, ?_, hn, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro z hz; have := hs.reserved z hz; exact ⟨.tail _ this.1, by show List.lookup z ((c.free c.taken x, v) :: τ) = none; rw [old z this.1]; exact this.2⟩
-  · intro x' y t' h
-    rcases vs _ _ h with ⟨_, e⟩ | ⟨_, h⟩
-    · cases e; show (List.lookup _ ((c.free c.taken x, v) :: τ)).isSome; rw [look_cons_eq]; rfl
-    · show (List.lookup y ((c.free c.taken x, v) :: τ)).isSome; rw [old y (hs.used _ _ _ h)]; exact hs.bound _ _ _ h
-  · intro x' y t' h
-    rcases vs _ _ h with ⟨_, e⟩ | ⟨_, h⟩
-    · cases e; exact .head _
-    · exact .tail _ (hs.used _ _ _ h)
-  · intro z hz
-    by_cases e : z = x
-    · subst e; show ((List.lookup z ((z, _) :: c.vars)).isSome || _) = true; rw [look_cons_eq]; rfl
-    · have h1 := hs.only z (in_vnames.2 (by rw [← hl z e]; exact in_vnames.1 hz))
-      show ((List.lookup z ((x, _) :: c.vars)).isSome || U.contains z) = true
-      rw [look_cons_ne e]; unfold Cx.has at h1
-      rcases Bool.or_eq_true_iff.1 h1 with h | h
-      · rw [h]; rfl
-      · rw [hU z e h, Bool.or_true]
-  · intro a b y s s' h h'
-    rcases vs _ _ h with ⟨e1, e⟩ | ⟨_, h⟩ <;> rcases vs _ _ h' with ⟨e2, e'⟩ | ⟨_, h'⟩
-    · rw [e1, e2]
-    · cases e; exact absurd (hs.used _ _ _ h') hy
-    · cases e'; exact absurd (hs.used _ _ _ h) hy
-    · exact hs.apart _ _ _ _ _ h h'
-  · intro x' y t' w h hu hw
-    rcases vs _ _ h with ⟨rfl, e⟩ | ⟨e, h⟩
-    · cases e; exact ⟨v, look_cons_eq, hv hu w hw⟩
-    · obtain ⟨v', a, b⟩ := hs.vars x' y t' w h (by cases hc : c.unset.contains x' with | false => rfl | true => rw [hU _ e hc] at hu; cases hu) (by rw [← hl _ e]; exact hw)
-      exact ⟨v', (old y (hs.used _ _ _ h)).trans a, b⟩
-  · intro p t' k ns hm w v' d h1 h2 h3
-    have hm := List.mem_filter.1 hm
-    exact hs.facts p t' k ns hm.1 w v' d (by rw [← root hm.2]; exact h1) h2 h3
-  · intro p t' k ns hm w d h1 h2
-    have hm := List.mem_filter.1 hm
-    exact (hs.named p t' k ns hm.1 w d (by rw [← root hm.2]; exact h1) h2).congr fun f y hy => old y (hs.still _ _ _ _ hm.1 f y (lookup_mem hy)).1
-  · intro p t' k ns hm f y hy
-    have hm := List.mem_filter.1 hm
-    have := hs.still p t' k ns hm.1 f y hy
-    refine ⟨.tail _ this.1, fun x' t2 h => ?_⟩
-    rcases vs _ _ h with ⟨_, e⟩ | ⟨_, h⟩
-    · cases e; exact absurd this.1 (hs.free _ _)
-    · exact this.2 _ _ h
-  · intro p t' k hm w v' d h1 h2 h3
-    have hm := List.mem_filter.1 hm
-    exact hs.nots p t' k hm.1 w v' d (by rw [← root hm.2]; exact h1) h2 h3
-
 /-! ## What has changed since -/
 
 /-- From `ρ0` and `σ0`, where `c0` was known, to `ρ` and `σ`: no variable but those of `S` has a new value. -/

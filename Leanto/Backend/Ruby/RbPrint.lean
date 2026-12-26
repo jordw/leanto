@@ -346,7 +346,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
     let text : Except String (List (List String) × List String) := do
       let some n := fns.lookup f.name | throw f.name
       -- (the tree that the proofs are about)
-      let some tree := Dyn.Tree.fn Tree.wr Tree.how 1000 { cx with vars := localsOf types' cx used fn ts } n fn ts r | throw "leanto has no Ruby for a part of it"
+      let some tree := Dyn.Tree.fn Tree.wr Tree.how 1000 { cx with free := Dyn.Tree.naming .empty (localsOf types' cx used fn ts) } n fn ts r | throw "leanto has no Ruby for a part of it"
       let ps := tree.params.map (·.1)
       let body := stmts (!fn.loop) tree.body
       let head (n : String) : String := s!"def {n}" ++ (if ps.isEmpty then "" else s!"({", ".intercalate ps})")

@@ -36,7 +36,7 @@ elab "#tree_rb " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
     let vs := f.params.zip ts ++ scan Tree.how w.types { c with vars := (f.params.zip ts).map fun (x, t) => (x, x, t) } f.body
     let locals := vs.foldl (init := []) fun ls (x, t) =>
       if ls.any (·.1 == x) then ls else ls ++ [(x, freeName (notVars (w.fns.map (·.2)) ++ (ls.map (·.2.1)).reverse) (snake x), t)]
-    match fn Tree.wr Tree.how 1000 { c with vars := locals } g.name f ts r with
+    match fn Tree.wr Tree.how 1000 { c with free := naming .empty locals } g.name f ts r with
     | none => bad.modify (m!"{name}: no tree\n{text}" :: ·)
     | some t => unless t.params.map (·.1) == g.params.map (·.1) && Leanto.Backend.Check.Read.oneSs t.body (bareS g.body) do
         bad.modify (m!"{name}: another tree\n{text}\n{(repr t.body).pretty.replace "Leanto.Backend.Check.Read." ""}\n--- read\n{(repr (bareS g.body)).pretty.replace "Leanto.Backend.Check.Read." ""}" :: ·))

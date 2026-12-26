@@ -1,3 +1,4 @@
+import Leanto.Core.Core
 /-!
 # How code is put together, in any language
 
@@ -5,6 +6,7 @@
 blocks have none shows only that its variables hold at least that. A body can end with a value, which most languages never write.
 -/
 namespace Leanto.Backend.Flow.Body
+open Leanto.Core
 
 abbrev Env (V : Type) := List (String × V)
 def set {V} : Env V → String → V → Env V
@@ -31,8 +33,9 @@ structure Code where
   B : Type
   X : Type
   empty : B
-  letE : String → X → B → B
-  letN : String → B → B
+  /-- a new variable of this type, with its value or without, and what comes after it -/
+  letE : Ty → String → X → B → B
+  letN : Ty → String → B → B
   assign : String → X → B → B
   ret : X → B
   cont : B
@@ -61,16 +64,16 @@ structure Lang (V : Type) extends Code where
   Free : List String → B → Prop
   FreeX : List String → X → Prop
   normal_empty : Normal empty
-  normal_letE : ∀ {y x b}, Normal b → Normal (letE y x b)
-  normal_letN : ∀ {y b}, Normal b → Normal (letN y b)
+  normal_letE : ∀ {t y x b}, Normal b → Normal (letE t y x b)
+  normal_letN : ∀ {t y b}, Normal b → Normal (letN t y b)
   normal_assign : ∀ {y x b}, Normal b → Normal (assign y x b)
   normal_seq : ∀ {a b}, Normal a → Normal b → Normal (seq a b)
   normal_ret : ∀ {x}, Normal (ret x)
   normal_cont : Normal cont
   normal_value : ∀ {x}, Normal (value x)
   normal_letB : ∀ {y a b}, Normal a → Normal b → Normal (letB y a b)
-  free_letE : ∀ {D y x b}, Free D (letE y x b) → FreeX D x ∧ Free D b
-  free_letN : ∀ {D y b}, Free D (letN y b) → Free D b
+  free_letE : ∀ {D t y x b}, Free D (letE t y x b) → FreeX D x ∧ Free D b
+  free_letN : ∀ {D t y b}, Free D (letN t y b) → Free D b
   free_assign : ∀ {D y x b}, Free D (assign y x b) → FreeX D x ∧ Free D b
   free_ret : ∀ {D x}, Free D (ret x) → FreeX D x
   free_value : ∀ {D x}, Free D (value x) → FreeX D x
@@ -79,8 +82,8 @@ structure Lang (V : Type) extends Code where
   there : ∀ {γ σ x P}, FreeX (γ.map (·.1)) x → Ev (γ ++ σ) x P → Ev σ x P
   run_mono : ∀ {σ b} {Q Q' : Ctl V → Prop}, (∀ r, Q r → Q' r) → Runs σ b Q → Runs σ b Q'
   run_empty : ∀ {σ Q}, Q (.val unit σ) → Runs σ empty Q
-  run_letE : ∀ {σ y x P b Q}, Normal b → ¬ R y → Ev σ x P → (∀ v, P v → Runs ((y, v) :: σ) b Q) → Runs σ (letE y x b) Q
-  run_letN : ∀ {σ y b Q}, Normal b → ¬ R y → Runs ((y, hole) :: σ) b Q → Runs σ (letN y b) Q
+  run_letE : ∀ {σ t y x P b Q}, Normal b → ¬ R y → Ev σ x P → (∀ v, P v → Runs ((y, v) :: σ) b Q) → Runs σ (letE t y x b) Q
+  run_letN : ∀ {σ t y b Q}, Normal b → ¬ R y → Runs ((y, hole) :: σ) b Q → Runs σ (letN t y b) Q
   run_assign : ∀ {σ y x P b Q}, Normal b → ¬ R y → Ev σ x P → (σ.lookup y).isSome → (∀ v, P v → Runs (set σ y v) b Q) → Runs σ (assign y x b) Q
   run_ret : ∀ {σ x P} {Q : Ctl V → Prop}, Ev σ x P → (∀ v, P v → Q (.ret v)) → Runs σ (ret x) Q
   run_cont : ∀ {σ} {Q : Ctl V → Prop}, Q (.cont σ) → Runs σ cont Q
