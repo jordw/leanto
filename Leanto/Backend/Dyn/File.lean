@@ -116,7 +116,7 @@ theorem file_of {wr : Wr} {how : How} {bad} {C : ToJS.Cfg} {P : Prog} {JP : JPro
     obtain ⟨_, _, h1⟩ := Option.bind_eq_some_iff.1 h1
     cases h1
     simp only [List.map_map, Function.comp_def, List.map_id'] at hm
-    obtain ⟨x, _, t', hx⟩ := (names_ok h3).2 _ hm
+    obtain ⟨x, _, t', hx⟩ := (Flow.names_ok h3).2 _ hm
     exact base.fit.clear _ _ _ hx hy
   · cases h
 

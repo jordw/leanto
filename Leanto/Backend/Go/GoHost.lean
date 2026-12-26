@@ -287,7 +287,7 @@ theorem wrapped_ok [J0 : JHost] {D : Types} {W : Tree.W} {T : Checkers} {fns : L
     split at hc
     · cases hc
     · rename_i e; simp only [Decidable.not_not] at e; rw [List.length_map, h0, e]
-  have hz : ((g.params.map (·.1)).zip us).map (·.1) = g.params.map (·.1) := zip_names hl
+  have hz : ((g.params.map (·.1)).zip us).map (·.1) = g.params.map (·.1) := Flow.zip_names hl
   have look : ∀ p ∈ (g.params.map (·.1)).zip us, ((g.params.map (·.1)).zip us).reverse.lookup p.1 = some p.2 := fun p hp =>
     lookup_of_mem (by rw [List.map_reverse, hz]; exact (List.reverse_perm _).nodup_iff.2 h1) (List.mem_reverse.2 hp)
   obtain ⟨m, hm⟩ := ids_ev (M := ⟨fns, h⟩) h5 hl look held

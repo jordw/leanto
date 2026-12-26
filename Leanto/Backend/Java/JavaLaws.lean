@@ -1027,7 +1027,6 @@ theorem switch_ok (_hE : Env' W R M) (L : Laws wr W R K M) : SwitchOk how.switch
     simp only [isCase, h1]
     rcases h2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
 theorem how_ok (hE : Env' W R M) (L : Laws wr W R K M) : HowOk how W R K M where
-  before := { nil := fun _ => rfl, ok := fun h => by cases h }
   switch := switch_ok hE L
   given {_ t _ _ _} h hv := by
     show Evals M _ (given t _) _; unfold given; split

@@ -1,5 +1,5 @@
 import Leanto.Backend.Python.PyParts
-import Leanto.Backend.Dyn.StmtProof
+import Leanto.Backend.Flow.StmtProof
 /-!
 # Naming a part changes nothing
 
@@ -390,26 +390,26 @@ theorem root_key : ∀ {p : JE} {v k}, rootOf p = some v → key p = some k → 
     cases q with | nil => cases this | cons => rw [List.getLast?_cons_cons]; exact this
 
 section
-open Leanto.Backend.Dyn Leanto.Backend.Dyn.Tree
-variable [Hold]
+open Leanto.Backend.Flow
 omit [Verification.Lang] [JHost] in
-theorem after_less {W : Dyn.W} {R c S G σ'} (hn : n ∉ ρ.map (·.1)) (h : After W R c S G ρ ρ1' σ') (hi : Ins n w ρ.length ρ1 ρ1') : After W R c S G ρ ρ1 σ' := by
+theorem after_less {V} {L : Side V} {c S G σ σ'} (hn : n ∉ ρ.map (·.1)) (hv : c.vars.lookup n = none) (h : After L c S G ρ σ ρ1' σ') (hi : Ins n w ρ.length ρ1 ρ1') : After L c S G ρ σ ρ1 σ' := by
   obtain ⟨A, B, e1, e2, hl⟩ := hi.split
   obtain ⟨E, e⟩ := h.ext
   have eB : B.map (·.1) = ρ.map (·.1) := by
     have := e; rw [e2, List.map_append, List.map_cons, show A.map (·.1) ++ (n, w).1 :: B.map (·.1) = (A.map (·.1) ++ [n]) ++ B.map (·.1) by simp] at this
     exact (List.append_inj' this (by simp [hl])).2
   have ne : ∀ x ∈ ρ.map (·.1), x ≠ n := fun x hx e => hn (e ▸ hx)
-  refine ⟨⟨A.map (·.1), by rw [e1, List.map_append, eB]⟩, ?_, fun x hx hs => by rw [← hi.look (ne x hx)]; exact h.same x hx hs, h.clear,
-    fun x y t w hx a b d => h.vals x y t w hx a b (by rw [hi.look (ne x hx)]; exact d)⟩
+  refine { h with
+    ext := ⟨A.map (·.1), by rw [e1, List.map_append, eB]⟩, once := ?_, same := fun x hx hs => by rw [← hi.look (ne x hx)]; exact h.same x hx hs
+    vals := fun x y t w a b d => h.vals x y t w a b (by rw [hi.look (by rintro rfl; rw [hv] at a; cases a)]; exact d) }
   have := h.once
   rw [e2] at this; rw [e1]
   exact this.sublist (List.Sublist.map _ ((List.Sublist.refl A).append (List.sublist_cons_self _ _)))
 /-- **What `parted` gives does what the statements do that it was given.** -/
-theorem parted_ok {W : Dyn.W} {R : String → Prop} : BeforeOk (fun c ss => parted (ty c) (c.vars.map (·.1)) ss) W R K where
+theorem parted_ok {V} {L : Side V} {N} : BeforeOk L N K (fun c ss => parted (ty c) (c.vars.map (·.1) ++ c.unset) ss) where
   nil _ := rfl
   ok := by
-    intro c ss ss' N ρ σ o h hs hd
+    intro c ss ss' ρ σ o h hs hd
     cases ss with
     | nil => cases h
     | cons s rest =>
@@ -422,7 +422,9 @@ theorem parted_ok {W : Dyn.W} {R : String → Prop} : BeforeOk (fun c ss => part
       generalize hn : nameOf _ k t = n at hno ⊢
       simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, List.contains_eq_mem, decide_eq_false_iff_not] at hno
       obtain ⟨⟨n1, n2⟩, n3⟩ := hno
-      have hnρ : n ∉ ρ.map (·.1) := fun h => n1 (in_vnames.2 (hs.only n h))
+      rw [List.mem_append, not_or] at n1
+      have hv0 : c.vars.lookup n = none := look_none n1.1
+      have hnρ : n ∉ ρ.map (·.1) := fun h => (Bool.or_eq_true_iff.1 (hs.only n h)).elim (fun h => n1.1 (in_vnames.2 h)) fun h => n1.2 (List.contains_iff_mem.1 h)
       have hm := List.mem_of_find?_eq_some hp
       have hw : ∃ w, DEv K ρ p w := by
         split at hm
@@ -445,8 +447,8 @@ theorem parted_ok {W : Dyn.W} {R : String → Prop} : BeforeOk (fun c ss => part
       rw [eS, show (fun x => giving x (JS.const n t p :: (renameS k n v (s :: rest)).1)) = fun x => giving x (s :: rest) from funext eG] at h
       cases h with
       | ret h => cases b; exact .ret h
-      | next h => cases b with | next b => exact .next (after_less hnρ h b)
-      | cont h => cases b with | cont b => exact .cont (after_less hnρ h b)
-      | last e h => cases b with | cont b => exact .last e (after_less hnρ h b)
+      | next h => cases b with | next b => exact .next (after_less hnρ hv0 h b)
+      | cont h => cases b with | cont b => exact .cont (after_less hnρ hv0 h b)
+      | last e h => cases b with | cont b => exact .last e (after_less hnρ hv0 h b)
 end
 end Leanto.Backend.Python.Parts

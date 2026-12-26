@@ -1,5 +1,6 @@
 import Leanto.Backend.Dyn.Tree
-import Leanto.Backend.Check.Same
+import Leanto.Backend.Flow.Stmts
+import Leanto.Backend.Flow.Cases
 /-!
 # Statements
 
@@ -12,9 +13,6 @@ open Check.Read Leanto.Backend.Tree Leanto.Backend.Dyn
 
 /-- What a case is for, and what it does. -/
 abbrev Arm := List String × List S
-/-- Cases that do the same are written together. -/
-def merge (as : List Arm) : List Arm := as.foldl (init := []) fun gs (ns, b) =>
-  if gs.any (fun g => oneSs g.2 b) then gs.map fun g => if oneSs g.2 b then (g.1 ++ ns, g.2) else g else gs ++ [(ns, b)]
 /-- The cases that a `switch` on `k` is written with (one that does what the default does is the default), and the default. -/
 abbrev Switch := Rec → Cx → JE → List Arm → List S → Option (List S)
 /-- How a language writes statements: `before` is what is done to the proved tree first. -/
@@ -56,45 +54,30 @@ def chain (w : Wr) (k : JE) : List Arm → List S → Option (List S)
   | (ns, b) :: as, d => do some [.ifS (← among r c w k ns) b (← chain w k as d)]
 end
 
-abbrev Names := List (String × String × Ty)
-/-- `N`: the names of all the variables of the function, which returns a `t` (the types there are those of its parameters: two that go by
-one name in two places can be of two types); `c` has those that are declared. `last`: the
-statements end a loop's body. -/
-def sts (w : Wr) (h : How) : Nat → Names → Ty → Bool → Cx → List JS → Option (List S)
-  | 0, _, _, _, _, _ => none
-  | n + 1, N, t, last, c, ss => match (h.before c ss).getD ss with
-    | [] => some []
-    | .const x t' e :: b => if c.has x then none else do
-      let y ← N.lookup x
-      let s ← ex w n c t' e
-      some (h.first y.1 t' (h.given t' s) :: (← sts w h n N t last { c.forget x with vars := (x, y.1, t') :: c.vars } b))
-    | .decl x t' :: b => if c.has x then none else do
-      let y ← N.lookup x
-      some ((if h.declares then [.decl y.1 (h.type t') none] else []) ++ (← sts w h n N t last { c.forget x with vars := (x, y.1, t') :: c.vars, unset := x :: c.unset } b))
-    | .set x e :: b => do
-      let y ← c.vars.lookup x
-      some (.set y.1 (h.given y.2 (← ex w n c y.2 e)) :: (← sts w h n N t last (c.forget x) b))
-    | .ret e :: _ => do some [.ret (h.given t (← ex w n c t e))]
-    | .cont :: _ => some (if last then [] else [.cont])
-    | .block a :: b => do some (h.seq (← sts w h n N t (last && b.isEmpty) c a) (← sts w h n N t last (c.past (.block a)) b))
-    | .ifS q a a' :: b => do
-      let x ← ex w n c boolTy q
-      -- (an `if` without an `else` is never the end of a loop's body, for its printer)
-      let la := last && b.isEmpty && !a'.isEmpty
-      let s := h.ifs x (← sts w h n N t la (c.learn true q) a) (← sts w h n N t la (c.learn false q) a')
-      some (s ++ (← sts w h n N t last (if TypeScript.leaves a && a'.isEmpty then c.learn false q else c.past (.ifS q a a')) b))
-    | .switch k cs d :: b => do
-      let la := last && b.isEmpty
-      let dl ← sts w h n N t la (cs.foldl (fun c (m, _) => c.learn false (.eqs k m)) c) d
-      let arms ← cs.mapM fun (m, b) => do some ([m], ← sts w h n N t la (c.learn true (.eqs k m)) b)
-      if !decide (cs.map (·.1)).Nodup then none else
-      some ((← h.switch (ex w n) c k (merge (arms.filter fun a => !oneSs a.2 dl)) dl) ++ (← sts w h n N t last (c.past (.switch k cs d)) b))
+/-- What `r` writes, for the statements of Flow/Stmts.lean: nothing goes before an expression. -/
+def write (r : Rec) : Flow.Write := fun c _ t e => (r c t e).map fun x => (c.taken, [], x)
+def reads (ex : Flow.Write) : Rec := fun c t e => (ex c false t e).map (·.2.2)
+theorem reads_write (r : Rec) : reads (write r) = r := by funext c t e; simp [reads, write, Function.comp_def]
+/-- Blocks have no variables of their own, and a case is written where it is chosen. -/
+def How.flow (h : How) : Flow.How where
+  before := h.before
+  given := h.given
+  first y t x more := some (h.first y t x :: more)
+  decl go c last x y t b := do
+    some ((if h.declares then [.decl y (h.type t) none] else []) ++ (← go { c.forget x with vars := (x, y, t) :: c.vars, unset := x :: c.unset } last b))
+  set y x := [.set y x]
+  seq _ a b := some (h.seq a b)
+  within _ go c last qs b := go (qs.foldl (fun c (v, q) => c.learn v q) c) last b
+  test ex go c la q a a' := do some (c.taken, h.ifs (← reads ex c boolTy q) (← go (c.learn true q) la a) a')
+  switch ex go c last k cs d b := do
+    let la := last && b.isEmpty
+    let dl ← go ((cs.map fun p => (false, JE.eqs k p.1)).foldl (fun c (v, q) => c.learn v q) c) la d
+    let arms ← cs.mapM fun (m, b) => do some ([m], ← go (c.learn true (.eqs k m)) la b)
+    if !decide (cs.map (·.1)).Nodup then none else
+    some ((← h.switch (reads ex) c k (Flow.merge oneSs (arms.filter fun a => !oneSs a.2 dl)) dl) ++ (← go (c.past (.switch k cs d)) last b))
 
 /-- A function's body; `c` has the names and the types of all its variables. -/
-def fn (w : Wr) (h : How) (fuel : Nat) (c : Cx) (name : String) (f : JFn) (ts : List Ty) (r : Ty) : Option Fun := do
-  let ps ← f.params.mapM fun x => (c.vars.lookup x).map (·.1)
-  let b ← sts w h fuel c.vars r f.loop { c with vars := f.params.zip (ps.zip ts) } f.body
-  some ⟨name, ps.map (·, ""), if f.loop then [.loop b] else b⟩
+abbrev fn (w : Wr) (h : How) : Nat → Cx → String → JFn → List Ty → Ty → Option Fun := Flow.fn (fun n => write (ex w n)) h.flow
 
 /-- The variables of a function that its text declares, in order, and their types. (No part of the proofs.) -/
 partial def scan (h : How) (D : List (String × Data)) (c : Cx) (ss : List JS) : List (String × Ty) :=

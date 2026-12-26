@@ -689,6 +689,10 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
 /-! ## The case that a value takes -/
 
 omit [JHost] in
+theorem gives_one_value {α} {f : Nat → Option α} {a b : α} (h : Gives f a) (h' : Gives f b) : a = b := by
+  obtain ⟨n, h⟩ := h; obtain ⟨m, h'⟩ := h'
+  have h := h (max n m) (by omega); rw [h' (max n m) (by omega)] at h; exact (Option.some.inj h).symm
+omit [JHost] in
 theorem ifs_ok {q : X} {a b : List S} {tt σ r} (h : Evals M σ q (.bool tt)) (g : Gives (stmts · M σ (if tt then a else b)) r) (hE : Env' W R M) (hc : Clear R σ) : Gives (stmts · M σ (ifs q a b)) r := by
   unfold ifs; split
   · rename_i e; simp only [Bool.and_eq_true] at e

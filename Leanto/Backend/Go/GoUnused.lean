@@ -1,3 +1,4 @@
+import Leanto.Backend.Go.GoStmts
 import Leanto.Backend.Go.GoSame
 /-!
 # Variables that nothing uses

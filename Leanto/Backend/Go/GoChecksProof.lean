@@ -1,6 +1,5 @@
 import Leanto.Backend.Go.GoChecks
-import Leanto.Backend.Go.GoStmtProof
-import Leanto.Backend.Go.GoSwitchProof
+import Leanto.Backend.Go.GoHow
 /-!
 # The checks of what a caller passes let through what they should
 

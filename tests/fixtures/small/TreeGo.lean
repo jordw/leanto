@@ -1,5 +1,6 @@
 import Leanto.Backend.Go.GoPrint
 import Leanto.Backend.Go.GoAgree
+import Leanto.Backend.Go.GoStmts
 import tests.fixtures.small.Ops
 import tests.fixtures.small.Fixtures.Lists
 import tests.fixtures.small.Fixtures.Unions
@@ -16,7 +17,7 @@ import Examples.Paxos
 /-!
 # The tree that the proofs are about is the file's
 
-For each function of the samples: GoTree.lean's tree and the one that GoPrint.lean's text is read as are one, but for types.
+For each function of the samples: the tree of GoStmts.lean and the one that GoPrint.lean's text is read as are one, but for types.
 -/
 open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Go
 
