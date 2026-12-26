@@ -1,4 +1,4 @@
-import Leanto.Backend.Rust.RustStmtProof
+import Leanto.Backend.Rust.BodySwitch
 /-!
 # Functions do what the proved tree's do
 
@@ -73,31 +73,45 @@ theorem params_ok : ∀ {xs : List String} {ts js vs c ρ σ}, State W c ρ σ �
     exact a1
 end
 
+/-- The body of a function that gives a `T`, or some statements of it. -/
+def write (n : Nat) (T : Ty) : Body.GoOf (List (String × String)) code := Body.sts T ex (Body.branches splits ex Body.nothing) n
+/-- A function of type `ts → r`. -/
+def fn (fuel : Nat) (c : Cx) (name : String) (f : JFn) (ts : List Ty) (r : Ty) : Option Read.Fn := do
+  let (c, ps) := (f.params.zip ts).foldl (init := (c, ([] : List String))) fun (c, ps) (x, t) => let (c, y) := c.declare x t; (c, ps ++ [y])
+  some ⟨name, ps, f.loop, ← write fuel r c (if f.loop then .round else .result) f.body Body.done⟩
+
 variable [JHost] {W : W} {K : Calls} {M : Module} {c : Cx} {ρ : JEnv} {σ : Model.Env} {t : Ty} {w : J}
 
 /-- What a function's body gives, as `call` runs it. -/
 def runFn (n : Nat) (M : Module) (lp : Bool) (σ : Model.Env) (b : B) : Option Val :=
   if lp then loop n M σ b else match Model.block n M σ b with | some (.val v _) | some (.ret v) => some v | _ => none
 omit [JHost] in
-theorem ghost_state (hs : State W c ρ σ) : Ghost W c ρ σ [] := ⟨hs, nofun⟩
+theorem ghost_state (hs : Body.State (bodySide W M c) c ρ σ) : Body.Ghost (bodySide W M c) c ρ σ [] := ⟨hs, nofun⟩
 
+omit [JHost] in
+theorem told {r : Ctl} : (∀ {v}, asTold r = .ret v → r = .ret v) ∧ (∀ {σ}, asTold r = .cont σ → r = .cont σ) ∧ ∀ {v σ}, asTold r = .val v σ → r = .val v σ := by
+  cases r <;> simp [asTold]
+/-- **What `write` writes for statements does what they do.** -/
+theorem write_ok (hM : World W K M) (hW : W.ok = true ∧ c.w = W) (n : Nat) (T : Ty) : Body.GoOk (bodySide W M c) K T (write n T) := by
+  exact body_if_ok hW (ex_does hM) (more := Body.nothing) (fun n go _ => Body.nothing_ok (go := go) (n := n)) n
 /-- A loop. -/
-theorem loop_ok {F : F} (hM : World W K M) (hp : Plain c) {n b body} (h : sts n F c .round (fun _ => false) body done = some b) {ρ w} (hl : DLoop K ρ body w) :
-    ∀ {σ}, State W c ρ σ → ∃ v, (∃ n, loop n M σ b = some v) ∧ Same W F.ret w v := by
-  have hG := sts_ok (f := F) hM n
+theorem loop_ok {F : Ty} (hM : World W K M) (hp : Plain c) (hW : W.ok = true ∧ c.w = W) {n b body} (h : write n F c .round body Body.done = some b) {ρ w} (hl : DLoop K ρ body w) :
+    ∀ {σ}, Body.State (bodySide W M c) c ρ σ → ∃ v, (∃ n, loop n M σ b = some v) ∧ Same W F w v := by
+  have hG := write_ok hM hW n F
   induction hl with
   | @done _ body _ hd =>
     intro σ hs
-    obtain ⟨r, hr, v, rfl, sv⟩ := hG.does (S := sets body) (Q := fun r => ∃ v, r = .ret v ∧ Same W F.ret _ v) (.start (ghost_state hs)) (fun _ => rfl) (fun _ h => h) done_normal h
+    obtain ⟨r, hr, v, hq, sv⟩ := hG.does (S := sets body) (Q := fun r => ∃ v, r = asTold (.ret v) ∧ Same W F _ v) (.start (ghost_state hs)) (fun _ => rfl) (fun _ h => h) Body.done_normal h
       (fun _ h => by cases h) hd (fun v hv => ⟨⟨v, rfl, hv⟩, nofun⟩)
+    obtain rfl := told.1 hq
     obtain ⟨m, hm⟩ := fuel hr
     cases b with | mk ss e =>
     exact ⟨v, ⟨m + 2, by simp only [loop, Model.block]; rw [show stmts m M σ ss e = _ from hm]; rfl⟩, sv⟩
   | @again ρ' body ρ1 w hd _ ih =>
     intro σ hs
-    obtain ⟨r, hr, σ1, hq, hS⟩ := hG.does (S := sets body) (Q := fun r => ∃ σ1, (r = .cont σ1 ∨ r = .val .unit σ1) ∧ Since W (sets body) c ρ' σ ρ1 σ1) (.start (ghost_state hs)) (fun _ => rfl) (fun _ h => h)
-      done_normal h (fun _ h => by cases h) hd (fun σ1 h => ⟨⟨σ1, .inl rfl, h⟩, fun _ => ⟨σ1, .inr rfl, h⟩⟩)
-    have hP := ghost_past (s := .block body) (ghost_state hs) hS (fun x hx => by simpa only [sets1] using hx)
+    obtain ⟨r, hr, σ1, hq, hS⟩ := hG.does (S := sets body) (Q := fun r => ∃ σ1, (r = .cont σ1 ∨ r = .val .unit σ1) ∧ Body.Since (bodySide W M c) (sets body) c ρ' σ ρ1 σ1) (.start (ghost_state hs)) (fun _ => rfl) (fun _ h => h)
+      Body.done_normal h (fun _ h => by cases h) hd (fun σ1 h => ⟨⟨σ1, .inl rfl, h⟩, fun _ => ⟨σ1, .inr rfl, h⟩⟩)
+    have hP := Body.ghost_past (s := .block body) (ghost_state hs) hS (fun x hx => by simpa only [sets1] using hx)
       (fun x y t w a _ d => hS.vals x y t w a (by rw [hp.unset]; rfl) d) (.inr rfl)
     rw [hp.past] at hP
     obtain ⟨v, ⟨m2, h2⟩, sv⟩ := ih h hP.state
@@ -106,7 +120,7 @@ theorem loop_ok {F : F} (hM : World W K M) (hp : Plain c) {n b body} (h : sts n 
     refine ⟨v, ⟨max (m + 1) m2 + 1, ?_⟩, sv⟩
     have h1 : Model.block (m + 1) M σ (.mk ss e) = some (r.leave σ) := by simp only [Model.block]; rw [show stmts m M σ ss e = _ from hm]; rfl
     simp only [loop]; rw [block_more (Nat.le_max_left _ _) _ h1]
-    rcases hq with rfl | rfl <;> exact loop_more (Nat.le_max_right _ _) _ h2
+    rcases hq.imp told.2.1 told.2.2 with rfl | rfl <;> exact loop_more (Nat.le_max_right _ _) _ h2
 
 /-- A function's body, where its calls and those of its callbacks do what they should. -/
 theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c name f ts r = some g) (hn : f.params.Nodup) {ws vs w} (hv : SameL W ts ws vs) (hr : DRuns K f ws w) :
@@ -119,21 +133,21 @@ theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c n
   obtain ⟨b, h, rfl⟩ := h
   obtain ⟨hs, hp, hlen⟩ := params_ok hB.state hB.plain (fun x _ => ⟨nofun, by rw [hB.vars]; rfl⟩) hn hv hl
   simp only [List.nil_append, List.append_nil] at hs
+  have hW : W.ok = true ∧ _ = W := ⟨hB.ok, hs.w⟩
+  have hs := state_out (M := M) hW hs
   refine ⟨hlen, ?_⟩
   unfold runFn
   split at hr
   · rename_i hlp; simp only [hlp, ite_true] at h ⊢
-    exact loop_ok hM hp h hr hs
+    exact loop_ok hM hp hW h hr hs
   · rename_i hlp; simp only [hlp, Bool.false_eq_true, ite_false] at h ⊢
-    generalize hF : F.mk r _ = F at h
-    have hF : F.ret = r := by rw [← hF]
-    obtain ⟨res, hr, v, hq, sv⟩ := (sts_ok (f := F) hM n).does (S := sets f.body) (Q := fun res => ∃ v, (res = .ret v ∨ ∃ σ1, res = .val v σ1) ∧ Same W F.ret w v) (.start (ghost_state hs)) (fun _ => rfl)
-      (fun _ h => h) done_normal h (fun _ h => by cases h) hr (fun v hv => ⟨⟨v, .inl rfl, hv⟩, fun _ σ1 => ⟨v, .inr ⟨σ1, rfl⟩, hv⟩⟩)
+    obtain ⟨res, hr, v, hq, sv⟩ := (write_ok hM hW n r).does (S := sets f.body) (Q := fun res => ∃ v, (res = .ret v ∨ ∃ σ1, res = .val v σ1) ∧ Same W r w v) (.start (ghost_state hs)) (fun _ => rfl)
+      (fun _ h => h) Body.done_normal h (fun _ h => by cases h) hr (fun v hv => ⟨⟨v, .inl rfl, hv⟩, fun _ σ1 => ⟨v, .inr ⟨σ1, rfl⟩, hv⟩⟩)
     obtain ⟨m, hm⟩ := fuel hr
     cases b with | mk ss e =>
-    refine ⟨v, ⟨m + 1, ?_⟩, hF ▸ sv⟩
+    refine ⟨v, ⟨m + 1, ?_⟩, sv⟩
     simp only [Model.block]; rw [show stmts m M _ ss e = _ from hm]
-    rcases hq with rfl | ⟨_, rfl⟩ <;> rfl
+    rcases hq.imp told.1 (Exists.imp fun _ => told.2.2) with rfl | ⟨_, rfl⟩ <;> rfl
 
 /-- `W` where the functions have the names `fs`: each file of a crate has its own. -/
 def W.names (W : Tree.W) (fs : Table String) : Tree.W := { W with fns := fs }

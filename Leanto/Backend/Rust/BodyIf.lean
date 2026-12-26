@@ -30,7 +30,6 @@ def caseLast (c : Cx) (data : Data) (value : Option JE) (other : B) (b : String 
   | [n], some _ => do let (_, p, b, _) ← caseArm c data value n (b n); some [(p, b, true)]
   | [n], none => some [([Pat.path (c.ctor data n)], other, false)]
   | _, _ => some [([Pat.wild], other, false)]
-def _root_.Leanto.Backend.Body.Tail.rust : Body.Tail → Tail | .more => .more | .round => .round | .result => .result | .gives x t => .gives x t
 /-- `match key`, and then `more`. -/
 def casesOf (r : Rec) (c : Cx) (la : Body.Tail) (key : JE) (cs : List (String × (Cx → Option B))) (d : Cx → Option B) (more : B) : Option B := do
   let other ← assumed r c (cs.map fun p => (false, .eqs key p.1)) d
@@ -42,7 +41,7 @@ def casesOf (r : Rec) (c : Cx) (la : Body.Tail) (key : JE) (cs : List (String ×
   let arms := all.filter fun (_, _, b, names) => names || !Model.agreesB b other
   if arms.isEmpty then some (andThen other more) else
   let final ← caseLast c data value other (fun n => (cs.lookup n).getD d) ((data.ctors.map (·.1)).filter fun n => !arms.any (·.1 == n))
-  some (matchOf la.rust x (merge (arms.map (·.2)) ++ final) more)
+  some (matchOf la x (merge (arms.map (·.2)) ++ final) more)
 /-- `if q yes else no`, and then `bm`. -/
 def branchOf (r : Rec) (c : Cx) (q : JE) (yes no : Cx → Option B) (bm : B) : Option B := match c.test (norm c q) with
     | some (e, n, true) => do
@@ -68,7 +67,7 @@ def guardOf (r : Rec) (c : Cx) (q : JE) (yes no : Cx → Option B) : Option B :=
       let test ← r c boolTy q
       some (after (if names then .letElse p x a else .run (.ifE test a none)) b)
     | none => do some (after (.run (.ifE (← r c boolTy q) (← settled r c true q yes) none)) (← settled r c false q no))
-def splits (W : W) (M : Module) (cx : Cx) : Body.Splits (bodySide W M cx) := ⟨branchOf, guardOf, casesOf⟩
+def splits : Body.Splits (List (String × String)) code := ⟨branchOf, guardOf, casesOf⟩
 
 variable [JHost] {W : W} {K : Calls} {M : Module} {cx c c1 : Cx} {ρ : JEnv} {σ σ1 γ γ1 : Model.Env}
 omit [JHost] in

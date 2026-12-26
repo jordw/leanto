@@ -17,7 +17,6 @@ def runB (n : Nat) (M : Module) (σ : Model.Env) : B → Option Ctl | .mk ss e =
 def Runs (M : Module) (σ : Model.Env) (b : B) (Q : Ctl → Prop) : Prop := ∃ r, Gives (runB · M σ b) r ∧ Q r
 def RunsE (M : Module) (σ : Model.Env) (e : RE) (Q : Ctl → Prop) : Prop := ∃ r, Gives (eval · M σ e) r ∧ Q r
 theorem Runs.imp {b Q'} (h : Runs M σ b Q) (hq : ∀ r, Q r → Q' r) : Runs M σ b Q' := let ⟨r, a, b⟩ := h; ⟨r, a, hq _ b⟩
-theorem RunsE.imp {b Q'} (h : RunsE M σ b Q) (hq : ∀ r, Q r → Q' r) : RunsE M σ b Q' := let ⟨r, a, b⟩ := h; ⟨r, a, hq _ b⟩
 theorem gives_stmts {ss e r} (h : ∃ n, stmts n M σ ss e = some r) : Gives (stmts · M σ ss e) r := .of (fun n => (step n).stmts M σ ss e) h
 theorem gives_eval {e r} (h : ∃ n, eval n M σ e = some r) : Gives (eval · M σ e) r := .of (fun n => (step n).eval M σ e) h
 theorem gives_block {e r} (h : ∃ n, Model.block n M σ e = some r) : Gives (Model.block · M σ e) r := .of (fun n => (step n).block M σ e) h
@@ -180,8 +179,6 @@ theorem then_runs {a b} (hb : Normal b) (h : Runs M σ a (Go' M b Q)) : Runs M �
 
 /-! ## One statement -/
 
-/-- What `b` does after a statement that gives nothing. -/
-def Next (M : Module) (b : B) (Q : Ctl → Prop) (σ1 : Model.Env) : Prop := Runs M σ1 b Q
 theorem Runs.empty (h : Q (.val .unit σ)) : Runs M σ (.mk [] none) Q := ⟨_, gives_stmts ⟨1, by simp [stmts]⟩, h⟩
 theorem runs_empty (h : Runs M σ (.mk [] none) Q) : Q (.val .unit σ) := by
   obtain ⟨r, hr, hq⟩ := h; obtain ⟨n, hn⟩ := (fuel hr)

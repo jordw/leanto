@@ -1,5 +1,5 @@
 import Leanto.Backend.Rust.RustPrint
-import Leanto.Backend.Rust.RustTree
+import Leanto.Backend.Rust.RustFnProof
 import tests.fixtures.small.Ops
 import tests.fixtures.small.Fixtures.Lists
 import tests.fixtures.small.Fixtures.Unions
@@ -16,7 +16,7 @@ import Examples.Paxos
 /-!
 # The tree that the proofs are about is the file's
 
-For each function of the samples: RustTree.lean's tree and the one that RustPrint.lean's text is read as agree
+For each function of the samples: the tree that `Tree.fn` (RustFnProof.lean) writes and the one that RustPrint.lean's text is read as agree
 (RustAgree.lean).
 -/
 open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Rust

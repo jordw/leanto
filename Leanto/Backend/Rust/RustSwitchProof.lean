@@ -178,7 +178,6 @@ def mergeStep (gs : List Group) (a : Group) : List Group :=
   if !a.2.2 && gs.any (fun g => !g.2.2 && Model.agreesB g.2.1 a.2.1) then
     gs.map fun g => if !g.2.2 && Model.agreesB g.2.1 a.2.1 then (g.1 ++ a.1, a.2.1, false) else g
   else gs ++ [a]
-theorem merge_eq {as : List Group} : merge as = as.foldl mergeStep [] := rfl
 theorem mergeStep_ok {gs a} (h : ∀ g ∈ gs, Good' M σ v Qi D g) (ha : Good' M σ v Qi D a) :
     (∀ g ∈ mergeStep gs a, Good' M σ v Qi D g) ∧ ((∃ g ∈ gs, Hit v g) ∨ Hit v a → ∃ g ∈ mergeStep gs a, Hit v g) := by
   unfold mergeStep; split
@@ -391,9 +390,9 @@ end
 
 /-! ## The statement -/
 
-variable [JHost] {W : W} {K : Calls} {M : Module} {f : F} {S : List String} {c c' c0 : Cx} {ρ ρ' ρ0 : JEnv} {σ σ0 σ1 γ γ' : Model.Env}
-  {t : Ty} {w : J} {v : Val} {Q Qi : Ctl → Prop} {k : Rest} {last la : Tail} {later later' : String → Bool} {b : B} {rest bd : List JS} {o o' : Out}
-  {r : Rec} {go : Go} {data : Data} {value : Option JE} {s : String} {cs : List (String × List JS)} {d : List JS}
+variable [JHost] {W : W} {K : Calls} {M : Module} {S : List String} {c c' c0 : Cx} {ρ ρ' ρ0 : JEnv} {σ σ0 σ1 γ γ' : Model.Env}
+  {t : Ty} {w : J} {v : Val} {Q Qi : Ctl → Prop} {la : Body.Tail} {b : B} {rest bd : List JS} {o o' : Out}
+  {r : Rec} {data : Data} {value : Option JE} {s : String} {cs : List (String × List JS)} {d : List JS}
 
 omit [JHost] in
 theorem mapM_mem {α β} {g : α → Option β} : ∀ {l : List α} {r}, l.mapM g = some r → (∀ y ∈ r, ∃ x ∈ l, g x = some y) ∧ ∀ x ∈ l, ∃ y ∈ r, g x = some y
@@ -438,101 +437,7 @@ theorem case_ok (hs : State W c ρ σ) {key e} (hk : keyOf key = (e, value)) (ht
       | enum h1 _ _ h4 => rw [hd] at h1; cases h1; exact ⟨h4, rfl⟩
       | str => cases hd
     exact ⟨this.1, ⟨t, hd⟩, nofun, fun _ => this.2⟩
-/-- What is asked of the body for the constructor that the value has. -/
-def BodyOk (W : Tree.W) (M : Module) (go : Go) (S : List String) (c : Cx) (ρ : JEnv) (σ : Model.Env) (la : Tail) (later' : String → Bool) (bd : List JS) (Qi : Ctl → Prop) : Prop :=
-  ∀ {c' b σ1 γ1}, go c' la later' bd done = some b → At W S c ρ σ c' ρ σ1 γ1 → Under c c' → c'.vars = c.vars → Free (names γ1) (usesB · b) → Runs M σ1 b Qi
-theorem armOn_ok (hA : Ghost W c ρ σ γ) (hC : Case W K c ρ data value v s) (hb : BodyOk W M go S c ρ σ la later' bd Qi) {n body arm} (hn : n ∈ data.ctors.map (·.1))
-    (hbd : n = s → body = bd) (h : armOn go c la later' data value n body = some arm) :
-    arm.1 = n ∧ Good' M σ v Qi (names γ) arm.2 ∧ (Hit v arm.2 ↔ n = s) := by
-  unfold armOn at h; split at h
-  · rename_i e
-    obtain ⟨w, t, he, hty, hd, sv, tg, is⟩ := hC.ofValue e rfl
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨⟨b, p, nm⟩, h, rfl⟩ := h
-    obtain ⟨n1, n2⟩ := naming_ok (.start (S := S) hA) h he hty hd sv tg
-    by_cases hs : n = s
-    · obtain ⟨new, γ', c', p1, p2, p3, p4, p5, p6, p7, _⟩ := n2 ((is n).2 hs)
-      have e1 : anyPat v [p] = some (some new) := by simp [anyPat, p1]
-      refine ⟨rfl, ⟨by rw [e1]; nofun, fun new' h' => ?_⟩, ⟨fun _ => hs, fun _ => ⟨new, e1⟩⟩⟩
-      rw [e1] at h'; cases h'
-      exact ⟨p2, fun hf => hb (hbd hs ▸ p3) p4 p6 p7 (p5 hf)⟩
-    · have e1 : anyPat v [p] = some none := by simp [anyPat, n1 fun h => hs ((is n).1 h)]
-      exact ⟨rfl, ⟨by rw [e1]; nofun, fun new' h' => by rw [e1] at h'; cases h'⟩, ⟨fun ⟨_, h⟩ => (by rw [e1] at h; cases h), fun h => absurd h hs⟩⟩
-  · have hv := hC.ofName rfl
-    obtain ⟨t, hd⟩ := hC.type
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨b, h, rfl⟩ := h
-    have ec : c.ctor data n = W.ctor data n := by rw [← hA.state.w]; rfl
-    by_cases hs : n = s
-    · have e1 : anyPat v [Pat.path (c.ctor data n)] = some (some []) := by rw [hv, ec, hs]; simp [anyPat, Pat.run]
-      refine ⟨rfl, ⟨by rw [e1]; nofun, fun new' h' => ?_⟩, ⟨fun _ => hs, fun _ => ⟨_, e1⟩⟩⟩
-      rw [e1] at h'; cases h'
-      exact ⟨fun _ => rfl, fun hf => hb (hbd hs ▸ h) (.start hA) .refl rfl hf⟩
-    · have ne : W.ctor data n ≠ W.ctor data s := fun e => hs (ctor_inj hA.state.ok hd hn hC.mem e)
-      have e1 : anyPat v [Pat.path (c.ctor data n)] = some none := by rw [hv, ec]; simp [anyPat, Pat.run, ne]
-      exact ⟨rfl, ⟨by rw [e1]; nofun, fun new' h' => by rw [e1] at h'; cases h'⟩, ⟨fun ⟨_, h⟩ => (by rw [e1] at h; cases h), fun h => absurd h hs⟩⟩
-/-- Which arms are kept. -/
-def kept (other : B) (a : Arm) : Bool := a.2.2.2 || !Model.agreesB a.2.2.1 other
-/-- What the arms for the others do, when it is their turn. -/
-theorem other_ok (hr : Good W K M r) (hG : GoOk W K M f go) (hA : Ghost W c ρ σ γ) (hC : Case W K c ρ data value v s) {key all other}
-    (hq : DEv K ρ key (.str s)) (hbd : bd = (cs.lookup s).getD d) (hS : ∀ x ∈ sets bd, x ∈ S) (hd : DSs K ρ bd o') (E : Ends W M f S c ρ σ c la bd done Qi o')
-    (hall : cs.mapM (fun (p : String × List JS) => armOn go c la later' data value p.1 p.2) = some all) (hcs : ∀ p ∈ cs, p.1 ∈ data.ctors.map (·.1)) (hn : (cs.map (·.1)).Nodup)
-    (ho : assuming r go c la later' (cs.map fun p => (false, .eqs key p.1)) d done = some other) :
-    BodyOk W M go S c ρ σ la later' bd Qi ∧ (∀ a ∈ all, Good' M σ v Qi (names γ) a.2 ∧ (Hit v a.2 ↔ a.1 = s)) ∧
-      ((∀ a ∈ all, kept other a = true → a.1 ≠ s) → Free (names γ) (usesB · other) → Runs M σ other Qi) := by
-  have hb : BodyOk W M go S c ρ σ la later' bd Qi := fun h hA hu hv hf => hG.does hA (fun _ => rfl) hS done_normal h hf hd (E.more hu hv)
-  have arms : ∀ a ∈ all, Good' M σ v Qi (names γ) a.2 ∧ (Hit v a.2 ↔ a.1 = s) := by
-    intro a ha
-    obtain ⟨p, hp, h⟩ := (mapM_mem hall).1 a ha
-    obtain ⟨h1, h2, h3⟩ := armOn_ok hA hC hb (hcs p hp) (fun e => by rw [hbd, ← e, lookup_of_mem hn hp]; rfl) h
-    exact ⟨h2, by rw [h1]; exact h3⟩
-  refine ⟨hb, arms, fun hk hf => ?_⟩
-  cases hl : cs.lookup s with
-  | none =>
-    rw [hl] at hbd; have hbd : bd = d := hbd
-    subst hbd
-    refine assuming_ok hr hG (.start hA) (fun _ => rfl) hS done_normal (fun p hp => ?_) ho hf hd E
-    obtain ⟨q, hq', rfl⟩ := List.mem_map.1 hp
-    have ne : s ≠ q.1 := fun e => by rw [e, lookup_of_mem hn hq'] at hl; cases hl
-    have := DEv.eqs (s := q.1) hq
-    rwa [decide_eq_false ne] at this
-  | some b' =>
-    obtain ⟨a, ha, h⟩ := (mapM_mem hall).2 _ (lookup_mem hl)
-    have h1 : a.1 = s := (armOn_ok hA hC hb hC.mem (fun _ => by rw [hbd, hl]; rfl) h).1
-    obtain ⟨g, hit⟩ := arms a ha
-    obtain ⟨new, hh⟩ := hit.2 h1
-    obtain ⟨g1, g2⟩ := g.right new hh
-    have hk := fun h => hk a ha h h1
-    simp only [kept, Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_true, Bool.not_eq_false, imp_false] at hk
-    have := g1 hk.1; subst this
-    exact runs_agree hk.2 (g2 fun x hx => (usesB_agrees x _ _ hk.2).trans (hf x hx))
 
-/-- The last arm. -/
-theorem final_ok (hA : Ghost W c ρ σ γ) (hC : Case W K c ρ data value v s) (hb : BodyOk W M go S c ρ σ la later' bd Qi) (hbd : bd = (cs.lookup s).getD d) {others other final}
-    (hin : ∀ n ∈ others, n ∈ data.ctors.map (·.1)) (h : finalOf go c la later' data value other (fun n => (cs.lookup n).getD d) others = some final) :
-    (∀ g ∈ final, anyPat v g.1 ≠ none) ∧ (s ∈ others → ∃ g ∈ final, Hit v g) ∧ (s ∈ others → (Free (names γ) (usesB · other) → Runs M σ other Qi) →
-      ∀ g ∈ final, ∀ new, anyPat v g.1 = some (some new) → (g.2.2 = false → new = []) ∧ (Free (names γ) (usesB · g.2.1) → Runs M (new ++ σ) g.2.1 Qi)) := by
-  unfold finalOf at h; split at h
-  · cases h; exact ⟨nofun, nofun, nofun⟩
-  · rename_i n e
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨a, h, rfl⟩ := h
-    obtain ⟨_, g, hit⟩ := armOn_ok hA hC hb (hin n (.head _)) (fun e => by rw [hbd, e]) h
-    simp only [List.mem_singleton, forall_eq, exists_eq_left]
-    exact ⟨g.total, fun e => hit.2 e.symm, fun _ _ new hh => ⟨nofun, (g.right new hh).2⟩⟩
-  · rename_i n
-    cases h
-    obtain ⟨t, hd⟩ := hC.type
-    have ec : c.ctor data n = W.ctor data n := by rw [← hA.state.w]; rfl
-    have run : anyPat v [Pat.path (c.ctor data n)] = some (if W.ctor data n = W.ctor data s then some [] else none) := by
-      rw [hC.ofName rfl, ec]; by_cases h : W.ctor data n = W.ctor data s <;> simp [anyPat, Pat.run, h]
-    simp only [List.mem_singleton, forall_eq, exists_eq_left]
-    refine ⟨by rw [run]; nofun, ?_, ?_⟩
-    · rintro rfl; exact ⟨[], by rw [run, ite_eq_left rfl]⟩
-    · rintro rfl ho new hh; rw [run, ite_eq_left rfl] at hh; cases hh; exact ⟨fun _ => rfl, ho⟩
-  · cases h
-    simp only [List.mem_singleton, forall_eq, exists_eq_left]
-    exact ⟨nofun, fun _ => ⟨[], rfl⟩, fun _ ho new hh => by cases hh; exact ⟨fun _ => rfl, ho⟩⟩
 omit [JHost] in
 theorem uses_matchOf {z la x more} {arms : List Group} (h : usesB z (matchOf la x arms more) = false) : usesB z more = false := by
   unfold matchOf at h; dsimp only at h; split at h
@@ -543,93 +448,4 @@ theorem uses_matchOf {z la x more} {arms : List Group} (h : usesB z (matchOf la 
       · rw [uses_after, Bool.or_eq_false_iff] at h; exact h.2
   · rw [uses_after, Bool.or_eq_false_iff] at h; exact h.2
 
-theorem stSwitch_normal (hG : GoOk W K M f go) (hk : ∀ c b, k c = some b → Normal b) {key} (h : stSwitch f r go c last later key cs d rest k = some b) : Normal b := by
-  unfold stSwitch at h; split at h; · cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨other, ho, data, _, h⟩ := h
-  split at h; · cases h
-  simp only [Option.bind_eq_some_iff] at h
-  obtain ⟨all, _, x, _, more, hm, h⟩ := h
-  split at h
-  · cases h; exact normal_then (assuming_normal hG done_normal ho) (hG.normal hk hm)
-  · simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨_, _, rfl⟩ := h; exact matchOf_normal (hG.normal hk hm)
-theorem stSwitch_ok (hr : Good W K M r) (hG : GoOk W K M f go) (hA : At W S c0 ρ0 σ0 c ρ σ γ) (hk : last ≠ .more → k = done) {key} (hS : ∀ x ∈ sets (.switch key cs d :: rest), x ∈ S)
-    (hkn : ∀ c b, k c = some b → Normal b) (h : stSwitch f r go c last later key cs d rest k = some b) (hf : Free (names γ) (usesB · b))
-    (hd : DSs K ρ (.switch key cs d :: rest) o) (E : Ends W M f S c0 ρ0 σ0 c last (.switch key cs d :: rest) k Q o) : Runs M σ b Q := by
-  obtain ⟨bd, o', sel, hbd, hseq⟩ := sel_ok rfl hd
-  have hgive : ∀ z, giving1 z (.switch key cs d) = true → giving z bd = true := fun z => dsel_giving sel
-  have hsets : ∀ x ∈ sets bd, x ∈ sets1 (.switch key cs d) := dsel_sets sel
-  generalize hbe : bd = bd' at sel
-  cases sel with | @switch _ _ s _ _ hq =>
-  unfold stSwitch at h; split at h; · cases h
-  rename_i hnd; have hnd := Classical.not_not.1 hnd
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨other, ho, data, hdata, h⟩ := h
-  split at h; · cases h
-  rename_i hcs
-  simp only [Option.bind_eq_some_iff] at h
-  obtain ⟨all, hall, x, hx, more, hm, h⟩ := h
-  simp only [on, Option.bind_eq_bind, Option.bind_eq_some_iff] at hx
-  obtain ⟨t, hty, hx⟩ := hx
-  obtain ⟨t', hty', hdt⟩ := hdata
-  rw [hty] at hty'; cases hty'; rw [hA.state.data] at hdt
-  obtain ⟨v, hv, hC⟩ := case_ok (x := x) hA.state (key := key) rfl hty hdt (hr _ _ _ _ _ _ hA.state hx) hq
-  have hcs : ∀ p ∈ cs, p.1 ∈ data.ctors.map (·.1) := by
-    intro p hp
-    simp only [List.any_eq_true, not_exists, not_and, Bool.not_eq_true', Bool.not_eq_false] at hcs
-    exact List.contains_iff_mem.1 (hcs p hp)
-  split at h
-  · rename_i hemp
-    cases h
-    obtain ⟨f1, f2⟩ := free_then.1 hf
-    have E' := scope_ends hG hA hk hS hkn hm f2 (ci := c) hgive .refl rfl hseq E (Qi := Go' M more Q) (fun _ h => h) fun σ1 => ⟨σ1, .inl rfl, fun h => h, fun _ h => h⟩
-    refine then_runs (hG.normal hkn hm) ((other_ok hr hG hA.ghost hC hq hbe hsets hbd E' hall hcs hnd ho).2.2 (fun a ha hk => ?_) f1)
-    have := List.mem_filter.2 ⟨ha, hk⟩
-    rw [show all.filter (kept other) = [] from List.isEmpty_iff.1 hemp] at this; cases this
-  · simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨final, hfin, rfl⟩ := h
-    have hfl : (all.filter fun a : Arm => a.2.2.2 || !Model.agreesB a.2.2.1 other) = all.filter (kept other) := rfl
-    have hmu := fun z => uses_matchOf (z := z) (la := last.no !rest.isEmpty) (x := x) (more := more)
-      (arms := merge ((all.filter (kept other)).map (·.2)) ++ final)
-    have f2 : Free (names γ) (usesB · more) := fun z hz => hmu z (hf z hz)
-    have E' := scope_ends hG hA hk hS hkn hm f2 (ci := c) hgive .refl rfl hseq E (Qi := fun r => Go' M more Q (r.leave σ)) (fun _ h => h)
-      fun σ1 => ⟨_, .inr rfl, fun h => h, fun _ h => h⟩
-    obtain ⟨hb, harms, hother⟩ := other_ok hr hG hA.ghost hC hq hbe hsets hbd E' hall hcs hnd ho
-    obtain ⟨m1, m2⟩ := merge_ok (as := (all.filter (kept other)).map (·.2)) (gs := []) (M := M) (σ := σ) (v := v) (Qi := fun r => Go' M more Q (r.leave σ)) (D := names γ)
-      nofun (fun g hg => by obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hg; exact (harms a (List.mem_filter.1 ha).1).1)
-    -- no arm that is kept is for `s`: it is the last one's turn
-    let None' : Prop := ∀ a ∈ all, kept other a = true → a.1 ≠ s
-    have hnone : (∀ g ∈ merge ((all.filter (kept other)).map (·.2)), ¬ Hit v g) → None' := fun h a ha hk hs => by
-      obtain ⟨g, hg, hh⟩ := m2 (.inr ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨ha, hk⟩), (harms a ha).2.2 hs⟩)
-      exact h g hg hh
-    obtain ⟨l1, l2, l3⟩ := final_ok (γ := γ) hA.ghost hC hb hbe (fun n hn => (List.mem_filter.1 hn).1) hfin
-    have hin : None' → s ∈ (data.ctors.map (·.1)).filter fun n => !(all.filter (kept other)).any (·.1 == n) := fun h => by
-      refine List.mem_filter.2 ⟨hC.mem, ?_⟩
-      simp only [Bool.not_eq_true', List.any_eq_false, beq_iff_eq]
-      exact fun a ha => h a (List.mem_filter.1 ha).1 (List.mem_filter.1 ha).2
-    have rs := fun a : Bool => hA.state.reserved (if a then "true" else "false") (by cases a <;> simp [Tree.W.reserved])
-    refine matchOf_ok (D := names γ) (v := v) (fun hf => evals_there hf ghost_rel hv) hf (hG.normal hkn hm) (fun g hg => ?_) ?_ (fun a => ?_) (fun a => ?_) fun l g l' new h1 h2 h3 => ?_
-    · rcases List.mem_append.1 hg with hg | hg
-      · exact (m1 g hg).total
-      · exact l1 g hg
-    · by_cases h : ∃ g ∈ merge ((all.filter (kept other)).map (·.2)), Hit v g
-      · obtain ⟨g, hg, h⟩ := h; exact ⟨g, List.mem_append_left _ hg, h⟩
-      · obtain ⟨g, hg, h⟩ := l2 (hin (hnone fun g hg hh => h ⟨g, hg, hh⟩)); exact ⟨g, List.mem_append_right _ hg, h⟩
-    · have := (rs a).2; rw [lookup_append] at this; exact (Option.or_eq_none_iff.1 this).2
-    · have := (rs a).2; rw [lookup_append] at this
-      have := (Option.or_eq_none_iff.1 this).1
-      rw [Bool.eq_false_iff]; intro h
-      have h := in_vnames.1 (List.contains_iff_mem.1 h); rw [this] at h; cases h
-    · have last : (∀ g ∈ merge ((all.filter (kept other)).map (·.2)), ¬ Hit v g) → g ∈ final →
-          (g.2.2 = false → new = []) ∧ (Free (names γ) (usesB · g.2.1) → Runs M (new ++ σ) g.2.1 fun r => Go' M more Q (r.leave σ)) :=
-        fun h hg => l3 (hin (hnone h)) (hother (hnone h)) g hg new h3
-      rcases List.append_eq_append_iff.1 h1 with ⟨a, e1, e2⟩ | ⟨a, e1, e2⟩
-      · exact last (fun g hg => h2 g (by rw [e1]; exact List.mem_append_left _ hg)) (by rw [e2]; simp)
-      · cases a with
-        | nil => simp only [List.append_nil, List.nil_append] at e1 e2; exact last (fun g hg => h2 g (e1 ▸ hg)) (by rw [← e2]; exact .head _)
-        | cons a0 a =>
-          cases e2
-          have hm : g ∈ merge ((all.filter (kept other)).map (·.2)) := e1 ▸ (by simp)
-          exact (m1 g hm).right new h3
 end Leanto.Backend.Rust.Tree

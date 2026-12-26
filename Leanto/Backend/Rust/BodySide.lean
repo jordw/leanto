@@ -1,6 +1,6 @@
 import Leanto.Backend.Rust.BodyRust
-import Leanto.Backend.Rust.RustStmtProof
-import Leanto.Backend.Flow.BodyProof
+import Leanto.Backend.Rust.RustBranchProof
+import Leanto.Backend.Flow.BodyStmts
 /-!
 # Rust: what the general proof of statements says of it
 -/
@@ -41,6 +41,6 @@ theorem body_state (hW : W.ok = true ∧ cx.w = W) (h : Body.State (bodySide W M
   nots p t k a w v d b e := h.nots p t k a w v d b (by rw [← hW.2] at e; cases t <;> exact e)
 /-- **The statements of the general proof, in Rust.** -/
 theorem body_ok (hW : W.ok = true ∧ cx.w = W) {ex : Nat → Rec} (hr : ∀ n, Good W K M (ex n)) {more} (hM : ∀ n go, Body.GoOk (bodySide W M cx) K T go → Body.GoOk (bodySide W M cx) K T (more n go)) (n : Nat) :
-    Body.GoOk (bodySide W M cx) K T (Body.sts (L := bodySide W M cx) T ex more n) :=
+    Body.GoOk (bodySide W M cx) K T (Body.sts T ex more n) :=
   Body.sts_ok (L := bodySide W M cx) (fun n c t e x ρ σ hs hx w hw => hr n c t e x ρ σ (body_state hW hs) hx w hw) hM n
 end Leanto.Backend.Rust.Tree

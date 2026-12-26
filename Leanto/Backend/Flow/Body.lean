@@ -20,10 +20,31 @@ def Then {V} (none : Prop) (unit : V) (run : Env V → Prop) (Q : Ctl V → Prop
   | .val v σ1 => none ∧ Q (.val v σ1) ∨ (v = unit ∨ ¬ none) ∧ run σ1
   | r => Q r
 
-structure Lang (V : Type) where
-  /-- bodies, and expressions -/
+/-- What a block that gives a variable its value has to do, for `run` and `Q` to be so of what is after it: its own variables are gone. -/
+def Given {V} (σ : Env V) (run : V → Env V → Prop) (Q : Ctl V → Prop) : Ctl V → Prop
+  | .val v σ1 => run v (pop σ σ1)
+  | .cont σ1 => Q (.cont (pop σ σ1))
+  | .ret v => Q (.ret v)
+
+/-- How code is written: bodies, and expressions. -/
+structure Code where
   B : Type
   X : Type
+  empty : B
+  letE : String → X → B → B
+  letN : String → B → B
+  assign : String → X → B → B
+  ret : X → B
+  cont : B
+  /-- `a`, whose variables have names of their own, and `b` -/
+  seq : B → B → B
+  /-- whether a body can end with a value, and one that is a value -/
+  tail : Bool
+  value : X → B
+  /-- `let y = { a };`, and then `b`, in a language where a body can -/
+  letB : String → B → B → B
+/-- What it does. -/
+structure Lang (V : Type) extends Code where
   /-- the names that mean something else, which no variable has -/
   R : String → Prop
   /-- what a body gives that ends without a value -/
@@ -36,17 +57,6 @@ structure Lang (V : Type) where
   Runs : Env V → B → (Ctl V → Prop) → Prop
   /-- what is so of every body that is written -/
   Normal : B → Prop
-  empty : B
-  letE : String → X → B → B
-  letN : String → B → B
-  assign : String → X → B → B
-  ret : X → B
-  cont : B
-  /-- `a`, whose variables have names of their own, and `b` -/
-  seq : B → B → B
-  /-- whether a body can end with a value, and one that is a value -/
-  tail : Bool
-  value : X → B
   /-- none of these names is mentioned: names that a pattern could have given, and gave not -/
   Free : List String → B → Prop
   FreeX : List String → X → Prop
@@ -58,12 +68,14 @@ structure Lang (V : Type) where
   normal_ret : ∀ {x}, Normal (ret x)
   normal_cont : Normal cont
   normal_value : ∀ {x}, Normal (value x)
+  normal_letB : ∀ {y a b}, Normal a → Normal b → Normal (letB y a b)
   free_letE : ∀ {D y x b}, Free D (letE y x b) → FreeX D x ∧ Free D b
   free_letN : ∀ {D y b}, Free D (letN y b) → Free D b
   free_assign : ∀ {D y x b}, Free D (assign y x b) → FreeX D x ∧ Free D b
   free_ret : ∀ {D x}, Free D (ret x) → FreeX D x
   free_value : ∀ {D x}, Free D (value x) → FreeX D x
   free_seq : ∀ {D a b}, Free D (seq a b) → Free D a ∧ Free D b
+  free_letB : ∀ {D y a b}, Free D (letB y a b) → Free D a ∧ Free D b
   there : ∀ {γ σ x P}, FreeX (γ.map (·.1)) x → Ev (γ ++ σ) x P → Ev σ x P
   run_mono : ∀ {σ b} {Q Q' : Ctl V → Prop}, (∀ r, Q r → Q' r) → Runs σ b Q → Runs σ b Q'
   run_empty : ∀ {σ Q}, Q (.val unit σ) → Runs σ empty Q
@@ -74,5 +86,6 @@ structure Lang (V : Type) where
   run_cont : ∀ {σ} {Q : Ctl V → Prop}, Q (.cont σ) → Runs σ cont Q
   run_seq : ∀ {σ a b Q}, Normal b → Runs σ a (Then (b = empty) unit (Runs · b Q) Q) → Runs σ (seq a b) Q
   run_value : ∀ {σ x P} {Q : Ctl V → Prop}, tail = true → Ev σ x P → (∀ v, P v → Q (.val v σ)) → Runs σ (value x) Q
+  run_letB : ∀ {σ y a b Q}, tail = true → Normal b → ¬ R y → Runs σ a (Given σ (fun v σ1 => Runs ((y, v) :: σ1) b Q) Q) → Runs σ (letB y a b) Q
 
 end Leanto.Backend.Flow.Body

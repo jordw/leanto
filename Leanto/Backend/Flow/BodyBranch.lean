@@ -1,4 +1,4 @@
-import Leanto.Backend.Flow.BodyProof
+import Leanto.Backend.Flow.BodyStmts
 /-!
 # `if` and `switch`, in any language
 
@@ -14,24 +14,15 @@ set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
 
 variable {V β : Type}
-/-- How a language writes a test and what is done where it came out so, each with more known than before. -/
-structure Splits (L : Side V β) where
-  /-- `if q yes else no`, and then the rest -/
-  branch : Rec L → Cx β → JE → Rest L → Rest L → L.B → Option L.B
-  /-- `if q yes`, which leaves, and otherwise `no` -/
-  guard : Rec L → Cx β → JE → Rest L → Rest L → Option L.B
-  /-- `switch` on a string, one body for each and one for the others, and then the rest; the ends of the bodies are followed by what `Tail` says -/
-  cases : Rec L → Cx β → Tail → JE → List (String × Rest L) → Rest L → L.B → Option L.B
-
 variable {L : Side V β} {S S' : List String} {c c' c0 c1 : Cx β} {ρ ρ' ρ0 ρ1 : JEnv} {σ σ' σ0 σ1 γ γ' γ1 : Env V} {K : Calls} {T : Ty} {x : String}
-  {Q Qi : Ctl V → Prop} {k : Rest L} {last la : Tail} {b : L.B} {ss rest : List JS} {o o' : Out} {r : Rec L} {go : Go L} {w : Splits L}
+  {Q Qi : Ctl V → Prop} {k : Rest L} {last la : Tail} {b : L.B} {ss rest : List JS} {o o' : Out} {r : Rec L} {go : Go L} {w : Splits β L.toCode}
 
 variable [Verification.Lang] [JHost]
 /-- What `yes` or `no` is asked, where the test came out so: it does what `Q` says wherever at least as much is known as in `c`. -/
 def Does (L : Side V β) (c : Cx β) (ρ : JEnv) (σ : Env V) (b : Rest L) (Q : Ctl V → Prop) : Prop :=
   ∀ c1 b1 σ1 γ1, b c1 = some b1 → At L [] c ρ σ c1 ρ σ1 γ1 → c1.vars = c.vars → L.Free (Names γ1) b1 → L.Runs σ1 b1 Q
 /-- `G`: what is asked of what writes the expressions. -/
-structure SplitsOk (L : Side V β) (K : Calls) (G : Rec L → Prop) (w : Splits L) : Prop where
+structure SplitsOk (L : Side V β) (K : Calls) (G : Rec L → Prop) (w : Splits β L.toCode) : Prop where
   branch_normal : ∀ {r c q yes no bm b}, w.branch r c q yes no bm = some b → L.Normal bm → L.Normal b
   branch_free : ∀ {r c q yes no bm b D}, w.branch r c q yes no bm = some b → L.Free D b → L.Free D bm
   branch : ∀ {r c q yes no bm b ρ σ γ tt Q}, G r → w.branch r c q yes no bm = some b → L.Normal bm → (∀ c b, yes c = some b → L.Normal b) → (∀ c b, no c = some b → L.Normal b) → Ghost L c ρ σ γ → L.Free (Names γ) b →
@@ -44,21 +35,6 @@ structure SplitsOk (L : Side V β) (K : Calls) (G : Rec L → Prop) (w : Splits 
   cases : ∀ {r c la key cs no bm b ρ σ γ s Q}, G r → w.cases r c la key cs no bm = some b → (cs.map (·.1)).Nodup → L.Normal bm → (∀ p ∈ cs, ∀ c b, p.2 c = some b → L.Normal b) →
     (∀ c b, no c = some b → L.Normal b) → Ghost L c ρ σ γ → L.Free (Names γ) b → DEv K ρ key (.str s) →
     Does L c ρ σ ((cs.lookup s).getD no) (After σ (Then (bm = L.empty) L.unit (L.Runs · bm Q) Q)) → L.Runs σ b Q
-
-/-- Where the round of a loop ends, but a `continue` is written all the same. -/
-def Tail.wait (t : Tail) (b : Bool) : Tail := if b = true ∧ t = .round then .more else t
-def stIf (w : Splits L) (r : Rec L) (go : Go L) (c : Cx β) (last : Tail) (q : JE) (a b rest : List JS) (k : Rest L) : Option L.B :=
-  let la := last.no !rest.isEmpty
-  if leaves a && b.isEmpty then w.guard r c q (fun c => go c .more a done) (fun c => go c last rest k)
-  else do
-    -- (a language of statements writes the `continue` that ends an `if` without an `else`)
-    w.branch r c q (fun c => go c (la.wait (!L.tail && b.isEmpty)) a done) (fun c => go c la b done) (← go (c.past (.ifS q a b)) last rest k)
-
-def stSwitch (w : Splits L) (r : Rec L) (go : Go L) (c : Cx β) (last : Tail) (key : JE) (cs : List (String × List JS)) (d rest : List JS) (k : Rest L) : Option L.B :=
-  let la := last.no !rest.isEmpty
-  if (cs.map (·.1)).Nodup then do
-    w.cases r c la key (cs.map fun p => (p.1, fun c => go c la p.2 done)) (fun c => go c la d done) (← go (c.past (.switch key cs d)) last rest k)
-  else none
 
 /-- More is known, and the variables are as they were. -/
 theorem At.into (hA : At L S c0 ρ0 σ0 c ρ σ γ) (h : At L [] c ρ σ c1 ρ σ1 γ1) : At L S c0 ρ0 σ0 c1 ρ σ1 γ1 := by
@@ -149,11 +125,6 @@ theorem stSwitch_ok {G : Rec L → Prop} (hw : SplitsOk L K G w) (hr : G r) (hG 
       exact hG.does ((At.start (S := sets1 (.switch key cs d)) hA.ghost).into hA1) (fun _ => rfl) (dsel_sets sel) done_normal h1 f1 hd (E'.more hA1.under hv)
   · cases h
 
-/-- `if` and `switch`, and the statements that `more` writes. -/
-def branches (w : Splits L) (ex : Nat → Rec L) (more : Nat → Go L → Go L) (n : Nat) (go : Go L) : Go L
-  | c, last, .ifS q a b :: rest, k => stIf w (ex n) go c last q a b rest k
-  | c, last, .switch key cs d :: rest, k => stSwitch w (ex n) go c last key cs d rest k
-  | c, last, ss, k => more n go c last ss k
 theorem branches_ok {G : Rec L → Prop} (hw : SplitsOk L K G w) {ex : Nat → Rec L} (hr : ∀ n, G (ex n)) {more : Nat → Go L → Go L} (hM : ∀ n go, GoOk L K T go → GoOk L K T (more n go))
     (n : Nat) (go : Go L) (hG : GoOk L K T go) : GoOk L K T (branches w ex more n go) where
   nil h := (hM n go hG).nil h

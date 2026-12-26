@@ -167,7 +167,7 @@ theorem cases_ok (hW : W.ok = true ∧ cx.w = W) {la key more b} {P : Flow.Body.
   · simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨final, hfin, rfl⟩ := h
     have hfl : (all.filter fun a : Arm => a.2.2.2 || !Model.agreesB a.2.2.1 other) = all.filter (kept' other) := rfl
-    have hmu := fun z => uses_matchOf (z := z) (la := la.rust) (x := x) (more := more)
+    have hmu := fun z => uses_matchOf (z := z) (la := la) (x := x) (more := more)
       (arms := merge ((all.filter (kept' other)).map (·.2)) ++ final)
     obtain ⟨harms, hother⟩ := case_other_ok hr hA hC hq rfl hdn hB hall hcs hnd ho
     obtain ⟨m1, m2⟩ := merge_ok (as := (all.filter (kept' other)).map (·.2)) (gs := []) (M := M) (σ := σ) (v := v) (Qi := fun r => Go' M more (fun r => P (asTold r)) (r.leave σ)) (D := names γ)
@@ -208,7 +208,7 @@ theorem cases_ok (hW : W.ok = true ∧ cx.w = W) {la key more b} {P : Flow.Body.
           exact (m1 g hm).right new h3
 
 /-- **Rust's tests do what is asked of a language's.** -/
-theorem splits_ok (hW : W.ok = true ∧ cx.w = W) : Body.SplitsOk (bodySide W M cx) K (Good W K M) (splits W M cx) :=
+theorem splits_ok (hW : W.ok = true ∧ cx.w = W) : Body.SplitsOk (bodySide W M cx) K (Good W K M) splits :=
   { branch_normal := branch_normal, branch_free := branch_free, guard_normal := guard_normal
     branch := fun hr h hb ny nn hg hf hq hD => branch_ok hW hr h hb ny nn (ghost_in hW hg) hf hq hD
     guard := fun hr h ny nn hg hf hq h1 h2 => guard_ok hW hr h ny nn (ghost_in hW hg) hf hq h1 h2
@@ -217,6 +217,6 @@ theorem splits_ok (hW : W.ok = true ∧ cx.w = W) : Body.SplitsOk (bodySide W M 
 /-- **The statements of the general proof with `if` and `switch`, in Rust.** -/
 theorem body_if_ok (hW : W.ok = true ∧ cx.w = W) {ex : Nat → Rec} (hr : ∀ n, Good W K M (ex n)) {more} {T : Ty}
     (hM : ∀ n go, Body.GoOk (bodySide W M cx) K T go → Body.GoOk (bodySide W M cx) K T (more n go)) (n : Nat) :
-    Body.GoOk (bodySide W M cx) K T (Body.sts (L := bodySide W M cx) T ex (Body.branches (splits W M cx) ex more) n) :=
+    Body.GoOk (bodySide W M cx) K T (Body.sts T ex (Body.branches splits ex more) n) :=
   body_ok hW hr (Body.branches_ok (splits_ok hW) hr hM) n
 end Leanto.Backend.Rust.Tree

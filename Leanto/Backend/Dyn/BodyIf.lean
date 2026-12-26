@@ -11,14 +11,33 @@ open Leanto.Backend.Tree Leanto.Backend.Dyn
 variable [Verification.Lang] [JHost] [Hold] [Dy]
 variable {W : W} {R : String → Prop} {K : Calls} {M : Module} {cx c : Cx} {ρ : JEnv} {σ γ : Flow.Body.Env (Option Val)} {d : Bool}
 
-def splits {d' : Bool} (how : How) : Body.Splits (bodySide W R d' M cx) where
-  branch r c q yes no more := do let x ← r c boolTy q; let a ← yes (c.learn true q); let b ← no (c.learn false q); some ((bodySide W R d' M cx).seq (how.ifs x a b) more)
-  guard r c q yes no := do let x ← r c boolTy q; let a ← yes (c.learn true q); let b ← no (c.learn false q); some ((bodySide W R d' M cx).seq (how.ifs x a []) b)
-  cases r c _ k cs no more := do
-    let d ← no ((cs.map fun p => (false, JE.eqs k p.1)).foldl (fun c (v, q) => c.learn v q) c)
-    let arms ← cs.mapM fun p => do some ([p.1], ← p.2 (c.learn true (.eqs k p.1)))
-    let sw ← how.switch r c k (Flow.merge oneSs (arms.filter fun a => !oneSs a.2 d)) d
-    some ((bodySide W R d' M cx).seq sw more)
+/-- `if q yes else no`, and then `more`. -/
+def branchOf (how : How) (r : Rec) (c : Cx) (q : JE) (yes no : Cx → Option (List S)) (more : List S) : Option (List S) := do
+  let x ← r c boolTy q; let a ← yes (c.learn true q); let b ← no (c.learn false q); some (how.ifs x a b ++ more)
+/-- `if q yes`, which leaves, and otherwise `no`. -/
+def guardOf (how : How) (r : Rec) (c : Cx) (q : JE) (yes no : Cx → Option (List S)) : Option (List S) := do
+  let x ← r c boolTy q; let a ← yes (c.learn true q); let b ← no (c.learn false q); some (how.ifs x a [] ++ b)
+def casesOf (how : How) (r : Rec) (c : Cx) (_ : Body.Tail) (k : JE) (cs : List (String × (Cx → Option (List S)))) (no : Cx → Option (List S)) (more : List S) : Option (List S) := do
+  let d ← no ((cs.map fun p => (false, JE.eqs k p.1)).foldl (fun c (v, q) => c.learn v q) c)
+  let arms ← cs.mapM fun p => do some ([p.1], ← p.2 (c.learn true (.eqs k p.1)))
+  let sw ← how.switch r c k (Flow.merge oneSs (arms.filter fun a => !oneSs a.2 d)) d
+  some (sw ++ more)
+def splits {d : Bool} (how : How) : Body.Splits String (code d) := ⟨branchOf how, guardOf how, casesOf how⟩
+
+section
+variable {how : How} {r : Rec} {q k : JE} {yes no : Cx → Option (List S)} {bm b : List S} {cs : List (String × (Cx → Option (List S)))} {la : Body.Tail} {c : Cx}
+omit [Verification.Lang] [JHost] [Hold] [Dy]
+theorem branchOf_is (h : branchOf how r c q yes no bm = some b) :
+    ∃ x, r c boolTy q = some x ∧ ∃ a, yes (c.learn true q) = some a ∧ ∃ a', no (c.learn false q) = some a' ∧ how.ifs x a a' ++ bm = b := by
+  simpa only [branchOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] using h
+theorem guardOf_is (h : guardOf how r c q yes no = some b) :
+    ∃ x, r c boolTy q = some x ∧ ∃ a, yes (c.learn true q) = some a ∧ ∃ a', no (c.learn false q) = some a' ∧ how.ifs x a [] ++ a' = b := by
+  simpa only [guardOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] using h
+theorem casesOf_is (h : casesOf how r c la k cs no bm = some b) :
+    ∃ d, no ((cs.map fun p => (false, JE.eqs k p.1)).foldl (fun c (v, q) => c.learn v q) c) = some d ∧ ∃ arms, (cs.mapM fun p => (p.2 (c.learn true (.eqs k p.1))).bind fun b => some ([p.1], b)) = some arms ∧
+      ∃ sw, how.switch r c k (Flow.merge oneSs (arms.filter fun a => !oneSs a.2 d)) d = some sw ∧ sw ++ bm = b := by
+  simpa only [casesOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] using h
+end
 
 theorem body_learn (hW : W.okTypes = true ∧ cx.w = W) (h : Body.Ghost (bodySide W R d M cx) c ρ σ γ) {q b} (hq : DEv K ρ q (.bool b)) :
     Body.At (bodySide W R d M cx) [] c ρ σ (c.learn b q) ρ σ γ := by
@@ -76,14 +95,14 @@ theorem splits_ok {how : How} (hH : HowOk how W R K M) (hW : W.okTypes = true �
   branch_free _ h := h
   guard_normal _ _ := trivial
   branch {r c q yes no bm b ρ σ γ tt Q} hr h _ _ _ hg hf hq hD := by
-    simp only [splits, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    replace h := branchOf_is h
     obtain ⟨x, hx, a, ha, a', ha', rfl⟩ := h
     refine (bodySide W R d M cx).run_seq trivial (ifs_runs hH (test_runs hW hr hg hx hf hq) ?_)
     cases tt
     · exact hD _ _ _ _ ha' (body_learn hW hg hq) learn_rest.1 hf
     · exact hD _ _ _ _ ha (body_learn hW hg hq) learn_rest.1 hf
   guard {r c q yes no b ρ σ γ tt Q} hr h _ _ hg hf hq h1 h2 := by
-    simp only [splits, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    replace h := guardOf_is h
     obtain ⟨x, hx, a, ha, a', ha', rfl⟩ := h
     refine (bodySide W R d M cx).run_seq trivial (ifs_runs hH (test_runs hW hr hg hx hf hq) ?_)
     cases tt
@@ -98,7 +117,7 @@ theorem splits_ok {how : How} (hH : HowOk how W R K M) (hW : W.okTypes = true �
   cases_free _ h := h
   cases {r c la k cs no bm b ρ σ γ s Q} hr h hn _ _ _ hg hf hk hD := by
     obtain rfl : γ = [] := List.map_eq_nil_iff.1 hf
-    simp only [splits, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    replace h := casesOf_is (la := la) h
     obtain ⟨dl, h1, arms, h2, sw, h3, rfl⟩ := h
     obtain ⟨i1, i2, i3⟩ := Flow.arms_ok (n := s) (d := dl) (fun p a h => by obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.1 h; cases h; rfl) h2
     have single := Flow.Single.of hn i1

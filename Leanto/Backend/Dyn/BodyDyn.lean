@@ -45,15 +45,9 @@ theorem set_look {z} {v : Option Val} : ∀ {σ : Flow.Body.Env (Option Val)}, (
       · rw [look_cons_ne e', look_cons_ne e', set_look, look_cons_ne (Ne.symm e)]
 
 /-- `declares`: whether a variable that has no value yet is written. -/
-def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang (Option Val) where
+@[reducible] def code (declares : Bool) : Flow.Body.Code where
   B := List S
   X := X
-  R := R
-  unit := none
-  hole := none
-  Ev σ x P := ∀ τ, Has R σ τ → ∃ v, Evals M τ x v ∧ P (some v)
-  Runs σ ss Q := ∀ τ, Has R σ τ → ∃ r r', Gives (stmts · M τ ss) r ∧ Like R r r' ∧ Q r'
-  Normal _ := True
   empty := []
   letE y x b := .set y x :: b
   letN y b := if declares then .decl y "" none :: b else b
@@ -63,6 +57,16 @@ def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang (Optio
   seq a b := a ++ b
   tail := false
   value _ := []
+  letB _ a b := a ++ b
+/-- `declares`: whether a variable that has no value yet is written. -/
+def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang (Option Val) where
+  toCode := code declares
+  R := R
+  unit := none
+  hole := none
+  Ev σ x P := ∀ τ, Has R σ τ → ∃ v, Evals M τ x v ∧ P (some v)
+  Runs σ ss Q := ∀ τ, Has R σ τ → ∃ r r', Gives (stmts · M τ ss) r ∧ Like R r r' ∧ Q r'
+  Normal _ := True
   Free D _ := D = []
   FreeX D _ := D = []
   normal_empty := trivial
@@ -73,14 +77,17 @@ def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang (Optio
   normal_ret := trivial
   normal_cont := trivial
   normal_value := trivial
+  normal_letB _ _ := trivial
   free_letE h := ⟨h, h⟩
   free_letN h := h
   free_assign h := ⟨h, h⟩
   free_ret h := h
   free_value h := h
   free_seq h := ⟨h, h⟩
+  free_letB h := ⟨h, h⟩
   there h := by cases List.map_eq_nil_iff.1 h; exact id
   run_value := nofun
+  run_letB := nofun
   run_mono i h τ ht := let ⟨r, r', a, b, c⟩ := h τ ht; ⟨r, r', a, b, i _ c⟩
   run_empty h _ ht := ⟨_, _, ss_nil, .next ht, h⟩
   run_letE _ hy hx h τ ht :=
@@ -93,6 +100,7 @@ def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang (Optio
       by_cases e : z = y
       · subst e; rw [look_cons_eq] at hz; cases hz
       · rw [look_cons_ne e] at hz; exact ⟨e, hz⟩
+    dsimp only
     split
     · obtain ⟨r, r', a, b, c⟩ := h ((y, .unset) :: τ) ⟨fun z w hz => by obtain ⟨e, hz⟩ := old z w hz; rw [look_cons_ne e]; exact ht.vals z w hz,
         fun z hz => by rw [look_cons_ne (by rintro rfl; exact hy hz)]; exact ht.clear z hz⟩
@@ -112,7 +120,7 @@ def body (R : String → Prop) (declares : Bool) (M : Module) : Body.Lang (Optio
     cases h2 with
     | next h2 =>
       rcases h3 with ⟨e, h3⟩ | ⟨_, h3⟩
-      · subst e; exact ⟨_, _, by rw [List.append_nil]; exact h1, .next h2, h3⟩
+      · subst e; exact ⟨_, _, by simp only [List.append_nil]; exact h1, .next h2, h3⟩
       · obtain ⟨r, r', g1, g2, g3⟩ := h3 _ h2; exact ⟨r, r', ss_append h1 g1, g2, g3⟩
     | ret => exact ⟨_, _, ss_append_leave h1 nofun, .ret, h3⟩
     | cont h2 => exact ⟨_, _, ss_append_leave h1 nofun, .cont h2, h3⟩

@@ -1,5 +1,5 @@
 import Leanto.Backend.Dyn.BodyDyn
-import Leanto.Backend.Flow.BodyProof
+import Leanto.Backend.Flow.BodyStmts
 /-!
 # Python, Ruby and Java: what the general proof of statements says of them
 -/
@@ -34,7 +34,7 @@ theorem body_state (hW : W.okTypes = true ∧ cx.w = W) (h : Body.State (bodySid
     exact ⟨fun p t k ns a w d b e ⟨v, f⟩ => h.facts p t k ns a w _ d b ((hd t).symm.trans e) ⟨v, rfl, f⟩, fun p t k a w d b e ⟨v, f⟩ => h.nots p t k a w _ d b ((hd t).symm.trans e) ⟨v, rfl, f⟩⟩
 /-- **The statements of the general proof, in Python, Ruby and Java.** -/
 theorem body_ok (hW : W.okTypes = true ∧ cx.w = W) {ex : Nat → Rec} (hr : ∀ n, Good W R K M (ex n)) {more} (hM : ∀ n go, Body.GoOk (bodySide W R b M cx) K T go → Body.GoOk (bodySide W R b M cx) K T (more n go)) (n : Nat) :
-    Body.GoOk (bodySide W R b M cx) K T (Body.sts (L := bodySide W R b M cx) T ex more n) :=
+    Body.GoOk (bodySide W R b M cx) K T (Body.sts T ex more n) :=
   Body.sts_ok (fun n _ _ _ _ _ _ hs hx _ hw _ ht =>
     let ⟨v, a, s⟩ := hr n (body_state hW hs ht) hx hw
     ⟨v, a, v, rfl, s⟩) hM n
