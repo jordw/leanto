@@ -6,7 +6,7 @@
 # interpreters under host/. apps/refund/run.sh builds and
 # checks all of it; bin/test runs it.
 name = "refund"
-defaultTargets = ["Refund", "Specs", "proposals", "Proofs"]
+defaultTargets = ["Refund", "Specs", "Proofs"]
 
 [[require]]
 name = "leanto"
@@ -18,10 +18,6 @@ name = "Refund"
 [[lean_lib]]
 name = "Specs"
 globs = ["Specs.+"]
-
-[[lean_lib]]
-name = "proposals"
-globs = ["proposals.+"]
 
 [[lean_lib]]
 name = "Proofs"

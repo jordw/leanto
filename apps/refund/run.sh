@@ -13,9 +13,9 @@ update=false
 echo "== refund: lake build (workflow, specs, proofs)"
 lake build -q
 if [ "$mode" != "--gen" ]; then
-echo "== refund: leanto check Specs proposals Proofs"
+echo "== refund: leanto check Specs Proofs"
 # (not `| tail`: sh has no pipefail, so the pipe would hide a failure)
-if out="$(lake exe leanto check Specs proposals Proofs)"; then echo "$out" | tail -n 1
+if out="$(lake exe leanto check Specs Proofs)"; then echo "$out" | tail -n 1
 else echo "$out"; exit 1; fi
 fi
 

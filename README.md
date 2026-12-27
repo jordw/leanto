@@ -365,18 +365,16 @@ email the customer
 ```
 
 After a timeout you can't tell whether the refund went through, so a retry has
-to be safe. [Two things are proved](apps/refund/Specs/Refund.lean), whatever the
-services answer and in whatever order:
+to be safe. If no answer arrives at all, the outcome is `unsettled`, not
+"failed", and a second workflow, `reconcile`, asks the provider later what
+became of the refund. [What is proved](apps/refund/Specs/Refund.lean), whatever
+the services answer and in whatever order:
 
 - every call to the provider has the same payment, amount and idempotency key;
-- there are at most three calls.
-
-If no answer arrives, the refund may have been made all the same. The outcome
-is then `unsettled`, not "failed", and a second workflow, `reconcile`, asks the
-provider later what became of it. [A proposed
-specification](apps/refund/proposals/Settled.lean), proved too, says that the
-customer is told "not refunded" only if the provider declined every call, or
-answered later that it has no such refund.
+- there are at most three calls;
+- the outcome is "not refunded" only if the provider declined every call, or
+  answered later that it has no such refund;
+- it is "refunded" only once the refund is recorded.
 
 That the customer is refunded only once also depends on the provider, which has
 to honor the key, and on your application, which has to carry out the requests
@@ -451,7 +449,7 @@ the real language does what its model says is tested, not proved.
 | Example | What is proved | Demo |
 | --- | --- | --- |
 | [Subscription billing](apps/billing/) | [Refunds never exceed what was paid, and part of a billing period never costs more than all of it](apps/billing/Specs/Billing.lean) | [Try it](https://jordw.github.io/leanto/billing.html) |
-| [Refund workflow](apps/refund/) | [Retries repeat the same request, at most three times](apps/refund/Specs/Refund.lean) | |
+| [Refund workflow](apps/refund/) | [A refund that may have been made is never reported as not made](apps/refund/Specs/Refund.lean) | |
 | [Consent for AI agents](Examples/Consent.lean) | [A model's claim that the user agreed never counts as consent](proposals/Consent.lean) (a proposed specification) | |
 | [Feature flags](Examples/FeatureFlags.lean) | [Raising a rollout's percentage never takes the feature away from anyone](Specs/FeatureFlags.lean) | [Try it](https://jordw.github.io/leanto/flags.html) |
 | [Money](Examples/Money.lean) | [Every formatted amount parses back to the same amount](Specs/Money.lean) | [Try it](https://jordw.github.io/leanto/money.html) |

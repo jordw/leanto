@@ -21,7 +21,6 @@ The open proposals:
 | `Examples.Paxos.Spec.*` single-step rules (`proposals/PaxosTransitions.lean`) | `Examples.Paxos` | `Proofs/PaxosTransitions.lean` |
 | `Examples.Cart.Spec.*` subtotal, tiers (`proposals/Cart.lean`) | `Examples.Cart` | `Proofs/Cart.lean` |
 | `Examples.Consent.Spec.*` (`proposals/Consent.lean`) | `Examples.Consent` | `Proofs/Consent.lean` |
-| `Refund.Spec.*` what is said of the money (`apps/refund/proposals/Settled.lean`) | `Refund` (apps/refund) | `apps/refund/Proofs/Settled.lean` |
 
 Adopted (2026-12-05):
 
@@ -32,5 +31,11 @@ Adopted (2026-12-05):
 - apps/refund's `Spec.providerCallsIdempotent` and
   `Spec.providerCallsBounded`:
   `apps/refund/Specs/Refund.lean`.
+
+Adopted (2026-12-27):
+
+- apps/refund's `Spec.notRefundedMeansDeclined`, `Spec.reconciledMeansAbsent`,
+  `Spec.refundedMeansRecorded` and `Spec.reconcilingOnlyAsks`:
+  `apps/refund/Specs/Refund.lean`, proved in `apps/refund/Proofs/Settled.lean`.
 
 `kitIsSpec` is on hold until the kit design settles.

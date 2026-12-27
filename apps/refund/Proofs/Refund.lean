@@ -1,4 +1,5 @@
 import Specs.Refund
+import Proofs.Settled
 import Leanto.Specs
 
 /-!
@@ -14,7 +15,8 @@ in whatever order (including answers of the wrong kind):
   provider in a run.
 
 They prove `Refund.Spec.providerCallsIdempotent` and
-`Refund.Spec.providerCallsBounded` (Specs/Refund.lean).
+`Refund.Spec.providerCallsBounded` (Specs/Refund.lean); the others are proved
+in Settled.lean.
 -/
 
 namespace Refund.Proofs

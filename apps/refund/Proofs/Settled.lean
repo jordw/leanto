@@ -1,10 +1,10 @@
-import proposals.Settled
+import Specs.Refund
 import Leanto.Specs
 
 /-!
 # What the refund workflow says of the money is so
 
-The proofs of proposals/Settled.lean: an invariant of each step together with
+The proofs of what Specs/Refund.lean says of outcomes: an invariant of each step together with
 every request so far and its answer.
 -/
 
@@ -131,4 +131,3 @@ theorem Refund.reconcilingOnlyAsks : Refund.Spec.reconcilingOnlyAsks := fun inpu
   | await st q' => simp at hq; subst hq; exact (hall _ hs).1
   | done _ => simp at hq
 
-#leanto_check_specs proposals Proofs
