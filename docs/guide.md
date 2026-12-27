@@ -366,6 +366,11 @@ inductive Pay where
 | `Pay.cash` | `shop.PayCash{}` | `new Shop.Pay.Cash()` | `Pay::Cash` |
 | `Pay.card "1234"` | `shop.PayCard{Last4: "1234"}` | `new Shop.Pay.Card("1234")` | `Pay::Card { last4: "1234".to_string() }` |
 
+- An option of an option, a list or a map is in a box in TypeScript, Python, Ruby
+  and Java, so that `some none` isn't `none`. If your module uses a type of yours with an
+  `Option α` in it at such a type (`Cell (Option Nat)`), its declaration there is in terms
+  of what the option holds: `Cell[rt.Some[int | None]]`. A type that has an `α` too
+  gets a second parameter for it, `Limit[A, AHeld]`.
 - An argument that isn't a value of its type is refused, with its name and what
   was expected: -1 for a `Nat` is a `TypeError` in TypeScript, a `ValueError`
   in Python, an `ArgumentError` in Ruby and an `IllegalArgumentException` in

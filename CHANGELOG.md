@@ -18,6 +18,30 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## Unreleased
 
+## [0.12.5] - 2026-12-27
+
+Fixes declarations of types with parameters that compilers and type checkers refused, and
+makes a repeated `gen` faster. Code that they took is the same, except for a signature in
+Ruby that said the wrong type.
+
+### Fixed
+
+- **A type parameter can have any Greek letter for its name.** With `ν`, `μ`, `ω` and
+  the others that leanto had no Latin letter for, `gen` refused to write Java, Go and Rust
+  didn't compile, and Ruby's signatures didn't parse.
+- **`Option α` in a type that is used at an `Option`, a list or a map**, as
+  `Cell (Option Nat)` is, was declared as what it isn't: Java and TypeScript didn't
+  compile, mypy and pyright refused the Python, and Ruby's signature was wrong. Such a
+  type can have a second parameter now; [the guide](docs/guide.md) says when. No value
+  is another.
+- **Python: strict pyright takes `Array (Box Nat)`**, where `Box` has a parameter and is
+  used at two types.
+
+### Changed
+
+- A repeated `gen` with `--proofs`, which has nothing to prove, takes less than half the
+  time and memory that it did: 2.0 s for 4.5 s and 1.9 GB for 4.0 GB on the billing example.
+
 ## [0.12.4] - 2026-12-27
 
 Fixes numbers that were lost as JSON in Go, and a check that was missing in Python, Ruby
