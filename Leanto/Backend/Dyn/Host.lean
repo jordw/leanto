@@ -23,11 +23,6 @@ end
 theorem isDataF_zip : ∀ {fs : List String} {vs : List Val}, fs.length = vs.length → isDataF (fs.zip vs) = isDataL vs
   | [], [], _ => rfl
   | _ :: _, _ :: _, h => by simp only [List.zip_cons_cons, isDataF, isDataL, isDataF_zip (Nat.succ.inj h)]
-theorem zip_snd : ∀ {fs : List String} {xs ys : List Val}, fs.length = xs.length → fs.length = ys.length → fs.zip xs = fs.zip ys → xs = ys
-  | [], [], [], _, _, _ => rfl
-  | _ :: _, _ :: _, _ :: _, h, h', e => by
-    simp only [List.zip_cons_cons, List.cons.injEq, Prod.mk.injEq, true_and] at e
-    rw [e.1, zip_snd (Nat.succ.inj h) (Nat.succ.inj h') e.2]
 
 variable [Verification.Lang] [Hold]
 /-- A list and a pair have in them what they are made of. -/
@@ -58,7 +53,7 @@ theorem same_unique {W : Dyn.W} (hW : W.okTypes = true) (hD : Whole) {t w w' u} 
     obtain ⟨js', vs', rfl, e, h'⟩ := same_arr h'
     cases e
     have e := (Alls.length h').trans (Alls.length (u := t) h1).symm
-    unfold Alls at h'; rw [e] at h'; rw [ih _ h' hu]
+    unfold Alls Backend.Tree.Alls at h'; rw [e] at h'; rw [ih _ h' hu]
   · intro t d n k u h a j v hd hk hc h1 h2 ih1 ih2 w' h' hu
     rcases same_list hW h' hd hk with ⟨_, e⟩ | ⟨_, _, _, _, _, _, _, hc', rfl, e, h1', h2'⟩
     · exact absurd e (Hold.full.2.2.1 _ _)

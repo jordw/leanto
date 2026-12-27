@@ -146,7 +146,7 @@ theorem common_does (L : Spelled S R M) (hr : Good W R K M r) (hs : State W R c 
     split at ho <;> cases ho
     rename_i hn
     have hn' : n < vs.length := by rw [← s1.length]; exact hn
-    exact ⟨_, hx _ (L.arrSet vs n _ hn'), .arr (by have := Alls.set sc n s1; simpa [Alls] using this)⟩
+    exact ⟨_, hx _ (L.arrSet vs n _ hn'), .arr (by have := Alls.set sc n s1; simpa [Backend.Tree.Alls] using this)⟩
   · -- arrPush
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨u, ha, y, hy, z, hz, rfl⟩ := h

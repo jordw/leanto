@@ -28,37 +28,9 @@ theorem same_chr (h : Same W .char w v) : ∃ n : Nat, n.isValidChar ∧ w = .nu
 theorem same_u {k} (h : Same W (.u k) w v) : ∃ n, n < 2 ^ k ∧ w = .num n ∧ v = .u k n := by
   cases h with | u h => exact ⟨_, h, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
 /-- Values of one type. -/
-def Each (W : Tree.W) (u : Ty) (js : List J) (vs : List Val) : Prop := SameL W (List.replicate js.length u) js vs
-theorem same_arr {u} (h : Same W (.arr u) w v) : ∃ js vs, w = .arr js ∧ v = .arr vs ∧ Each W u js vs := by
+abbrev Alls (W : Tree.W) := Backend.Tree.Alls (SameL W)
+theorem same_arr {u} (h : Same W (.arr u) w v) : ∃ js vs, w = .arr js ∧ v = .arr vs ∧ Alls W u js vs := by
   cases h with | arr h => exact ⟨_, _, rfl, rfl, h⟩ | _ => simp_all [Tree.W.data]
-theorem Each.nil {u} : Each W u [] [] := SameL.nil
-theorem Each.cons {u j js v vs} (h : Same W u j v) (hs : Each W u js vs) : Each W u (j :: js) (v :: vs) := SameL.cons h hs
-theorem Each.ind {u} {P : List J → List Val → Prop} (h0 : P [] []) (h1 : ∀ {j js v vs}, Same W u j v → Each W u js vs → P js vs → P (j :: js) (v :: vs)) :
-    ∀ {js vs}, Each W u js vs → P js vs
-  | [], _, h => by cases h; exact h0
-  | _ :: _, _, h => by cases h with | cons a b => exact h1 a b (Each.ind h0 h1 b)
-theorem Each.length {u js vs} (h : Each W u js vs) : js.length = vs.length := (SameL.length h).2
-theorem Each.append {u js vs js' vs'} (h : Each W u js vs) (h' : Each W u js' vs') : Each W u (js ++ js') (vs ++ vs') :=
-  Each.ind (P := fun js vs => Each W u (js ++ js') (vs ++ vs')) h' (fun a _ b => .cons a b) h
-theorem Each.reverse {u js vs} (h : Each W u js vs) : Each W u js.reverse vs.reverse :=
-  Each.ind (P := fun js vs => Each W u js.reverse vs.reverse) .nil (fun a _ b => by
-    rw [List.reverse_cons, List.reverse_cons]; exact b.append (.cons a .nil)) h
-theorem Each.drop {u} : ∀ {js vs} (n : Nat), Each W u js vs → Each W u (js.drop n) (vs.drop n)
-  | _, _, 0, h => h
-  | [], _, _ + 1, h => by cases h; exact .nil
-  | _ :: _, _, n + 1, h => by cases h with | cons a b => exact Each.drop n b
-theorem Each.take {u} : ∀ {js vs} (n : Nat), Each W u js vs → Each W u (js.take n) (vs.take n)
-  | _, _, 0, _ => .nil
-  | [], _, _ + 1, h => by cases h; exact .nil
-  | _ :: _, _, n + 1, h => by cases h with | cons a b => exact .cons a (Each.take n b)
-theorem Each.set {u j v} (hj : Same W u j v) : ∀ {js vs} (n : Nat), Each W u js vs → Each W u (js.set n j) (vs.set n v)
-  | [], _, _, h => by cases h; exact .nil
-  | _ :: _, _, 0, h => by cases h with | cons a b => exact .cons hj b
-  | _ :: _, _, n + 1, h => by cases h with | cons a b => exact .cons a (Each.set hj n b)
-theorem Each.get {u js vs} (h : Each W u js vs) {i : Nat} {j} (hi : js[i]? = some j) : ∃ v, vs[i]? = some v ∧ Same W u j v := by
-  have hl := (List.getElem?_eq_some_iff.1 hi).1
-  obtain ⟨j', v, h1, h2, h3⟩ := sameL_get h (i := i) (t := u) (by simp [hl])
-  rw [hi] at h1; cases h1; exact ⟨v, h2, h3⟩
 
 /-! ## Lists -/
 
@@ -81,10 +53,10 @@ theorem items_of : ∀ vs, items (ofItems vs) = some vs
   | [] => rfl
   | v :: vs => by simp [ofItems, items, Model.cons] ; exact items_of vs
 theorem list_of {n k u js vs r l} (hd : W.data t = some d) (hk : d.kind = .list) (hc : d.ctors = [n, (k, [("head", u), ("tail", t)])])
-    (h : Each W u js vs) (hr : Same W t l r) : Same W t (js.foldr (fun h t => .obj [("head", h), ("tail", t)]) l) (ofItems vs r) :=
-  Each.ind (P := fun js vs => Same W t (js.foldr (fun h t => .obj [("head", h), ("tail", t)]) l) (ofItems vs r)) hr (fun a _ b => .cons hd hk hc a b) h
+    (h : Alls W u js vs) (hr : Same W t l r) : Same W t (js.foldr (fun h t => .obj [("head", h), ("tail", t)]) l) (ofItems vs r) :=
+  Alls.ind (P := fun js vs => Same W t (js.foldr (fun h t => .obj [("head", h), ("tail", t)]) l) (ofItems vs r)) hr (fun a _ b => .cons hd hk hc a b) h
 theorem list_each (hW : W.ok = true) {n k u} (hd : W.data t = some d) (hk : d.kind = .list) (hc : d.ctors = [n, (k, [("head", u), ("tail", t)])]) :
-    ∀ {w v}, Same W t w v → ∃ js vs, w.list? = some js ∧ v = ofItems vs ∧ Each W u js vs := by
+    ∀ {w v}, Same W t w v → ∃ js vs, w.list? = some js ∧ v = ofItems vs ∧ Alls W u js vs := by
   intro w v h
   generalize hs : sizeOf w = m
   induction m using Nat.strongRecOn generalizing w v with
@@ -119,11 +91,11 @@ theorem is_chars (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) 
 theorem nums_of : ∀ cs : List Nat, J.nums? (cs.map .num) = some cs
   | [] => rfl
   | c :: cs => by simp [J.nums?, nums_of cs]
-theorem each_nums : ∀ {cs : List Nat}, (∀ a ∈ cs, Nat.isValidChar a) → Each W .char (cs.map .num) (cs.map .chr)
+theorem each_nums : ∀ {cs : List Nat}, (∀ a ∈ cs, Nat.isValidChar a) → Alls W .char (cs.map .num) (cs.map .chr)
   | [], _ => .nil
   | c :: cs, h => .cons (.chr (h c (by simp))) (each_nums fun a ha => h a (by simp [ha]))
-theorem nums_each {js vs} (h : Each W .char js vs) : ∃ cs : List Nat, js = cs.map .num ∧ vs = cs.map .chr ∧ ∀ a ∈ cs, Nat.isValidChar a :=
-  Each.ind (P := fun js vs => ∃ cs : List Nat, js = cs.map .num ∧ vs = cs.map .chr ∧ ∀ a ∈ cs, Nat.isValidChar a) ⟨[], rfl, rfl, by simp⟩
+theorem nums_each {js vs} (h : Alls W .char js vs) : ∃ cs : List Nat, js = cs.map .num ∧ vs = cs.map .chr ∧ ∀ a ∈ cs, Nat.isValidChar a :=
+  Alls.ind (P := fun js vs => ∃ cs : List Nat, js = cs.map .num ∧ vs = cs.map .chr ∧ ∀ a ∈ cs, Nat.isValidChar a) ⟨[], rfl, rfl, by simp⟩
     (fun h _ ⟨cs, e1, e2, e3⟩ => by
       obtain ⟨n, hn, rfl, rfl⟩ := same_chr h
       refine ⟨n :: cs, by simp [e1], by simp [e2], fun a ha => ?_⟩
@@ -188,7 +160,7 @@ theorem rt_charOf {ws vs} (h : SameL W [.nat] ws vs) (ho : gop .charOfNat ws = s
   refine ⟨.chr (Char.ofNat a).toNat, by simp [Model.rt], ?_⟩
   rw [← ofNat_eq]; exact .chr (valid_char _)
 theorem same_elems (hW : W.ok = true) {d n k u v} (hd : W.data t = some d) (hk : d.kind = .list) (hc : d.ctors = [n, (k, [("head", u), ("tail", t)])])
-    (h : Same W t w v) : ∃ js vs, w.list? = some js ∧ v = ofItems vs ∧ Each W u js vs := list_each hW hd hk hc h
+    (h : Same W t w v) : ∃ js vs, w.list? = some js ∧ v = ofItems vs ∧ Alls W u js vs := list_each hW hd hk hc h
 theorem rt_one {f vs v} (h : (items v).map f = some vs) : ∀ {g}, g = "OfList" ∧ (f : List Val → Val) = .arr ∨ g = "Reverse" ∧ f = (fun xs => ofItems xs.reverse) →
     Model.rt g [v] = some vs := by
   intro g hg

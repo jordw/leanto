@@ -1,4 +1,5 @@
 import Leanto.Backend.Rust.RustSame
+import Leanto.Backend.Rows
 /-!
 # What the values of a type look like
 
@@ -111,33 +112,11 @@ theorem W.fine {W : Tree.W} (h : W.ok = true) {t d} (hd : W.data t = some d) : F
 
 section
 variable {W : Tree.W}
-theorem SameL.length : ∀ {ts js vs}, SameL W ts js vs → ts.length = js.length ∧ js.length = vs.length
-  | _, _, _, .nil => ⟨rfl, rfl⟩
-  | _, _, _, .cons _ h => by have := SameL.length h; simp [this]
-theorem sameL_get : ∀ {ts js vs}, SameL W ts js vs → ∀ {i : Nat} {t}, ts[i]? = some t → ∃ j v, js[i]? = some j ∧ vs[i]? = some v ∧ Same W t j v
-  | _, _, _, .nil, _, _, h => by simp at h
-  | _, _, _, .cons h _, 0, _, e => by simp at e; subst e; exact ⟨_, _, rfl, rfl, h⟩
-  | _, _, _, .cons _ h, i + 1, _, e => by simpa using sameL_get h (by simpa using e)
-/-- A field of a type is one of the value. (`g`: what Rust calls it.) -/
-theorem field_get {g : String → String} : ∀ {fs : List (String × Ty)} {js vs}, SameL W (fs.map (·.2)) js vs → (fs.map (·.1)).Nodup → (fs.map (g ·.1)).Nodup →
-    ∀ {f u}, fs.lookup f = some u → ∃ j v, ((fs.map (·.1)).zip js).lookup f = some j ∧ ((fs.map (g ·.1)).zip vs).lookup (g f) = some v ∧ Same W u j v
-  | [], _, _, _, _, _, _, _, h => by cases h
-  | (f', u') :: fs, _, _, .cons h hs, hn, hg, f, u, hf => by
-    simp only [List.map_cons, List.nodup_cons] at hn hg
-    simp only [List.lookup] at hf
-    split at hf
-    · rename_i e; cases hf; have e := eq_of_beq e; subst e
-      exact ⟨_, _, by simp, by simp, h⟩
-    · rename_i e
-      have hm := lookup_mem hf
-      have e' : (g f == g f') = false := by
-        simp only [beq_eq_false_iff_ne]; intro e; exact hg.1 (e ▸ List.mem_map_of_mem (f := (g ·.1)) hm)
-      obtain ⟨j, v, h1, h2, h3⟩ := field_get hs hn.2 hg.2 hf
-      exact ⟨j, v, by simp only [List.map_cons, List.zip_cons_cons, List.lookup, e]; exact h1,
-        by simp only [List.map_cons, List.zip_cons_cons, List.lookup, e']; exact h2, h3⟩
-theorem zip_none {α} {fs : List String} {xs : List α} {f} (h : f ∉ fs) : (fs.zip xs).lookup f = none := by
-  rw [List.lookup_eq_none_iff]; intro p hp
-  exact bne_iff_ne.2 fun e => h (by rw [e]; exact (List.of_mem_zip (a := p.1) (b := p.2) hp).1)
+instance : Rows (Same W) (SameL W) where
+  nil := .nil
+  cons := .cons
+  inv h := by cases h <;> first | trivial | exact ⟨‹_›, ‹_›⟩
+theorem SameL.length {ts js vs} (h : SameL W ts js vs) : ts.length = js.length ∧ js.length = vs.length := rows_length h
 
 /-! ## The values of each kind of type -/
 

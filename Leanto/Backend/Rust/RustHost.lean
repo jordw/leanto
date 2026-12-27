@@ -26,11 +26,6 @@ end
 theorem isDataF_zip : ∀ {fs : List String} {vs : List Val}, fs.length = vs.length → isDataF (fs.zip vs) = isDataL vs
   | [], [], _ => rfl
   | _ :: _, _ :: _, h => by simp only [List.zip_cons_cons, isDataF, isDataL, isDataF_zip (Nat.succ.inj h)]
-theorem zip_snd : ∀ {fs : List String} {xs ys : List Val}, fs.length = xs.length → fs.length = ys.length → fs.zip xs = fs.zip ys → xs = ys
-  | [], [], [], _, _, _ => rfl
-  | _ :: _, _ :: _, _ :: _, h, h', e => by
-    simp only [List.zip_cons_cons, List.cons.injEq, Prod.mk.injEq, true_and] at e
-    rw [e.1, zip_snd (Nat.succ.inj h) (Nat.succ.inj h') e.2]
 
 theorem same_vals {W : Tree.W} {ts js js' vs vs'} {fs : List String} (hl : fs.length = ts.length) (h : SameL W ts js vs) (h' : SameL W ts js' vs') (e : fs.zip vs = fs.zip vs') : vs = vs' :=
   zip_snd (hl.trans ((SameL.length h).1.trans (SameL.length h).2)) (hl.trans ((SameL.length h').1.trans (SameL.length h').2)) e

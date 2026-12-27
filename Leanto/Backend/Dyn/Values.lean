@@ -32,38 +32,10 @@ theorem same_u {k} (h : Same W (.u k) w v) : ∃ n, n < 2 ^ k ∧ w = .num n ∧
   have := no_null (W := W) (t := .u k) nofun
   cases h <;> first | exact ⟨_, by assumption, rfl, rfl⟩ | simp_all
 /-- Values of one type. -/
-def Alls (W : Dyn.W) (u : Ty) (js : List J) (vs : List Val) : Prop := SameL W (List.replicate js.length u) js vs
+abbrev Alls (W : Dyn.W) := Backend.Tree.Alls (SameL W)
 theorem same_arr {u} (h : Same W (.arr u) w v) : ∃ js vs, w = .arr js ∧ v = .tup vs ∧ Alls W u js vs := by
   have := no_null (W := W) (t := .arr u) nofun
   cases h <;> first | exact ⟨_, _, rfl, rfl, by assumption⟩ | simp_all
-theorem Alls.nil {u} : Alls W u [] [] := SameL.nil
-theorem Alls.cons {u j js v vs} (h : Same W u j v) (hs : Alls W u js vs) : Alls W u (j :: js) (v :: vs) := SameL.cons h hs
-theorem Alls.ind {u} {P : List J → List Val → Prop} (h0 : P [] []) (h1 : ∀ {j js v vs}, Same W u j v → Alls W u js vs → P js vs → P (j :: js) (v :: vs)) :
-    ∀ {js vs}, Alls W u js vs → P js vs
-  | [], _, h => by cases h; exact h0
-  | _ :: _, _, h => by cases h with | cons a b => exact h1 a b (Alls.ind h0 h1 b)
-theorem Alls.length {u js vs} (h : Alls W u js vs) : js.length = vs.length := (SameL.length h).2
-theorem Alls.append {u js vs js' vs'} (h : Alls W u js vs) (h' : Alls W u js' vs') : Alls W u (js ++ js') (vs ++ vs') :=
-  Alls.ind (P := fun js vs => Alls W u (js ++ js') (vs ++ vs')) h' (fun a _ b => .cons a b) h
-theorem Alls.reverse {u js vs} (h : Alls W u js vs) : Alls W u js.reverse vs.reverse :=
-  Alls.ind (P := fun js vs => Alls W u js.reverse vs.reverse) .nil (fun a _ b => by
-    rw [List.reverse_cons, List.reverse_cons]; exact b.append (.cons a .nil)) h
-theorem Alls.drop {u} : ∀ {js vs} (n : Nat), Alls W u js vs → Alls W u (js.drop n) (vs.drop n)
-  | _, _, 0, h => h
-  | [], _, _ + 1, h => by cases h; exact .nil
-  | _ :: _, _, n + 1, h => by cases h with | cons a b => exact Alls.drop n b
-theorem Alls.take {u} : ∀ {js vs} (n : Nat), Alls W u js vs → Alls W u (js.take n) (vs.take n)
-  | _, _, 0, _ => .nil
-  | [], _, _ + 1, h => by cases h; exact .nil
-  | _ :: _, _, n + 1, h => by cases h with | cons a b => exact .cons a (Alls.take n b)
-theorem Alls.set {u j v} (hj : Same W u j v) : ∀ {js vs} (n : Nat), Alls W u js vs → Alls W u (js.set n j) (vs.set n v)
-  | [], _, _, h => by cases h; exact .nil
-  | _ :: _, _, 0, h => by cases h with | cons a b => exact .cons hj b
-  | _ :: _, _, n + 1, h => by cases h with | cons a b => exact .cons a (Alls.set hj n b)
-theorem Alls.get {u js vs} (h : Alls W u js vs) {i : Nat} {j} (hi : js[i]? = some j) : ∃ v, vs[i]? = some v ∧ Same W u j v := by
-  have hl := (List.getElem?_eq_some_iff.1 hi).1
-  obtain ⟨j', v, h1, h2, h3⟩ := sameL_get h (i := i) (t := u) (by simp [hl])
-  rw [hi] at h1; cases h1; exact ⟨v, h2, h3⟩
 
 /-- What is a number is held as one, whatever type it is of. -/
 theorem same_num {n} (h : Same W t w v) (e : w = .num n) : v = Hold.chr n ∨ ∃ k, v = Hold.u k n := by
