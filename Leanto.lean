@@ -9,6 +9,7 @@ import Leanto.Bounded
 import Leanto.Specs
 import Leanto.Summary
 import Leanto.Core.Lib
+import Leanto.MapInstances
 import Leanto.Machine
 import Leanto.Machine.Tags
 import Leanto.Machine.Gate

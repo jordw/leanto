@@ -18,12 +18,13 @@ to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; d
 dev_build tests.fixtures.small.Fixtures.RecursiveElements tests.fixtures.small.Fixtures.RecursiveElementsCheck.Answers
 dev_build tests.fixtures.small.Fixtures.RecursiveTwoTypes tests.fixtures.small.Fixtures.RecursiveTwoTypesCheck.Answers
 dev_build tests.fixtures.small.Fixtures.TypeParameters tests.fixtures.small.Fixtures.TypeParametersCheck.Answers tests.fixtures.small.Fixtures.Models.HeldUsed.Api tests.fixtures.small.Fixtures.Models.HeldUsedAnswers
+dev_build tests.fixtures.small.Fixtures.CallbacksDecide tests.fixtures.small.Fixtures.CallbacksDecideCheck.Answers tests.fixtures.small.Fixtures.RefusedCallbackDecide tests.fixtures.small.Fixtures.MapEquality tests.fixtures.small.Fixtures.MapEqualityCheck.Answers
 # each gen does all six languages at once (the shared proofs once); the chain
 # into one directory per language keeps its order, Names runs beside it
 # Negative then Pricing then Negative again into one directory (a
 # module's gen keeps the other's files); every other fixture into its own,
 # side by side (bin/slot bounds how many gens run at once)
-solo="TypeParameters RecursiveTwoTypes ForRecursion OptionLists GenericFields OddNames Builtins Trial Lists NatRecursion TypeArguments Foldr Unions LocalFns NestedOption OptionalFields SetAndList HostTwins HigherOrder Callbacks CallbacksOrder CallbacksDead CallbacksRepr LongLines RecursiveTypes RecursiveShapes RecursiveShapesReport NestedTypes NestedShapes ForLoops ListMaking CountsUp DeepFree CheckedFields SameFields BranchingLoops OptionalParameter"
+solo="CallbacksDecide MapEquality TypeParameters RecursiveTwoTypes ForRecursion OptionLists GenericFields OddNames Builtins Trial Lists NatRecursion TypeArguments Foldr Unions LocalFns NestedOption OptionalFields SetAndList HostTwins HigherOrder Callbacks CallbacksOrder CallbacksDead CallbacksRepr LongLines RecursiveTypes RecursiveShapes RecursiveShapesReport NestedTypes NestedShapes ForLoops ListMaking CountsUp DeepFree CheckedFields SameFields BranchingLoops OptionalParameter"
 pids=""
 ( for m in Negative Pricing Negative; do gen tests.fixtures.small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
 gen tests.fixtures.small.Fixtures.Names $(to names_) & pids="$pids $!"
@@ -120,11 +121,14 @@ types of their own type in more shapes: Lean's answers | bash tests/fixtures/sma
 models: another model's recursive types: Lean's answers | bash tests/fixtures/small/Fixtures/report-run.sh uses tests.fixtures.small.Fixtures.Models.Uses.Report tests.fixtures.small.Fixtures.Models.UsesAnswers "$out/gen" uses_
 generic types as arguments and results of exported functions | bash tests/fixtures/small/Fixtures/host-run.sh host_twins tests.fixtures.small.Fixtures.HostTwinsCheck.Answers "$root/tests/fixtures/small/Fixtures/HostTwinsCheck/host" "$out/gen" HostTwins_
 callbacks: called in Lean's order | bash tests/fixtures/small/Fixtures/host-run.sh callbacks_order tests.fixtures.small.Fixtures.CallbacksOrderCheck.Answers "$root/tests/fixtures/small/Fixtures/CallbacksOrderCheck/host" "$out/gen" CallbacksOrder_
+callbacks: a call inside of `decide`, as often as Lean calls it | bash tests/fixtures/small/Fixtures/host-run.sh callbacks_decide tests.fixtures.small.Fixtures.CallbacksDecideCheck.Answers "$root/tests/fixtures/small/Fixtures/CallbacksDecideCheck/host" "$out/gen" CallbacksDecide_
+maps, sets and what holds them, compared by `==`: Lean's answers | bash tests/fixtures/small/Fixtures/report-run.sh map_equality tests.fixtures.small.Fixtures.MapEquality tests.fixtures.small.Fixtures.MapEqualityCheck.Answers "$out/gen" MapEquality_
 callbacks: a call whose result Lean does not use is not made | bash tests/fixtures/small/Fixtures/host-run.sh callbacks_dead tests.fixtures.small.Fixtures.CallbacksDeadCheck.Answers "$root/tests/fixtures/small/Fixtures/CallbacksDeadCheck/host" "$out/gen" CallbacksDead_
 higher-order definitions inside Lean | bash tests/fixtures/small/Fixtures/host-run.sh higher_order tests.fixtures.small.Fixtures.HigherOrderCheck.Answers "$root/tests/fixtures/small/Fixtures/HigherOrderCheck/host" "$out/gen" HigherOrder_
 gen refuses, or leaves out: refused | bash tests/fixtures/small/refusals.sh "$out" refused
 gen refuses, or leaves out: callback-order | bash tests/fixtures/small/refusals.sh "$out" callback-order
 gen refuses, or leaves out: callback-repeat | bash tests/fixtures/small/refusals.sh "$out" callback-repeat
+gen refuses, or leaves out: callback-decide | bash tests/fixtures/small/refusals.sh "$out" callback-decide
 gen refuses, or leaves out: callbacks | bash tests/fixtures/small/refusals.sh "$out" callbacks
 gen refuses, or leaves out: callback-loops | bash tests/fixtures/small/refusals.sh "$out" callback-loops
 gen refuses, or leaves out: loop-recursion | bash tests/fixtures/small/refusals.sh "$out" loop-recursion
