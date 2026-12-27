@@ -8,8 +8,8 @@ All notable changes to leanto. The format follows
 leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 - **Pin a tag.** Generated code may change between minor versions (new
-  names, new runtime helpers, different formatting). A patch version only
-  fixes bugs and never changes generated code that was already correct.
+  names, new runtime helpers, different formatting). A patch version fixes
+  bugs and can add commands, and never changes generated code that was already correct.
 - **One Lean version per release.** Each release supports exactly the Lean
   version in its `lean-toolchain` (see [CONTRIBUTING.md](CONTRIBUTING.md#lean-versions)).
   Upgrading Lean means upgrading leanto.
@@ -29,7 +29,7 @@ comment in each Python file and two pairs of brackets in Java's runtime.
 - **`leanto verify --independent` works where elan has no default toolchain**, as `leanto init`
   leaves it, and doesn't take the default one's exporter for leanto's Lean.
 - **`decide (limit ≤ score m)`, with a function `score` that the host passes in,** was refused as a
-  call that can run more than once. It is one call. What does call twice is still refused.
+  call that can run more than once. It is one call. The same call written twice is still refused.
 - A refusal of a translation names the function once, not twice.
 - **Linters.** Error Prone finds nothing in `Rt.java`, and ruff nothing in the generated Python,
   which tells it to look elsewhere (`# ruff: noqa`): a fix would change what was proved.

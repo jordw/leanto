@@ -67,15 +67,17 @@ partial def decidesPlainly (p inst : Expr) (calls : List Expr) : MetaM Bool := d
     else if e.getAppFn.isFVar then e.getAppArgs.allM plain
     else
       let some c := e.getAppFn.constName? | return false
-      let string := e.getAppArgs[0]?.any (·.isConstOf ``String)
-      if [``Eq, ``Ne, ``LT.lt, ``GT.gt, ``And, ``Or, ``Not, ``HAdd.hAdd, ``HMul.hMul].contains c ||
-          ([``LE.le, ``GE.ge].contains c && !string) || (env.isConstructor c && c != ``Prod.mk) then e.getAppArgs.allM plain
+      -- (by any name of the type; and `+` of a project's own type can compute its sides in any order)
+      let ty ← match e.getAppArgs[0]? with | some t => whnfR t | none => pure e
+      if [``Eq, ``Ne, ``LT.lt, ``GT.gt, ``And, ``Or, ``Not].contains c ||
+          ([``HAdd.hAdd, ``HMul.hMul].contains c && (ty.isConstOf ``Nat || ty.isConstOf ``Int)) ||
+          ([``LE.le, ``GE.ge].contains c && !ty.isConstOf ``String) || (env.isConstructor c && c != ``Prod.mk) then e.getAppArgs.allM plain
       else return false
   -- what `i` computes with, if it is put together so (`decidable_of_iff` can decide `p` by way of something without its calls)
   let rec own (i : Expr) : MetaM (Option (List Expr)) := do
     let i := i.consumeMData
     let some c := i.getAppFn.constName? | return none
-    if env.isConstructor c then return none
+    if env.isConstructor c || "decidable_of".isPrefixOf c.getString! then return none
     let args := i.getAppArgs
     if lean c then
       let mut parts := []
@@ -96,6 +98,9 @@ partial def decidesPlainly (p inst : Expr) (calls : List Expr) : MetaM Bool := d
         return if ← (args.extract 0 n).allM noFunction then some [args[n]!, args[n + 1]!] else none
       else return none
   unless ← plain p do return false
+  -- (`let c := a` makes `f c` and `f a` one call)
+  let written ← calls.mapM fun c => zetaReduce c
+  unless written.eraseDups.length == written.length do return false
   let some parts ← own inst | return false
   return calls.all fun c => parts.any (c.occurs ·)
 
