@@ -66,7 +66,7 @@ structure Page where
 
 /-- What each function's comment says: which recursion is no loop, and then its contract. -/
 def comments (t : Target) (x : Exports) (st : St) (contract : List (Name × List String)) : MetaM (List (Name × List String)) := do
-  let deep ← Leanto.Frontend.Deep.notes st x.roots t.code (← t.nests st x.roots)
+  let deep ← Leanto.Frontend.Deep.notes st x.roots t.stack
   return deep.map (fun (r, ls) => (r, ls ++ (match contract.lookup r with | some c => "" :: c | none => []))) ++
     contract.filter fun (r, _) => (deep.lookup r).isNone
 

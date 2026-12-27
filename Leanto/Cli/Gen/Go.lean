@@ -29,6 +29,7 @@ def go : Target where
       if o.noGoMod then [] else [("go.mod", s!"module {o.goModule}\n\ngo 1.24\n")], pub.map fun (fn, name, passes) => { fn, name, passes })
   prove f := Go.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (runtime := f.o.goModule ++ "/rt")
   leavesOutTwins := true
+  stack := { checks := fun _ => pure true, endsProcess := true }
   names _ _ st roots _ := return namesOf (← Go.worldOf st roots) (·.used)
   refer o _ dm := goPackage o dm
   qualifier _ dep := Ruby.snake ((dep.model.components.map toString).getLastD "B") ++ "api."

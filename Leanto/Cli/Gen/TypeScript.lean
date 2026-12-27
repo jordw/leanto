@@ -32,6 +32,7 @@ def ts : Target where
   qualifier _ dep := cleanModelAlias ((dep.model.components.map toString).getLastD "B") ++ "."
   coreName pub text := if has text s!"function {pub}Core(" then pub ++ "Core" else pub
   publicName := id
+  stack := { checks := (·.anyM Deep.inOthers) }
   typeName := TypeScript.dataTypeName
   usage := "[--ts-imports ts|js|bare]"
   option

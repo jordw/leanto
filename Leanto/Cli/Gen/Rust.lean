@@ -69,6 +69,6 @@ def rust : Target where
   coreType := Rust.withCore
   shared := crateFiles
   usage := "[--crate-name <name>]"
-  nests := Rust.nests
+  stack := { frees := Rust.nests, endsProcess := true }
 
 end Leanto.Cli.Gen

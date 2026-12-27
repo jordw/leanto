@@ -15,6 +15,15 @@ open Lean Meta Leanto.Core
 
 namespace Leanto.Frontend.Deep
 
+/-- What of a language matters here: what its files do with a value of a type made of itself by functions that call themselves. -/
+structure Stack where
+  /-- Whether what checks an argument does, by the types made of themselves in it. -/
+  checks : List Name → MetaM Bool := fun _ => pure false
+  /-- The types that are freed so, of those that the exported functions' file has. -/
+  frees : St → List Name → MetaM (List Name) := fun _ _ => pure []
+  /-- A stack overflow ends the process: the host can't catch it. -/
+  endsProcess : Bool := false
+
 /-- A call of `f` whose result something is still to be done with. -/
 partial def deeper (f : String) (last : Bool) : E → Bool
   | .call g ts => (g == f && !last) || ts.any (deeper f false)
@@ -77,7 +86,7 @@ def inOthers (c : Name) : MetaM Bool := do
 /-- What goes through whole values besides the functions: an argument of `r` that is checked, converted or freed, a result that is
 converted, and in Rust the values that a loop builds, which are freed. `own`: what is said of `r` already; `reached`: the functions
 that it gets to; `nests`: the types whose freeing nests. -/
-def around (st : St) (r : Name) (p lang : String) (own : Option String) (reached : List Fn) (nests : List Name) : MetaM (List String) := do
+def around (st : St) (r : Name) (p : String) (on : Stack) (own : Option String) (reached : List Fn) (nests : List Name) : MetaM (List String) := do
   let me := r.eraseMacroScopes.getString!
   let twin := (st.twins.lookup p).isSome
   let (args, out) ← forallTelescope (← getConstInfo r).type fun xs t => do
@@ -85,12 +94,12 @@ def around (st : St) (r : Name) (p lang : String) (own : Option String) (reached
       let n := (← x.fvarId!.getUserName).eraseMacroScopes.getString!
       let within ← recursiveIn (← inferType x)
       let what := (if twin && within.any st.twinTypes.contains then ["converts"] else []) ++
-        (if lang == "go" || (lang == "ts" && (← within.anyM inOthers)) then ["checks"] else if lang == "rs" && within.any nests.contains then ["frees"] else [])
+        (if ← on.checks within then ["checks"] else if within.any nests.contains then ["frees"] else [])
       if within.isEmpty || what.isEmpty || own.any (fun s => (s.splitOn s!"`{n}`").length > 1) then return none
       return some (within, s!"what {" and ".intercalate what} `{n}` of `{me}` calls itself as deep as `{n}` goes")
     let out ← recursiveIn t
     return (args, if twin && out.any st.twinTypes.contains then [s!"what converts the result of `{me}` calls itself as deep as the result goes"] else [])
-  let built ← if lang != "rs" then pure [] else reached.filterMapM fun fn => do
+  let built ← if nests.isEmpty then pure [] else reached.filterMapM fun fn => do
     unless fn.recursive do return none
     lambdaTelescope fn.lean fun ys b => do
       let ts := (← recursiveIn (← inferType b)) ++ (← ys.toList.flatMapM fun y => do recursiveIn (← inferType y))
@@ -100,14 +109,15 @@ def around (st : St) (r : Name) (p lang : String) (own : Option String) (reached
       return some s!"what frees a `{t.getString!}` that `{f.eraseMacroScopes.getString!}` has calls itself as deep as the `{t.getString!}` goes"
   return args.map (·.2) ++ out ++ built.eraseDups
 
-/-- For each of `roots` that gets to such a function, the lines that its comment has. `nests`: the types whose freeing nests. -/
-def notes (st : St) (roots : List Name) (lang : String) (nests : List Name := []) : MetaM (List (Name × List String)) := do
+/-- For each of `roots` that gets to such a function, the lines that its comment has. -/
+def notes (st : St) (roots : List Name) (on : Stack) : MetaM (List (Name × List String)) := do
+  let nests ← on.frees st roots
   let groups := callGroups st.fns
   let graph := callGraph st.fns
   let mut deep : Std.HashMap String String := {}
   for fn in st.fns do
     if let some s ← says (groups.getD fn.name [fn]) fn then deep := deep.insert fn.name s
-  let ends := if lang == "go" || lang == "rs" then "ends the process" else "is an error"
+  let ends := if on.endsProcess then "ends the process" else "is an error"
   roots.filterMapM fun r => do
     let some p := st.plain.find? r | return none
     let mut seen : List String := [p]
@@ -115,7 +125,7 @@ def notes (st : St) (roots : List Name) (lang : String) (nests : List Name := []
     while !next.isEmpty do
       next := (next.flatMap (graph.getD · [])).eraseDups.filter (!seen.contains ·)
       seen := seen ++ next
-    let found := (seen.filterMap (deep[·]?) ++ (← around st r p lang deep[p]? (st.fns.toList.filter (seen.contains ·.name)) nests)).eraseDups
+    let found := (seen.filterMap (deep[·]?) ++ (← around st r p on deep[p]? (st.fns.toList.filter (seen.contains ·.name)) nests)).eraseDups
     if found.isEmpty then return none
     return some (r, found.map (s!"Not a loop: {·}.") ++ [s!"Limit what a user can pass: a stack overflow {ends}."])
 

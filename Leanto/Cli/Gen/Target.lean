@@ -1,6 +1,7 @@
 import Leanto.Cli.Main
 import Leanto.Backend.Text
 import Leanto.Backend.Module
+import Leanto.Frontend.Deep
 import Leanto.Backend.Idents
 import Leanto.Backend.TypeScript.TSPrint
 
@@ -170,8 +171,8 @@ structure Target where
   /-- The language's own options: what the first argument, and those that belong to it, set, and the arguments after them. -/
   option : List String → Opts → Option (Opts × List String) := fun _ _ => none
   usage : String := ""
-  /-- The types made of themselves whose freeing nests, of those that the roots' file has. -/
-  nests : St → List Name → MetaM (List Name) := fun _ _ => pure []
+  /-- What its files do that can overflow the stack, besides the functions. -/
+  stack : Leanto.Frontend.Deep.Stack := {}
 
 def up (parts : List String) : String := String.join (parts.drop 1 |>.map fun _ => "../")
 def path (parts : List String) : String := "/".intercalate parts
