@@ -4,7 +4,8 @@ set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
-/-! The translated program (`St`), what is kept while it is being translated, and the names in it. -/
+/-! The translated program (`Program`), what printers are told beside it (`St`), what is kept while it is being translated (`Work`), and
+the names in it. -/
 namespace Leanto.Frontend
 open Leanto.Core
 open Lean Meta Elab Command
@@ -29,39 +30,17 @@ structure TyInfo where
   ctors : List (String × List (String × Ty))
   deriving Inhabited
 
-/-- A Lean function at some of its arguments: those that are known (a function, a type), which are no arguments of the code. -/
-structure Copy where
-  f : Name
-  /-- By the place among `f`'s arguments: what is known, or `none` for an argument of the code. -/
-  static : Array (Option Expr)
-  /-- The translated function. -/
-  name : String
-
-/-- A copy that is being translated. -/
-structure Pending extends Copy where
-  /-- The variables around it that the known arguments mention. -/
-  captures : Array Expr
-  dyn : Array Expr
-
-structure St where
+/-- The translated program: functions, callees first, and the types that they mention. It doesn't change once `translateAll` gave it. -/
+structure Program where
   /-- the target has `c ? a : b` (`Leanto.Verification.ToJS.Cfg.forms`) -/
   forms : Bool := true
   fns : Array Fn := #[]
-  /-- being translated, the innermost first -/
-  stack : List Pending := []
-  recs : NameSet := {}
-  /-- the function names taken, and the variable names taken in the function being translated -/
-  taken : NameSet := {}
-  vars : NameSet := {}
-  /-- the variable names of all functions, and the names that functions others call must have -/
-  used : NameSet := {}
-  outside : NameSet := {}
-  roots : List Name := []
   /-- the translated function of a Lean function without static arguments -/
   plain : NameMap String := {}
-  /-- the translated functions without captures -/
-  shared : List Copy := []
   types : Array TyInfo := #[]
+
+/-- What the printers go by: the program, and what `gen` decides about its file. Nothing here changes what the code computes. -/
+structure St extends Program where
   /-- for the doc comments: what to say of a Lean function beside what its source does -/
   notes : List (Name × List String) := []
   /-- Cross-model generation (models item 7): core functions (by their plain
@@ -81,7 +60,37 @@ structure St where
   print no mirror of their own for them. -/
   twinTypes : List Name := []
 
-abbrev M := StateRefT St MetaM
+/-- A Lean function at some of its arguments: those that are known (a function, a type), which are no arguments of the code. -/
+structure Copy where
+  f : Name
+  /-- By the place among `f`'s arguments: what is known, or `none` for an argument of the code. -/
+  static : Array (Option Expr)
+  /-- The translated function. -/
+  name : String
+
+/-- A copy that is being translated. -/
+structure Pending extends Copy where
+  /-- The variables around it that the known arguments mention. -/
+  captures : Array Expr
+  dyn : Array Expr
+
+/-- The program while it is being translated: what is done of it, and what only the translator needs. -/
+structure Work extends Program where
+  /-- being translated, the innermost first -/
+  stack : List Pending := []
+  /-- those of the stack that were called again, and so are recursive -/
+  recs : NameSet := {}
+  /-- the function names taken, and the variable names taken in the function being translated -/
+  taken : NameSet := {}
+  vars : NameSet := {}
+  /-- the variable names of all functions, and the names that functions others call must have -/
+  used : NameSet := {}
+  outside : NameSet := {}
+  roots : List Name := []
+  /-- the translated functions without captures -/
+  shared : List Copy := []
+
+abbrev M := StateRefT Work MetaM
 abbrev Ctx := List (Expr × String)
 
 /-- `base`, or `base2`, … when it is taken. -/

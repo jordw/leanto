@@ -261,7 +261,7 @@ def translateAll (fs : List Name) (forms : Bool := true) : MetaM St := do
   let env ← getEnv
   let lower (t : String) : String := match t.toList with | c :: cs => String.ofList (c.toLower :: cs) | [] => t
   let outside := fs.foldl (fun s f => s.insert (own env lower f).toName) {}
-  return (← go.run { forms, outside, roots := fs }).2
+  return { toProgram := (← go.run { forms, outside, roots := fs }).2.toProgram }
 
 def translate (f : Name) : MetaM St := translateAll [f]
 
