@@ -1,4 +1,4 @@
-import Leanto.Backend.Dyn.OpProof
+import Leanto.Backend.Dyn.OpsProof
 import Leanto.Backend.Java.JavaModel
 import Leanto.Backend.Java.JavaTree
 /-!
@@ -97,13 +97,6 @@ theorem low_ev {n : Nat} {w : Nat} (hw : ToJS.width w = true) (h : Evals M σ x 
 theorem signed_ok {w n : Nat} (h : n < 2 ^ (w - 1)) : signed w n = n := ite_eq_left h
 theorem char_small {n : Nat} (h : n.isValidChar) : n < 2 ^ 31 := by rcases h with h | h <;> omega
 end
-theorem fn_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ) {ts : List Ty} {es : List JE} {ws} (h : (do some (rt f (← all (r c) ts es))) = some x) (hf : "Rt." ++ f ∈ builtins) (hw : DEvs K ρ es ws) :
-    ∃ vs, SameL W ts ws vs ∧ ∀ v, Model.fn ("Rt." ++ f) vs = some v → Evals M σ x v := by
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-  obtain ⟨xs, hx, rfl⟩ := h
-  obtain ⟨vs, hv, sv, _⟩ := all_does hr hs hx hw
-  exact ⟨vs, sv, fun v h => fn_ev hE hs.clear hf hv.list h⟩
-
 /-! ## Values of numbers -/
 
 section
@@ -305,16 +298,38 @@ set_option hygiene false in
 macro "meth_nats" : tactic => `(tactic| (obtain ⟨_, _, _, _, rfl, sa, sb, hx⟩ := meth_does hr hs (by decide) h hw; obtain ⟨n, rfl, rfl⟩ := same_nat sa; obtain ⟨m, rfl, rfl⟩ := same_nat sb))
 set_option hygiene false in
 macro "meth_ints" : tactic => `(tactic| (obtain ⟨_, _, _, _, rfl, sa, sb, hx⟩ := meth_does hr hs (by decide) h hw; obtain ⟨n, rfl, rfl⟩ := same_int sa; obtain ⟨m, rfl, rfl⟩ := same_int sb))
-set_option hygiene false in
-macro "fn_nats" : tactic => `(tactic| (obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw; obtain ⟨_, _, _, _, rfl, rfl, sa, sb⟩ := args2 sv; obtain ⟨n, rfl, rfl⟩ := same_nat sa; obtain ⟨m, rfl, rfl⟩ := same_nat sb))
-set_option hygiene false in
-macro "fn_ints" : tactic => `(tactic| (obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw; obtain ⟨_, _, _, _, rfl, rfl, sa, sb⟩ := args2 sv; obtain ⟨n, rfl, rfl⟩ := same_int sa; obtain ⟨m, rfl, rfl⟩ := same_int sb))
 /-- What the arithmetic of 64 bits gives, of which the last bits are taken. -/
 theorem u_two (hr : Good W R K M r) (hs : State W R c ρ σ) {o : String} (ho : o ≠ "&&" ∧ o ≠ "||") (ho' : o ≠ ">>>") {k : Nat} {e1 e2 : JE} {ws} (h : two r c o (.u k) e1 e2 = some x) (hw : DEvs K ρ [e1, e2] ws) :
     ∃ n m, ws = [.num n, .num m] ∧ n < 2 ^ k ∧ m < 2 ^ k ∧ ∀ v, arith 64 o n m = some v → Evals M σ x v := by
   obtain ⟨_, _, _, _, rfl, sa, sb, hx⟩ := two_does hr hs ho h hw
   obtain ⟨n, hn, rfl, rfl⟩ := same_u sa; obtain ⟨m, hm, rfl, rfl⟩ := same_u sb
   exact ⟨n, m, rfl, hn, hm, fun v h => hx _ ((b_long ho').trans h)⟩
+omit [JHost] in
+theorem gets (hE : Env' W R M) (hf : f ∈ builtins) (h : Model.fn f vs = some v) : Gets M R f vs v := ⟨fun hc hx => fn_ev hE hc hf hx h⟩
+omit [JHost] in
+theorem spelled (hE : Env' W R M) : Spelled words R M where
+  natSub a b := gets hE (by decide) (congrArg (fun i => some (Val.int i)) (natSub_correct a b))
+  natDiv a b := gets hE (by decide) ((ite_eq_left ⟨Int.natCast_nonneg _, Int.natCast_nonneg _⟩).trans (congrArg (fun i => some (Val.int i)) (natDiv_correct a b)))
+  natMod a b := gets hE (by decide) ((ite_eq_left ⟨Int.natCast_nonneg _, Int.natCast_nonneg _⟩).trans (congrArg (fun i => some (Val.int i)) (natMod_correct a b)))
+  intDiv a b := gets hE (by decide) (congrArg (fun i => some (Val.int i)) (intDiv_correct a b))
+  intMod a b := gets hE (by decide) (congrArg (fun i => some (Val.int i)) (intMod_correct a b))
+  intToNat a := gets hE (by decide) (congrArg (fun i => some (Val.int i)) (toNat_eq a))
+  chars _ := gets hE (by decide) rfl
+  string cs hc := gets hE (by decide) (by show ((Model.items _).bind fun vs => (chars? vs).map _) = _; rw [items_of, Option.bind_some, chars_of hc]; rfl)
+  charOfNat n := gets hE (by decide) ((ite_eq_left (by omega)).trans (congrArg (fun n : Nat => some (Val.fix 32 n)) (charOfNat_eq n)))
+  arrSet vs n v h := gets hE (by decide) (ite_eq_left ⟨by omega, by simpa using h⟩)
+  array vs := gets hE (by decide) (by show (Model.items _).map _ = _; rw [items_of]; rfl)
+  list _ := gets hE (by decide) rfl
+  reverse vs := gets hE (by decide) (by show (Model.items _).map _ = _; rw [items_of]; rfl)
+  reverseOnto vs v := gets hE (by decide) (by show (Model.items _).map _ = _; rw [items_of]; rfl)
+  null hc := none_ev hE hc
+  empty hc := fn_ev hE hc (by decide) evl_nil rfl
+  repr _ hx := dot_ev (by decide) hx nofun (ite_eq_left (by omega))
+  size _ hx := ev_field hx rfl
+  push hc hx hy := fn_ev hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons hy (not_dots hy) evl_nil)) rfl
+  append hc hx hy := fn_ev hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons hy (not_dots hy) evl_nil)) rfl
+  slice hc hx hy hz := fn_ev hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons hy (not_dots hy) (evl_cons hz (not_dots hz) evl_nil))) (ite_eq_left ⟨by omega, by omega⟩)
+  glue _ _ := rfl
 theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ) {o : Op} {es : List JE} {ws} (ht : loose (.prim o es) = true ∨ ty c (.prim o es) = some t) (h : op r c t o es = some x)
     (hw : DEvs K ρ es ws) (ho : javaop o ws = some w) : ∃ v, Evals M σ x v ∧ Same W t w v := by
   rw [op.eq_def] at h; dsimp only at h
@@ -324,10 +339,6 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
   · cases ty_is rfl ht rfl; meth_nats; cases ho; exact ⟨_, hx _ nofun rfl, nat_same (Int.mul_nonneg (by omega) (by omega))⟩
   · cases ty_is rfl ht rfl; meth_ints; cases ho; exact ⟨_, hx _ nofun rfl, .int⟩
   · cases ty_is rfl ht rfl; meth_ints; cases ho; exact ⟨_, hx _ nofun rfl, .int⟩
-  · cases ty_is rfl ht rfl; fn_nats; cases ho; exact ⟨_, hx _ rfl, by rw [natSub_correct]; exact .nat⟩
-  · cases ty_is rfl ht rfl; fn_nats; cases ho; exact ⟨_, hx _ (ite_eq_left ⟨Int.natCast_nonneg _, Int.natCast_nonneg _⟩), by rw [natDiv_correct]; exact .nat⟩
-  · cases ty_is rfl ht rfl; fn_nats; cases ho; exact ⟨_, hx _ (ite_eq_left ⟨Int.natCast_nonneg _, Int.natCast_nonneg _⟩), by rw [natMod_correct]; exact .nat⟩
-  · cases ty_is rfl ht rfl; fn_ints; cases ho; exact ⟨_, hx _ rfl, by rw [intDiv_correct]; exact .int⟩
   · -- intMod
     cases ty_is rfl ht rfl
     split at h
@@ -338,22 +349,16 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
       obtain ⟨i, e, hi⟩ := hp h2; cases e
       cases ho
       exact ⟨_, hx _ nofun (show (if 0 < m then some (Val.int (n % m)) else none) = _ from ite_eq_left hi), .int⟩
-    · fn_ints; cases ho; exact ⟨_, hx _ rfl, by rw [intMod_correct]; exact .int⟩
+    · exact common_does (spelled hE) hr hs ht h hw ho
   iterate 6
     · cases ty_is rfl ht rfl; obtain ⟨i, j, rfl, hx⟩ := big_does hr hs (by simp) h hw; cases ho; exact ⟨_, by simpa [cmpInt] using hx, .bool⟩
   · -- strEq
     cases ty_is rfl ht rfl; obtain ⟨_, _, _, _, rfl, sa, sb, hx⟩ := meth_does hr hs (by decide) h hw; obtain ⟨n, rfl, rfl⟩ := same_str sa; obtain ⟨m, rfl, rfl⟩ := same_str sb
     cases ho; exact ⟨_, hx _ nofun rfl, .bool⟩
   · -- strLt
-    cases ty_is rfl ht rfl; obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw
+    cases ty_is rfl ht rfl; obtain ⟨vs, sv, hx⟩ := fnOf_does hr hs h hw
     obtain ⟨_, _, _, _, rfl, rfl, sa, sb⟩ := args2 sv; obtain ⟨n, rfl, rfl⟩ := same_str sa; obtain ⟨m, rfl, rfl⟩ := same_str sb
-    cases ho; exact ⟨_, hx _ rfl, by rw [Go.runeLt_eq, decide_eq_decide.2 String.toList_lt_toList_iff]; exact .bool⟩
-  · -- strAppend
-    cases ty_is rfl ht rfl; obtain ⟨_, _, _, _, rfl, sa, sb, hx⟩ := two_does hr hs ⟨by decide, by decide⟩ h hw; obtain ⟨n, rfl, rfl⟩ := same_str sa; obtain ⟨m, rfl, rfl⟩ := same_str sb
-    cases ho; exact ⟨_, hx _ rfl, .str⟩
-  · -- intOfNat
-    cases ty_is rfl ht rfl; obtain ⟨_, _, rfl, sa, ha⟩ := one_does hr hs h hw
-    obtain ⟨n, rfl, rfl⟩ := same_nat sa; cases ho; exact ⟨_, ha, .int⟩
+    cases ho; exact ⟨_, hx _ (gets hE (by decide) rfl), by rw [Go.runeLt_eq, decide_eq_decide.2 String.toList_lt_toList_iff]; exact .bool⟩
   · -- charToNat
     cases ty_is rfl ht rfl
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
@@ -377,10 +382,6 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
       have hk : k < 64 := by omega
       exact ⟨_, fn_ev hE hs.clear (by decide) (evl_cons ha (not_dots ha) evl_nil) (show some (Val.int (signed 64 n)) = _ by
         rw [signed_ok (Nat.lt_of_lt_of_le hn (Nat.pow_le_pow_right (by decide) (by omega)))]), .nat⟩
-  · -- intToNat
-    cases ty_is rfl ht rfl; obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw
-    obtain ⟨_, _, rfl, rfl, sa⟩ := args1 sv; obtain ⟨n, rfl, rfl⟩ := same_int sa
-    cases ho; exact ⟨_, hx _ rfl, by rw [toNat_eq]; exact .nat⟩
   · -- uOfNat
     cases ty_is rfl ht rfl
     split at h
@@ -435,58 +436,6 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
       have := width_le hk
       rw [Nat.mod_eq_of_lt (a := m % _) (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega))]
     · cases h
-  · -- strChars
-    have ht := ty_is rfl ht rfl; subst ht
-    split at h
-    · rename_i hl
-      obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw
-      obtain ⟨_, _, rfl, rfl, sa⟩ := args1 sv; obtain ⟨a, rfl, rfl⟩ := same_str sa
-      cases ho
-      refine ⟨_, hx _ rfl, ?_⟩
-      have := ty_list hE.types hs.w hl (alls_chars (W := W) (cs := a.toList.map Char.toNat) (by simp only [List.mem_map]; rintro _ ⟨c, _, rfl⟩; exact valid_char c)) (ty_nil hE.types hs.w hl)
-      simp only [List.map_map] at this
-      exact this
-    · cases h
-  · -- strOfChars
-    cases ty_is rfl ht rfl
-    split at h
-    · rename_i hl
-      obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw
-      obtain ⟨l, _, rfl, rfl, sa⟩ := args1 sv
-      obtain ⟨js, vs, h1, rfl, s1⟩ := list_ty hE.types hs.w hl sa
-      obtain ⟨cs, rfl, rfl, hc⟩ := chars_alls s1
-      have ho : (do let ns ← J.nums? (← l.list?); if ns.all fun n => decide n.isValidChar then some (J.str (String.ofList (ns.map Char.ofNat))) else none) = some w := ho
-      rw [h1] at ho
-      simp only [Option.bind_eq_bind, Option.bind_some, nums_of] at ho
-      split at ho <;> cases ho
-      refine ⟨_, hx _ ?_, .str⟩
-      show ((Model.items _).bind fun vs => (chars? vs).map _) = _
-      rw [items_of, Option.bind_some, chars_of hc]; rfl
-    · cases h
-  · -- natRepr
-    cases ty_is rfl ht rfl
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨y, h, rfl⟩ := h
-    obtain ⟨_, _, rfl, sa, ha⟩ := one_does hr hs h hw
-    obtain ⟨n, rfl, rfl⟩ := same_nat sa
-    cases ho; exact ⟨_, dot_ev (by decide) ha nofun (show (if (0 : Int) ≤ (n : Int) then some (Val.str (Nat.repr (Int.toNat n))) else none) = _ from ite_eq_left (by omega)), .str⟩
-  · -- charOfNat
-    cases ty_is rfl ht rfl; obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw
-    obtain ⟨_, _, rfl, rfl, sa⟩ := args1 sv; obtain ⟨n, rfl, rfl⟩ := same_nat sa
-    cases ho; exact ⟨_, hx _ (ite_eq_left (by omega)), by rw [charOfNat_eq]; exact .chr (valid_char _)⟩
-  · -- arrEmpty
-    cases ty_is rfl ht rfl; cases h; cases hw; cases ho; exact ⟨_, fn_ev hE hs.clear (by decide) evl_nil rfl, .arr .nil⟩
-  · -- arrSize
-    cases ty_is rfl ht rfl
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨p, hp, h⟩ := h
-    split at h <;> cases h
-    rename_i ha
-    obtain ⟨_, _, _, rfl, sa, he⟩ := on_one hr hs hp hw
-    obtain ⟨u, ha⟩ := Option.isSome_iff_exists.1 ha
-    rw [arr_of ha] at sa
-    obtain ⟨js, vs, rfl, rfl, sv⟩ := same_arr sa
-    cases ho; exact ⟨_, ev_field he rfl, by rw [sv.length]; exact .nat⟩
   · -- arrGet
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨p, hp, h⟩ := h
@@ -514,103 +463,7 @@ theorem op_does (hE : Env' W R M) (hr : Good W R K M r) (hs : State W R c ρ σ)
       have ho : js[n]? = some w := ho
       obtain ⟨v, h1, h2⟩ := sv.get ho
       exact ⟨v, ev_index he hi (by show (if (0 : Int) ≤ (n : Int) then vs[(n : Int).toNat]? else none) = _; rw [ite_eq_left (by omega)]; exact h1), h2⟩
-  · -- arrSet
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨u, ha, h⟩ := h
-    cases arr_of ha
-    obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs (by simpa only [Option.bind_eq_bind, Option.bind_eq_some_iff] using h) (by decide) hw
-    obtain ⟨_, _, _, _, _, _, rfl, rfl, sa, sb, sc⟩ := args3 sv
-    obtain ⟨js, vs, rfl, rfl, s1⟩ := same_arr sa
-    obtain ⟨n, rfl, rfl⟩ := same_nat sb
-    have ho : (if n < js.length then some (J.arr (js.set n _)) else none) = some w := ho
-    split at ho <;> cases ho
-    rename_i hn
-    have hn' : n < vs.length := by rw [← s1.length]; exact hn
-    exact ⟨_, hx _ (ite_eq_left ⟨by omega, by simpa using hn'⟩), .arr (by have := Alls.set sc n s1; simpa [Alls] using this)⟩
-  · -- arrPush
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨u, ha, h⟩ := h
-    cases arr_of ha
-    obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs (by simpa only [Option.bind_eq_bind, Option.bind_eq_some_iff] using h) (by decide) hw
-    obtain ⟨_, _, _, _, rfl, rfl, sa, sb⟩ := args2 sv
-    obtain ⟨js, vs, rfl, rfl, s1⟩ := same_arr sa
-    cases ho; exact ⟨_, hx _ rfl, .arr (s1.append (.cons sb .nil))⟩
-  · -- arrAppend
-    split at h
-    · rename_i ha; obtain ⟨u, ha⟩ := Option.isSome_iff_exists.1 ha
-      cases arr_of ha
-      obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw
-      obtain ⟨_, _, _, _, rfl, rfl, sa, sb⟩ := args2 sv
-      obtain ⟨js, vs, rfl, rfl, s1⟩ := same_arr sa
-      obtain ⟨js', vs', rfl, rfl, s2⟩ := same_arr sb
-      cases ho; exact ⟨_, hx _ rfl, .arr (s1.append s2)⟩
-    · cases h
-  · -- arrSlice
-    split at h
-    · rename_i ha; obtain ⟨u, ha⟩ := Option.isSome_iff_exists.1 ha
-      cases arr_of ha
-      obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) hw
-      obtain ⟨_, _, _, _, _, _, rfl, rfl, sa, sb, sc⟩ := args3 sv
-      obtain ⟨js, vs, rfl, rfl, s1⟩ := same_arr sa
-      obtain ⟨n, rfl, rfl⟩ := same_nat sb
-      obtain ⟨m, rfl, rfl⟩ := same_nat sc
-      cases ho
-      exact ⟨_, hx _ (ite_eq_left ⟨by omega, by omega⟩), .arr ((s1.drop n).take (m - n))⟩
-    · cases h
-  · -- listRevAppend
-    split at h
-    · cases h
-    · rename_i hl
-      obtain ⟨u, hl⟩ := Option.isSome_iff_exists.1 (by cases hx : elemOf c t with | none => simp [hx] at hl | some _ => rfl : (elemOf c t).isSome = true)
-      cases hw with | cons h1 h2 => cases h2 with | cons h2 h3 =>
-      cases h3
-      rename_i l k
-      have ho : (do some (jlist ((← l.list?).reverse ++ (← k.list?)))) = some w := ho
-      split at h
-      · cases h2; rw [ite_eq_left rfl] at h
-        obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) (.cons h1 .nil)
-        obtain ⟨_, _, e, rfl, sa⟩ := args1 sv; cases e
-        obtain ⟨js, vs, e1, rfl, s0⟩ := list_ty hE.types hs.w hl sa
-        rw [e1] at ho; cases ho
-        refine ⟨_, hx _ (by show (Model.items _).map _ = _; rw [items_of]; rfl), ?_⟩
-        rw [List.append_nil]; exact ty_list hE.types hs.w hl s0.reverse (ty_nil hE.types hs.w hl)
-      · rw [ite_eq_right (by decide)] at h
-        obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs h (by decide) (.cons h1 (.cons h2 .nil))
-        obtain ⟨_, _, _, _, e, rfl, sa, sb⟩ := args2 sv; cases e
-        obtain ⟨js, vs, e1, rfl, s1⟩ := list_ty hE.types hs.w hl sa
-        obtain ⟨js', vs', e2, rfl, s2⟩ := list_ty hE.types hs.w hl sb
-        rw [e1, e2] at ho; cases ho
-        refine ⟨_, hx _ (by show (Model.items _).map _ = _; rw [items_of]; rfl), ?_⟩
-        rw [jlist, List.foldr_append]
-        exact ty_list hE.types hs.w hl s1.reverse (ty_list hE.types hs.w hl s2 (ty_nil hE.types hs.w hl))
-  · -- arrOfList of `null`
-    split at h
-    · rename_i ha; obtain ⟨u, ha⟩ := Option.isSome_iff_exists.1 ha
-      cases arr_of ha; cases h
-      cases hw with | cons h1 h2 =>
-      cases h2; cases h1; cases ho
-      exact ⟨_, fn_ev hE hs.clear (by decide) (evl_cons (none_ev hE hs.clear) (not_dots (none_ev hE hs.clear)) evl_nil) rfl, .arr .nil⟩
-    · cases h
-  · -- arrOfList
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨u, hu, h⟩ := h
-    cases arr_of hu
-    split at h <;> try cases h
-    rename_i ha
-    obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs (by simpa only [Option.bind_eq_bind, Option.bind_eq_some_iff] using h) (by decide) hw
-    obtain ⟨l, _, rfl, rfl, sa⟩ := args1 sv
-    obtain ⟨js, vs, e1, rfl, s0⟩ := list_ty hE.types hs.w ha sa
-    have ho : l.list?.map J.arr = some w := ho
-    rw [e1] at ho; cases ho
-    exact ⟨_, hx _ (by show (Model.items _).map _ = _; rw [items_of]; rfl), .arr s0⟩
-  · -- arrToList
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨u, ha, h⟩ := h
-    obtain ⟨vs, sv, hx⟩ := fn_does hE hr hs (by simpa only [Option.bind_eq_bind, Option.bind_eq_some_iff] using h) (by decide) hw
-    obtain ⟨_, _, rfl, rfl, sa⟩ := args1 sv
-    obtain ⟨js, vs, rfl, rfl, s1⟩ := same_arr sa
-    cases ho; exact ⟨_, hx _ rfl, ty_list hE.types hs.w ha s1 (ty_nil hE.types hs.w ha)⟩
-  · cases h
+  · exact common_does (spelled hE) hr hs ht h hw ho
 
 /-- `!=`, `>=` and `>` are the opposites. -/
 theorem unlike_does (hr : Good W R K M r) (hs : State W R c ρ σ) {o : Op} {es : List JE} {ws} (h : unlike r c o es = some (some x)) (hw : DEvs K ρ es ws) (ho : javaop o ws = some w) :

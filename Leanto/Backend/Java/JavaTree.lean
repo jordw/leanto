@@ -1,4 +1,5 @@
 import Leanto.Backend.Dyn.Stmts
+import Leanto.Backend.Dyn.Ops
 /-!
 # JavaScript trees to trees of Java
 
@@ -30,6 +31,28 @@ def badHost (t : Ty) : Option (X × String) :=
   | .data "Bool" => some (.isNull v, "a boolean")
   | _ => none
 
+def words : Words where
+  natSub := "Rt.natSub"
+  natDiv := "Rt.natDiv"
+  natMod := "Rt.natMod"
+  intDiv := "Rt.intDiv"
+  intMod := "Rt.intMod"
+  intToNat := "Rt.intToNat"
+  chars := "Rt.chars"
+  string := "Rt.string"
+  charOfNat := "Rt.charOfNat"
+  arrSet := "Rt.set"
+  array := "Rt.array"
+  list := "Rt.listOf"
+  reverse := "Rt.reverse"
+  reverseOnto := "Rt.reverseOnto"
+  null := .id "null"
+  empty := rt "empty" []
+  repr x := dot x "toString"
+  size x := .mem x "size()"
+  push x y := rt "push" [x, y]
+  append x y := rt "append" [x, y]
+  slice x i j := rt "slice" [x, i, j]
 section
 variable (r : Rec) (c : Cx)
 /-- `x.m(y)`, of two of one type. -/
@@ -56,53 +79,26 @@ def exAt (i : JE) : Option X := match i with
   | .big i true => if 0 ≤ i ∧ i < 2 ^ 31 then some (.int i.toNat) else none
   | i => r c .nat i
 def op (t : Ty) (o : Op) (es : List JE) : Option X :=
-  let fn (f : String) (ts : List Ty) (es : List JE) : Option X := do some (rt f (← all (r c) ts es))
   match o, es with
   | .natAdd, [a, b] => meth r c "add" .nat a b | .intAdd, [a, b] => meth r c "add" .int a b
   | .natMul, [a, b] => meth r c "multiply" .nat a b | .intMul, [a, b] => meth r c "multiply" .int a b
   | .intSub, [a, b] => meth r c "subtract" .int a b
-  | .natSub, es => fn "natSub" [.nat, .nat] es
-  | .natDiv, es => fn "natDiv" [.nat, .nat] es
-  | .natMod, es => fn "natMod" [.nat, .nat] es
-  | .intDiv, es => fn "intDiv" [.int, .int] es
-  -- `mod` is never negative
-  | .intMod, [a, b] => if positive b then meth r c "mod" .int a b else fn "intMod" [.int, .int] [a, b]
+  | .intMod, [a, b] => if positive b then meth r c "mod" .int a b else common words r c t .intMod [a, b]
   | .natLt, [a, b] => bigCmp r c .lt false .nat a b | .intLt, [a, b] => bigCmp r c .lt false .int a b
   | .natLe, [a, b] => bigCmp r c .le false .nat a b | .intLe, [a, b] => bigCmp r c .le false .int a b
   | .natEq, [a, b] => bigCmp r c .eq false .nat a b | .intEq, [a, b] => bigCmp r c .eq false .int a b
   | .strEq, [a, b] => meth r c "equals" .str a b
-  | .strLt, es => fn "strLt" [.str, .str] es
-  | .strAppend, [a, b] => two r c "+" .str a b
-  | .intOfNat, [a] => r c .nat a
+  | .strLt, es => fnOf r c "Rt.strLt" [.str, .str] es
   | .charToNat, [a] => do some (.call (.id "BigInteger.valueOf") [← r c .char a])
   | .uToNat w, [a] => if 64 < w then none else do let x ← r c (.u w) a; some (if w = 64 then rt "ofU64" [x] else .call (.id "BigInteger.valueOf") [x])
-  | .intToNat, es => fn "intToNat" [.int] es
   | .uOfNat w, [a] => if ToJS.width w then exOfNat r c w a else none
   | .uAdd w, [a, b] => if ToJS.width w then do some (low w (← two r c "+" (.u w) a b)) else none
   | .uSub w, [a, b] => if ToJS.width w then do some (low w (← two r c "-" (.u w) a b)) else none
   | .uMul w, [a, b] => if ToJS.width w then do some (low w (← two r c "*" (.u w) a b)) else none
   | .uXor w, [a, b] => two r c "^" (.u w) a b
   | .uShr w, [a, b] => do if ToJS.width w then some (.bin ">>>" (← r c (.u w) a) (← exBy r c w b)) else none
-  | .strChars, es => if elemOf c (listOf .char) = some .char then fn "chars" [.str] es else none
-  | .strOfChars, es => if elemOf c (listOf .char) = some .char then fn "string" [listOf .char] es else none
-  | .natRepr, [a] => do some (dot (← r c .nat a) "toString")
-  | .charOfNat, es => fn "charOfNat" [.nat] es
-  | .arrEmpty _, [] => some (rt "empty" [])
-  | .arrSize, [a] => do let (u, x) ← on r c a; if (arrOf u).isSome then some (.mem x "size()") else none
   | .arrGet, [a, i] => do let (u, x) ← on r c a; if (arrOf u).isSome then some (.idx x (← exAt r c i)) else none
-  | .arrSet, es => do fn "set" [t, .nat, ← arrOf t] es
-  | .arrPush, es => do fn "push" [t, ← arrOf t] es
-  | .arrAppend, es => if (arrOf t).isSome then fn "append" [t, t] es else none
-  | .arrSlice, es => if (arrOf t).isSome then fn "slice" [t, .nat, .nat] es else none
-  | .listRevAppend, [a, b] => if (elemOf c t).isNone then none else if b matches .null then fn "reverse" [t] [a] else fn "reverseOnto" [t, t] [a, b]
-  | .arrOfList, [.null] => if (arrOf t).isSome then some (rt "array" [.id "null"]) else none
-  | .arrOfList, [a] => do
-    let u ← arrOf t
-    -- (a list that is written out says nothing of its type)
-    let l := (ty c a).getD (listOf u)
-    if elemOf c l = some u then fn "array" [l] [a] else none
-  | .arrToList, [a] => do fn "listOf" [.arr (← elemOf c t)] [a]
-  | _, _ => none
+  | o, es => common words r c t o es
 def unlike (o : Op) (es : List JE) : Option (Option X) := match o, es with
   | .natEq, [a, b] => some (bigCmp r c .eq true .nat a b) | .intEq, [a, b] => some (bigCmp r c .eq true .int a b)
   | .natLt, [a, b] => some (bigCmp r c .lt true .nat a b) | .intLt, [a, b] => some (bigCmp r c .lt true .int a b)
