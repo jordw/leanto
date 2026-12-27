@@ -97,11 +97,4 @@ def reservedWords : List String :=
    "try", "typeof", "var", "void", "while", "with", "yield", "let", "static", "implements", "interface", "package", "private", "protected",
    "public", "arguments", "eval"]
 
-/-- A function, as the engine sees it. -/
-structure Func where
-  name : String
-  params : List String
-  body : List S
-  deriving Repr, Inhabited
-
 end Leanto.Backend.TypeScript

@@ -7,9 +7,9 @@ Functions made at random, that call rt.ts, with what the model says that a call 
 writes them as a module that fails, when it is run beside rt.ts, if one gives anything else.
 -/
 open Leanto.Backend.TypeScript
-open Leanto.Backend.Check.Read (X S mapS)
+open Leanto.Backend.Check.Read (X S Fun mapS)
 
-cover_model "../../../Leanto/Backend/TypeScript/Model.lean" as CoveredTS dots X.keeps 1, X.isNew 1, Func.ok 1, Val.type 0
+cover_model "../../../Leanto/Backend/TypeScript/Model.lean" as CoveredTS dots X.keeps 1, X.isNew 1, Fun.ok 1, Val.type 0
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -201,13 +201,13 @@ def main (args : List String) : IO UInt32 := do
   let mut taken : Std.HashSet Nat := {}
   IO.println start
   for i in List.range n do
-    let make : G (Func × List (List Val)) := do
+    let make : G (Fun × List (List Val)) := do
       let t ← pick types
       let b ← stmts params 3 t
-      return (⟨s!"f{i}", params.map (·.1), b.map (mapS clear)⟩, ← (List.range 4).mapM fun _ => params.mapM (value ·.2))
+      return (⟨s!"f{i}", params.map (·.1, ""), b.map (mapS clear)⟩, ← (List.range 4).mapM fun _ => params.mapM (value ·.2))
     let ((f, argss), g') := make.run g
     g := g'
-    let text := s!"function {f.name}({", ".intercalate f.params}) \{\n{"\n".intercalate (f.body.flatMap S.lines)}\n}"
+    let text := s!"function {f.name}({", ".intercalate f.args}) \{\n{"\n".intercalate (f.body.flatMap S.lines)}\n}"
     IO.println s!"const {f.name} = made({(Lean.Json.str text).compress});"
     for vs in argss do
       if let .ok v := call 200 ⟨[f], rt, fun _ _ => none, []⟩ f.name vs then
@@ -217,7 +217,7 @@ def main (args : List String) : IO UInt32 := do
           taken := taken.insertMany hits
           known := known + 1
           IO.println s!"is({f.name}, [{", ".intercalate us}], {w});"
-  let read (text : String) : IO Func := match Leanto.Backend.TypeScript.read text with | .ok f => pure f | .error e => throw (.userError s!"not read: {e}\n{text}")
+  let read (text : String) : IO Fun := match Leanto.Backend.TypeScript.read text with | .ok f => pure f | .error e => throw (.userError s!"not read: {e}\n{text}")
   let also ← read twice; let asked ← read fewer
   for (body, i) in chosen.zipIdx do
     let text := s!"function c{i}(a: bigint, b: bigint, c: number, d: boolean, s: string, xs: number[], o: any, h: (n: bigint) => bigint): any \{ {body} }"

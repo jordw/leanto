@@ -12,6 +12,7 @@ which code that is proved of. With the general proof of statements that is so of
 a module does (`calls_ok`).
 -/
 namespace Leanto.Backend.TypeScript
+open Check.Read (Fun)
 open Leanto.Core Leanto.Verification Correctness.Runtime
 attribute [local instance] jsLang
 
@@ -376,12 +377,13 @@ theorem sames : ∀ {ps : List String} {ws : List J} {vs : List Val}, ps.length 
   | _ :: _, _ :: _, _, h, .cons s hs => .cons s (sames (Nat.succ.inj h) hs)
 /-- A function that `funcOf` writes gives what the function of the proved tree gives. (Its parameters' types don't matter to the proof.) -/
 theorem func_ok (W : World N K M R) {T f fn g ws vs w} (h : funcOf ⟨N⟩ (proved ⟨N⟩ T) R (fn.params.map fun _ => .nat) f fn = some g) (hn : fn.params.Nodup) (hv : SameAll ws vs) (hr : DRuns K fn ws w) :
-    g.params.length = vs.length ∧ ∃ v, Same w v ∧ Runs M (g.params.zip vs) g.body (.ret v) := by
+    g.args.length = vs.length ∧ ∃ v, Same w v ∧ Runs M (g.args.zip vs) g.body (.ret v) := by
   obtain ⟨⟨ps, b⟩, hb, rfl⟩ := Option.map_eq_some_iff.1 h
   obtain ⟨h1, h2, _, h4⟩ := Body.fn_at loops (write_ok (proved_good W rfl T) .nat 100000) (fun _ => rfl) start_ok hb hn (sames hr.1 hv) hr
   have h4 := h4 (ps.zip vs) (look_reverse (by rw [List.map_fst_zip (by omega)]; exact h2))
+  have hp : (ps.map fun p => (p, "")).map (·.1) = ps := by rw [List.map_map]; exact List.map_id _
+  simp only [Fun.args, hp]
   refine ⟨h1, ?_⟩
-  dsimp only
   split at h4 <;> rename_i hl <;> simp only [hl, ite_true, Bool.false_eq_true, ite_false]
   · obtain ⟨v, p, h⟩ := h4; exact ⟨v, p, h⟩
   · obtain ⟨e, h, q⟩ := h4
@@ -401,7 +403,7 @@ structure Written (N : List (String × String)) (P : JProg) (M : Module) (R : Li
   hosts : ∀ {k τ ws vs w}, JHost.host k τ ws = some w → SameAll ws vs → ∃ v, M.host k vs = some v ∧ Same w v
   fns : ∀ {f n fn}, N.lookup f = some n → P.lookup f = some fn → (∃ g g',
     n ∈ R ∧ path n = .id n ∧ fn.params.Nodup ∧ funcOf ⟨N⟩ (proved ⟨N⟩ fun _ => some "") R (fn.params.map fun _ => .nat) f fn = some g' ∧
-    find M.own n = some g ∧ g'.agrees g = true ∧ Func.ok M g = true) ∨
+    find M.own n = some g ∧ Fun.agrees g' g = true ∧ Fun.ok M g = true) ∨
     ∃ g m F, path n = .mem (.id g) m ∧ g ∈ R ∧ g ≠ "rt" ∧ find M.own g = none ∧ M.files.lookup g = some F ∧ F.exports.contains m = true ∧
       ∀ {d ws vs w}, Depth P d f ws w → SameAll ws vs → ∃ v, Same w v ∧ Calls { M with own := F.own, files := F.files } m vs v
 /-- Calls that go `d` deep give in the module what they give in the program. -/
@@ -413,8 +415,8 @@ theorem calls_ok (W : Written N P M R) : ∀ d, World N (Depth P d) M R
     rw [name_eq hn]
     rcases W.fns hn hf with ⟨g, g', hR, hp, hd, hw, hg, ha, hok⟩ | ⟨g, m, F, h1, h2, h3, h4, h5, h6, h7⟩
     · obtain ⟨hl, v, s', r⟩ := func_ok (calls_ok W d) hw hd s hr
-      simp only [Func.agrees, Bool.and_eq_true, decide_eq_true_eq] at ha
-      have hp' : g'.params = g.params := ha.1.2
+      simp only [Fun.agrees, Bool.and_eq_true, decide_eq_true_eq] at ha
+      have hp' : g'.args = g.args := ha.1.2
       exact ⟨v, s', .inl ⟨hp, hR, by rw [hg]; rfl, calls hg (hp' ▸ hl) hok (hp' ▸ r.agrees ha.2)⟩⟩
     · obtain ⟨v, s', h⟩ := h7 h s
       exact ⟨v, s', .inr ⟨g, m, F, h1, h2, h3, h4, h5, h6, h⟩⟩⟩

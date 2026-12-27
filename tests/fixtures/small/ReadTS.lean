@@ -8,7 +8,7 @@ that could be types is refused. `lean --run ReadTS.lean files of <file>…`: the
 read, and the tree it reads.
 -/
 open Lean Leanto.Backend.TypeScript
-open Leanto.Backend.Check.Read (X S mapS)
+open Leanto.Backend.Check.Read (X S Fun mapS)
 
 partial def xj : X → Json
   | .id x => .arr #["id", x]
@@ -47,11 +47,11 @@ partial def sj (s : S) : Json :=
   | .run (.call (.mem (.id x) "push") [e]) => .arr #["push", x, xj e]
   | .setAt x i e => .arr #["setAt", x, xj i, xj e]
   | _ => .null
-def fj (f : Func) : Json := .arr #[f.name, .arr (f.params.map .str).toArray, .arr (f.body.map sj).toArray]
+def fj (f : Fun) : Json := .arr #[f.name, .arr (f.args.map .str).toArray, .arr (f.body.map sj).toArray]
 
 /-! ## Text that is another function, or that this doesn't read -/
 
-def one (e : X) : Func := ⟨"f", ["a"], [.ret e]⟩
+def one (e : X) : Fun := ⟨"f", [("a", "")], [.ret e]⟩
 def reads (e : X) (text : String) : Bool := (readBack (one e) s!"function f(a: T): T \{\n  return {text};\n}") matches .ok _
 def a : X := .id "a"
 def b : X := .id "b"
@@ -160,10 +160,10 @@ partial def stmt (d : Nat) : G S := do
   | 13 => return pushS (← pick names) (← expr 3)
   | _ => return .setAt (← pick names) (← expr 2) (← expr 3)
 
-def function (i : Nat) : G (Func × String) := do
+def function (i : Nat) : G (Fun × String) := do
   let ps ← some' 4 (pick names)
   let b := (← some' 4 (stmt 3)).map (mapS clear)
-  return (Func.mk s!"f{i}" ps b, ← pick (types.filter (· != "const")))
+  return (Fun.mk s!"f{i}" (ps.map (·, "")) b, ← pick (types.filter (· != "const")))
 
 def line (text : String) (tree : Json) (read : Bool) : IO Unit :=
   IO.println (Json.mkObj [("text", .str text), ("tree", tree), ("read", .bool read)]).compress
@@ -174,7 +174,7 @@ def main : List String → IO UInt32
     for i in List.range n.toNat! do
       let ((f, ty), g') := ((function i).run (kind == "random-rt")).run g
       g := g'
-      let head := s!"export function {f.name}({", ".intercalate (f.params.map (· ++ s!": {ty}"))}): {ty}"
+      let head := s!"export function {f.name}({", ".intercalate (f.args.map (· ++ s!": {ty}"))}): {ty}"
       let text := s!"{head} \{\n{"\n".intercalate (f.body.flatMap S.lines)}\n}"
       let ok := match readBack f text with | .ok () => true | .error _ => false
       line text (fj { f with body := f.body.map (mapS erase) }) ok

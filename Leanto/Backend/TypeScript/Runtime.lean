@@ -9,6 +9,7 @@ import Leanto.Backend.TypeScript.TS
 when this file is built. The theorems are about `rt`, so a change to a function in rt.ts is a change to what they say.
 -/
 namespace Leanto.Backend.TypeScript
+open Check.Read (Fun)
 open Lean
 
 /-- The runtime, as gen writes it. -/
@@ -55,11 +56,9 @@ def nameIn (text : String) : String :=
   let r := (text.splitOn "function ")[1]?.getD ""
   String.ofList (r.toList.takeWhile inWord)
 
-def Func.quote (f : Func) : Expr := mkApp3 (mkConst ``Func.mk) (toExpr f.name) (toExpr f.params) (toExpr f.body)
-instance : ToExpr Func := ⟨Func.quote, mkConst ``Func⟩
 
 /-- The functions of rt.ts that `read` can read, and the names of the others. -/
-def readFunctions (text : String) : List Func × List String :=
+def readFunctions (text : String) : List Fun × List String :=
   (functionTexts text).foldr (fun t (fs, no) => match read t with | .ok f => (f :: fs, no) | .error _ => (fs, nameIn t :: no)) ([], [])
 
 /-- The two that the model itself has a meaning for (`eval`): what they do with an object's mark isn't in it. -/
@@ -67,6 +66,6 @@ def ofModel : List String := ["made", "asked"]
 elab "rt_functions" : term => return toExpr ((readFunctions rtText).1.filter (!ofModel.contains ·.name))
 
 /-- The functions of rt.ts. -/
-def rt : List Func := rt_functions
+def rt : List Fun := rt_functions
 
 end Leanto.Backend.TypeScript

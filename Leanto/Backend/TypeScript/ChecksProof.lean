@@ -10,7 +10,7 @@ what the one that it calls gives. (That other values are refused is for the test
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification Correctness.Runtime
-open Check.Read (X S)
+open Check.Read (X S Fun)
 attribute [local instance] jsLang
 attribute [local instance high] Names.dec
 
@@ -18,7 +18,7 @@ structure Checked (D : Types) (T : Checkers) (M : Module) : Prop where
   rt : M.rt = TypeScript.rt
   shapes : ∀ {l d}, D.lookup l = some d → ToJS.okShape D d = true
   array : find M.own "Array" = none ∧ M.files.lookup "Array" = none
-  own : ∀ p ∈ T, ∃ g b, find M.own p.2 = some g ∧ g.params = ["_v"] ∧ checkBody D T p.1 = some b ∧ g.body = b ∧ g.ok M = true ∧ p.2 ≠ "_v" ∧ p.2 ≠ "_i" ∧ p.2 ≠ "_todo"
+  own : ∀ p ∈ T, ∃ g b, find M.own p.2 = some g ∧ g.args = ["_v"] ∧ checkBody D T p.1 = some b ∧ g.body = b ∧ Fun.ok M g = true ∧ p.2 ≠ "_v" ∧ p.2 ≠ "_i" ∧ p.2 ≠ "_todo"
 
 /-- No variable has the name of what the checks use. -/
 def Apart (T : Checkers) (ρ : Env) : Prop := ρ.lookup "rt" = none ∧ ρ.lookup "Array" = none ∧ ∀ p ∈ T, ρ.lookup p.2 = none

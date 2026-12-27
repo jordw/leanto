@@ -11,13 +11,13 @@ A run can also end as `long`: it read an array or a string longer than `maxLen`.
 has such lists, and no promise is made of them.
 
 Values have no identity: `===` of two objects has no meaning, and an array is changed only by the function that made it,
-before anything else can see it (`Func.ok`).
+before anything else can see it (`Fun.ok`).
 
 `n`, the fuel, bounds how deep a run goes. A result is one that every larger `n` gives too (`Evals`, `Runs`, `Calls`).
 -/
 namespace Leanto.Backend.TypeScript
 open Correctness.Runtime (TSString.Units)
-open Check.Read (X S)
+open Check.Read (X S Fun)
 open Correctness.Runtime
 
 inductive Val where
@@ -168,20 +168,20 @@ def Env.pop (ρ ρ' : Env) : Env := ρ'.drop (ρ'.length - ρ.length)
 /-- A file that another one imports: its functions, the names of those that it exports, and the files that it imports itself,
 by the names that it gives them. -/
 inductive File where
-  | mk (own : List Func) (exports : List String) (files : List (String × File))
+  | mk (own : List Fun) (exports : List String) (files : List (String × File))
   deriving Inhabited
-def File.own : File → List Func | .mk o _ _ => o
+def File.own : File → List Fun | .mk o _ _ => o
 def File.exports : File → List String | .mk _ e _ => e
 def File.files : File → List (String × File) | .mk _ _ f => f
 
 /-- A module: its functions, those of the module that it imports as `rt`, what the host's functions return, and the other files
 that it imports, which have the same `rt`. -/
 structure Module where
-  own : List Func
-  rt : List Func := []
+  own : List Fun
+  rt : List Fun := []
   host : Nat → List Val → Option Val := fun _ _ => Option.none
   files : List (String × File) := []
-def find (fs : List Func) (f : String) : Option Func := List.find? (fun g => decide (g.name = f)) fs
+def find (fs : List Fun) (f : String) : Option Fun := List.find? (fun g => decide (g.name = f)) fs
 def globals : List String := ["BigInt", "Number", "Math", "String", "Array"]
 
 /-! ## Names -/
@@ -307,10 +307,10 @@ end
 
 /-- `g` declares each name once, and none that is `rt`, a function's, a file's or the language's; it changes no array but its own; and
 `break` and `continue` are where they can be. -/
-def Func.ok (M : Module) (g : Func) : Bool :=
+def Fun.ok (M : Module) (g : Fun) : Bool :=
   let ms := changes g.body
-  distinct g.params && inScope (g.params ++ "rt" :: globals ++ M.own.map (·.name) ++ M.files.map (·.1)) g.params g.body &&
-    (ms.isEmpty || !ms.any g.params.contains && ownsAll ("rt" :: M.files.map (·.1)) ms g.body) && placed false false g.body
+  distinct g.args && inScope (g.args ++ "rt" :: globals ++ M.own.map (·.name) ++ M.files.map (·.1)) g.args g.body &&
+    (ms.isEmpty || !ms.any g.args.contains && ownsAll ("rt" :: M.files.map (·.1)) ms g.body) && placed false false g.body
 
 /-! ## Runs -/
 
@@ -418,8 +418,8 @@ def call (n : Nat) (M : Module) (f : String) (vs : List Val) : Res Val :=
   | 0 => .none
   | n + 1 => match find M.own f with
     | some g =>
-      if g.params.length = vs.length ∧ g.ok M = true then
-        (run n M (g.params.zip vs) g.body).bind fun | .ret w => .ok w | _ => .none
+      if g.args.length = vs.length ∧ Fun.ok M g = true then
+        (run n M (g.args.zip vs) g.body).bind fun | .ret w => .ok w | _ => .none
       else .none
     | none => .none
 def run (n : Nat) (M : Module) (ρ : Env) (ss : List S) : Res End :=

@@ -8,7 +8,7 @@ functions at a time. `text_ok` is what then holds of the file: a call of a funct
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification Correctness.Runtime
-open Check.Read (S)
+open Check.Read (S Fun)
 attribute [local instance] jsLang
 
 /-! ## What a value of Lean is in TypeScript -/
@@ -69,7 +69,7 @@ abbrev File.at (F : File) (h : Nat → List Val → Option Val) : Module := ⟨F
 /-- The names that no variable has. -/
 def reserved (F : File) : List String := "rt" :: globals ++ F.own.map (·.name) ++ F.files.map (·.1)
 /-- `find`, by the names' numbers (Leanto/Core/Names.lean). -/
-def findN (own : List Func) (n : String) : Option Func := List.find? (fun g => Names.same g.name n) own
+def findN (own : List Fun) (n : String) : Option Fun := List.find? (fun g => Names.same g.name n) own
 theorem findN_eq (own n) : findN own n = find own n := by
   unfold findN find; congr 1; funext g; rw [Names.same_eq]; rfl
 /-- No function or file has a name that means something else. -/
@@ -90,8 +90,8 @@ def fnWritten (C : ToJS.Cfg) (N : Names') (Ns : List (String × Names')) (F : Fi
   | some fn, some n => match path n with
     | .id _ => match findN F.own n with
       | some g => isOwn n && Names.has R n && Names.distinct (fn.params.map Names.key) &&
-        (match funcOf ⟨N⟩ (proved ⟨N⟩ fun _ => some "") R (fn.params.map fun _ => .nat) p.1 fn with | some g' => g'.agrees g | none => false) &&
-        Func.ok (F.at fun _ _ => none) g
+        (match funcOf ⟨N⟩ (proved ⟨N⟩ fun _ => some "") R (fn.params.map fun _ => .nat) p.1 fn with | some g' => Fun.agrees g' g | none => false) &&
+        Fun.ok (F.at fun _ _ => none) g
       | none => false
     | .mem (.id g) m => match F.files.lookup g, Ns.lookup g with
       | some F', some N' => Names.has R g && !Names.same g "rt" && (findN F.own g).isNone && F'.exports.contains m && isOwn m &&
@@ -284,13 +284,13 @@ theorem last_runs {M : Module} {ρ t xs s u} (h : isLast t xs s = true) (hM : M.
 /-- `f` takes arguments of the types `ts`, asks whether they are, and is `return t(…)` of them. -/
 def isWrapper (F : File) (T : Checkers) (ts : List Ty) (f t : String) : Bool :=
   match findN F.own f with
-  | some g => Nat.beq g.params.length ts.length && !Names.has g.params t && (findN F.own t).isSome && g.params.all (fun x => !Names.has (reserved F) x) &&
-      guarded T (isLast t g.params) (g.params.zip ts) g.body && Func.ok (F.at fun _ _ => none) g
+  | some g => Nat.beq g.args.length ts.length && !Names.has g.args t && (findN F.own t).isSome && g.args.all (fun x => !Names.has (reserved F) x) &&
+      guarded T (isLast t g.args) (g.args.zip ts) g.body && Fun.ok (F.at fun _ _ => none) g
   | none => false
 /-- Each function of `T` is one of the file's, and asks for its type. -/
 def checkerOk (D : Types) (T : Checkers) (F : File) (p : Ty × String) : Bool :=
   match findN F.own p.2, checkBody D T p.1 with
-  | some g, some b => (match g.params with | [x] => Names.same x "_v" | _ => false) && Check.Read.oneSs b g.body && Func.ok (F.at fun _ _ => none) g && !Names.has ["_v", "_i", "_todo"] p.2
+  | some g, some b => (match g.args with | [x] => Names.same x "_v" | _ => false) && Check.Read.oneSs b g.body && Fun.ok (F.at fun _ _ => none) g && !Names.has ["_v", "_i", "_todo"] p.2
   | _, _ => false
 def checkersOK (D : Types) (T : Checkers) (F : File) : Bool := T.all (checkerOk D T F)
 theorem checked_of {D : Types} {T : Checkers} {F : File} {h} (hD : D.all (fun (_, d) => ToJS.okShape D d) = true) (hF : F.free = true) (hT : checkersOK D T F = true) :
@@ -343,17 +343,17 @@ theorem wrapper_calls [JHost] {D : Types} {T : Checkers} {F : File} {ts f t h vs
     simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not, List.all_eq_true] at hw
     obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h6⟩, h4⟩, h5⟩ := hw
     have h1 := Nat.eq_of_beq_eq_true h1
-    have hl : g.params.length = us.length := h1.trans hk.symm
-    have hd : distinct g.params = true := by
-      simp only [Func.ok, Bool.and_eq_true] at h5; exact h5.1.1.1
+    have hl : g.args.length = us.length := h1.trans hk.symm
+    have hd : distinct g.args = true := by
+      simp only [Fun.ok, Bool.and_eq_true] at h5; exact h5.1.1.1
     refine calls hg hl h5 ?_
-    have none_at {x} (hx : x ∉ g.params) : (g.params.zip us).lookup x = none := by
+    have none_at {x} (hx : x ∉ g.args) : (g.args.zip us).lookup x = none := by
       rw [List.lookup_eq_none_iff]; intro p hp
       exact bne_iff_ne.2 fun (e : x = p.1) => hx (by rw [e]; exact (List.of_mem_zip (a := p.1) (b := p.2) hp).1)
-    have apart : Apart T (g.params.zip us) := by
+    have apart : Apart T (g.args.zip us) := by
       refine ⟨none_at fun h => h6 _ h (by simp [reserved]), none_at fun h => h6 _ h (by simp [reserved, globals]), fun p hp => none_at fun h => h6 _ h ?_⟩
       obtain ⟨g', _, hg', _⟩ := K.own p hp
-      have hn : g'.name = p.2 := of_decide_eq_true (List.find?_some (p := fun g : Func => decide (g.name = p.2)) hg')
+      have hn : g'.name = p.2 := of_decide_eq_true (List.find?_some (p := fun g : Fun => decide (g.name = p.2)) hg')
       refine List.mem_append_left _ (List.mem_append_right _ (hn ▸ List.mem_map_of_mem (List.mem_of_find?_eq_some hg')))
     refine runs_guarded K apart (fun s h => ?_) h4 (by rw [List.map_snd_zip (by omega)]; exact hr) hs
       (by rw [List.map_fst_zip (by omega)]; exact zip_lookup hd)

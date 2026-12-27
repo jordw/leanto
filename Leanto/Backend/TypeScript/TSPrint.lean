@@ -13,10 +13,10 @@ a gen fails if the text doesn't read as that tree. Types are only for `tsc`: Jav
 -/
 namespace Leanto.Backend.TypeScript
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
-open Check.Read (X S)
+open Check.Read (X S Fun)
 
 /-- A function's text, read back: `head` is its text up to the body. It is an error if it doesn't read as `f`. -/
-def funcText (head : String) (f : Func) : Except String String := do
+def funcText (head : String) (f : Fun) : Except String String := do
   let text := s!"{head} \{\n{"\n".intercalate ((f.body.flatMap S.lines).map ("  " ++ ·))}\n}"
   match readBack f text with
   | .ok () => return text
@@ -494,7 +494,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
           | some g => madeOf st (wrappersB.flatMap fun (w : String × List Ty × String) => w.2.1) [] g.sig.2
           | none => []
         let result := if made.isEmpty then result else .call (.mem (.id "rt") "made") (result :: made.map fun (path, l) => .arr [.str (".".intercalate path), .str (markOf env st l)])
-        let text ← ofExcept (funcText s!"{exp}function {f.name}({psH}): {retH}" ⟨f.name, fn.params, checks ++ [.ret result]⟩)
+        let text ← ofExcept (funcText s!"{exp}function {f.name}({psH}): {retH}" ⟨f.name, fn.params.map (·, ""), checks ++ [.ret result]⟩)
         out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
     else
       let text ← ofExcept (funcText s!"{exp}function {f.name}({psC}): {retC}" g)
@@ -502,7 +502,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
       out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
   for (t, n) in checkersB do
     let some b := checkBody cfg.D checkersB t | throwError "leanto can't check that something is a {t.key}"
-    let text ← ofExcept (funcText s!"function {n}(_v: any): boolean" ⟨n, ["_v"], b⟩)
+    let text ← ofExcept (funcText s!"function {n}(_v: any): boolean" ⟨n, [("_v", "")], b⟩)
     out := out ++ above (starDoc [s!"Whether `_v` is {inWords st 4 t}."]) ++ text ++ "\n\n"
   return ((if (out.splitOn "rt.").length > 1 then s!"import * as rt from \"{runtime}\";\n\n" else "") ++ out,
     (st.fns.toList.filter isExp).map fun f => (f.name, f.name, List.replicate f.sig.1.length "value"))

@@ -7,6 +7,7 @@ import Leanto.Backend.TypeScript.FileProof
 with the code of rt.ts: a call of one gives what the Lean function gives.
 -/
 namespace Small.Custody
+open Leanto.Backend.Check.Read (Fun)
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Backend.TypeScript
 attribute [local instance] jsLang
 
@@ -26,7 +27,7 @@ elab "written_functions" : term => do
   unless no.isEmpty do throwError "not read: {no}"
   return toExpr fs
 /-- The generated file's functions, … -/
-def own : List Func := written_functions
+def own : List Fun := written_functions
 def file : File := .mk own ["shareCore", "share", "owesCore", "owes"] []
 /-- … with rt.ts. -/
 def ts : Leanto.Backend.TypeScript.Module := file.at fun _ _ => none

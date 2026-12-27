@@ -11,7 +11,7 @@ namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification
 open Leanto.Backend.Tree (key freeFrom)
 open ToJS (boolTy)
-open Check.Read (X S)
+open Check.Read (X S Fun)
 attribute [local instance high] Names.dec
 
 /-- What is known where a statement is. Of the text at a path, `(n, true)` says that it is `n`, and `(n, false)` that it isn't. -/
@@ -119,7 +119,7 @@ def start (R : List String) : Ctx where
   free l x := if Names.has l x then freeFrom l x (l.length + 1) 1 else x
   taken := R
 /-- A function, as it is written; `ts`: its parameters' types. -/
-def funcOf (C : Cx) (r : Rec) (R : List String) (ts : List Ty) (f : String) (fn : JFn) : Option Func :=
-  (Body.fnBody (write r .nat 100000) (start R) fn ts).map fun (ps, b) => ⟨C.name f, ps, if fn.loop then [.loop b] else b⟩
+def funcOf (C : Cx) (r : Rec) (R : List String) (ts : List Ty) (f : String) (fn : JFn) : Option Fun :=
+  (Body.fnBody (write r .nat 100000) (start R) fn ts).map fun (ps, b) => ⟨C.name f, ps.map (·, ""), if fn.loop then [.loop b] else b⟩
 
 end Leanto.Backend.TypeScript

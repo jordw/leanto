@@ -66,6 +66,8 @@ structure Fun where
   params : List (String × String)
   body : List S
   deriving Inhabited
+/-- The parameters' names. -/
+def Fun.args (f : Fun) : List String := f.params.map (·.1)
 
 /-- `f` of every part of an expression, the inner ones first. -/
 partial def mapX (f : X → X) (e : X) : X :=

@@ -7,6 +7,7 @@ import Leanto.Backend.TypeScript.TSPrint
 about (FileProof.lean). The theorem `f.typescript.file` is then about the functions that the text reads as, with rt.ts's.
 -/
 namespace Leanto.Backend.TypeScript
+open Check.Read (Fun)
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification
 
 /-- Those of `N` that are written as the proofs say, and call no others. -/
@@ -26,11 +27,11 @@ def Dep.path : Dep → String | .mk p _ _ _ _ => p
 /-- A file as it was read: its functions, those of the program that are written as the proofs say, there or in what it imports,
 with their names there, and what it imports. -/
 inductive Tree where
-  | mk (own : List Func) (exports : List String) (names : Names') (files : List (String × Tree))
+  | mk (own : List Fun) (exports : List String) (names : Names') (files : List (String × Tree))
   deriving Inhabited
 def Tree.names : Tree → Names' | .mk _ _ n _ => n
 def Tree.exports : Tree → List String | .mk _ e _ _ => e
-def Tree.own : Tree → List Func | .mk o _ _ _ => o
+def Tree.own : Tree → List Fun | .mk o _ _ _ => o
 partial def Tree.file : Tree → File | .mk o e _ fs => .mk o e (fs.map fun (g, t) => (g, t.file))
 
 /-- What an import is of: `import * as g from "path";`, and nothing that isn't written just so. -/
@@ -80,7 +81,7 @@ structure Found where
   /-- what isn't written as the proofs say -/
   not : List String
 def Found.file (f : Found) : File := f.tree.file
-def Found.own (f : Found) : List Func := f.tree.own
+def Found.own (f : Found) : List Fun := f.tree.own
 def Found.names (f : Found) : Names' := f.tree.names
 
 def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (roots : List Name) (deps : List Dep := []) (rt : String := "./rt.ts") : Found :=
@@ -115,7 +116,7 @@ def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (roots : List Name) (dep
 /-- Declares a file, and what it imports, and that each function that its names name is written; the file, its names, those of what it imports, and the proof of `Linked`. -/
 partial def declareFile (C P : Expr) (kb : Name) (tails : Array Expr) (t : Tree) : MetaM (Expr × Expr × Expr × Expr) := do
   let .mk own exports N files := t
-  let tFuncs := mkApp (mkConst ``List [0]) (mkConst ``Func)
+  let tFuncs := mkApp (mkConst ``List [0]) (mkConst ``Fun)
   let tFiles := mkApp2 (mkConst ``Prod [0, 0]) (mkConst ``String) (mkConst ``File)
   let tNames := toTypeExpr Names'
   let tNamed := mkApp2 (mkConst ``Prod [0, 0]) (mkConst ``String) tNames

@@ -209,19 +209,19 @@ end
 
 /-- `p` and no more. -/
 def all {α} (p : R α) : R α := do let a ← p; if (← peek) == .eof then return a else fail "expected the end"
-def func : R Func := do
+def func : R Fun := do
   if ← isWord "export" then skip1
   eatWord "function"
   let name ← ident grammar
   generic
   unless ← isSym "(" do fail "expected ("
-  let params ← parts (do let x ← ident grammar; eat ":"; type; return x) ")"
+  let params ← parts (do let x ← ident grammar; eat ":"; type; return (x, "")) ")"
   eat ":"; type
   return ⟨name, params, ← block⟩
 end Read
 
 /-- The function that `text` is, or why it can't be read. -/
-def read (text : String) : Except String Func := Read.run (Read.all Read.func) text
+def read (text : String) : Except String Fun := Read.run (Read.all Read.func) text
 
 /-- `interface N { … }` or `type N = …;`, exported or not: an engine passes over it. -/
 def isType (text : String) : Bool :=
@@ -243,10 +243,10 @@ def spelt : X → X := mapX fun | .bin ">" a b => if endsLikeTypes b then .un "!
 def clear (e : X) : X := if (Read.run (expr Read.grammar) (X.text e).1).isOk then e else spelt e
 
 /-- `text` is the function `f`, or an error. -/
-def readBack (f : Func) (text : String) : Except String Unit := do
+def readBack (f : Fun) (text : String) : Except String Unit := do
   let g ← read text
   let (f, g) := ({ f with body := f.body.map (mapS erase) }, { g with body := g.body.map (mapS erase) })
-  unless g.name == f.name && g.params == f.params && oneSs g.body f.body do
+  unless g.name == f.name && g.args == f.args && oneSs g.body f.body do
     let at_ := (f.body.zip g.body).find? fun (a, b) => !oneS a b
     throw s!"reads as another function{match at_ with | some (a, b) => s!"\nwritten: {repr a}\nread: {repr b}" | none => ""}"
 

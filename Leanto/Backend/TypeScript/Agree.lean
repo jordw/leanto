@@ -9,7 +9,7 @@ checks this, and code that agrees gives the same.
 -/
 namespace Leanto.Backend.TypeScript
 open Correctness.Runtime
-open Check.Read (X S sameL sameL_eq sameL_refl)
+open Check.Read (X S sameL sameL_eq sameL_refl Fun)
 attribute [local instance high] Leanto.Core.Names.dec
 
 def X.isId : X → Bool | .id _ => true | _ => false
@@ -98,7 +98,7 @@ def S.agreesC (cs ds : List (List X × Option String × List S)) : Bool :=
   | [] => cs.isEmpty
   | (ms, _, b') :: ds => match cs with | (ns, _, b) :: cs => sameL ns ms && S.agreesL b b' && S.agreesC cs ds | [] => false
 end
-def Func.agrees (f g : Func) : Bool := decide (f.name = g.name) && decide (f.params = g.params) && S.agreesL f.body g.body
+def Fun.agrees (f g : Fun) : Bool := decide (f.name = g.name) && decide (f.args = g.args) && S.agreesL f.body g.body
 
 /-! ## Itself -/
 

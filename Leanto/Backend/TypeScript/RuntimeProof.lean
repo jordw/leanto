@@ -66,7 +66,7 @@ macro_rules | `(tactic| steps) => `(tactic| first
   | (refine runs_ifF ?_ ?_; (· ev); (· steps))
   | (apply runs_let; (· ev); (· steps)))
 /-- Into a call of a function of rt.ts. -/
-macro "enter" : tactic => `(tactic| (refine calls rfl rfl rfl ?_; dsimp only [List.zip, List.zipWith]))
+macro "enter" : tactic => `(tactic| (refine calls rfl rfl rfl ?_; dsimp only [Check.Read.Fun.args, List.map, List.zip, List.zipWith]))
 macro "run_rt" : tactic => `(tactic| (enter; steps))
 theorem calls_eq {M f vs v w} (h : Calls M f vs v) (e : v = w) : Calls M f vs w := e ▸ h
 

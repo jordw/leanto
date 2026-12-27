@@ -6,7 +6,7 @@ What a form gives, from what its parts give, without the fuel.
 -/
 namespace Leanto.Backend.TypeScript
 open Correctness.Runtime
-open Check.Read (X S)
+open Check.Read (X S Fun)
 
 theorem Soon.and {p q : Nat → Prop} : Soon p → Soon q → Soon fun n => p n ∧ q n := fun ⟨n, h⟩ ⟨n', h'⟩ =>
   ⟨n + n', fun m => ⟨by have := h (m + n'); rwa [show m + n' + n = m + (n + n') by omega] at this,
@@ -122,8 +122,8 @@ theorem ev_method {f e g es v vs w} (hc : callee M ρ f = .method e g) (he : Eva
 theorem ev_host {f k es vs w} (hc : callee M ρ f = .host k) (h : EvalsAll M ρ es vs) (h' : M.host k vs = some w) : Evals M ρ (.call f es) w :=
   .succ (h.mono fun _ h => by simp only [eval, hc]; exact gives_bind h (by rw [h']; exact gives_ok))
 
-theorem calls {f g vs w} (hf : find M.own f = some g) (hl : g.params.length = vs.length) (ho : g.ok M = true)
-    (h : Runs M (g.params.zip vs) g.body (.ret w)) : Calls M f vs w :=
+theorem calls {f g vs w} (hf : find M.own f = some g) (hl : g.args.length = vs.length) (ho : Fun.ok M g = true)
+    (h : Runs M (g.args.zip vs) g.body (.ret w)) : Calls M f vs w :=
   .succ (h.mono fun _ h => by simp only [call, hf, hl, ho, and_self, ite_true]; exact gives_bind h gives_ok)
 
 /-! ## Statements -/

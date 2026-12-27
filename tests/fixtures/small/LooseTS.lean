@@ -26,7 +26,7 @@ def reads (body : String) : Bool := (read s!"function f(a: bigint, b: number): b
 
 def loads (body : String) (files : List (String × File) := []) : Bool :=
   match read s!"function f(a: bigint, xs: bigint[]): bigint \{ {body} }" with
-  | .ok f => f.ok ⟨[f], rt, fun _ _ => none, files⟩
+  | .ok f => Fun.ok ⟨[f], rt, fun _ _ => none, files⟩ f
   | .error _ => false
 #guard loads "while (true) { break; } return a;"
 #guard !loads "break; return a;"
