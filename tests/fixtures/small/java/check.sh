@@ -29,6 +29,6 @@ bash -c "cd $out && javac --release 21 -Xlint:all -Werror -d cls leanto/*.java g
 { e=.lake/java-errorprone; rm -rf $e; mkdir -p $e &&
   inside=$(for p in api code comp file main model parser processing tree util; do echo "-J--add-exports=jdk.compiler/com.sun.tools.javac.$p=ALL-UNNAMED"; done; for p in code comp; do echo "-J--add-opens=jdk.compiler/com.sun.tools.javac.$p=ALL-UNNAMED"; done) &&
   check() { to=$1; how=$2; shift 2; javac $inside --release 21 -XDcompilePolicy=simple --should-stop=ifError=FLOW -processorpath "$ERRORPRONE_PATH" "-Xplugin:ErrorProne $how" -d "$to" "$@" > "$to.log" 2>&1 || { cat "$to.log"; false; }; } &&
-  check $e/rt "" -Werror Leanto/Backend/Java/Rt.java && check $e/gen "-XepAllErrorsAsWarnings:false -Xep:IdentityBinaryExpression:OFF" $out/leanto/Rt.java $out/gen/*.java; } & f=$!
+  check $e/rt "" -Werror Leanto/Backend/Java/Rt.java && check $e/gen "-Xep:IdentityBinaryExpression:OFF" $out/leanto/Rt.java $out/gen/*.java; } & f=$!
 failed=0; for p in $a $b $c $d $f; do wait $p || failed=1; done
 [ $failed = 0 ]
