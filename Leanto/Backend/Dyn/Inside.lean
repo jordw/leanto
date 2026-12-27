@@ -30,14 +30,15 @@ partial def holds? (data : List (String × Data)) (t : Ty) : Bool := match t wit
     | none => false
   | _ => false
 
-/-- Whether a function that is given a value of type `t` goes through an array or a list in it. -/
-partial def goesThrough (data : List (String × Data)) (t : Ty) : Bool := match t with
-  | .arr _ => true
+/-- Whether a value of type `t` is asked about at once: not of an array or a list, which a function would go through at each call, nor of an
+option, whose own check in Python isn't one that a type checker can always follow. -/
+partial def atOnce (data : List (String × Data)) (t : Ty) : Bool := match t with
+  | .arr _ => false
   | .data l => match data.lookup l with
-    | some d => d.kind == .list || (d.shape == .opt || d.shape == .pair || !d.inside.isEmpty) &&
-        d.ctors.any fun (_, fs) => fs.any fun (f, t) => (d.kind != .user || d.inside.contains f) && goesThrough data t
-    | none => false
-  | _ => false
+    | some d => d.kind != .list && d.shape != .opt && d.shape != .nul &&
+        ((d.kind == .user && d.inside.isEmpty) || d.ctors.all fun (_, fs) => fs.all fun (f, t) => (d.kind == .user && !d.inside.contains f) || atOnce data t)
+    | none => true
+  | _ => true
 
 /-- The types as a check goes by them in an array or a list: as a constructor does. -/
 def inArray (types : List (String × Data)) : List (String × Data) := types.map fun (l, d) => (l, { d with inside := d.made })
@@ -92,13 +93,15 @@ def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String ×
   let step (data : List (String × Data)) : List (String × Data) := types.map fun (c, params, l, d) => (l, { d with inside := inside data c params l d })
   let data := (List.range (data.length + 1)).foldl (fun data _ => step data) data
   -- Of a type made of itself, a function looks at what the type's uses don't agree on, in the value that it is given or that is a field of
-  -- one, and not in those it is made of; and not at an array, which a function would go through each time. The constructors don't go by this:
-  -- a field of such a type is checked for being one.
+  -- one, and not in those it is made of; and only at what can be asked at once. The constructors don't go by this: a field of such a type is
+  -- checked for being one. (Fields go by their names, which constructors can share: each of a name has to be such a field.)
+  let named (d : Data) (which : Nat → Nat → Ty → Bool) (every : Ty → Bool) : List String :=
+    (fields d which).filter fun f => d.ctors.all fun (_, fs) => fs.all fun (g, t) => g != f || every t
   let own (c : Name) (params : Bool) (l : String) (d : Data) : List String :=
-    if params && d.kind == .user && recursive l d then fields d fun k i t => differ c k i t && !again l t && !goesThrough data t else []
+    if params && d.kind == .user && recursive l d then named d (differ c) fun t => !again l t && atOnce data t else []
   let owns (t : Ty) : Bool := match t with | .data l => types.any fun (c, params, l', d) => l' == l && !(own c params l d).isEmpty | _ => false
   let given := (types.zip data).map fun ((c, params, _, _), (l, d)) =>
     (l, { d with made := d.inside, inside := (d.inside ++ if recursive l d then own c params l d else
-      if d.kind == .user && (d.shape == .struct || d.shape == .union) then fields d fun _ _ t => owns t else []).eraseDups })
+      if d.kind == .user && (d.shape == .struct || d.shape == .union) then named d (fun _ _ t => owns t) (atOnce data) else []).eraseDups })
   return (data.map fun (l, d) => (l, { d with made := d.inside }), given, fun c => !core c && !((making c || generic data c) && types.any fun (c', _, l, d) => c' == c && looks c l d))
 end Leanto.Backend.Dyn.Tree

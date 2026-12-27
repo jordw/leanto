@@ -33,6 +33,13 @@ inductive Path (α : Type) | here | step (key : α) (rest : Path α)
 @[leanto] def moreText (p : Page String) (i : Nat) : String := match p with | .last => "" | .sheet _ k m _ => k ++ m[i]?.getD ""
 /-- A tree of what has arrays in it. -/
 @[leanto] def rootRing : Tree (Wood Nat) → Nat → Nat | .leaf, _ => 0 | .node _ w _, i => w.rings[i]?.getD 0
+/-- Constructors whose fields have the same names, or none, which is the same: one of a name can be looked at, and the other can't. -/
+inductive Expr (α : Type) | lit : α → Expr α | add : Expr α → Expr α → Expr α
+inductive Bin (α : Type) | tip (v : Array Nat) | one (v : α) (rest : Bin α)
+@[leanto] def exprNumber : Expr Nat → Nat | .lit a => a | .add _ _ => 0
+@[leanto] def exprText : Expr String → String | .lit a => a | .add _ _ => ""
+@[leanto] def binNumber (b : Bin Nat) (i : Nat) : Nat := match b with | .tip v => v[i]?.getD 0 | .one v _ => v
+@[leanto] def binText : Bin String → String | .tip _ => "" | .one v _ => v
 /-- What is in an array is checked for no more than it was: Java, which has nothing to ask of an option of a tree, doesn't go through it. -/
 structure Shelf where
   slots : Array (Option (Tree Nat))

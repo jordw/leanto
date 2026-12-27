@@ -23,6 +23,9 @@ Last = Two::Page::Last.new
 def page(key, more, sizes) = Two::Page::Sheet.new(Last, key, more, sizes)
 puts "#{Two.more_number(page(1, [5, 6], [7, 8]), 1)} #{Two.more_text(page("k", %w[a b], []), 1)}"
 puts Two.root_ring(node(Leaf, Two::Wood.new("oak", Leaf, [8, 9]), Leaf), 1)
+lit = Two::Expr::Lit.new("a")
+tip = Two::Bin::Tip.new([3, 4])
+puts "#{Two.expr_number(Two::Expr::Lit.new(4))} #{Two.expr_text(Two::Expr::Add.new(lit, lit))} #{Two.bin_number(tip, 1)} #{Two.bin_text(Two::Bin::One.new("x", tip))}"
 puts Two.shelf_size(Two::Shelf.new([nil, Leaf], 2))
 puts "#{Two.root_number(Two::Rose.new(1, [Two::Rose.new(2, [])]))} #{Two.root_text(Two::Rose.new("r", [Two::Rose.new("s", [])]))}"
 puts "#{Two.first_number(step(3))} #{Two.first_text(step("t"))} #{Two.first_length(Two::Path::Step.new([1, 2], Two::Path::Here.new))}"
@@ -59,7 +62,8 @@ many = (0...1_000_000).to_a
 big = Two::Wood.new("oak", Leaf, many)
 whole = page(1, many, many)
 tree = node(Leaf, big, Leaf)
-[-> { Two.ring(big, 5) }, -> { Two.more_number(whole, 5) }, -> { Two.root_ring(tree, 5) }].each_with_index do |call, i|
+tips = Two::Bin::Tip.new(many)
+[-> { Two.ring(big, 5) }, -> { Two.bin_number(tips, 5) }, -> { Two.more_number(whole, 5) }, -> { Two.root_ring(tree, 5) }].each_with_index do |call, i|
   took = Array.new(5) do
     t = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     20.times { call.() }

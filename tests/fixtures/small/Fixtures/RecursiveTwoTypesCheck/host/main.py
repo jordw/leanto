@@ -27,6 +27,8 @@ print(two.ring(Wood("oak", leaf, (8, 9)), 1))
 last: Any = two.PageLast()
 print(two.more_number(two.PageSheet(last, 1, (5, 6), (7, 8)), 1), two.more_text(two.PageSheet(last, "k", ("a", "b"), ()), 1))
 print(two.root_ring(Node(leaf, Wood("oak", leaf, (8, 9)), leaf), 1))
+lit: Any = two.ExprLit("a")
+print(two.expr_number(two.ExprLit(4)), two.expr_text(two.ExprAdd(lit, lit)), two.bin_number(two.BinTip((3, 4)), 1), two.bin_text(two.BinOne("x", two.BinTip(()))))
 print(two.shelf_size(two.Shelf((None, leaf), 2)))
 print(two.root_number(Rose(1, (Rose(2, ()),))), two.root_text(Rose("r", (Rose("s", ()),))))
 print(two.first_number(StepCore(3, here)), two.first_text(StepCore("t", here)), two.first_length(Step((1, 2), Here())))
@@ -62,8 +64,9 @@ refused("Wood, rings", lambda: Wood("oak", leaf, (1, -1)))
 # and an array inside of one isn't gone through again by each function
 many = tuple(range(1_000_000))
 big: Any = Wood("oak", leaf, many)
+two_tip: Any = two.BinTip(many)
 page: Any = two.PageSheet(last, 1, many, many)
 tree = Node(leaf, big, leaf)
-calls: list[Callable[[], object]] = [lambda: two.ring(big, 5), lambda: two.more_number(page, 5), lambda: two.root_ring(tree, 5)]
+calls: list[Callable[[], object]] = [lambda: two.ring(big, 5), lambda: two.bin_number(two_tip, 5), lambda: two.more_number(page, 5), lambda: two.root_ring(tree, 5)]
 for i, call in enumerate(calls):
     assert min(timeit.repeat(call, number=20, repeat=5)) < 0.005, f"call {i} goes through the array"

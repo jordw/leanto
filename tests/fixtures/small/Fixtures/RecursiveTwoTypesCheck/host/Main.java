@@ -37,6 +37,9 @@ public class Main {
     System.out.println(RecursiveTwoTypes.moreNumber(new Page.Sheet<>(last, n(1), nats(n(5), n(6)), nats(n(7), n(8))), n(1)) + " "
       + RecursiveTwoTypes.moreText(new Page.Sheet<>(new Page.Last<String>(), "k", Rt.Array.copyOf(List.of("a", "b")), nats()), n(1)));
     System.out.println(RecursiveTwoTypes.rootRing(node(new Tree.Leaf<>(), new Wood<>("oak", ints, nats(n(8), n(9))), new Tree.Leaf<>()), n(1)));
+    var lit = new Expr.Lit<>("a");
+    System.out.println(RecursiveTwoTypes.exprNumber(new Expr.Lit<>(n(4))) + " " + RecursiveTwoTypes.exprText(new Expr.Add<>(lit, lit)) + " "
+      + RecursiveTwoTypes.binNumber(new Bin.Tip<>(nats(n(3), n(4))), n(1)) + " " + RecursiveTwoTypes.binText(new Bin.One<>("x", new Bin.Tip<>(nats()))));
     System.out.println(RecursiveTwoTypes.shelfSize(new Shelf(Rt.Array.copyOf(Arrays.asList(null, ints)), n(2))));
     System.out.println(RecursiveTwoTypes.rootNumber(rose(n(1), List.of(rose(n(2), List.of())))) + " " + RecursiveTwoTypes.rootText(rose("r", List.of(rose("s", List.of())))));
     var here = new PathCore.Here<BigInteger>();
@@ -70,8 +73,9 @@ public class Main {
     var many = Rt.Array.copyOf(Collections.nCopies(1_000_000, n(1)));
     var page = new Page.Sheet<>(last, n(1), many, many);
     var wood = new Wood<>("oak", ints, many);
+    var tips = new Bin.Tip<BigInteger>(many);
     int c = 0;
-    for (Runnable call : new Runnable[] {() -> RecursiveTwoTypes.shelfSize(shelf), () -> RecursiveTwoTypes.moreNumber(page, n(5)), () -> RecursiveTwoTypes.ring(wood, n(5))}) {
+    for (Runnable call : new Runnable[] {() -> RecursiveTwoTypes.shelfSize(shelf), () -> RecursiveTwoTypes.moreNumber(page, n(5)), () -> RecursiveTwoTypes.ring(wood, n(5)), () -> RecursiveTwoTypes.binNumber(tips, n(5))}) {
       long least = Long.MAX_VALUE;
       for (int k = 0; k < 20; k++) {
         long t = System.nanoTime();
