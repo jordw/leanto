@@ -5,6 +5,9 @@ description: Use when adding or changing business rules written in Lean for a ho
 
 # Leanto: rules in Lean, contracts you can show
 
+How to write Lean that translates and that can be proved, the lemmas about
+maps and sets, and how to state a spec so that it counts: [lean.md](lean.md).
+
 Leanto translates `@[leanto]` Lean functions into the host language and
 proves each translation before writing it. A spec is a separate thing: a
 `Prop` someone approved as a requirement, with a proof. Generated code
@@ -39,22 +42,6 @@ Without consent a noninteractive run exits before downloading and
 prints the retry command — rerun exactly that. If it reports a failed
 download or checksum, fix the network (or set `ELAN_HOME`/`LEANTO_ELAN_TARBALL`
 mirrors) and rerun the same host command; a warm cache runs offline.
-
-## The model convention (new projects)
-
-A project set up by `leanto init` may instead use the model convention
-(`<dir>/leanto.toml`): each model is a folder — `<Model>/Api.lean` (its
-`@[leanto]` public API, in namespace `<prefix>.<Model>`), `Spec.lean`,
-`Proof.lean`, committed `schema.json` — and there are no top-level
-`Specs/`/`Proofs/`. Specs may import other models' Specs, proofs other
-models' Proofs. `bin/logic gen` is `leanto models update` and
-`bin/logic check` is `leanto models check`: build, check proofs,
-generate; check also fails if a schema or the generated code is stale.
-Every exported function needs a proved spec by default
-(`require-spec = "all"`, constants exempt); lowering it in
-`leanto.toml` needs a reason. A new model comes from
-`leanto model new <Name>` in `<dir>/`. In such a project the rules
-above apply per model folder (its `Spec.lean` is the approved specs).
 
 ## Ownership: proposals are drafts, Specs are approved
 
@@ -96,7 +83,7 @@ above apply per model folder (its `Spec.lean` is the approved specs).
   → P s'`), so it says nothing if `step` always fails, and doesn't count.
   State it as `match step s e with | .ok s' => P s' | .error _ => True`.
   And a spec about a `Leanto.Workflow` counts for its `start` and
-  `resume` only if `def workflow` is in `Spec.lean`, not in `Api.lean`.
+  `resume` only if `def workflow` is in `Specs/`, not with the rules.
 - While repairing a proof, `gen-dev` regenerates from the rules alone so
   host work can continue. Its output has no spec contract blocks, so
   **never commit `gen-dev` output as the final generated code**: finish
@@ -117,7 +104,8 @@ Take pricing: the app must never charge more after a discount.
    discount up), flag that for human review before writing any Lean —
    do not silently pick one.
 3. **Extract the rule and propose properties.** Port the decision to
-   supported Lean (`@[leanto]`, no `IO`, no `partial`). Draft the spec
+   supported Lean (`@[leanto]`, no `IO`, no `partial`), and run `lint`
+   before you prove anything about it. Draft the spec
    in `proposals/`, and attack it: "a discount never raises the price"
    (`discounted c p <= c`) is satisfied by a function that always returns
    zero, so it cannot be the whole contract. Add the missing half the
@@ -161,8 +149,10 @@ TypeScript hosts:
   repaired. Do not commit its output as final.
 - `check` — build everything; every spec in `Specs/` and `proposals/`
   proved, no `sorry`, standard axioms only.
-- `eval '<expr>' [args...]` — Lean's value of `<expr>` as JSON. With
-  several models, `LEANTO_MODEL=<Model>` before it names another than the
-  first.
-- `machines` — with models: run their `Machine.lean`s, which `check`
-  doesn't.
+- `eval '<expr>' [args...]` — Lean's value of `<expr>` as JSON;
+  `eval --batch [file.jsonl]`: many in one run, a line
+  `{"expr": "…", "args": […]}` each.
+- `lint` — whether the rules can be translated, in seconds, before you
+  prove anything about them.
+- `api` — the signatures that the host calls, without reading the
+  generated files.

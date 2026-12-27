@@ -17,6 +17,8 @@ step "Lean-side tests (tests/lean)"
   echo "$f | cd dev && lake env lean /work/$f"; done; } | side_by_side
 step "proofs that the kernel checks side by side, and what a refused one leaves (tests/lean/SideBySide.lean)"
 (cd dev && env -u LEANTO_KERNEL lake env lean ../tests/lean/SideBySide.lean)
+step "the skill: its Lean is proved and translates, its lemmas exist (tests/skill/run.sh)"
+bash tests/skill/run.sh "$S"
 step "relative links in tracked markdown (tests/links/check.py)"
 python tests/links/check.py
 step "the link checker itself, on synthesized anchors (tests/links/test_check.py)"

@@ -5,7 +5,12 @@ model (`{{dir}}/<Model>/Api.lean`, `Spec.lean`, `Proof.lean`, committed
 `schema.json`) — and are translated by [leanto](https://github.com/jordw/leanto)
 into {{lang_name}} in `{{out}}/`. The full workflow is in the installed
 skill: `.agents/skills/leanto/SKILL.md` (`.claude/skills/leanto/SKILL.md`
-mirrors it). Read it before changing a rule or a spec.
+mirrors it), with the Lean that translates and proves well in `lean.md`
+beside it. Read both before changing a rule or a spec.
+
+- The order: rules, then `{{lint}}` until it is clean (seconds, no proofs),
+  then specs, which a person approves, then proofs, then `{{gen}}`.
+  `{{api}}` prints the import, types and signatures to call.
 
 - Never edit `{{out}}/` or a model's `schema.json`: they are generated.
   Change the Lean and run `{{gen}}` (which is `leanto models update`:
@@ -22,12 +27,13 @@ mirrors it). Read it before changing a rule or a spec.
   namespace `<prefix>.<Model>`; its specs are `def … : Prop` in
   `<Model>/Spec.lean`, each proved in `<Model>/Proof.lean`. Lowering a
   model's require-spec in `leanto.toml` needs a reason.
-- A new model: `leanto model new <Name>` from `{{dir}}/` (writes the
+- A new model: `{{model_new}} <Name>` (writes the
   four files, its lakefile entry, and generates it).
 - Expected values in host tests come from Lean, not from you:
   `{{eval}} '<expr>' [<arg.json>...]` prints the value of `<expr>`
   (`{{name}}`'s namespace open), applied to arguments read from JSON
-  files, as JSON. For another model, put `LEANTO_MODEL=<Model>` before it.
+  files, as JSON. `--model <Model>` first: of another model.
+  `--batch cases.jsonl` instead of `<expr>`: many values from one run.
 - `{{dir}}/lean-toolchain` pins the Lean version leanto supports; do not
   change it, or leanto's version in `{{dir}}/lakefile.toml`, unless asked.
   The commands above provision that toolchain themselves through

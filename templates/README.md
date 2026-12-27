@@ -15,7 +15,9 @@ runs `lake exe leanto init`, so it uses none of these.
 | `Specs.lean` | `<dir>/Specs/<Name>.lean` |
 | `Proofs.lean` | `<dir>/Proofs/<Name>.lean` |
 | `proposals-readme.md` | `<dir>/proposals/README.md` (draft specs live beside it) |
-| `../skills/leanto/SKILL.md` (canonical, not a template) | `.agents/skills/leanto/SKILL.md` and `.claude/skills/leanto/SKILL.md`, embedded verbatim |
+| `../skills/leanto/SKILL.md` (canonical, not a template) | with models: `.agents/skills/leanto/SKILL.md` and `.claude/skills/leanto/SKILL.md`, embedded verbatim |
+| `skill-specs.md` | the same files, in a project from before models |
+| `../skills/leanto/lean.md` | `lean.md` beside either |
 | `logic.yml` | `.github/workflows/logic.yml` |
 | `bin-logic` | `bin/logic` (hosts other than TypeScript) |
 | `bootstrap.sh` | `<dir>/bootstrap.sh`: finds/installs the pinned elan+Lean (checksummed, consented, locked), then execs the command; called by `bin/logic` and the `logic:*` npm scripts, so a fresh clone needs no setup |

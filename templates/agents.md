@@ -33,6 +33,8 @@ a rule or a spec.
   (no `Float`, `IO` or `partial def`).
   *Proof checking* (`lake build`, `{{check}}`) fails when a spec has
   no valid proof: fix the proof in `{{dir}}/Proofs/`.
+- Before you prove anything about a new rule, run `{{lint}}`: in seconds,
+  whether it translates. `{{api}}` prints the signatures to call.
 - Expected values in host tests come from Lean, not from you:
   `{{eval}} '<expr>' [<arg.json>...]` prints the value of `<expr>`
   (`{{name}}`'s namespace open), applied to arguments read from JSON

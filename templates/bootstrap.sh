@@ -151,4 +151,6 @@ trap - EXIT INT TERM
 [ $# -ge 1 ] || { echo "usage: bootstrap.sh <command> [args...]" >&2; exit 2; }
 PATH="$elan_home/bin:$PATH"
 export PATH ELAN_TOOLCHAIN="$want"
+# Lake's progress lines are for a terminal: -q keeps its errors and leaves them out
+if [ "$1" = lake ] && { [ -n "${CI:-}" ] || [ ! -t 2 ]; }; then shift; set -- lake -q "$@"; fi
 exec "$@"
