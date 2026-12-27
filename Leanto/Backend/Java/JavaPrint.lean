@@ -497,11 +497,11 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   if hidden.any reservedTypes.contains then throwError "a constructor is called as one of {reservedTypes}"
   let m : Names := ⟨outer, hidden⟩
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf m t d.shape mirrorNamesB)
-  let (data, deep) ← Dyn.Tree.lookInside st data
+  let (made, data, deep) ← Dyn.Tree.lookInside st data
   -- Java reads `\u` in a comment too
   let comment (ls : List String) : List String := TypeScript.starDoc (ls.map (·.replace "\\" "&#92;"))
   let ds ← types.toList.mapM fun c => do
-    let d ← declType m st data (deep c) c mirrorNamesB
+    let d ← declType m st made (deep c) c mirrorNamesB
     if d.isEmpty then return d
     return comment (← TypeScript.docOf c) ++ d
   let isRoot := isRoot st roots

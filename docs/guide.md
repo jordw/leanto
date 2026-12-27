@@ -372,7 +372,8 @@ inductive Pay where
   Java. In Go and Rust the type of a `Nat` has no negative values. Go panics on
   what its types let through, such as a string that isn't UTF-8.
 - Go: `encoding/json` writes an `rt.Nat` or an `rt.Int` as a number with all its digits, and an `rt.Chars` as
-  a string, and reads them back. (JavaScript reads such a number above 2^53 as another one.)
+  a string, and reads them back. (JavaScript reads such a number above 2^53 as another one.) As with `math/big`,
+  give it a field with a name: a struct that embeds one is written as the number alone.
 - Python: a `list` is refused: pass `tuple(xs)`.
 - Rust: a function takes `&Nat` for what it only reads, and `Nat` for what it
   keeps. A change to the Lean function can change which, and
@@ -831,8 +832,9 @@ through is proved; that every wrong one is refused is tested. Not looked at: the
 order and the sizes in a `Map` or `Set` that you built yourself, instead of getting
 it from a generated function, the elements of Go's `rt.Chars`, and a Go function that is nil.
 In Python, Ruby and Java also not looked at: of a type of yours that is made of itself and has a type
-parameter used at two types (a `Tree Nat` and a `Tree String`), what is below the first value. Its key is
-checked; a tree whose keys are of both types is let through.
+parameter used at two types (a `Tree Nat` and a `Tree String`), the keys below the first. A function checks
+the key of the tree that it is given, or that is a field of what it is given; a tree with keys of both
+types is let through.
 
 A check goes through the whole argument, except for what is known to be right:
 

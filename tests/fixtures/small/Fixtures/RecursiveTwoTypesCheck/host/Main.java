@@ -1,11 +1,16 @@
 import java.math.BigInteger;
 import java.util.Arrays;
+import java.util.List;
 import leanto.Rt;
 import tests.fixtures.small.fixtures.RecursiveTwoTypes;
 import tests.fixtures.small.fixtures.RecursiveTwoTypes.*;
 
 public class Main {
   static BigInteger n(long k) { return BigInteger.valueOf(k); }
+
+  static Rt.Array<BigInteger> nats(BigInteger... xs) { return Rt.Array.copyOf(Arrays.asList(xs)); }
+
+  static <A> Rose<A> rose(A key, List<Rose<A>> more) { return new Rose<>(key, Rt.Array.copyOf(more)); }
 
   static <A> Tree<A> node(Tree<A> l, A key, Tree<A> r) { return new Tree.Node<>(l, key, r); }
 
@@ -24,19 +29,33 @@ public class Main {
     System.out.println(RecursiveTwoTypes.sumTree(node(node(ints, n(7), ints), n(3), ints)));
     System.out.println(RecursiveTwoTypes.joinTree(node(node(texts, "a", texts), "b", texts)));
     System.out.println(RecursiveTwoTypes.sumAll(Rt.Array.copyOf(Arrays.asList(node(ints, n(4), ints), ints, node(ints, n(5), ints)))));
-    System.out.println(RecursiveTwoTypes.sumWood(new Wood<>("oak", node(ints, n(6), ints))));
-    System.out.println(RecursiveTwoTypes.joinWood(new Wood<>("oak", node(texts, "s", texts))));
+    System.out.println(RecursiveTwoTypes.sumWood(new Wood<>("oak", node(ints, n(6), ints), nats(n(1)))));
+    System.out.println(RecursiveTwoTypes.joinWood(new Wood<>("oak", node(texts, "s", texts), nats(n(1)))));
+    System.out.println(RecursiveTwoTypes.ring(new Wood<>("oak", ints, nats(n(8), n(9))), n(1)));
+    System.out.println(RecursiveTwoTypes.rootNumber(rose(n(1), List.of(rose(n(2), List.of())))) + " " + RecursiveTwoTypes.rootText(rose("r", List.of(rose("s", List.of())))));
+    var here = new PathCore.Here<BigInteger>();
+    var hereText = new PathCore.Here<String>();
+    System.out.println(RecursiveTwoTypes.firstNumber(new PathCore.Step<>(n(3), here)) + " " + RecursiveTwoTypes.firstText(new PathCore.Step<>("t", hereText)) + " "
+      + RecursiveTwoTypes.firstLength(new Path.Step<>(nats(n(1), n(2)), new Path.Here<>())));
 
     for (BigInteger bad : new BigInteger[] {n(-1), null}) {
       var tree = node(ints, bad, ints);
       refused("sumTree " + bad, () -> RecursiveTwoTypes.sumTree(tree));
+      refused("rootNumber " + bad, () -> RecursiveTwoTypes.rootNumber(rose(bad, List.of())));
+      refused("firstNumber " + bad, () -> RecursiveTwoTypes.firstNumber(new PathCore.Step<>(bad, here)));
       refused("sumAll " + bad, () -> RecursiveTwoTypes.sumAll(Rt.Array.copyOf(Arrays.asList(ints, tree))));
-      refused("sumWood " + bad, () -> RecursiveTwoTypes.sumWood(new Wood<>("oak", tree)));
+      refused("sumWood " + bad, () -> RecursiveTwoTypes.sumWood(new Wood<>("oak", tree, nats())));
     }
     for (String bad : new String[] {"\ud800", null}) {
       var tree = node(texts, bad, texts);
       refused("joinTree " + bad, () -> RecursiveTwoTypes.joinTree(tree));
-      refused("joinWood " + bad, () -> RecursiveTwoTypes.joinWood(new Wood<>("oak", tree)));
+      refused("rootText " + bad, () -> RecursiveTwoTypes.rootText(rose(bad, List.of())));
+      refused("firstText " + bad, () -> RecursiveTwoTypes.firstText(new PathCore.Step<>(bad, hereText)));
+      refused("joinWood " + bad, () -> RecursiveTwoTypes.joinWood(new Wood<>("oak", tree, nats())));
     }
+    // what a value is made of is looked at where it is made
+    refused("Node", () -> node(null, n(1), ints));
+    refused("Wood", () -> new Wood<BigInteger>("oak", null, nats()));
+    refused("Step", () -> new PathCore.Step<>(n(1), null));
   }
 }

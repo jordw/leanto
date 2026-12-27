@@ -30,6 +30,9 @@ structure Data where
   ctors : List (String × List (String × Ty))
   /-- The fields that a function looks at in one that it is given: no constructor has checked what they hold (Dyn/Inside.lean). -/
   inside : List String := []
+  /-- Those that a constructor looks at in one that a field of its own holds: not what a field of the type's parameter holds, if it can't tell
+  which type that is. -/
+  made : List String := []
   /-- The fields, by constructor, that Rust has behind a pointer. -/
   boxed : List (String × String) := []
   deriving Inhabited

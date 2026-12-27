@@ -8,6 +8,11 @@ inductive Tree (α : Type) | leaf | node (l : Tree α) (key : α) (r : Tree α)
 structure Wood (α : Type) where
   name : String
   tree : Tree α
+  rings : Array Nat
+/-- One with more of it in an array. -/
+inductive Rose (α : Type) | mk (key : α) (more : Array (Rose α))
+/-- One that is used with a list too, so that the host has an array in its place. -/
+inductive Path (α : Type) | here | step (key : α) (rest : Path α)
 
 @[leanto] def sumTree : Tree Nat → Nat
   | .leaf => 0
@@ -18,5 +23,14 @@ structure Wood (α : Type) where
 @[leanto] def sumAll (ts : Array (Tree Nat)) : Nat := ts.foldl (fun n t => n + sumTree t) 0
 @[leanto] def sumWood (w : Wood Nat) : Nat := sumTree w.tree
 @[leanto] def joinWood (w : Wood String) : String := w.name ++ joinTree w.tree
+
+/-- One ring, of any number of them: the array was checked where the value was made. -/
+@[leanto] def ring (w : Wood Nat) (i : Nat) : Nat := w.rings[i]?.getD 0
+@[leanto] def lastRing (w : Wood String) (i : Nat) : Nat := w.rings[i]?.getD 0
+@[leanto] def rootNumber : Rose Nat → Nat | .mk k _ => k
+@[leanto] def rootText : Rose String → String | .mk k _ => k
+@[leanto] def firstNumber : Path Nat → Nat | .here => 0 | .step k _ => k
+@[leanto] def firstText : Path String → String | .here => "" | .step k _ => k
+@[leanto] def firstLength : Path (List Nat) → Nat | .here => 0 | .step k _ => k.length
 
 end Small.Fixtures.RecursiveTwoTypes

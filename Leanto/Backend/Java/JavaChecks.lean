@@ -20,19 +20,19 @@ def eachs : List String := ["each", "each2", "each3", "each4", "each5", "each6"]
 /-- The bits that no number of `w` bits has. -/
 def tooBig (w : Nat) (e : X) : X := .bin "!=" (.bin "&" e (.un "~" (.int (2 ^ w - 1) "L"))) (.int 0)
 /-- The checks of the fields of `e`, one of the objects with the fields `fs`, that a function looks at; `f` has those of one. -/
-def fieldsBad (W : W) (f : X → Ty → List X) (d : Data) (e : X) (fs : List (String × Ty)) : List X := (looked d fs).filterMap fun (g, t) => orAll (f (dot e (W.field g)) t)
+def fieldsBad (W : W) (I : Data → List String) (f : X → Ty → List X) (d : Data) (e : X) (fs : List (String × Ty)) : List X := (looked (I d) fs).filterMap fun (g, t) => orAll (f (dot e (W.field g)) t)
 /-- Those of the fields of `e`, a `d`. -/
-def insideBad (W : W) (f : X → Ty → List X) (d : Data) (e : X) : List X := match d.shape with
-  | .union => d.ctors.filterMap fun (k, fs) => (orAll (fieldsBad W f d (.cast (W.ctor d k) e) fs)).map fun q => .bin "&&" (.isA e [W.ctor d k] none) q
-  | _ => d.ctors.flatMap fun (_, fs) => fieldsBad W f d e fs
+def insideBad (W : W) (I : Data → List String) (f : X → Ty → List X) (d : Data) (e : X) : List X := match d.shape with
+  | .union => d.ctors.filterMap fun (k, fs) => (orAll (fieldsBad W I f d (.cast (W.ctor d k) e) fs)).map fun q => .bin "&&" (.isA e [W.ctor d k] none) q
+  | _ => d.ctors.flatMap fun (_, fs) => fieldsBad W I f d e fs
 /-- That `e` is no `t`, if one of these is so. `deep`: what is in a list or an array is checked too, and those fields of an object that no
 constructor has checked (`Data.inside`). `box`: `e` can be `null`, though a `t` is a number or a boolean. -/
-def bad (W : W) : Nat → List String → Bool → Bool → X → Ty → List X
+def bad (W : W) (I : Data → List String) : Nat → List String → Bool → Bool → X → Ty → List X
   | 0, _, _, _, _, _ => []
   | n + 1, ys, deep, box, e, t =>
     -- the check of what is in `e`
     let of (f : String) (u : Ty) : Option X := if !deep then none else match ys with
-      | y :: ys => (orAll (bad W n ys true true (.id y) u)).map fun q => rt f [e, .obj "lambda" [(y, q)]]
+      | y :: ys => (orAll (bad W I n ys true true (.id y) u)).map fun q => rt f [e, .obj "lambda" [(y, q)]]
       | [] => none
     let missing := if box then [.isNull e] else []
     match t with
@@ -48,11 +48,11 @@ def bad (W : W) : Nat → List String → Bool → Bool → X → Ty → List X
         | .bool, _ => missing
         | .nul, cs => if d.kind = .list then match cs with | [_, (_, (_, u) :: _)] => (of "badList" u).toList | _ => [] else []
         | .opt, [_, (_, [(_, u)])] =>
-          match orAll (match bad W n ys deep true e u with | .isNull _ :: qs => qs | qs => qs) with
+          match orAll (match bad W I n ys deep true e u with | .isNull _ :: qs => qs | qs => qs) with
           | some q => [.bin "&&" (.un "!" (.isNull e)) q]
           | none => []
-        | .pair, [(_, [(_, a), (_, b)])] => .isNull e :: ([(a, "first"), (b, "second")].filterMap fun (t, f) => orAll (bad W n ys deep true (dot e f) t))
-        | .struct, _ | .union, _ => .isNull e :: (if deep then insideBad W (bad W n ys true true) d e else [])
+        | .pair, [(_, [(_, a), (_, b)])] => .isNull e :: ([(a, "first"), (b, "second")].filterMap fun (t, f) => orAll (bad W I n ys deep true (dot e f) t))
+        | .struct, _ | .union, _ => .isNull e :: (if deep then insideBad W I (bad W I n ys true true) d e else [])
         | _, _ => [.isNull e]
 
 /-- The class of the objects of `t`, where one is checked for more than not being `null`. -/
@@ -64,7 +64,7 @@ def boxOf (W : W) (t : Ty) : Option String :=
   match (W.data t).bind fun d => match d.shape, d.ctors with | .opt, [_, (_, [(_, u)])] => some u | _, _ => none with
   | some u => one u | none => one t
 
-variable [JHost] {W : W} {R : String → Prop} {M : Module} {σ : Dyn.Env} {t u : Ty} {d : Data} {w j k : J} {v a b : Val} {x y q : X} {f : String} {xs : List X} {vs : List Val}
+variable [JHost] {W : W} {I : Data → List String} {R : String → Prop} {M : Module} {σ : Dyn.Env} {t u : Ty} {d : Data} {w j k : J} {v a b : Val} {x y q : X} {f : String} {xs : List X} {vs : List Val}
 
 omit [JHost] in
 theorem ors_no : ∀ {qs : List X} {q}, Evals M σ q (.bool false) → (∀ q ∈ qs, Evals M σ q (.bool false)) → Evals M σ (ors q qs) (.bool false)
@@ -106,9 +106,9 @@ theorem free_each {y} (hy : y ∈ eachs) (h : Free σ) : Free ((y, v) :: σ) := 
 omit [JHost] in
 /-- No check of its fields refuses an object. -/
 theorem inside_no (hE : Env0 W R M) {f : X → Ty → List X} (hf : ∀ {x t w v}, Evals M σ x v → Same W t w v → ∀ q ∈ f x t, Evals M σ q (.bool false))
-    (hx : Evals M σ x v) (hv : Same W t w v) (hd : W.data t = some d) (hs : d.shape = .struct ∨ d.shape = .union) : ∀ q ∈ insideBad W f d x, Evals M σ q (.bool false) := by
+    (hx : Evals M σ x v) (hv : Same W t w v) (hd : W.data t = some d) (hs : d.shape = .struct ∨ d.shape = .union) : ∀ q ∈ insideBad W I f d x, Evals M σ q (.bool false) := by
   have F := W.fine hE.types hd
-  have fields : ∀ {x k fs js vs cl}, Evals M σ x v → (k, fs) ∈ d.ctors → SameL W (fs.map (·.2)) js vs → v = .data cl ((fs.map (W.field ·.1)).zip vs) → ∀ q ∈ fieldsBad W f d x fs, Evals M σ q (.bool false) := by
+  have fields : ∀ {x k fs js vs cl}, Evals M σ x v → (k, fs) ∈ d.ctors → SameL W (fs.map (·.2)) js vs → v = .data cl ((fs.map (W.field ·.1)).zip vs) → ∀ q ∈ fieldsBad W I f d x fs, Evals M σ q (.bool false) := by
     intro x k fs js vs cl hx hm sv e q hq
     obtain ⟨⟨g, u⟩, hg, hq⟩ := List.mem_filterMap.1 hq
     obtain ⟨j, z, hl, s⟩ := looked_at F hm sv hg
@@ -131,7 +131,7 @@ theorem inside_no (hE : Env0 W R M) {f : X → Ty → List X} (hf : ∀ {x t w v
     have := lookup_of_mem F.ctors hm; rw [hl] at this; cases this
     exact all_no hq0 (fields (ev_cast hx (by rw [e]; exact cast_cls)) hm sv e)
 omit [JHost] in
-theorem bad_no (hE : Env0 W R M) : ∀ {n ys deep box x t σ w v}, (∀ y ∈ ys, y ∈ eachs) → Free σ → Evals M σ x v → Same W t w v → ∀ q ∈ bad W n ys deep box x t, Evals M σ q (.bool false)
+theorem bad_no (hE : Env0 W R M) : ∀ {n ys deep box x t σ w v}, (∀ y ∈ ys, y ∈ eachs) → Free σ → Evals M σ x v → Same W t w v → ∀ q ∈ bad W I n ys deep box x t, Evals M σ q (.bool false)
   | 0, _, _, _, _, _, _, _, _, _, _, _, _ => nofun
   | n + 1, ys, deep, box, x, t, σ, w, v, hy, hc, hx, hv => by
     have ih := @bad_no hE n
@@ -145,7 +145,7 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n ys deep box x t σ w v}, (∀ y ∈ ys
     have fn : ∀ {f}, f ∈ builtins → Model.fn f [v] = some (.bool false) → Evals M σ (.call (.id f) [x]) (.bool false) := fun hf h => hE.call hc hf args h
     -- what is in a list or an array
     have lam : ∀ {f u vs js q}, (if !deep then none else match ys with
-        | y :: ys => (orAll (bad W n ys true true (.id y) u)).map fun q => rt f [x, .obj "lambda" [(y, q)]]
+        | y :: ys => (orAll (bad W I n ys true true (.id y) u)).map fun q => rt f [x, .obj "lambda" [(y, q)]]
         | [] => none) = some q → Alls W u js vs → Dy.parts ("Rt." ++ f) v = some vs → Dy.whole ("Rt." ++ f) v (vs.map fun _ => .bool false) = some (.bool false) → Evals M σ q (.bool false) := by
       intro f u vs js q hq sv h1 h2
       split at hq
@@ -229,8 +229,8 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n ys deep box x t σ w v}, (∀ y ∈ ys
           rcases List.mem_cons.1 hq with rfl | hq
           · exact there nofun
           · simp only [List.filterMap_cons, List.filterMap_nil] at hq
-            have h1 : ∀ q, orAll (bad W n ys deep true (dot x "first") t1) = some q → Evals M σ q (.bool false) := fun q h => all_no h (ih hy hc (dot_ev (by decide) hx nofun rfl) s1)
-            have h2 : ∀ q, orAll (bad W n ys deep true (dot x "second") t2) = some q → Evals M σ q (.bool false) := fun q h => all_no h (ih hy hc (dot_ev (by decide) hx nofun rfl) s2)
+            have h1 : ∀ q, orAll (bad W I n ys deep true (dot x "first") t1) = some q → Evals M σ q (.bool false) := fun q h => all_no h (ih hy hc (dot_ev (by decide) hx nofun rfl) s1)
+            have h2 : ∀ q, orAll (bad W I n ys deep true (dot x "second") t2) = some q → Evals M σ q (.bool false) := fun q h => all_no h (ih hy hc (dot_ev (by decide) hx nofun rfl) s2)
             split at hq <;> (try rcases List.mem_cons.1 hq with rfl | hq) <;> (try split at hq) <;> (try rcases List.mem_cons.1 hq with rfl | hq) <;> first | (exact h1 _ (by assumption)) | (exact h2 _ (by assumption)) | cases hq
         all_goals first
           | (rename_i _ _ hsh

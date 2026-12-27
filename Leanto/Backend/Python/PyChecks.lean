@@ -17,44 +17,44 @@ def ors (q : X) (qs : List X) : X := qs.foldl (.bin "||") q
 def some? (e : X) : X := .un "!" (.isNull e)
 def lam (q : X) : X := .obj "lambda" [("v", q)]
 /-- The class of a tuple's elements, where that is all that is asked of them. -/
-def classOf? (W : W) (t : Ty) : Option String := match W.data t with | some d => if d.kind = .user ∧ d.shape = .struct ∧ d.inside.isEmpty then some d.base else none | none => none
+def classOf? (W : W) (I : Data → List String) (t : Ty) : Option String := match W.data t with | some d => if d.kind = .user ∧ d.shape = .struct ∧ (I d).isEmpty then some d.base else none | none => none
 /-- The checks of a tuple's parts: `f` gives that of one. -/
 def partsBad (f : X → Ty → Option X) (e : X) : Nat → List (String × Ty) → List X
   | _, [] => []
   | i, (_, t) :: ts => match f (.idx e (.int i)) t with | some q => q :: partsBad f e (i + 1) ts | none => partsBad f e (i + 1) ts
 /-- The checks of the fields of `e`, one of the objects with the fields `fs`, that a function looks at; `f` has that of one. -/
-def fieldsBad (W : W) (f : X → Ty → Option X) (d : Data) (e : X) (fs : List (String × Ty)) : List X := (looked d fs).filterMap fun (g, t) => f (.mem e (W.field g)) t
+def fieldsBad (W : W) (I : Data → List String) (f : X → Ty → Option X) (d : Data) (e : X) (fs : List (String × Ty)) : List X := (looked (I d) fs).filterMap fun (g, t) => f (.mem e (W.field g)) t
 /-- Those of the fields of `e`, a `d`. -/
-def insideBad (W : W) (f : X → Ty → Option X) (d : Data) (e : X) : List X := match d.shape with
-  | .union => d.ctors.filterMap fun (k, fs) => match fieldsBad W f d e fs with | [] => none | q :: qs => some (.bin "&&" (.isA e [W.ctor d k] none) (ors q qs))
-  | _ => d.ctors.flatMap fun (_, fs) => fieldsBad W f d e fs
+def insideBad (W : W) (I : Data → List String) (f : X → Ty → Option X) (d : Data) (e : X) : List X := match d.shape with
+  | .union => d.ctors.filterMap fun (k, fs) => match fieldsBad W I f d e fs with | [] => none | q :: qs => some (.bin "&&" (.isA e [W.ctor d k] none) (ors q qs))
+  | _ => d.ctors.flatMap fun (_, fs) => fieldsBad W I f d e fs
 /-- That `e` is no `t`. `deep`: what is in a list or a tuple is checked too, and those fields of an object that no constructor has checked
 (`Data.inside`). -/
-def bad (W : W) : Nat → Bool → X → Ty → Option X
+def bad (W : W) (I : Data → List String) : Nat → Bool → X → Ty → Option X
   | 0, _, _, _ => none
   | n + 1, deep, e, t => match t with
     | .fn .. => some (.un "!" (.call (.id "callable") [e]))
     | .arr t =>
       if !deep then some (.un "!" (.isA e ["tuple"] none)) else
-      if t = .nat then some (rt "bad_nats" [e]) else match classOf? W t with
+      if t = .nat then some (rt "bad_nats" [e]) else match classOf? W I t with
         | some b => some (rt "bad_types" [e, .str b])
-        | none => do some (rt "bad_array" [e, lam (← bad W n deep (.id "v") t)])
+        | none => do some (rt "bad_array" [e, lam (← bad W I n deep (.id "v") t)])
     | t => match W.data t with
       | none => badOne e t
       | some d => match d.shape, d.ctors with
         | .bool, _ => badOne e t
         | .nul, cs => if d.kind = .list then match cs with
-            | [_, (_, (_, u) :: _)] => if deep then do some (rt "bad_list" [e, lam (← bad W n deep (.id "v") u)]) else some (.bin "&&" (some? e) (.un "!" (.isA e ["tuple"] none)))
+            | [_, (_, (_, u) :: _)] => if deep then do some (rt "bad_list" [e, lam (← bad W I n deep (.id "v") u)]) else some (.bin "&&" (some? e) (.un "!" (.isA e ["tuple"] none)))
             | _ => none
           else some (.bin "&&" (some? e) (.un "!" (.isA e [d.base] none)))
-        | .opt, [_, (_, [(_, u)])] => do some (.bin "&&" (some? e) (← bad W n deep e u))
-        | .pair, [(_, fs)] => some (ors (.un "!" (.isA e ["tuple"] none)) (.bin "!=" (.call (.id "len") [e]) (.int fs.length) :: partsBad (bad W n deep) e 0 fs))
+        | .opt, [_, (_, [(_, u)])] => do some (.bin "&&" (some? e) (← bad W I n deep e u))
+        | .pair, [(_, fs)] => some (ors (.un "!" (.isA e ["tuple"] none)) (.bin "!=" (.call (.id "len") [e]) (.int fs.length) :: partsBad (bad W I n deep) e 0 fs))
         | .enum, cs => some (.un "!" (.call (.id "in") (e :: cs.map fun (k, _) => .str (W.word k))))
-        | .union, cs => some (ors (.un "!" (.isA e (cs.map fun (k, _) => W.ctor d k) none)) (if deep then insideBad W (bad W n true) d e else []))
-        | .struct, _ => some (ors (.un "!" (.isA e [d.base] none)) (if deep then insideBad W (bad W n true) d e else []))
+        | .union, cs => some (ors (.un "!" (.isA e (cs.map fun (k, _) => W.ctor d k) none)) (if deep then insideBad W I (bad W I n true) d e else []))
+        | .struct, _ => some (ors (.un "!" (.isA e [d.base] none)) (if deep then insideBad W I (bad W I n true) d e else []))
         | _, _ => none
 
-variable [JHost] {W : W} {R : String → Prop} {M : Module} {σ : Dyn.Env} {t u : Ty} {d : Data} {w j k : J} {v a b : Val} {x y q : X} {f : String} {xs : List X} {vs : List Val}
+variable [JHost] {W : W} {I : Data → List String} {R : String → Prop} {M : Module} {σ : Dyn.Env} {t u : Ty} {d : Data} {w j k : J} {v a b : Val} {x y q : X} {f : String} {xs : List X} {vs : List Val}
 
 omit [JHost] in
 theorem ors_no : ∀ {qs : List X} {q}, Evals M σ q (.bool false) → (∀ q ∈ qs, Evals M σ q (.bool false)) → Evals M σ (ors q qs) (.bool false)
@@ -92,9 +92,9 @@ theorem no_any' {α} (l : List α) : (l.map fun _ => false).any id = false := by
 omit [JHost] in
 /-- No check of its fields refuses an object. -/
 theorem inside_no (hE : Env0 W R M) {f : X → Ty → Option X} (hf : ∀ {x t q w v}, f x t = some q → Evals M σ x v → Same W t w v → Evals M σ q (.bool false))
-    (hx : Evals M σ x v) (hv : Same W t w v) (hd : W.data t = some d) (hs : d.shape = .struct ∨ d.shape = .union) : ∀ q ∈ insideBad W f d x, Evals M σ q (.bool false) := by
+    (hx : Evals M σ x v) (hv : Same W t w v) (hd : W.data t = some d) (hs : d.shape = .struct ∨ d.shape = .union) : ∀ q ∈ insideBad W I f d x, Evals M σ q (.bool false) := by
   have F := W.fine hE.types hd
-  have fields : ∀ {k fs js vs cl}, (k, fs) ∈ d.ctors → SameL W (fs.map (·.2)) js vs → v = .data cl ((fs.map (W.field ·.1)).zip vs) → ∀ q ∈ fieldsBad W f d x fs, Evals M σ q (.bool false) := by
+  have fields : ∀ {k fs js vs cl}, (k, fs) ∈ d.ctors → SameL W (fs.map (·.2)) js vs → v = .data cl ((fs.map (W.field ·.1)).zip vs) → ∀ q ∈ fieldsBad W I f d x fs, Evals M σ q (.bool false) := by
     intro k fs js vs cl hm sv e q hq
     obtain ⟨⟨g, u⟩, hg, hq⟩ := List.mem_filterMap.1 hq
     obtain ⟨j, z, hl, s⟩ := looked_at F hm sv hg
@@ -120,7 +120,7 @@ theorem inside_no (hE : Env0 W R M) {f : X → Ty → Option X} (hf : ∀ {x t q
     have all := fields hm sv e; rw [hqs] at all
     exact ors_no (all _ (.head _)) fun q hq => all q (.tail _ hq)
 omit [JHost] in
-theorem bad_no (hE : Env0 W R M) : ∀ {n deep x t q σ w v}, bad W n deep x t = some q → Free σ → Evals M σ x v → Same W t w v → Evals M σ q (.bool false)
+theorem bad_no (hE : Env0 W R M) : ∀ {n deep x t q σ w v}, bad W I n deep x t = some q → Free σ → Evals M σ x v → Same W t w v → Evals M σ q (.bool false)
   | 0, _, _, _, _, _, _, _, h, _, _, _ => by cases h
   | n + 1, deep, x, t, q, σ, w, v, h, hc, hx, hv => by
     have ih := @bad_no hE n
@@ -168,7 +168,7 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n deep x t q σ w v}, bad W n deep x t =
         have opt : ∀ {q}, (v ≠ .nil → Evals M σ q (.bool false)) → Evals M σ (.bin "&&" (some? x) q) (.bool false) := fun {q} hq => by
           have h1 : Evals M σ (some? x) (.bool !(isNil v)) := ev_un (ev_null hx) rfl
           refine ev_and h1 (fun h => hq fun e => by subst e; cases h) fun _ => rfl
-        have inside : d.shape = .struct ∨ d.shape = .union → ∀ q ∈ (if deep then insideBad W (bad W n true) d x else []), Evals M σ q (.bool false) := fun hs => by
+        have inside : d.shape = .struct ∨ d.shape = .union → ∀ q ∈ (if deep then insideBad W I (bad W I n true) d x else []), Evals M σ q (.bool false) := fun hs => by
           split
           · exact inside_no hE (fun h hx hs => ih h hc hx hs) hx hv hd hs
           · nofun

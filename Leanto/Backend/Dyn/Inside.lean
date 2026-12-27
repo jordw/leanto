@@ -5,7 +5,7 @@ import Leanto.Frontend.Translate
 
 A constructor checks its fields: the host calls it. What is in a list or an array it checks too, unless generated code makes objects of
 that type: a loop would go through the whole array each time around. A function that is given such an object looks at those fields itself
-(`Data.inside`). Of an object made of others of its type (a tree) it looks at the fields of the first alone, and not at those of the
+(`Data.inside`). Of an object made of others of its type (a tree) it looks at what is in the first alone, and not in the
 others: going through all of them would make a function that looks up one key read the whole tree. A type that holds lists has a twin for the host, which only the host and the conversions make: it checks all.
 -/
 namespace Leanto.Backend.Dyn.Tree
@@ -52,9 +52,9 @@ def ofParams (c : Name) (whole : Bool := false) : MetaM (Nat → Nat → Bool) :
 where
   containsFVar' (t p : Expr) : Bool := p.isFVar && t.containsFVar p.fvarId!
 
-/-- `data`, of `st.types` in their order, with the fields that a function looks at; and whether the constructors of a type check all that
-their fields hold. -/
-def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String × Data) × (Name → Bool)) := do
+/-- `data`, of `st.types` in their order, with the fields that a function looks at: as a constructor goes by it, and as a function does;
+and whether the constructors of a type check all that their fields hold. -/
+def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String × Data) × List (String × Data) × (Name → Bool)) := do
   let types := (st.types.toList.zip data).map fun (t, (l, d)) => (t.lean.getAppFn.constName?.getD .anonymous, !t.lean.getAppArgs.isEmpty, l, d)
   let makes := (st.fns.toList.flatMap (made ·.code)).eraseDups
   let twin (c : Name) : Bool := c.getPrefix matches .str _ "host"
@@ -76,11 +76,16 @@ def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String ×
   let fields (d : Data) (which : Nat → Nat → Ty → Bool) : List String :=
     (d.ctors.zipIdx.flatMap fun ((_, fs), k) => fs.zipIdx.filterMap fun ((f, t), i) => if which k i t then some f else none).eraseDups
   let inside (data : List (String × Data)) (c : Name) (params : Bool) (l : String) (d : Data) : List String :=
-    if looks c l d then fields d fun k i t => (params && (other c || differ c k i t)) || ((making c || generic data c) && holds? data t)
-    -- of a type made of itself, what its uses don't agree on is looked at in the value that a function is given, not in those it is made of
-    else if d.kind == .user && !core c && recursive l d then fields d fun k i t => params && differ c k i t && !again l t
-    else []
+    if looks c l d then fields d fun k i t => (params && (other c || differ c k i t)) || ((making c || generic data c) && holds? data t) else []
   let step (data : List (String × Data)) : List (String × Data) := types.map fun (c, params, l, d) => (l, { d with inside := inside data c params l d })
   let data := (List.range (data.length + 1)).foldl (fun data _ => step data) data
-  return (data, fun c => !core c && !((making c || generic data c) && types.any fun (c', _, l, d) => c' == c && looks c l d))
+  -- Of a type made of itself, a function looks at what the type's uses don't agree on, in the value that it is given or that is a field of
+  -- one, and not in those it is made of. The constructors don't go by this: a field of such a type is checked for being one.
+  let own (c : Name) (params : Bool) (l : String) (d : Data) : List String :=
+    if params && d.kind == .user && recursive l d then fields d fun k i t => differ c k i t && !again l t else []
+  let owns (t : Ty) : Bool := match t with | .data l => types.any fun (c, params, l', d) => l' == l && !(own c params l d).isEmpty | _ => false
+  let given := (types.zip data).map fun ((c, params, _, _), (l, d)) =>
+    (l, { d with made := d.inside, inside := (d.inside ++ if recursive l d then own c params l d else
+      if d.kind == .user && (d.shape == .struct || d.shape == .union) then fields d fun _ _ t => owns t else []).eraseDups })
+  return (data, given, fun c => !core c && !((making c || generic data c) && types.any fun (c', _, l, d) => c' == c && looks c l d))
 end Leanto.Backend.Dyn.Tree

@@ -23,10 +23,10 @@ def placeOf : X → String
   | .cond _ _ e => placeOf e
   | _ => ""
 /-- Whether `q` checks that `e` is a `t`. -/
-def isChk (W : W) (deep : Bool) (e : X) (t : Ty) (q : X) : Bool := match chk W (placeOf q) 100 deep e t with | some p => sameX p q | none => false
+def isChk (W : W) (I : Data → List String) (deep : Bool) (e : X) (t : Ty) (q : X) : Bool := match chk W I (placeOf q) 100 deep e t with | some p => sameX p q | none => false
 /-- A check of an argument. -/
-def badArg (W : W) (e : X) (t : Ty) : S → Bool | .run q => isChk W true e t q | _ => false
-theorem isChk_eq {W : Dyn.W} {deep e t q} (h : isChk W deep e t q = true) : ∃ p, chk W p 100 deep e t = some q := by
+def badArg (W : W) (e : X) (t : Ty) : S → Bool | .run q => isChk W Data.inside true e t q | _ => false
+theorem isChk_eq {W : Dyn.W} {I deep e t q} (h : isChk W I deep e t q = true) : ∃ p, chk W I p 100 deep e t = some q := by
   unfold isChk at h; split at h
   · rename_i h'; rw [sameX_eq h] at h'; exact ⟨_, h'⟩
   · cases h
@@ -38,7 +38,7 @@ def rtClasses : List Cls := Rt.classes
 /-- Each field is what the class is given for it, checked or not. -/
 def initsOk (W : W) : List (String × X) → List (String × Ty) → Bool
   | [], [] => true
-  | (g, e) :: is, (f, t) :: fs => Names.same g (W.field f) && (sameX e (.id (W.field f)) || isChk W false (.id (W.field f)) t e || isChk W true (.id (W.field f)) t e) && initsOk W is fs
+  | (g, e) :: is, (f, t) :: fs => Names.same g (W.field f) && (sameX e (.id (W.field f)) || isChk W Data.made false (.id (W.field f)) t e || isChk W Data.made true (.id (W.field f)) t e) && initsOk W is fs
   | _, _ => false
 /-- The class that a file has for these fields of the type `d` keeps what it is given, is of the type's module, and can be copied. -/
 def classOk (W : W) (cs : List Cls) (d : Data) (f : String) (fs : List (String × Ty)) : Bool := match findC cs f with
@@ -58,13 +58,13 @@ abbrev Known' := Dyn.Tree.Known' builtins classesOk
 variable [JHost] {W : W} {M : Module}
 omit [JHost] in
 theorem classes_again {cs} (h : classesOk W cs = true) (fs) : classesOk (W.names fs) cs = true := by
-  have e : ∀ p n deep x t, chk (W.names fs) p n deep x t = chk W p n deep x t := by
-    intro p n
+  have e : ∀ I p n deep x t, chk (W.names fs) I p n deep x t = chk W I p n deep x t := by
+    intro I p n
     induction n with
     | zero => intros; rfl
     | succ n ih =>
       intro deep x t
-      have : chk (W.names fs) p n true = chk W p n true := by funext x t; exact ih _ _ _
+      have : chk (W.names fs) I p n true = chk W I p n true := by funext x t; exact ih _ _ _
       unfold chk; simp only [ih, this]; rfl
   have e' : ∀ is ts, initsOk (W.names fs) is ts = initsOk W is ts := by
     intro is

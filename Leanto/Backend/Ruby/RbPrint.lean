@@ -316,10 +316,10 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
-  let (data, deep) ← Dyn.Tree.lookInside st data
+  let (made, data, deep) ← Dyn.Tree.lookInside st data
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "#" else s!"# {l}"
   let ds ← types.toList.mapM fun c => do
-    let (d, ns) ← declType st modName data (deep c) c mirrorNamesB
+    let (d, ns) ← declType st modName made (deep c) c mirrorNamesB
     if d.isEmpty then return (d, ns)
     return (comment (← TypeScript.docOf c) ++ d, ns)
   distinct "types" ("Rt" :: ds.flatMap (·.2))

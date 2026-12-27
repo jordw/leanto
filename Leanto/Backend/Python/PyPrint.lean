@@ -330,9 +330,9 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
       throwError "{c}: exported functions use it at {uses.length} types ({", ".intercalate uses}); Python's host records are written for one"
   let types ← usedTypes st
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
-  let (data, deep) ← Dyn.Tree.lookInside st data
+  let (made, data, deep) ← Dyn.Tree.lookInside st data
   let ds ← types.toList.mapM fun c => do
-    let (d, ns) ← declType st data (deep c) c mirrorNamesB
+    let (d, ns) ← declType st made (deep c) c mirrorNamesB
     if d.isEmpty then return (d, ns)
     return ((← TypeScript.docOf c).map (fun l => if l.isEmpty then "#" else s!"# {l}") ++ d, ns)
   let typeNames := ds.flatMap (·.2)

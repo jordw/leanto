@@ -18,10 +18,10 @@ attribute [local instance] pyLang pyDy pyHold
 
 def isBad (o : Option X) (q : X) : Bool := match o with | some p => sameX p q | none => false
 /-- A check of an argument. -/
-def badArg (W : W) (e : X) (t : Ty) : S → Bool | .ifS q _ [] => isBad (bad W 100 true e t) q | _ => false
+def badArg (W : W) (e : X) (t : Ty) : S → Bool | .ifS q _ [] => isBad (bad W Data.inside 100 true e t) q | _ => false
 /-- That of a field, which may be of one of the class's type parameters. -/
 def badField (W : W) (e : X) (t : Ty) : S → Bool
-  | .ifS q _ [] => isBad (bad W 100 false e t) q || isBad (bad W 100 false (rt "untyped" [e]) t) q || isBad (bad W 100 true e t) q || isBad (bad W 100 true (rt "untyped" [e]) t) q
+  | .ifS q _ [] => isBad (bad W Data.made 100 false e t) q || isBad (bad W Data.made 100 false (rt "untyped" [e]) t) q || isBad (bad W Data.made 100 true e t) q || isBad (bad W Data.made 100 true (rt "untyped" [e]) t) q
   | _ => false
 theorem isBad_eq {o : Option X} {q} (h : isBad o q = true) : o = some q := by unfold isBad at h; split at h; rw [sameX_eq h]; cases h
 
@@ -44,13 +44,13 @@ abbrev Known' := Dyn.Tree.Known' builtins classesOk
 variable [JHost] {W : W} {M : Module}
 omit [JHost] in
 theorem classes_again {cs} (h : classesOk W cs = true) (fs) : classesOk (W.names fs) cs = true := by
-  have e : ∀ n deep x t, bad (W.names fs) n deep x t = bad W n deep x t := by
-    intro n
+  have e : ∀ I n deep x t, bad (W.names fs) I n deep x t = bad W I n deep x t := by
+    intro I n
     induction n with
     | zero => intros; rfl
     | succ n ih =>
       intro deep x t
-      have : ∀ deep, bad (W.names fs) n deep = bad W n deep := fun _ => by funext x t; exact ih _ _ _
+      have : ∀ deep, bad (W.names fs) I n deep = bad W I n deep := fun _ => by funext x t; exact ih _ _ _
       unfold bad; simp only [ih, this]; rfl
   have e' : badField (W.names fs) = badField W := by funext x t s; unfold badField; simp only [e]
   unfold classesOk classOk at h ⊢; rw [e']; exact h
