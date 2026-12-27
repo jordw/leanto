@@ -371,6 +371,9 @@ inductive Pay where
   in Python, an `ArgumentError` in Ruby and an `IllegalArgumentException` in
   Java. In Go and Rust the type of a `Nat` has no negative values. Go panics on
   what its types let through, such as a string that isn't UTF-8.
+- Go: `encoding/json` writes an `rt.Nat` or an `rt.Int` as a number with all its digits, and an `rt.Chars` as
+  a string, and reads them back. (JavaScript reads such a number above 2^53 as another one.) As with `math/big`,
+  give it a field with a name: a struct that embeds one is written as the number alone.
 - Python: a `list` is refused: pass `tuple(xs)`.
 - Rust: a function takes `&Nat` for what it only reads, and `Nat` for what it
   keeps. A change to the Lean function can change which, and
@@ -828,6 +831,11 @@ is no character). Rust's compiler leaves none. That a right argument gets
 through is proved; that every wrong one is refused is tested. Not looked at: the
 order and the sizes in a `Map` or `Set` that you built yourself, instead of getting
 it from a generated function, the elements of Go's `rt.Chars`, and a Go function that is nil.
+In Python, Ruby and Java also not looked at: most of what a parameter stands for in a type of yours that
+is made of itself and used at two types (a `Tree Nat` and a `Tree String`). In a module that uses both, a
+function often checks the key at the top of a tree that it is given, where that takes no walk, but don't count on
+it: it depends on the key's type and on the fields around it. Keys further down are let through, and so are those
+of trees in an array.
 
 A check goes through the whole argument, except for what is known to be right:
 

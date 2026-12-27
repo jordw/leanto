@@ -1,7 +1,7 @@
 # templates/
 
-The files `leanto init` writes into a host project (Leanto/Cli/Scaffold.lean
-embeds them with `include_str`, so the release binary carries them too).
+The files `leanto init` writes into a host project (Leanto/Cli/Scaffold.lean;
+LeantoFiles/Templates.lean embeds them, so the release binary carries them too).
 `{{key}}` is replaced when writing; the keys are listed in
 `Leanto.Cli.Scaffold.Config.vars`. `init.sh` at the repository root only
 bootstraps (elan, `lean-toolchain`, the `[[require]]` of leanto) and then

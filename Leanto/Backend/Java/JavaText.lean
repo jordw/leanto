@@ -26,7 +26,7 @@ def ofText : Dyn.Text.Language where
   wr := (Tree.wr, ``Tree.wr)
   how := (Tree.how, ``Tree.how)
   name := safe
-  badArg := ((Tree.badArg · true), fun W => mkApp2 (mkConst ``Tree.badArg) W (mkConst ``Bool.true))
+  badArg := ((Tree.badArg · Data.inside true), fun W => mkApp3 (mkConst ``Tree.badArg) W (mkConst ``Data.inside) (mkConst ``Bool.true))
   taken := (Tree.taken, ``Tree.taken)
   rtClasses := Tree.rtClasses
   classOk := Tree.classOk

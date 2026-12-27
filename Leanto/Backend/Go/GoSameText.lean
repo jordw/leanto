@@ -1,5 +1,5 @@
 import Leanto.Backend.Go.GoStmts
-import Leanto.Backend.Go.GoSame
+import Leanto.Backend.Go.GoEvals
 /-!
 # Go that is the same does the same
 

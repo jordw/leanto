@@ -225,15 +225,15 @@ partial def check (types : List (String × Data)) (deep : Bool) (place x : Strin
     -- one call for a whole array, where there is one
     if deep && t == .nat then s!"Rt.nats({x}, {w})" else
     if deep then if let some d := (match t with | .data l => types.lookup l | _ => none) then
-      if d.kind == .user && (d.shape == .struct || d.shape == .union) && d.inside.isEmpty then return s!"Rt.all({x}, {d.base}, {w})"
-    if deep then s!"Rt.array_of({x}, {w}) \{ |v| {check types deep place "v" t} }" else s!"Rt.is({x}, ::Array, {w})"
+      if d.kind == .user && (d.shape == .struct || d.shape == .union) && d.made.isEmpty then return s!"Rt.all({x}, {d.base}, {w})"
+    if deep then s!"Rt.array_of({x}, {w}) \{ |v| {check (Dyn.Tree.inArray types) deep place "v" t} }" else s!"Rt.is({x}, ::Array, {w})"
   | .data l =>
     if l == "Bool" then s!"Rt.bool({x}, {w})" else
     match types.lookup l with
     | none => x
     | some d => match d.kind, d.shape, d.ctors with
       | .list, _, [_, (_, (_, t) :: _)] =>
-        if deep then s!"Rt.list_of({x}, {w}) \{ |v| {check types deep place "v" t} }" else s!"Rt.optional({x}, Rt::Cons, {w})"
+        if deep then s!"Rt.list_of({x}, {w}) \{ |v| {check (Dyn.Tree.inArray types) deep place "v" t} }" else s!"Rt.optional({x}, Rt::Cons, {w})"
       | _, .opt, [_, (_, [(_, t)])] => s!"({check types deep place x t} unless {x}.nil?)"
       | _, .nul, _ => s!"Rt.optional({x}, {d.base}, {w})"
       | _, .pair, [(_, fs)] =>
@@ -316,10 +316,10 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
-  let (data, deep) ← Dyn.Tree.lookInside st data
+  let (made, data, deep) ← Dyn.Tree.lookInside st data
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "#" else s!"# {l}"
   let ds ← types.toList.mapM fun c => do
-    let (d, ns) ← declType st modName data (deep c) c mirrorNamesB
+    let (d, ns) ← declType st modName made (deep c) c mirrorNamesB
     if d.isEmpty then return (d, ns)
     return (comment (← TypeScript.docOf c) ++ d, ns)
   distinct "types" ("Rt" :: ds.flatMap (·.2))

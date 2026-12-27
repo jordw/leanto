@@ -18,6 +18,28 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## Unreleased
 
+## [0.12.4] - 2026-12-27
+
+Fixes numbers that were lost as JSON in Go, and a check that was missing in Python, Ruby
+and Java. Other generated code is the same.
+
+### Fixed
+
+- **Go: `encoding/json` writes and reads leanto's numbers.** An `rt.Nat`, `rt.Int` or
+  `rt.Chars` was written as `{}`, and the value was lost. The numbers are JSON numbers
+  now, with all their digits, and `rt.Chars` is a string.
+- **Python, Ruby, Java: a recursive type used at two types is checked.** With a `Tree Nat`
+  and a `Tree String` in one module, a function of the first took a tree of the second.
+  It now often refuses a tree whose top key is of the wrong type, but not always;
+  [the guide](docs/guide.md) says what isn't looked at.
+- In leanto's own repository, a change to a runtime file or a template alone was not
+  built: `leanto` kept the old text. Releases were not affected.
+
+### Changed
+
+- Proofs only: TypeScript's tree, its reader and the proof about a function are the ones
+  that Python, Ruby, Java and Go have; Go and Rust share what a value is.
+
 ## [0.12.3] - 2026-12-26
 
 Fixes Go that didn't compile, and leaves out about 3,300 lines of leanto. Code that was

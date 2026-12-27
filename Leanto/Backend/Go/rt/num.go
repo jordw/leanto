@@ -118,6 +118,35 @@ func (n Nat) String() string {
 	return n.view(&x).String()
 }
 
+// MarshalJSON writes n as a JSON number, all its digits (as math/big does).
+func (n Nat) MarshalJSON() ([]byte, error) { return []byte(n.String()), nil }
+
+// UnmarshalJSON reads a JSON number that is an integer and not negative, of
+// any size. (null leaves n as it is, as encoding/json has it.)
+func (n *Nat) UnmarshalJSON(text []byte) error {
+	if string(text) == "null" {
+		return nil
+	}
+	z, err := jsonInteger(text)
+	if err != nil {
+		return err
+	}
+	if z.Sign() < 0 {
+		return fmt.Errorf("rt.Nat: %s is negative", text)
+	}
+	*n = natOwned(z)
+	return nil
+}
+
+// jsonInteger is the integer that text is, in digits: 1.0 and 1e3 are not.
+func jsonInteger(text []byte) (*big.Int, error) {
+	z, ok := new(big.Int).SetString(string(text), 10)
+	if !ok {
+		return nil, fmt.Errorf("rt: expected an integer, got %s", text)
+	}
+	return z, nil
+}
+
 func (n Nat) IsZero() bool { return n == Nat{} }
 
 func (n Nat) Add(m Nat) Nat {
@@ -254,6 +283,23 @@ func (a Int) String() string {
 	}
 	var x big.Int
 	return a.view(&x).String()
+}
+
+// MarshalJSON writes a as a JSON number, all its digits (as math/big does).
+func (a Int) MarshalJSON() ([]byte, error) { return []byte(a.String()), nil }
+
+// UnmarshalJSON reads a JSON number that is an integer, of any size. (null
+// leaves a as it is, as encoding/json has it.)
+func (a *Int) UnmarshalJSON(text []byte) error {
+	if string(text) == "null" {
+		return nil
+	}
+	z, err := jsonInteger(text)
+	if err != nil {
+		return err
+	}
+	*a = intOwned(z)
+	return nil
 }
 
 func (a Int) Add(b Int) Int {

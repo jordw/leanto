@@ -39,7 +39,8 @@ dev_build() { flock /work/.lake/dev-build.lock sh -c 'cd /work/dev && lake build
 # line `<what it checks> | <command>` on stdin. A step's output is printed
 # whole when it ends; the failed ones' come last, where tests/lanes/run.sh
 # looks. All lanes of a run share one limit, LEANTO_STEPS: by default one per
-# core and per 4 GB of memory (the container's cap, if it has one). A step
+# core and per 5 GB of memory (the container's cap, if it has one), which with
+# bin/slot's leaves a few GB of 32 (slow.yml records what is in use). A step
 # holds its place by a lock that ends with it, so a step must not call
 # side_by_side itself. Only for steps that write nothing another one reads: a
 # step that changes dev/.lake runs by itself.
@@ -49,7 +50,7 @@ step_limit() {
   kb="$(awk '/^MemTotal/ {print $2}' /proc/meminfo)"
   cap="$(cat /sys/fs/cgroup/memory.max 2>/dev/null || true)"
   case "$cap" in ''|*[!0-9]*) ;; *) [ $((cap / 1024)) -ge "$kb" ] || kb=$((cap / 1024)) ;; esac
-  max=$((kb / 4000000)); [ "$max" -le "$jobs" ] || max="$jobs"; [ "$max" -ge 1 ] || max=1
+  max=$((kb / 5000000)); [ "$max" -le "$jobs" ] || max="$jobs"; [ "$max" -ge 1 ] || max=1
   echo "$max"
 }
 side_by_side() {

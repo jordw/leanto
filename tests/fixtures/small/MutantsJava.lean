@@ -29,7 +29,7 @@ elab "#mutants_java " ids:ident+ : command => liftTermElabM do
   let w := found.world
   let types := .of w.types; let sigs := .of w.sigs; let words := .of found.words
   let W := Dyn.Tree.world found.spelling words types (.of w.fns) sigs
-  let bad := Tree.badArg W true
+  let bad := Tree.badArg W (·.inside) true
   -- a method alone, for its file
   let ok (text : String) : Bool := match Read.file reservedTypes s!"package gen;\nimport java.math.BigInteger;\nimport leanto.Rt;\nimport java.util.List;\npublic final class M \{\n{text}\n}" with
     | .ok { fns := [m], .. } => match File.method E m with

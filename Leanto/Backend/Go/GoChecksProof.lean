@@ -303,7 +303,7 @@ theorem Checked.passes (H : Checked W T M) {t w v} (h : Same W t w v) : Pass T M
       (asks_pass (ap _) (ev_var rfl rfl) (fun _ => rfl) (F.names k fs (by rw [hc]; simp)).2.1 (by have := SameL.length hs; simp at this; omega) ih)) nofun)
   · intro t d k fs js vs hd hp hsh hc hs ih
     refine pass_of H (by rintro rfl; cases hd) (by rintro rfl; cases hd) rfl fun b hb => ?_
-    obtain ⟨_, a, b', e⟩ := (W.fine H.ok hd).pair hp hsh
+    obtain ⟨_, a, b', e⟩ := (W.fine H.ok hd).pair hsh
     rw [hc] at e; cases e
     rw [plain_body H.ok hd hp (by rw [hsh]; nofun)] at hb; unfold plainBody at hb; rw [hsh] at hb; dsimp only at hb; rw [hc] at hb; cases hb
     cases hs with | cons s1 hs =>
@@ -322,7 +322,7 @@ theorem Checked.passes (H : Checked W T M) {t w v} (h : Same W t w v) : Pass T M
     simp only [Names.has_eq, List.contains_eq_mem, Bool.not_eq_true, decide_eq_false_iff_not] at hv
     have each : ∀ k ∈ d.ctors.map (·.1), Evals M [("v", .data (W.ctor d s) [])] (.bin "==" vX (.id (W.ctor d k))) (.bool (decide (W.ctor d s = W.ctor d k))) := fun k hk => by
       have hne : W.ctor d k ≠ "v" := fun e => hv (e ▸ List.mem_map.2 (by obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hk; exact ⟨p, hp, rfl⟩))
-      have own := (W.fine H.ok hd).own hp (.inl hsh) k hk
+      have own := (W.fine H.ok hd).own (.inl hsh) k hk
       refine ev_bin (by decide) (ev_var rfl rfl) (ev_name (v := .data (W.ctor d k) []) (by simp [List.lookup, beq_eq_false_iff_ne.2 hne]) ?_) (by simp [binop, like, plainEq])
       simp only [isOwn, Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not, List.mem_cons, not_or] at own
       simp only [global, own.1.2.2.2.2.2.1, own.1.2.2.2.2.2.2.1, own.1.2.2.2.2.2.2.2.1, ite_false]

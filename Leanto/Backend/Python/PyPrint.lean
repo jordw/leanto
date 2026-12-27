@@ -208,7 +208,7 @@ def tupled (xs : List String) : String := match xs with | [x] => s!"({x},)" | xs
 /-- A condition that is true if `x` is not a `t`, how tightly it binds, and what a `t` is, in words. `deep`:
 what is in a list or a tuple is checked too, and those fields of an object that no constructor has checked (Dyn/Inside.lean). -/
 partial def check (types : List (String × Data)) (deep : Bool) (x : String) (t : Ty) : Option (Text × String) := do
-  let fn (t : Ty) : Option (String × String) := (check types deep "v" t).map fun (b, w) => (s!"lambda v: {b.1}", w)
+  let fn (t : Ty) : Option (String × String) := (check (Dyn.Tree.inArray types) deep "v" t).map fun (b, w) => (s!"lambda v: {b.1}", w)
   match t with
   | .fn .. => some ((s!"not callable({x})", 3), "a function")
   | .nat => some ((s!"type({x}) is not int or {x} < 0", 1), "an int, not negative")
@@ -219,7 +219,7 @@ partial def check (types : List (String × Data)) (deep : Bool) (x : String) (t 
   | .arr t =>
     if !deep then some ((s!"type({x}) is not tuple", 4), "a tuple") else
     let simple : Option String := match t with
-      | .data l => (types.lookup l).bind fun (d : Data) => if d.kind == Kind.user && d.shape == Shape.struct && d.inside.isEmpty then some d.base else none
+      | .data l => (types.lookup l).bind fun (d : Data) => if d.kind == Kind.user && d.shape == Shape.struct && d.made.isEmpty then some d.base else none
       | _ => none
     if t == .nat then some ((s!"rt.bad_nats({x})", 12), "a tuple of ints, not negative")
     else if let some b := simple then some ((s!"rt.bad_types({x}, {b})", 12), s!"a tuple of {b}")
@@ -330,9 +330,9 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
       throwError "{c}: exported functions use it at {uses.length} types ({", ".intercalate uses}); Python's host records are written for one"
   let types ← usedTypes st
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
-  let (data, deep) ← Dyn.Tree.lookInside st data
+  let (made, data, deep) ← Dyn.Tree.lookInside st data
   let ds ← types.toList.mapM fun c => do
-    let (d, ns) ← declType st data (deep c) c mirrorNamesB
+    let (d, ns) ← declType st made (deep c) c mirrorNamesB
     if d.isEmpty then return (d, ns)
     return ((← TypeScript.docOf c).map (fun l => if l.isEmpty then "#" else s!"# {l}") ++ d, ns)
   let typeNames := ds.flatMap (·.2)

@@ -1,3 +1,4 @@
+import LeantoFiles.TypeScript
 import Leanto.Backend.TypeScript.Model
 import Leanto.Backend.Check.Quote
 import Leanto.Backend.TypeScript.TSRead
@@ -13,7 +14,7 @@ open Check.Read (Fun)
 open Lean
 
 /-- The runtime, as gen writes it. -/
-def rtText : String := include_str "rt.ts"
+def rtText : String := LeantoFiles.TypeScript.rt
 
 /-- What the text of a file is made of. -/
 inductive Part where

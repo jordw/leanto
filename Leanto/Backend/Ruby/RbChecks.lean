@@ -14,17 +14,18 @@ attribute [local instance] rbLang rbDy rbHold
 
 def lam (q : X) : X := .obj "lambda" [("v", q)]
 /-- The class, or module, of an array's elements, where that is all that is asked of them. -/
-def classOf? (W : W) (t : Ty) : Option String := match W.data t with | some d => if d.kind = .user ∧ (d.shape = .struct ∨ d.shape = .union) ∧ d.inside.isEmpty then some d.base else none | none => none
+def classOf? (W : W) (t : Ty) : Option String := match W.data t with | some d => if d.kind = .user ∧ (d.shape = .struct ∨ d.shape = .union) ∧ d.made.isEmpty then some d.base else none | none => none
 /-- The checks of the fields of `v`, one of the objects with the fields `fs`, that a function looks at; `f` has that of one. -/
-def fieldChks (W : W) (f : X → Ty → Option X) (d : Data) (fs : List (String × Ty)) : List X := (looked d fs).filterMap fun (g, t) => f (.mem (.id "v") (W.field g)) t
+def fieldChks (W : W) (I : Data → List String) (f : X → Ty → Option X) (d : Data) (fs : List (String × Ty)) : List X := (looked (I d) fs).filterMap fun (g, t) => f (.mem (.id "v") (W.field g)) t
 def several : List X → X | [q] => q | qs => .arr qs
 /-- Those of the fields of `v`, a `d`. -/
-def insideChks (W : W) (f : X → Ty → Option X) (d : Data) : List X := match d.shape with
-  | .union => d.ctors.filterMap fun (k, fs) => match fieldChks W f d fs with | [] => none | qs => some (.cond (.isA (.id "v") [W.ctor d k] none) (several qs) (.id "nil"))
-  | _ => d.ctors.flatMap fun (_, fs) => fieldChks W f d fs
+def insideChks (W : W) (I : Data → List String) (f : X → Ty → Option X) (d : Data) : List X := match d.shape with
+  | .union => d.ctors.filterMap fun (k, fs) => match fieldChks W I f d fs with | [] => none | qs => some (.cond (.isA (.id "v") [W.ctor d k] none) (several qs) (.id "nil"))
+  | _ => d.ctors.flatMap fun (_, fs) => fieldChks W I f d fs
 /-- `e`, checked to be a `t`. `deep`: what is in a list or an array is checked too, and those fields of an object that no constructor has
-checked (`Data.inside`). -/
-def chk (W : W) (place : String) : Nat → Bool → X → Ty → Option X
+checked (`Data.inside`): those that `I` says. In a list or an array it is as a constructor has it (`Data.made`), so that no method goes
+through one for more than that. -/
+def chk (W : W) (I : Data → List String) (place : String) : Nat → Bool → X → Ty → Option X
   | 0, _, _, _ => none
   | n + 1, deep, e, t => match t with
     | .fn .. => some (rt "is" [e, .cls "::Proc", .str place])
@@ -32,24 +33,24 @@ def chk (W : W) (place : String) : Nat → Bool → X → Ty → Option X
       if !deep then some (rt "is" [e, .cls "::Array", .str place]) else
       if t = .nat then some (rt "nats" [e, .str place]) else match classOf? W t with
         | some b => some (rt "all" [e, .cls b, .str place])
-        | none => do some (rt "array_of" [e, lam (← chk W place n deep (.id "v") t), .str place])
+        | none => do some (rt "array_of" [e, lam (← chk W Data.made place n deep (.id "v") t), .str place])
     | t => match W.data t with
       | none => checkOne place e t
       | some d => match d.shape, d.ctors with
         | .bool, _ => checkOne place e t
         | .nul, cs => if d.kind = .list then match cs with
-            | [_, (_, (_, u) :: _)] => if deep then do some (rt "list_of" [e, lam (← chk W place n deep (.id "v") u), .str place]) else some (rt "optional" [e, .cls "Rt::Cons", .str place])
+            | [_, (_, (_, u) :: _)] => if deep then do some (rt "list_of" [e, lam (← chk W Data.made place n deep (.id "v") u), .str place]) else some (rt "optional" [e, .cls "Rt::Cons", .str place])
             | _ => none
           else some (rt "optional" [e, .cls d.base, .str place])
-        | .opt, [_, (_, [(_, u)])] => do some (.cond (.isNull e) (.id "nil") (← chk W place n deep e u))
-        | .pair, [(_, [(_, t), (_, u)])] => do some (rt "pair" [e, lam (.arr [← chk W place n deep (.idx (.id "v") (.int 0)) t, ← chk W place n deep (.idx (.id "v") (.int 1)) u]), .str place])
+        | .opt, [_, (_, [(_, u)])] => do some (.cond (.isNull e) (.id "nil") (← chk W I place n deep e u))
+        | .pair, [(_, [(_, t), (_, u)])] => do some (rt "pair" [e, lam (.arr [← chk W I place n deep (.idx (.id "v") (.int 0)) t, ← chk W I place n deep (.idx (.id "v") (.int 1)) u]), .str place])
         | .enum, cs => some (rt "one_of" [e, .arr (cs.map fun (k, _) => .sym (W.word k)), .str place])
         | .union, _ | .struct, _ =>
           let is := rt "is" [e, .cls d.base, .str place]
-          match (if deep then insideChks W (chk W place n true) d else []) with | [] => some is | qs => some (.call (.id ".tap") [is, lam (several qs)])
+          match (if deep then insideChks W I (chk W I place n true) d else []) with | [] => some is | qs => some (.call (.id ".tap") [is, lam (several qs)])
         | _, _ => none
 
-variable [JHost] {W : W} {R : String → Prop} {M : Module} {σ : Dyn.Env} {t u : Ty} {d : Data} {w j k : J} {v a b : Val} {x y q : X} {f : String} {xs : List X} {vs : List Val}
+variable [JHost] {W : W} {I : Data → List String} {R : String → Prop} {M : Module} {σ : Dyn.Env} {t u : Ty} {d : Data} {w j k : J} {v a b : Val} {x y q : X} {f : String} {xs : List X} {vs : List Val}
 
 omit [JHost] in
 theorem syms_ev : ∀ cs : List (String × List (String × Ty)), EvalsL M σ (cs.map fun (k, _) => X.sym (W.word k)) ((cs.map (W.word ·.1)).map Val.sym)
@@ -94,9 +95,9 @@ theorem several_ev {qs : List X} (h : ∀ q ∈ qs, ∃ z, Evals M σ q z) : ∃
 omit [JHost] in
 /-- The checks of its fields let an object pass. -/
 theorem inside_ok (hE : Env0 W R M) (hc : Free σ) {f : X → Ty → Option X} (hf : ∀ {x t q w v}, f x t = some q → Evals M σ x v → Same W t w v → Evals M σ q v)
-    (hx : Evals M σ (.id "v") v) (hv : Same W t w v) (hd : W.data t = some d) (hs : d.shape = .struct ∨ d.shape = .union) : ∀ q ∈ insideChks W f d, ∃ z, Evals M σ q z := by
+    (hx : Evals M σ (.id "v") v) (hv : Same W t w v) (hd : W.data t = some d) (hs : d.shape = .struct ∨ d.shape = .union) : ∀ q ∈ insideChks W I f d, ∃ z, Evals M σ q z := by
   have F := W.fine hE.types hd
-  have fields : ∀ {k fs js vs cl}, (k, fs) ∈ d.ctors → SameL W (fs.map (·.2)) js vs → v = .data cl ((fs.map (W.field ·.1)).zip vs) → ∀ q ∈ fieldChks W f d fs, ∃ z, Evals M σ q z := by
+  have fields : ∀ {k fs js vs cl}, (k, fs) ∈ d.ctors → SameL W (fs.map (·.2)) js vs → v = .data cl ((fs.map (W.field ·.1)).zip vs) → ∀ q ∈ fieldChks W I f d fs, ∃ z, Evals M σ q z := by
     intro k fs js vs cl hm sv e q hq
     obtain ⟨⟨g, u⟩, hg, hq⟩ := List.mem_filterMap.1 hq
     obtain ⟨j, z, hl, s⟩ := looked_at F hm sv hg
@@ -122,9 +123,9 @@ theorem inside_ok (hE : Env0 W R M) (hc : Free σ) {f : X → Ty → Option X} (
       exact ⟨z, ev_cond (t := true) (by simpa using ht) hz⟩
     · exact ⟨_, ev_cond (t := false) (by simpa [ek] using ht) (ev_name (hc _ (by decide)) rfl)⟩
 omit [JHost] in
-theorem chk_ok (hE : Env0 W R M) : ∀ {p n deep x t q σ w v}, chk W p n deep x t = some q → Free σ → Evals M σ x v → Same W t w v → Evals M σ q v
-  | _, 0, _, _, _, _, _, _, _, h, _, _, _ => by cases h
-  | p, n + 1, deep, x, t, q, σ, w, v, h, hc, hx, hv => by
+theorem chk_ok (hE : Env0 W R M) : ∀ {p n I deep x t q σ w v}, chk W I p n deep x t = some q → Free σ → Evals M σ x v → Same W t w v → Evals M σ q v
+  | _, 0, _, _, _, _, _, _, _, _, h, _, _, _ => by cases h
+  | p, n + 1, I, deep, x, t, q, σ, w, v, h, hc, hx, hv => by
     have ih := @chk_ok hE p n
     unfold chk at h; split at h
     · -- a function
@@ -221,7 +222,7 @@ theorem chk_ok (hE : Env0 W R M) : ∀ {p n deep x t q σ w v}, chk W p n deep x
              split at h
              · cases h; exact is
              · rename_i qs _ hqs; cases h
-               have hin : ∀ q ∈ (if deep then insideChks W (chk W p n true) d else []), ∃ z, Evals M (("v", v) :: σ) q z := by
+               have hin : ∀ q ∈ (if deep then insideChks W I (chk W I p n true) d else []), ∃ z, Evals M (("v", v) :: σ) q z := by
                  split
                  · exact inside_ok hE (hc.add (by decide)) (fun h hx hs => ih h (hc.add (by decide)) hx hs) (ev_var look_cons_eq (same_held hv)) hv hd hs
                  · nofun

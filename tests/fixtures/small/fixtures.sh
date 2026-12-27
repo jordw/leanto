@@ -16,12 +16,13 @@ gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); 
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
 dev_build tests.fixtures.small.Fixtures.RecursiveElements tests.fixtures.small.Fixtures.RecursiveElementsCheck.Answers
+dev_build tests.fixtures.small.Fixtures.RecursiveTwoTypes tests.fixtures.small.Fixtures.RecursiveTwoTypesCheck.Answers
 # each gen does all six languages at once (the shared proofs once); the chain
 # into one directory per language keeps its order, Names runs beside it
 # Negative then Pricing then Negative again into one directory (a
 # module's gen keeps the other's files); every other fixture into its own,
 # side by side (bin/slot bounds how many gens run at once)
-solo="ForRecursion OptionLists GenericFields OddNames Builtins Trial Lists NatRecursion TypeArguments Foldr Unions LocalFns NestedOption OptionalFields SetAndList HostTwins HigherOrder Callbacks CallbacksOrder CallbacksDead CallbacksRepr LongLines RecursiveTypes RecursiveShapes RecursiveShapesReport NestedTypes NestedShapes ForLoops ListMaking CountsUp DeepFree CheckedFields SameFields BranchingLoops OptionalParameter"
+solo="RecursiveTwoTypes ForRecursion OptionLists GenericFields OddNames Builtins Trial Lists NatRecursion TypeArguments Foldr Unions LocalFns NestedOption OptionalFields SetAndList HostTwins HigherOrder Callbacks CallbacksOrder CallbacksDead CallbacksRepr LongLines RecursiveTypes RecursiveShapes RecursiveShapesReport NestedTypes NestedShapes ForLoops ListMaking CountsUp DeepFree CheckedFields SameFields BranchingLoops OptionalParameter"
 pids=""
 ( for m in Negative Pricing Negative; do gen tests.fixtures.small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
 gen tests.fixtures.small.Fixtures.Names $(to names_) & pids="$pids $!"
@@ -93,6 +94,7 @@ models: a chain of three, and types that only a function's inside has: rs | bash
 models: a function with the name of an import | bash tests/fixtures/small/Fixtures/Models/clash-check.sh "$out"
 Rust: the crate's name, by the module's and by --crate-name | bash tests/fixtures/small/Fixtures/CrateName-check.sh "$out"
 Java: what is in a type made of itself, with a type parameter | bash tests/fixtures/small/Fixtures/RecursiveElements-check.sh "$out"
+Python, Ruby, Java: a type made of itself, used at two types | bash tests/fixtures/small/Fixtures/RecursiveTwoTypes-check.sh "$out"
 nested options, built by a host | bash tests/fixtures/small/Fixtures/host-run.sh nested_option tests.fixtures.small.Fixtures.NestedOptionCheck.Answers "$root/tests/fixtures/small/Fixtures/NestedOptionCheck/host" "$out/gen" NestedOption_
 recursive types, built by a host | bash tests/fixtures/small/Fixtures/host-run.sh recursive_types tests.fixtures.small.Fixtures.RecursiveTypesCheck.Answers "$root/tests/fixtures/small/Fixtures/RecursiveTypesCheck/host" "$out/gen" RecursiveTypes_
 types inside of lists, arrays and options of themselves, and made of each other, built by a host | bash tests/fixtures/small/Fixtures/host-run.sh nested_types tests.fixtures.small.Fixtures.NestedTypesCheck.Answers "$root/tests/fixtures/small/Fixtures/NestedTypesCheck/host" "$out/gen" NestedTypes_

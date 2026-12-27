@@ -68,40 +68,6 @@ theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c n
 
 /-! ## Files -/
 
-/-- `W` where the functions have the names `fs`: each package has its own. -/
-def W.names (W : Tree.W) (fs : Table String) : Tree.W := { W with fns := fs }
-omit [JHost] in
-/-- How a value is held isn't a matter of the functions' names. -/
-theorem Same.at {W : Tree.W} (fs) {t w v} (h : Same W t w v) : Same (W.names fs) t w v := by
-  refine Same.rec (motive_1 := fun t w v _ => Same (W.names fs) t w v) (motive_2 := fun ts ws vs _ => SameL (W.names fs) ts ws vs)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
-  · intros; exact .nat
-  · intros; exact .int
-  · intros; exact .str
-  · intro _ h; exact .chr h
-  · intro _ _ h; exact .u h
-  · intros; exact .bool
-  · intros; exact .fn
-  · intro _ _ _ _ h; exact .arr h
-  · intro _ _ a b; exact .noChars a b
-  · intro _ _ _ _ _ _ _ a b c d _ e; exact .chars a b c d e
-  · intro _ _ a b; exact .nil a b
-  · intro _ _ _ _ _ _ _ _ _ a b c _ _ d e; exact .cons a b c d e
-  · intro _ _ a b; exact .none a b
-  · intro _ _ _ _ _ _ _ _ a b c _ d; exact .some a b c d
-  · intro _ _ a b; exact .leaf a b
-  · intro _ _ _ _ _ _ _ a b c _ d; exact .node a b c d
-  · intro _ _ _ _ _ _ a b c d _ e; exact .pair a b c d e
-  · intro _ _ _ a b c d; exact .enum a b c d
-  · intro _ _ _ _ _ _ a b c d _ e; exact .struct a b c d e
-  · intro _ _ _ _ _ _ a b c d _ e; exact .union a b c d e
-  · exact .nil
-  · intro _ _ _ _ _ _ _ _ a b; exact .cons a b
-omit [JHost] in
-theorem SameL.at {W : Tree.W} (fs) : ∀ {ts ws vs}, SameL W ts ws vs → SameL (W.names fs) ts ws vs
-  | [], _, _, h => by cases h; exact .nil
-  | _ :: _, _, _, h => by cases h with | cons a b => exact .cons (a.at fs) (SameL.at fs b)
-
 /-- What the check of the files says, where `Fs` has the names of the functions in each: a function of the proved program that a file
 names is there, and agrees with the tree that `fn` writes in the file that has it. -/
 structure File (W : Tree.W) (Fs : List (Table String)) (P : JProg) (M : Module) : Prop where

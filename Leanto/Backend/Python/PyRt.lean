@@ -1,3 +1,4 @@
+import LeantoFiles.Python
 import Leanto.Backend.Dyn.Rt
 import Leanto.Backend.Python.PyModel
 import Leanto.Backend.Python.PyRead
@@ -15,7 +16,7 @@ open Leanto.Backend.Dyn (Val Env)
 open Leanto.Backend.Dyn.Rt
 
 /-- The runtime, as gen writes it. -/
-def rtText : String := include_str "rt.py"
+def rtText : String := LeantoFiles.Python.rt
 
 /-! ## Reading -/
 

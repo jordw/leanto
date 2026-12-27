@@ -333,7 +333,7 @@ Java value is one. `deep`: what is in a list or an array is checked too, and tho
 (Dyn/Inside.lean). `box`: `x` is an object. `k`: lambdas around. -/
 partial def check (types : List (String × Data)) (deep box : Bool) (k : Nat) (x : String) (t : Ty) : Option (Text × String) := do
   let v := if k == 0 then "each" else s!"each{k + 1}"
-  let fn (t : Ty) : Option (String × String) := (check types deep true (k + 1) v t).map fun (b, w) => (s!"{v} -> {b.1}", w)
+  let fn (t : Ty) : Option (String × String) := (check (Dyn.Tree.inArray types) deep true (k + 1) v t).map fun (b, w) => (s!"{v} -> {b.1}", w)
   let missing : Text := (s!"{x} == null", 5)
   match t with
   | .fn .. => some (missing, "a function")
@@ -497,11 +497,11 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   if hidden.any reservedTypes.contains then throwError "a constructor is called as one of {reservedTypes}"
   let m : Names := ⟨outer, hidden⟩
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf m t d.shape mirrorNamesB)
-  let (data, deep) ← Dyn.Tree.lookInside st data
+  let (made, data, deep) ← Dyn.Tree.lookInside st data
   -- Java reads `\u` in a comment too
   let comment (ls : List String) : List String := TypeScript.starDoc (ls.map (·.replace "\\" "&#92;"))
   let ds ← types.toList.mapM fun c => do
-    let d ← declType m st data (deep c) c mirrorNamesB
+    let d ← declType m st made (deep c) c mirrorNamesB
     if d.isEmpty then return d
     return comment (← TypeScript.docOf c) ++ d
   let isRoot := isRoot st roots

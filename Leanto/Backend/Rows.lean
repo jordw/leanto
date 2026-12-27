@@ -46,6 +46,11 @@ theorem field_get {g : String → String} : ∀ {fs : List (String × Ty)} {js v
       exact ⟨j, v, by simp only [List.map_cons, List.zip_cons_cons, List.lookup, e]; exact h1,
         by simp only [List.map_cons, List.zip_cons_cons, List.lookup, e']; exact h2, h3⟩
 
+theorem one_args {t ts ws vs} (h : L (t :: ts) ws vs) : ∃ j js v vs', ws = j :: js ∧ vs = v :: vs' ∧ S t j v ∧ L ts js vs' := by
+  cases ws <;> cases vs <;> first | exact ⟨_, _, _, _, rfl, rfl, R.inv h⟩ | exact (R.inv h).elim
+theorem no_args {ws vs} (h : L [] ws vs) : ws = [] ∧ vs = [] := by
+  cases ws <;> cases vs <;> first | exact ⟨rfl, rfl⟩ | exact (R.inv h).elim
+
 /-- Values of one type. -/
 def Alls (L : List Ty → List J → List V → Prop) (u : Ty) (js : List J) (vs : List V) : Prop := L (List.replicate js.length u) js vs
 theorem Alls.nil {u} : Alls L u [] [] := R.nil

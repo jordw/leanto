@@ -20,7 +20,7 @@ variable [JHost] {W : W} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv}
 
 omit [JHost] in
 theorem rt_some (h : Same W t w v) : Model.rt "Some" [v] = some (.ptr v) := by
-  cases h <;> simp [Model.rt, Model.rt.one, Model.cons]
+  cases h <;> simp [Model.rt, Model.rt.one, ofItems, Model.cons]
 
 omit [JHost] in
 theorem copy_of {fs es} (h : copyOf fs es = some e) : ∃ f, .mem e f ∈ es := by
@@ -123,13 +123,14 @@ theorem obj_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (
       cases sx with | cons s1 sx =>
       cases sx with | cons s2 sx =>
       cases sx
-      exact .pure (has_rt hs₁ hl₁ hM (by decide) (by decide) hx (by simp [Model.rt])) (.cons hd hk hc'' s1 s2)
+      obtain ⟨_, vs, _, rfl, _⟩ := list_each hs.ok hd hk hc'' s2
+      exact .pure (has_rt hs₁ hl₁ hM (by decide) (by decide) hx (by simp [Model.rt, ofItems])) (.cons hd hk hc'' s1 s2)
   · -- a map's node
     rename_i n k ts hk hc
     split; · exact .none
     rename_i hf; have hf : fs = ts.map (·.1) := by simpa using hf
     subst hf
-    obtain ⟨hn, _⟩ := F.map hk
+    have hn := F.ownBase (.inl hk)
     refine fields_does hr hs hl hw fun fs vs s' σ' a1 a2 a3 => .pure (fun _ hm => ev_ref (has_obj hn a1 a3.held _ hm)) ?_
     rw [a2]; exact .node hd hk hc a3
   · -- a structure
@@ -138,7 +139,7 @@ theorem obj_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (
     rename_i hf; have hf : fs = ts.map (·.1) := by simpa using hf
     subst hf
     have hp : plain d := plain_of hs.ok hd (by rw [hsh]; nofun)
-    have make := struct_does (M := M) (sure := sure) (s := s) hr hs hl hw (F.struct hp hsh).1 fun vs sv => Same.struct hd hp hsh hc sv
+    have make := struct_does (M := M) (sure := sure) (s := s) hr hs hl hw (F.ownBase (.inr hsh)) fun vs sv => Same.struct hd hp hsh hc sv
     split
     · rename_i e he
       split
@@ -161,7 +162,7 @@ theorem obj_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (
         cases hw with | cons h1 hw =>
         cases h1
         rw [hs.ctor]
-        exact struct_does hr hs hl hw (F.own hp (.inr hsh) _ (List.mem_map_of_mem (f := (·.1)) (lookup_mem hk))) fun vs sv => Same.union hd hp hsh hk sv
+        exact struct_does hr hs hl hw (F.own (.inr hsh) _ (List.mem_map_of_mem (f := (·.1)) (lookup_mem hk))) fun vs sv => Same.union hd hp hsh hk sv
       · exact .none
     · exact .none
   · exact .none
@@ -174,7 +175,7 @@ theorem tuple_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ)
   split
   · rename_i k ts hsh hc
     have hp : plain d := plain_of hs.ok hd (by rw [hsh]; nofun)
-    obtain ⟨_, a, b, hc'⟩ := (W.fine hs.ok hd).pair hp hsh
+    obtain ⟨_, a, b, hc'⟩ := (W.fine hs.ok hd).pair hsh
     refine fn_does hM hr hs hl (f := "PairOf") (by decide) (by decide) hw fun vs sv => ?_
     have := Same.pair hd hp hsh hc sv
     rw [hc] at hc'; cases hc'

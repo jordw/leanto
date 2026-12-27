@@ -1,3 +1,4 @@
+import LeantoFiles.Java
 import Leanto.Backend.Dyn.Rt
 import Leanto.Backend.Java.JavaRuntime
 import Leanto.Backend.Java.JavaRead
@@ -22,7 +23,7 @@ open Leanto.Backend.Dyn.Rt
 open Correctness.Runtime.TSString (enc codePointAt)
 
 /-- The runtime, as gen writes it. -/
-def rtText : String := include_str "Rt.java"
+def rtText : String := LeantoFiles.Java.rt
 
 /-! ## Reading -/
 

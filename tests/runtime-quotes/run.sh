@@ -33,7 +33,7 @@ model_globs = ["Leanto/Backend/TypeScript/TS*.lean", "Leanto/Backend/TypeScript/
                "Leanto/Backend/Go/Go*.lean", "Leanto/Backend/Go/HostGo*.lean",
                "Leanto/Backend/Java/Java*.lean", "Leanto/Backend/Java/HostJava.lean",
                "Leanto/Backend/Python/Py*.lean", "Leanto/Backend/Dyn/*.lean", "Leanto/Backend/Ruby/R*b*.lean",
-               "Leanto/Backend/Rust/Rust*.lean", "Leanto/Backend/Rust/HostRust.lean"]
+               "Leanto/Backend/Rust/*.lean", "Leanto/Backend/*.lean", "Leanto/Backend/Flow/*.lean", "Leanto/Backend/Check/*.lean"]
 files = sorted({f for g in model_globs for f in pathlib.Path(".").glob(g)})
 for f in files:
     text = f.read_text()

@@ -17,55 +17,10 @@ variable {W : W} {t : Ty} {d : Data} {w : J} {v : Val} {c : Cx}
 
 /-! ## Values by their types -/
 
-theorem same_nat (h : Same W .nat w v) : ∃ n, w = .gnat (natOf n) ∧ v = .nat n := by
-  cases h with | nat => exact ⟨_, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
-theorem same_int (h : Same W .int w v) : ∃ i, w = .gint (intOwned i) ∧ v = .int i := by
-  cases h with | int => exact ⟨_, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
-theorem same_str (h : Same W .str w v) : ∃ s, w = .str s ∧ v = .str s := by
-  cases h with | str => exact ⟨_, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
-theorem same_chr (h : Same W .char w v) : ∃ n : Nat, n.isValidChar ∧ w = .num n ∧ v = .chr n := by
-  cases h with | chr h => exact ⟨_, h, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
-theorem same_u {k} (h : Same W (.u k) w v) : ∃ n, n < 2 ^ k ∧ w = .num n ∧ v = .u k n := by
-  cases h with | u h => exact ⟨_, h, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
 /-- Values of one type. -/
 abbrev Alls (W : Tree.W) := Backend.Tree.Alls (SameL W)
-theorem same_arr {u} (h : Same W (.arr u) w v) : ∃ js vs, w = .arr js ∧ v = .arr vs ∧ Alls W u js vs := by
-  cases h with | arr h => exact ⟨_, _, rfl, rfl, h⟩ | _ => simp_all [Tree.W.data]
-
 /-! ## Lists -/
 
-theorem data_eq (hc : c.w = W) (t : Ty) : c.data t = W.data t := by rw [← hc]; cases t <;> rfl
-/-- What a list's type is. -/
-theorem elem_of (hc : c.w = W) (hW : W.ok = true) {u} (h : elemOf c t = some u) :
-    ∃ d n k, W.data t = some d ∧ d.ctors = [n, (k, [("head", u), ("tail", t)])] ∧ (d.kind = .list ∨ d.kind = .chars ∧ u = .char) := by
-  simp only [Backend.Tree.elemOf, Option.bind_eq_bind, Option.bind_eq_some_iff, data_eq hc] at h
-  obtain ⟨d, hd, h⟩ := h
-  split at h <;> try cases h
-  rename_i hk; simp only [Bool.or_eq_true, beq_iff_eq] at hk
-  rcases hk with hk | hk
-  · obtain ⟨n, k, u', hc'⟩ := (W.fine hW hd).list hk
-    rw [hc'] at h; simp at h; subst h
-    exact ⟨d, _, k, hd, hc', .inl hk⟩
-  · obtain ⟨n, k, hc'⟩ := (W.fine hW hd).chars hk
-    rw [hc'] at h; simp at h; subst h
-    exact ⟨d, _, k, hd, hc', .inr ⟨hk, rfl⟩⟩
-theorem items_of : ∀ vs, items (ofItems vs) = some vs
-  | [] => rfl
-  | v :: vs => by simp [ofItems, items, Model.cons] ; exact items_of vs
-theorem list_of {n k u js vs r l} (hd : W.data t = some d) (hk : d.kind = .list) (hc : d.ctors = [n, (k, [("head", u), ("tail", t)])])
-    (h : Alls W u js vs) (hr : Same W t l r) : Same W t (js.foldr (fun h t => .obj [("head", h), ("tail", t)]) l) (ofItems vs r) :=
-  Alls.ind (P := fun js vs => Same W t (js.foldr (fun h t => .obj [("head", h), ("tail", t)]) l) (ofItems vs r)) hr (fun a _ b => .cons hd hk hc a b) h
-theorem list_each (hW : W.ok = true) {n k u} (hd : W.data t = some d) (hk : d.kind = .list) (hc : d.ctors = [n, (k, [("head", u), ("tail", t)])]) :
-    ∀ {w v}, Same W t w v → ∃ js vs, w.list? = some js ∧ v = ofItems vs ∧ Alls W u js vs := by
-  intro w v h
-  generalize hs : sizeOf w = m
-  induction m using Nat.strongRecOn generalizing w v with
-  | _ m ih =>
-    rcases same_list hW h hd hk with ⟨rfl, rfl⟩ | ⟨_, _, _, _, a, _, _, hc', rfl, rfl, h1, h2⟩
-    · exact ⟨[], [], rfl, rfl, .nil⟩
-    · rw [hc] at hc'; simp at hc'; obtain ⟨_, _, rfl⟩ := hc'
-      obtain ⟨js, vs, e1, rfl, b⟩ := ih _ (by subst hs; simp; omega) h2 rfl
-      exact ⟨_, a :: vs, by simp [J.list?, e1], rfl, .cons h1 b⟩
 theorem chars_of {n k} (hd : W.data t = some d) (hk : d.kind = .chars) (hc : d.ctors = [n, (k, [("head", .char), ("tail", t)])]) :
     ∀ {cs l r}, (∀ a ∈ cs, Nat.isValidChar a) → Same W t l (.chars r) →
       Same W t ((cs.map J.num).foldr (fun h t => .obj [("head", h), ("tail", t)]) l) (.chars (cs ++ r))
@@ -112,9 +67,6 @@ end
 
 section
 variable {W : W} {t : Ty} {w : J} {c : Cx}
-theorem one_args {ts ws vs t} (h : SameL W (t :: ts) ws vs) : ∃ j js v vs', ws = j :: js ∧ vs = v :: vs' ∧ Same W t j v ∧ SameL W ts js vs' := by
-  cases h with | cons a b => exact ⟨_, _, _, _, rfl, rfl, a, b⟩
-theorem no_args {ws vs} (h : SameL W [] ws vs) : ws = [] ∧ vs = [] := by cases h; exact ⟨rfl, rfl⟩
 theorem rt_strLt {ws vs} (h : SameL W [.str, .str] ws vs) (ho : gop .strLt ws = some w) : ∃ v, Model.rt "StrLt" vs = some v ∧ Same W boolTy w v := by
   obtain ⟨_, _, _, _, rfl, rfl, h1, h⟩ := one_args h
   obtain ⟨_, _, _, _, rfl, rfl, h2, h⟩ := one_args h
@@ -151,7 +103,7 @@ theorem rt_string (hW : W.ok = true) (ht : Chars W t) {ws vs} (h : SameL W [t] w
   obtain ⟨cs, rfl, a, b⟩ := same_chars_of hW ht h1
   have hv : (cs.all fun n => decide n.isValidChar) = true := by simpa using b
   simp only [gop, a, nums_of, hv, Option.bind_eq_bind, Option.bind_some, ite_true, Option.some.injEq] at ho; subst ho
-  exact ⟨_, by simp only [Model.rt, ite_true, Model.text, hv], .str⟩
+  exact ⟨.str _, by simp only [Model.rt, ite_true, Model.text, hv], .str⟩
 theorem rt_charOf {ws vs} (h : SameL W [.nat] ws vs) (ho : gop .charOfNat ws = some w) : ∃ v, Model.rt "CharOfNat" vs = some v ∧ Same W .char w v := by
   obtain ⟨_, _, _, _, rfl, rfl, h1, h⟩ := one_args h
   obtain ⟨rfl, rfl⟩ := no_args h
@@ -187,8 +139,7 @@ theorem rt_toList {d n k u} (hd : W.data t = some d) (hk : d.kind = .list) (hc :
   obtain ⟨rfl, rfl⟩ := no_args h
   obtain ⟨js, vs, rfl, rfl, b⟩ := same_arr h1
   simp only [gop, Option.some.injEq] at ho; subst ho
-  exact ⟨ofItems vs, by simp [Model.rt], list_of hd hk hc b (.nil hd hk)⟩
-theorem jlist_append (js js' : List J) : jlist (js ++ js') = js.foldr (fun h t => .obj [("head", h), ("tail", t)]) (jlist js') := by simp [jlist]
+  exact ⟨ofItems vs, by simp [Model.rt], list_of hd hk hc b⟩
 theorem rt_reverse (hW : W.ok = true) {d n k u} (hd : W.data t = some d) (hk : d.kind = .list) (hc : d.ctors = [n, (k, [("head", u), ("tail", t)])])
     {ws vs} (h : SameL W [t, t] ws vs) (ho : gop .listRevAppend ws = some w) : ∃ v, Model.rt "ReverseOnto" vs = some v ∧ Same W t w v := by
   obtain ⟨_, _, _, _, rfl, rfl, h1, h⟩ := one_args h
@@ -198,7 +149,8 @@ theorem rt_reverse (hW : W.ok = true) {d n k u} (hd : W.data t = some d) (hk : d
   obtain ⟨js', vs', a', rfl, b'⟩ := list_each hW hd hk hc h2
   simp only [gop, a, a', Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at ho; subst ho
   refine ⟨ofItems vs.reverse (ofItems vs'), by simp [Model.rt, items_of], ?_⟩
-  rw [jlist_append]; exact list_of hd hk hc b.reverse (list_of hd hk hc b' (.nil hd hk))
+  rw [show ofItems vs.reverse (ofItems vs') = ofItems (vs.reverse ++ vs') from List.foldr_append.symm]
+  exact list_of hd hk hc (b.reverse.append b')
 theorem rt_reverse1 (hW : W.ok = true) {d n k u} (hd : W.data t = some d) (hk : d.kind = .list) (hc : d.ctors = [n, (k, [("head", u), ("tail", t)])])
     {j vs} (h : SameL W [t] [j] vs) (ho : gop .listRevAppend [j, .null] = some w) : ∃ v, Model.rt "Reverse" vs = some v ∧ Same W t w v := by
   obtain ⟨_, _, _, _, e, rfl, h1, h⟩ := one_args h
@@ -206,7 +158,7 @@ theorem rt_reverse1 (hW : W.ok = true) {d n k u} (hd : W.data t = some d) (hk : 
   cases e
   obtain ⟨js, vs, a, rfl, b⟩ := list_each hW hd hk hc h1
   simp only [gop, a, J.list?, Option.bind_eq_bind, Option.bind_some, Option.some.injEq, List.append_nil] at ho; subst ho
-  exact ⟨_, rt_one (by rw [items_of]; rfl) (.inr ⟨rfl, rfl⟩), list_of hd hk hc b.reverse (.nil hd hk)⟩
+  exact ⟨_, rt_one (by rw [items_of]; rfl) (.inr ⟨rfl, rfl⟩), list_of hd hk hc b.reverse⟩
 theorem rt_reverseChars (hW : W.ok = true) (ht : Chars W t) {ws vs} (h : SameL W [t, t] ws vs) (ho : gop .listRevAppend ws = some w) :
     ∃ v, Model.rt "ReverseCharsOnto" vs = some v ∧ Same W t w v := by
   obtain ⟨_, _, _, _, rfl, rfl, h1, h⟩ := one_args h
@@ -244,7 +196,7 @@ theorem rt_slice {u} {ws vs} (h : SameL W [.arr u, .nat, .nat] ws vs) (ho : gop 
   obtain ⟨i, rfl, rfl⟩ := same_nat h2
   obtain ⟨k, rfl, rfl⟩ := same_nat h3
   simp only [gop, Option.some.injEq, (natOf_spec _).2] at ho; subst ho
-  exact ⟨_, by simp only [Model.rt, ite_true], .arr ((b.drop _).take _)⟩
+  exact ⟨.arr _, by simp only [Model.rt, ite_true], .arr ((b.drop _).take _)⟩
 theorem rt_push {u} {ws vs} (h : SameL W [.arr u, u] ws vs) (ho : gop .arrPush ws = some w) : ∃ v, Model.rt "Push" vs = some v ∧ Same W (.arr u) w v := by
   obtain ⟨_, _, _, _, rfl, rfl, h1, h⟩ := one_args h
   obtain ⟨_, _, v, _, rfl, rfl, h2, h⟩ := one_args h
