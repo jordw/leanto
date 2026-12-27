@@ -120,8 +120,16 @@ jobs:
           if docker pull -q "$image"; then docker tag "$image" "$LEANTO_DEV_IMAGE"
           else docker build -t "$LEANTO_DEV_IMAGE" docker; fi
           docker logout ghcr.io
+      # (a machine out of memory stops the suite, or is lost, without a word)
+      - name: Record the memory in use
+        run: |
+          nproc; free -m
+          nohup bash tests/workflows/memory.sh > "$RUNNER_TEMP/memory.log" 2>&1 &
       - run: bin/test --verify
         timeout-minutes: 45
+      - name: The most memory in use, and the last
+        if: always()
+        run: sort -k2 -n "$RUNNER_TEMP/memory.log" | tail -n 3; tail -n 3 "$RUNNER_TEMP/memory.log"
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
