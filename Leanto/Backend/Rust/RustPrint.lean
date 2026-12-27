@@ -789,7 +789,7 @@ partial def rustType (t : Expr) (mirrors : List Name := []) : MetaM String := do
     let nm := if mirrors.contains c then withCore (typeName c.getString!) else typeName c.getString!
     if args.isEmpty then return nm else of nm args
   | none =>
-    if t.isFVar then return TypeScript.tyVar (← t.fvarId!.getUserName)
+    if let .fvar x := t then return ← TypeParams.name false x
     throwError "no Rust type for{indentExpr t}"
 
 /-- The types that a value of type `t` has values of without a pointer between: a type of Rust's has a size, so one that is found in a
@@ -858,7 +858,7 @@ partial def rustHostType (t : Expr) (mirrors : List Name) : MetaM String := do
     if targs.isEmpty then return nm
     return s!"{nm}<{", ".intercalate (← targs.mapM fun a => rustHostType a mirrors)}>"
   | none =>
-    if t.isFVar then return TypeScript.tyVar (← t.fvarId!.getUserName)
+    if let .fvar x := t then return ← TypeParams.name false x
     return ← rustType t mirrors
 
 /-! ## What freeing has to know of the types -/
@@ -948,8 +948,7 @@ def freeing (st : St) (mirrors : List Name) : MetaM (List (List String) × List 
 def declType (st : St) (c : Name) (mirrors : List Name := []) : MetaM (List String) := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
-  let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => do
-    (← xs.toList.filterM fun x => return (← inferType x).isSort).mapM fun x => return TypeScript.tyVar (← x.fvarId!.getUserName)
+  let params ← TypeParams.params false c iv
   let n0 := variantName c.getString! ++ (if mirrors.contains c then "Core" else "")
   let n := if reservedTypes.contains n0 then n0 ++ "_" else n0
   let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"

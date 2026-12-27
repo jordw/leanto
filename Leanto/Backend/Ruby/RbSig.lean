@@ -16,12 +16,18 @@ open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core
 open Leanto.Backend.Go (cap)
 
 /-- The name of a type parameter, which in RBS starts with a capital. -/
-def sigVar (n : Name) : String := cap (TypeScript.tyVar n)
+def sigName (n : String) : String := if n.startsWith "_" then "T" ++ n else cap n
+def sigVar (x : FVarId) (held : Bool := false) : MetaM String := return sigName (← TypeParams.name false x held)
 
 /-- `t?`, with brackets where it needs them. -/
 def sigOpt (t : String) : String := if t.any (fun c => c == ' ' || c == '|') && !t.startsWith "(" then s!"({t})?" else t ++ "?"
 
 def rtName (n : String) : String := s!"::Leanto::Rt::{n}"
+
+/-- What an option of `t` holds; `ty` prints a type. -/
+def heldBy (ty : Expr → MetaM String) (null : Expr → MetaM Bool) (t : Expr) : MetaM String := do
+  if let .fvar x ← whnfR (noId t) then return ← sigVar x (held := true)
+  TypeParams.content false ty (s!"{rtName "Some"}[{·}]") t null
 
 /-- The RBS type of values of the Lean type `t`. `ns`: the Ruby module that the user's types are in, as `::A::B`. -/
 partial def sigType (st : St) (ns : String) (t : Expr) (mirrors : List Name := []) : MetaM String := do
@@ -38,18 +44,18 @@ partial def sigType (st : St) (ns : String) (t : Expr) (mirrors : List Name := [
   | some ``List => return s!"{rtName "Cons"}[{← sub args[0]!}]?"
   | some ``Array => return s!"::Array[{← sub args[0]!}]"
   | some ``Option =>
-    if ← nullable args[0]! then return s!"{rtName "Some"}[{← sub args[0]!}]?" else return sigOpt (← sub args[0]!)
+    if ← nullable args[0]! then return s!"{rtName "Some"}[{← sub args[0]!}]?" else return sigOpt (← heldBy sub nullable args[0]!)
   | some ``Prod => return s!"[{← sub args[0]!}, {← sub args[1]!}]"
   | some ``Map => return s!"{rtName "Node"}[{← sub args[0]!}, {← sub args[1]!}]?"
   | some ``Set => return s!"{rtName "Set"}[{← sub args[0]!}]"
   | some c =>
-    let targs ← typeArgs t
+    let targs ← TypeParams.args false sub (s!"{rtName "Some"}[{·}]") t
     let enum := match st.types.find? (·.lean.isAppOf c) with | some ti => (TypeScript.shapeOf ti matches .enum) | none => false
     let n := if enum then ns ++ "::" ++ snake c.getString! else ns ++ "::" ++ typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
     if targs.isEmpty then return n
-    return s!"{n}[{", ".intercalate (← targs.mapM sub)}]"
+    return s!"{n}[{", ".intercalate targs}]"
   | none =>
-    if t.isFVar then return sigVar (← t.fvarId!.getUserName)
+    if let .fvar x := t then return ← sigVar x
     throwError "no RBS type for{indentExpr t}"
 
 /-- The host (boundary) RBS type: lists are arrays, options are plain
@@ -70,17 +76,17 @@ partial def sigHostType (st : St) (ns : String) (t : Expr) (mirrors : List Name)
   | some ``Option =>
     -- an option of an option or a map is a `Some` box, as in the core; a list is an array here
     let a ← whnf args[0]!
-    if a.isAppOf ``Option || a.isAppOf ``Map then return s!"{rtName "Some"}[{← sub args[0]!}]?" else return sigOpt (← sub args[0]!)
+    if a.isAppOf ``Option || a.isAppOf ``Map then return s!"{rtName "Some"}[{← sub args[0]!}]?" else return sigOpt (← heldBy sub TypeParams.hostNull args[0]!)
   | some ``Prod => return s!"[{← sub args[0]!}, {← sub args[1]!}]"
   | some ``Map | some ``Set => sigType st ns t mirrors
   | some c =>
-    let targs ← typeArgs t
+    let targs ← TypeParams.args false sub (s!"{rtName "Some"}[{·}]") t TypeParams.hostNull
     let enum := match st.types.find? (·.lean.isAppOf c) with | some ti => (TypeScript.shapeOf ti matches .enum) | none => false
     let n := if enum then ns ++ "::" ++ snake c.getString! else ns ++ "::" ++ typeName c.getString!
     if targs.isEmpty then return n
-    return s!"{n}[{", ".intercalate (← targs.mapM sub)}]"
+    return s!"{n}[{", ".intercalate targs}]"
   | none =>
-    if t.isFVar then return sigVar (← t.fvarId!.getUserName)
+    if let .fvar x := t then return ← sigVar x
     throwError "no RBS host type for{indentExpr t}"
 
 /-- The type parameters that the expressions mention, each once. -/
@@ -89,7 +95,7 @@ def sigParams (es : List Expr) : MetaM (List String) := do
   for e in es do
     for v in (collectFVars {} (noId (← instantiateMVars e))).fvarIds do
       if (← whnf (← inferType (.fvar v))).isSort then
-        let n := sigVar (← v.getUserName)
+        let n ← sigVar v
         unless out.contains n do out := out ++ [n]
   return out
 
@@ -103,8 +109,7 @@ def brackets (ps : List String) : String := if ps.isEmpty then "" else s!"[{", "
 def sigDecl (st : St) (ns : String) (c : Name) (mirrors : List Name := []) (host : Bool := false) : MetaM (List String) := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
-  let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => do
-    (← xs.toList.filterM fun x => return (← inferType x).isSort).mapM fun x => return sigVar (← x.fvarId!.getUserName)
+  let params := (← TypeParams.params false c iv).map sigName
   let ps := brackets params
   let n := typeName c.getString! ++ (if host then "" else if mirrors.contains c then "Core" else "")
   let me := ns ++ "::" ++ n ++ ps

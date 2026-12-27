@@ -3,6 +3,7 @@ import Leanto.Backend.TypeScript.TSStmts
 import Leanto.Backend.TypeScript.Checks
 import Leanto.Backend.TypeScript.Model
 import Leanto.Frontend.TwinRun
+import Leanto.Backend.TypeParams
 import Leanto.Verification.ToJSProof
 import Leanto.Verification.JSOps
 /-!
@@ -24,11 +25,8 @@ def funcText (head : String) (f : Fun) : Except String String := do
 
 /-! ## Types -/
 
-/-- The name of a type parameter; a Greek letter gets its Latin one. -/
-def tyVar (n : Name) : String :=
-  let s := n.eraseMacroScopes.toString
-  (([("α", "A"), ("β", "B"), ("γ", "C"), ("δ", "D"), ("ε", "E"), ("ι", "I"), ("κ", "K"), ("π", "P"), ("ρ", "R"), ("σ", "S"), ("τ", "T")] :
-    List (String × String)).lookup s).getD (clean n)
+/-- What a box holds, as `rt.Boxed` has it. -/
+def boxOf (t : String) : String := "{ readonly val: " ++ t ++ " }"
 
 def reservedTypeNames : List String :=
   ["Array", "BigInt", "Boolean", "Date", "Error", "Function", "JSON", "Map", "Math", "Number", "Object",
@@ -56,17 +54,17 @@ partial def tsType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   | some ``List => return s!"rt.List<{← tsType args[0]! mirrors}>"
   | some ``Array => return s!"readonly {paren (← tsType args[0]! mirrors)}[]"
   | some ``Option =>
-    if ← nullable args[0]! then return s!"rt.Boxed<{← tsType args[0]! mirrors}>" else return s!"{← tsType args[0]! mirrors} | null"
+    if ← nullable args[0]! then return s!"rt.Boxed<{← tsType args[0]! mirrors}>" else return s!"{← TypeParams.content true (tsType · mirrors) boxOf args[0]!} | null"
   | some ``Prod => return s!"readonly [{← tsType args[0]! mirrors}, {← tsType args[1]! mirrors}]"
   | some ``Map => return s!"rt.Map<{← tsType args[0]! mirrors}, {← tsType args[1]! mirrors}>"
   | some ``Set => return s!"rt.Set<{← tsType args[0]! mirrors}>"
   | some c =>
-    let args ← typeArgs t
+    let args ← TypeParams.args true (tsType · mirrors) boxOf t
     let nm := dataTypeName c ++ (if mirrors.contains c then "Core" else "")
     if args.isEmpty then return nm
-    return s!"{nm}<{", ".intercalate (← args.mapM fun a => tsType a mirrors)}>"
+    return s!"{nm}<{", ".intercalate args}>"
   | none =>
-    if t.isFVar then return tyVar (← t.fvarId!.getUserName)
+    if let .fvar x := t then return ← TypeParams.name true x
     throwError "no TypeScript type for{indentExpr t}"
 
 /-- The host (boundary) spelling of a type: lists are arrays, mirrored
@@ -91,16 +89,16 @@ partial def tsHostType (t : Expr) (mirrors : List Name) : MetaM String := do
     -- here) is a box, as in the core: `some none` is not `none`
     let t' := (← whnf args[0]!)
     if t'.isAppOf ``Option || t'.isAppOf ``Map then return s!"rt.Boxed<{← tsHostType args[0]! mirrors}>"
-    else return s!"{← tsHostType args[0]! mirrors} | null"
+    else return s!"{← TypeParams.content true (tsHostType · mirrors) boxOf args[0]! TypeParams.hostNull} | null"
   | some ``Prod => return s!"readonly [{← tsHostType args[0]! mirrors}, {← tsHostType args[1]! mirrors}]"
   | some ``Map | some ``Set => tsType t mirrors
   | some c =>
-    let targs ← typeArgs t
+    let targs ← TypeParams.args true (tsHostType · mirrors) boxOf t TypeParams.hostNull
     let nm := dataTypeName c
     if targs.isEmpty then return nm
-    return s!"{nm}<{", ".intercalate (← targs.mapM fun a => tsHostType a mirrors)}>"
+    return s!"{nm}<{", ".intercalate targs}>"
   | none =>
-    if t.isFVar then return tyVar (← t.fvarId!.getUserName)
+    if let .fvar x := t then return ← TypeParams.name true x
     return ← tsType t mirrors
 
 /-- The types of users' own that `t` mentions, after those they mention. -/
@@ -150,8 +148,7 @@ def shapeOf (t : TyInfo) : Shape :=
 def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := false) : MetaM String := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return ""
-  let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => do
-    (← xs.toList.filterM fun x => return (← inferType x).isSort).mapM fun x => return tyVar (← x.fvarId!.getUserName)
+  let params ← TypeParams.params true c iv
   let cnm := dataTypeName c ++ (if !host && mirrors.contains c then "Core" else "")
   let n := if params.isEmpty then cnm else s!"{cnm}<{", ".intercalate params}>"
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do

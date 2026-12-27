@@ -88,7 +88,7 @@ and whether it is past what comes before any language. -/
 def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : String → List (Name × List String) := fun _ => [])
     (twinOf : List (Name × Name) := []) (twinTypes : List (Name × Name) := [])
     (noTwin : List (Name × String) := [])
-    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String × List Name))) := none) (prove := true) (stage : Option (IO.Ref (Option (Target × Bool))) := none) (kept : Option (IO.Ref Kept) := none) :
+    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String × List Name × TypeParams.Ways))) := none) (prove := true) (stage : Option (IO.Ref (Option (Target × Bool))) := none) (kept : Option (IO.Ref Kept) := none) :
     MetaM (List (Nat × List (String × String) × List (String × String × List String))) := do
   let pubRoots := roots
   let roots := roots ++ twinOf.map (·.2)
@@ -157,7 +157,11 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     let contract := notes t.code
     let said := deep.map (fun (r, ls) => (r, ls ++ (match contract.lookup r with | some c => "" :: c | none => []))) ++
       contract.filter fun (r, _) => (deep.lookup r).isNone
-    let st := { st with notes := said, coreTypes := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2)).getD []).eraseDups.filter st.omitTypes.contains }
+    let st := { st with notes := said, coreTypes := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2.1)).getD []).eraseDups.filter st.omitTypes.contains }
+    -- (Go and Rust hold an option of an option as they do any other)
+    let theirs := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2.2)).getD []).eraseDups
+    let ways ← if ["go", "rs"].contains t.code then pure [] else TypeParams.waysOf (st.types.toList.map (·.lean)) twinTypes theirs st.omitTypes
+    TypeParams.use ways
     let t2 ← IO.monoMsNow
     if let f :: _ := TypeScript.untwinned st (TypeScript.converted st pubRoots) then
       if let some (_, why) := noTwin.find? fun (r, _) => st.plain.find? r == some f then
@@ -187,7 +191,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
       let (ns, used) ← t.names o m st pubRoots (pub.map (·.2.1))
       let ns := ns.filter fun (f, _) => !st.omitFns.contains f
       r.modify ((t.code, ns.filterMap fun (f, n) => (st.plain.toList.find? (·.2 == f)).map fun (l, _) => (l, n),
-        ns.filterMap (fun (f, n) => (st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)), used, TypeScript.coreTypes st pubRoots) :: ·)
+        ns.filterMap (fun (f, n) => (st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)), used, TypeScript.coreTypes st pubRoots, ways) :: ·)
     if !prove then
       out := out ++ [(st.fns.size, files, pub)]
       continue

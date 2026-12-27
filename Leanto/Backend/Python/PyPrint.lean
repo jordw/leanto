@@ -166,6 +166,9 @@ partial def stmts : List S → List String
 
 /-! ## Modules -/
 
+/-- What a box holds. -/
+def boxOf (t : String) : String := s!"rt.Some[{t}]"
+
 partial def pyType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   let t ← whnfR (noId t)
   if t.isForall then
@@ -178,24 +181,23 @@ partial def pyType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   | some ``Bool => return "bool"
   | some ``List => return s!"rt.List[{← pyType args[0]! mirrors}]"
   | some ``Array => return s!"tuple[{← pyType args[0]! mirrors}, ...]"
-  | some ``Option => if ← nullable args[0]! then return s!"rt.Some[{← pyType args[0]! mirrors}] | None" else return s!"{← pyType args[0]! mirrors} | None"
+  | some ``Option => if ← nullable args[0]! then return s!"rt.Some[{← pyType args[0]! mirrors}] | None" else return s!"{← TypeParams.content true (pyType · mirrors) boxOf args[0]!} | None"
   | some ``Prod => return s!"tuple[{← pyType args[0]! mirrors}, {← pyType args[1]! mirrors}]"
   | some ``Map => return s!"rt.Map[{← pyType args[0]! mirrors}, {← pyType args[1]! mirrors}]"
   | some ``Set => return s!"rt.Set[{← pyType args[0]! mirrors}]"
   | some c =>
-    let args ← typeArgs t
+    let args ← TypeParams.args true (pyType · mirrors) boxOf t
     let nm := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
     if args.isEmpty then return nm
-    return s!"{nm}[{", ".intercalate (← args.mapM fun a => pyType a mirrors)}]"
+    return s!"{nm}[{", ".intercalate args}]"
   | none =>
-    if t.isFVar then return TypeScript.tyVar (← t.fvarId!.getUserName)
+    if let .fvar x := t then return ← TypeParams.name true x
     throwError "no Python type for{indentExpr t}"
 
 def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
   let e ← whnfR (noId t.lean)
-  let args ← typeArgs e
-  let args ← if e.isAppOf ``Map || e.isAppOf ``Set then pure e.getAppArgs.toList else pure args
-  let targs ← if e.isAppOf ``Map then args.take 2 |>.mapM fun a => pyType a mirrors else if e.isAppOf ``Set then args.take 1 |>.mapM fun a => pyType a mirrors else args.mapM fun a => pyType a mirrors
+  let targs ← if e.isAppOf ``Map || e.isAppOf ``Set then (e.getAppArgs.toList.take (if e.isAppOf ``Map then 2 else 1)).mapM (pyType · mirrors)
+    else TypeParams.args true (pyType · mirrors) boxOf e
   let (base, kind) : String × Kind := match e.getAppFn.constName? with
     | some ``List => ("", .list) | some ``Map => ("rt.Node", .map) | some ``Set => ("rt.Set", .set)
     | some ``Option => ("rt.Some", .opt) | some ``Prod => ("", .pair)
@@ -257,8 +259,7 @@ def refuse (place x : String) (c : Text × String) : List String :=
 def declType (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (mirrors : List Name := []) : MetaM (List String × List String) := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return ([], [])
-  let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => do
-    (← xs.toList.filterM fun x => return (← inferType x).isSort).mapM fun x => return TypeScript.tyVar (← x.fvarId!.getUserName)
+  let params ← TypeParams.params true c iv
   let n := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
   let ps := if params.isEmpty then "" else s!"[{", ".intercalate params}]"
   -- a type with parameters is written once: a field is checked if every use of the type asks the same
@@ -305,15 +306,15 @@ partial def pyHostType (t : Expr) (mirrors : List Name) : MetaM String := do
   | some ``Bool => return "bool"
   | some ``List => return s!"tuple[{← pyHostType args[0]! mirrors}, ...]"
   | some ``Array => return s!"tuple[{← pyHostType args[0]! mirrors}, ...]"
-  | some ``Option => return s!"{← pyHostType args[0]! mirrors} | None"
+  | some ``Option => return s!"{← TypeParams.content true (pyHostType · mirrors) (fun t => t) args[0]!} | None"
   | some ``Prod => return s!"tuple[{← pyHostType args[0]! mirrors}, {← pyHostType args[1]! mirrors}]"
   | some ``Map | some ``Set => pyType t mirrors
   | some c =>
-    let targs ← typeArgs t
+    let targs ← TypeParams.args true (pyHostType · mirrors) boxOf t TypeParams.hostNull
     if targs.isEmpty || (mirrors.contains c && c != ``Except) then return typeName c.getString!
-    return s!"{typeName c.getString!}[{", ".intercalate (← targs.mapM fun a => pyHostType a mirrors)}]"
+    return s!"{typeName c.getString!}[{", ".intercalate targs}]"
   | none =>
-    if t.isFVar then return TypeScript.tyVar (← t.fvarId!.getUserName)
+    if let .fvar x := t then return ← TypeParams.name true x
     return ← pyType t mirrors
 
 /-- The module's text, and each exported function's public name with how each parameter is passed. `look` sees each function's

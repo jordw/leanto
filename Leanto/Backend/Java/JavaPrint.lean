@@ -283,6 +283,9 @@ structure Names where
   outer : String
   hidden : List String
 
+/-- What a box holds. -/
+def boxOf (t : String) : String := s!"Rt.Some<{t}>"
+
 partial def javaType (m : Names) (box : Bool) (t : Expr) (mirrors : List Name := []) : MetaM String := do
   let t ← whnfR (noId t)
   if t.isForall then
@@ -303,17 +306,17 @@ partial def javaType (m : Names) (box : Bool) (t : Expr) (mirrors : List Name :=
   | some ``Bool => return if box then "Boolean" else "boolean"
   | some ``List => of "Rt.List" #[args[0]!]
   | some ``Array => of "Rt.Array" #[args[0]!]
-  | some ``Option => if ← nullable args[0]! then of "Rt.Some" #[args[0]!] else javaType m true args[0]! mirrors
+  | some ``Option => if ← nullable args[0]! then of "Rt.Some" #[args[0]!] else TypeParams.content false (javaType m true · mirrors) boxOf args[0]!
   | some ``Prod => of "Rt.Pair" #[args[0]!, args[1]!]
   | some ``Map => of "Rt.Map" #[args[0]!, args[1]!]
   | some ``Set => of "Rt.Set" #[args[0]!]
   | some c =>
     let nb := typeName c.getString!
     let n := (if m.hidden.contains nb then s!"{m.outer}.{nb}" else nb) ++ (if mirrors.contains c then "Core" else "")
-    let args ← typeArgs t
-    if args.isEmpty then return n else of n args.toArray
+    let args ← TypeParams.args false (javaType m true · mirrors) boxOf t
+    if args.isEmpty then return n else return s!"{n}<{", ".intercalate args}>"
   | none =>
-    if t.isFVar then return TypeScript.tyVar (← t.fvarId!.getUserName)
+    if let .fvar x := t then return ← TypeParams.name false x
     throwError "no Java type for{indentExpr t}"
 
 def dataOf (m : Names) (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
@@ -399,23 +402,22 @@ partial def javaHostType (m : Names) (box : Bool) (mirrors : List Name) (t : Exp
   | some ``Bool => return if box then "Boolean" else "boolean"
   | some ``List => of "List" #[args[0]!]
   | some ``Array => of "List" #[args[0]!]
-  | some ``Option => javaHostType m true mirrors args[0]!
+  | some ``Option => TypeParams.content false (javaHostType m true mirrors) (fun t => t) args[0]!
   | some ``Prod => of "Rt.Pair" #[args[0]!, args[1]!]
   | some ``Map | some ``Set => javaType m box t mirrors
   | some c =>
     let n := typeName c.getString!
-    let targs ← typeArgs t
-    if targs.isEmpty then return n else of n targs.toArray
+    let targs ← TypeParams.args false (javaHostType m true mirrors) boxOf t TypeParams.hostNull
+    if targs.isEmpty then return n else return s!"{n}<{", ".intercalate targs}>"
   | none =>
-    if t.isFVar then return TypeScript.tyVar (← t.fvarId!.getUserName)
+    if let .fvar x := t then return ← TypeParams.name false x
     return ← javaType m box t mirrors
 
 /-- The Java declaration of a user's type. -/
 def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (mirrors : List Name := []) : MetaM (List String) := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
-  let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => do
-    (← xs.toList.filterM fun x => return (← inferType x).isSort).mapM fun x => return TypeScript.tyVar (← x.fvarId!.getUserName)
+  let params ← TypeParams.params false c iv
   let n := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
   let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"
   -- a type with parameters is written once: a field is checked if every use of the type asks the same
