@@ -32,6 +32,10 @@ public class Main {
     System.out.println(RecursiveTwoTypes.sumWood(new Wood<>("oak", node(ints, n(6), ints), nats(n(1)))));
     System.out.println(RecursiveTwoTypes.joinWood(new Wood<>("oak", node(texts, "s", texts), nats(n(1)))));
     System.out.println(RecursiveTwoTypes.ring(new Wood<>("oak", ints, nats(n(8), n(9))), n(1)));
+    var last = new Page.Last<BigInteger>();
+    System.out.println(RecursiveTwoTypes.moreNumber(new Page.Sheet<>(last, n(1), nats(n(5), n(6)), nats(n(7), n(8))), n(1)) + " "
+      + RecursiveTwoTypes.moreText(new Page.Sheet<>(new Page.Last<String>(), "k", Rt.Array.copyOf(List.of("a", "b")), nats()), n(1)));
+    System.out.println(RecursiveTwoTypes.rootRing(node(new Tree.Leaf<>(), new Wood<>("oak", ints, nats(n(8), n(9))), new Tree.Leaf<>()), n(1)));
     System.out.println(RecursiveTwoTypes.rootNumber(rose(n(1), List.of(rose(n(2), List.of())))) + " " + RecursiveTwoTypes.rootText(rose("r", List.of(rose("s", List.of())))));
     var here = new PathCore.Here<BigInteger>();
     var hereText = new PathCore.Here<String>();
@@ -43,6 +47,7 @@ public class Main {
       refused("sumTree " + bad, () -> RecursiveTwoTypes.sumTree(tree));
       refused("rootNumber " + bad, () -> RecursiveTwoTypes.rootNumber(rose(bad, List.of())));
       refused("firstNumber " + bad, () -> RecursiveTwoTypes.firstNumber(new PathCore.Step<>(bad, here)));
+      refused("moreNumber " + bad, () -> RecursiveTwoTypes.moreNumber(new Page.Sheet<>(last, bad, nats(), nats()), n(0)));
       refused("sumAll " + bad, () -> RecursiveTwoTypes.sumAll(Rt.Array.copyOf(Arrays.asList(ints, tree))));
       refused("sumWood " + bad, () -> RecursiveTwoTypes.sumWood(new Wood<>("oak", tree, nats())));
     }

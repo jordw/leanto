@@ -832,9 +832,9 @@ through is proved; that every wrong one is refused is tested. Not looked at: the
 order and the sizes in a `Map` or `Set` that you built yourself, instead of getting
 it from a generated function, the elements of Go's `rt.Chars`, and a Go function that is nil.
 In Python, Ruby and Java also not looked at: of a type of yours that is made of itself and has a type
-parameter used at two types (a `Tree Nat` and a `Tree String`), the keys below the first. A function checks
-the key of the tree that it is given, or that is a field of what it is given; a tree with keys of both
-types is let through.
+parameter used at two types (a `Tree Nat` and a `Tree String`), most of what the parameter stands for. A
+function checks the key of the tree that it is given, or that is itself a field of what it is given. It does not
+check the keys below, an array of them in the tree, or the key of a tree in an option or of another model's type.
 
 A check goes through the whole argument, except for what is known to be right:
 

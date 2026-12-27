@@ -22,7 +22,7 @@ dev_build tests.fixtures.small.Fixtures.RecursiveTwoTypes tests.fixtures.small.F
 # Negative then Pricing then Negative again into one directory (a
 # module's gen keeps the other's files); every other fixture into its own,
 # side by side (bin/slot bounds how many gens run at once)
-solo="ForRecursion OptionLists GenericFields OddNames Builtins Trial Lists NatRecursion TypeArguments Foldr Unions LocalFns NestedOption OptionalFields SetAndList HostTwins HigherOrder Callbacks CallbacksOrder CallbacksDead CallbacksRepr LongLines RecursiveTypes RecursiveShapes RecursiveShapesReport NestedTypes NestedShapes ForLoops ListMaking CountsUp DeepFree CheckedFields SameFields BranchingLoops OptionalParameter"
+solo="RecursiveTwoTypes ForRecursion OptionLists GenericFields OddNames Builtins Trial Lists NatRecursion TypeArguments Foldr Unions LocalFns NestedOption OptionalFields SetAndList HostTwins HigherOrder Callbacks CallbacksOrder CallbacksDead CallbacksRepr LongLines RecursiveTypes RecursiveShapes RecursiveShapesReport NestedTypes NestedShapes ForLoops ListMaking CountsUp DeepFree CheckedFields SameFields BranchingLoops OptionalParameter"
 pids=""
 ( for m in Negative Pricing Negative; do gen tests.fixtures.small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
 gen tests.fixtures.small.Fixtures.Names $(to names_) & pids="$pids $!"

@@ -11,6 +11,8 @@ structure Wood (α : Type) where
   rings : Array Nat
 /-- One with more of it in an array. -/
 inductive Rose (α : Type) | mk (key : α) (more : Array (Rose α))
+/-- One that has arrays of what its parameter is too: no function goes through them, which each would do again. -/
+inductive Page (α : Type) | last | sheet (left : Page α) (key : α) (more : Array α) (sizes : Array Nat)
 /-- One that is used with a list too, so that the host has an array in its place. -/
 inductive Path (α : Type) | here | step (key : α) (rest : Path α)
 
@@ -27,6 +29,10 @@ inductive Path (α : Type) | here | step (key : α) (rest : Path α)
 /-- One ring, of any number of them: the array was checked where the value was made. -/
 @[leanto] def ring (w : Wood Nat) (i : Nat) : Nat := w.rings[i]?.getD 0
 @[leanto] def lastRing (w : Wood String) (i : Nat) : Nat := w.rings[i]?.getD 0
+@[leanto] def moreNumber (p : Page Nat) (i : Nat) : Nat := match p with | .last => 0 | .sheet _ _ m s => m[i]?.getD 0 + s[i]?.getD 0
+@[leanto] def moreText (p : Page String) (i : Nat) : String := match p with | .last => "" | .sheet _ k m _ => k ++ m[i]?.getD ""
+/-- A tree of what has arrays in it. -/
+@[leanto] def rootRing : Tree (Wood Nat) → Nat → Nat | .leaf, _ => 0 | .node _ w _, i => w.rings[i]?.getD 0
 @[leanto] def rootNumber : Rose Nat → Nat | .mk k _ => k
 @[leanto] def rootText : Rose String → String | .mk k _ => k
 @[leanto] def firstNumber : Path Nat → Nat | .here => 0 | .step k _ => k

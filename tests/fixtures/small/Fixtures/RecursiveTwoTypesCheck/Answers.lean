@@ -9,5 +9,7 @@ def main : IO Unit := do
   IO.println s!"{sumWood ⟨"oak", .node .leaf 6 .leaf, #[1]⟩}"
   IO.println s!"{joinWood ⟨"oak", .node .leaf "s" .leaf, #[1]⟩}"
   IO.println s!"{ring ⟨"oak", .leaf, #[8, 9]⟩ 1}"
+  IO.println s!"{moreNumber (.sheet .last 1 #[5, 6] #[7, 8]) 1} {moreText (.sheet .last "k" #["a", "b"] #[]) 1}"
+  IO.println s!"{rootRing (.node .leaf ⟨"oak", .leaf, #[8, 9]⟩ .leaf) 1}"
   IO.println s!"{rootNumber (.mk 1 #[.mk 2 #[]])} {rootText (.mk "r" #[.mk "s" #[]])}"
   IO.println s!"{firstNumber (.step 3 .here)} {firstText (.step "t" .here)} {firstLength (.step [1, 2] .here)}"

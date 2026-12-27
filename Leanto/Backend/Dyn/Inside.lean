@@ -30,6 +30,15 @@ partial def holds? (data : List (String × Data)) (t : Ty) : Bool := match t wit
     | none => false
   | _ => false
 
+/-- Whether a function that is given a value of type `t` goes through an array or a list in it. -/
+partial def goesThrough (data : List (String × Data)) (t : Ty) : Bool := match t with
+  | .arr _ => true
+  | .data l => match data.lookup l with
+    | some d => d.kind == .list || (d.shape == .opt || d.shape == .pair || !d.inside.isEmpty) &&
+        d.ctors.any fun (_, fs) => fs.any fun (f, t) => (d.kind != .user || d.inside.contains f) && goesThrough data t
+    | none => false
+  | _ => false
+
 /-- The types whose values a value of type `t` can have in it. -/
 partial def reached (data : List (String × Data)) (seen : List String) (t : Ty) : List String := match t with
   | .arr t => reached data seen t
@@ -80,9 +89,10 @@ def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String ×
   let step (data : List (String × Data)) : List (String × Data) := types.map fun (c, params, l, d) => (l, { d with inside := inside data c params l d })
   let data := (List.range (data.length + 1)).foldl (fun data _ => step data) data
   -- Of a type made of itself, a function looks at what the type's uses don't agree on, in the value that it is given or that is a field of
-  -- one, and not in those it is made of. The constructors don't go by this: a field of such a type is checked for being one.
+  -- one, and not in those it is made of; and not at an array, which a function would go through each time. The constructors don't go by this:
+  -- a field of such a type is checked for being one.
   let own (c : Name) (params : Bool) (l : String) (d : Data) : List String :=
-    if params && d.kind == .user && recursive l d then fields d fun k i t => differ c k i t && !again l t else []
+    if params && d.kind == .user && recursive l d then fields d fun k i t => differ c k i t && !again l t && !goesThrough data t else []
   let owns (t : Ty) : Bool := match t with | .data l => types.any fun (c, params, l', d) => l' == l && !(own c params l d).isEmpty | _ => false
   let given := (types.zip data).map fun ((c, params, _, _), (l, d)) =>
     (l, { d with made := d.inside, inside := (d.inside ++ if recursive l d then own c params l d else

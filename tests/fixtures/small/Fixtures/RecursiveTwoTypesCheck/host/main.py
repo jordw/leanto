@@ -24,6 +24,9 @@ print(two.sum_all((Node(leaf, 4, leaf), leaf, Node(leaf, 5, leaf))))
 print(two.sum_wood(Wood("oak", Node(leaf, 6, leaf), (1,))))
 print(two.join_wood(Wood("oak", Node(leaf, "s", leaf), (1,))))
 print(two.ring(Wood("oak", leaf, (8, 9)), 1))
+last: Any = two.PageLast()
+print(two.more_number(two.PageSheet(last, 1, (5, 6), (7, 8)), 1), two.more_text(two.PageSheet(last, "k", ("a", "b"), ()), 1))
+print(two.root_ring(Node(leaf, Wood("oak", leaf, (8, 9)), leaf), 1))
 print(two.root_number(Rose(1, (Rose(2, ()),))), two.root_text(Rose("r", (Rose("s", ()),))))
 print(two.first_number(StepCore(3, here)), two.first_text(StepCore("t", here)), two.first_length(Step((1, 2), Here())))
 
@@ -32,6 +35,7 @@ for bad in ("x", None, -1, 1.5, True):
     refused(f"sum_tree {bad!r}", lambda tree=tree: two.sum_tree(tree))
     refused(f"root_number {bad!r}", lambda bad=bad: two.root_number(Rose(bad, ())))
     refused(f"first_number {bad!r}", lambda bad=bad: two.first_number(StepCore(bad, here)))
+    refused(f"more_number {bad!r}", lambda bad=bad: two.more_number(two.PageSheet(last, bad, (), ()), 0))
     refused(f"sum_all {bad!r}", lambda tree=tree: two.sum_all((leaf, tree)))
     refused(f"sum_wood {bad!r}", lambda tree=tree: two.sum_wood(Wood("oak", tree, ())))
 for bad in (3, None, "\ud800"):
@@ -56,5 +60,10 @@ for child in ("junk", None, Fake(), Rose(1, ())):
 refused("Wood, rings", lambda: Wood("oak", leaf, (1, -1)))
 
 # and an array inside of one isn't gone through again by each function
-big: Any = Wood("oak", leaf, tuple(range(1_000_000)))
-assert min(timeit.repeat(lambda: two.ring(big, 5), number=20, repeat=5)) < 0.005, "ring goes through the array"
+many = tuple(range(1_000_000))
+big: Any = Wood("oak", leaf, many)
+page: Any = two.PageSheet(last, 1, many, many)
+tree = Node(leaf, big, leaf)
+calls: list[Callable[[], object]] = [lambda: two.ring(big, 5), lambda: two.more_number(page, 5), lambda: two.root_ring(tree, 5)]
+for i, call in enumerate(calls):
+    assert min(timeit.repeat(call, number=20, repeat=5)) < 0.005, f"call {i} goes through the array"
