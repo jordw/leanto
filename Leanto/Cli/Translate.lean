@@ -51,30 +51,13 @@ structure Translated where
   job : Job
   files : List ForTarget
 
-/-- Translates and prints. With `core` it also makes the proof of the translation, which the kernel doesn't check: some of what gen can't
+/-- Translates and prints. With `Depth.core` it also makes the proof of the translation, which the kernel doesn't check: some of what gen can't
 translate shows only there (a function that calls itself from inside of a `for`). What can't be is said as gen says it. -/
-unsafe def translate (env : Environment) (it : Item) (core := false) : Gen.Step Translated := do
-  let mod := it.mod
-  let roots ← rootsOf env mod
-  if roots.isEmpty then refuse mod "no function has `@[leanto]`"
-  orRefuse mod (checkPublicSigs env roots)
-  let deps ← orRefuse mod (Leanto.Frontend.run1 env (computeDeps mod roots))
-  let cross ← deps.mapM fun dep => orRefuse mod (at_ := s!"{dep.module}: ") (buildDep it.targets it.o env dep)
-  let o := { it.o with deps, cross }
-  let j : Job := { targets := it.targets, mod, o, env, roots }
-  let whyNot ← IO.mkRef []
-  let (env', twinOf, twinTypes) ← orRefuse mod (Leanto.Frontend.HostTwin.make env mod roots Leanto.Frontend.run1 Leanto.Frontend.runCommands (some whyNot))
-  let noTwin ← whyNot.get
-  let ts := it.targets.map (·.1)
-  let stage ← IO.mkRef none
-  match ← Leanto.Frontend.run1 env' (build ts o mod roots (twinOf := twinOf) (twinTypes := twinTypes) (noTwin := noTwin) (prove := false) (core := core) (stage := some stage)) with
-  | .ok rs => return { item := it, job := j, files := (it.targets.zip rs).map fun ((target, out), output) => { target, out, output } }
-  | .error e =>
-    if let some (t, inT) ← stage.get then blame j t inT e (prove := false) fun rs => do
-      let o := { o with cross := o.cross.map (·.only ((ts.findIdx? (·.code == t.code)).getD 0)) }
-      return (← Leanto.Frontend.run1 env' (build [t] o mod rs (twinOf := twinOf.filter (rs.contains ·.1)) (twinTypes := twinTypes) (noTwin := noTwin) (prove := false) (core := core))).map fun _ => ()
-    else IO.eprintln s!"error: {mod}: {userError e}"
-    throw 1
+def translate (env : Environment) (it : Item) (depth : Depth := .print) : Gen.Step Translated := do
+  let job ← jobOf env it.targets it.mod it.o
+  let (env, x) ← job.exports
+  let b ← job.build env x depth
+  return { item := it, job, files := (it.targets.zip b.outputs).map fun ((target, out), output) => { target, out, output } }
 
 /-- The modules that `names` are, and for which languages: the models of leanto.toml, or modules by their names. -/
 def items (langs names : List String) (genArgs : List String := []) : IO (Except String (FilePath × List Item)) := do
@@ -143,7 +126,7 @@ unsafe def lint (args : List String) : IO UInt32 := do
   let env ← load root its
   let mut bad := 0
   for it in its do
-    match ← (translate env it (core := true)).run with
+    match ← (translate env it .core).run with
     | .error _ => bad := bad + 1
     | .ok t =>
       IO.println s!"{it.name}: {t.job.roots.length} function(s) translate ({", ".intercalate (it.targets.map (·.1.code))})"

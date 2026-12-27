@@ -1,0 +1,80 @@
+import Leanto.Cli.Gen.Page
+import Leanto.Frontend.HostTwin
+
+/-! The stages of `leanto gen` in their order (`build`), for a module and for the models that it uses (`buildDep`). -/
+namespace Leanto.Cli.Gen
+open Lean Meta Leanto.Frontend Leanto.Core Leanto.Verification Leanto.Backend
+
+/-- What is kept of a gen's proofs, for a certificate or other checkers: the theorems about each language's file, and all of the proofs. -/
+structure Kept where
+  theorems : List (String × List Name) := []
+  env : Option Environment := none
+
+/-- What a build gives: for each target its files, and with `Depth.all` what was proved of them. -/
+structure Built where
+  outputs : List Output := []
+  /-- By the target's code, if they were asked for. -/
+  names : List (String × FileNames) := []
+  kept : Kept := {}
+
+/-- Where a build is, for who says why it failed. -/
+structure Stage where
+  target : Target
+  /-- Past what comes before any language. -/
+  inLanguage : Bool
+
+/-- Translates the module's functions together, prints them for each target, and proves as much as `depth` says. The translation and its
+proof depend only on whether the language has `forms`: targets that agree share them, and targets with one `cfgKey` share the kernel's
+check that the program translates. `contract`: by language, what the functions' comments say of their specs. `stage` is kept up to date. -/
+def build (ts : List Target) (o : Opts) (x : Exports) (depth : Depth) (contract : String → List (Name × List String) := fun _ => [])
+    (withNames := false) (stage : Option (IO.Ref (Option Stage)) := none) : MetaM Built := do
+  let at_ (s : Stage) : MetaM Unit := do if let some r := stage then r.set (some s)
+  let mut cores : List Core := []
+  let mut out : Built := {}
+  for t in ts, i in [0:ts.length] do
+    at_ { target := t, inLanguage := false }
+    let core ← match cores.find? (·.forms == t.forms) with
+      | some core => pure core
+      | none => coreOf t.forms o x depth
+    at_ { target := t, inLanguage := true }
+    cores := core :: cores
+    let page ← pageOf t i o x core (contract t.code)
+    if withNames then out := { out with names := (t.code, ← page.names) :: out.names }
+    if depth == .all then out := { out with kept.theorems := out.kept.theorems ++ [(t.code, ← page.prove)] }
+    out := { out with outputs := out.outputs ++ [page.output] }
+  if depth == .all then out := { out with kept.env := some (← getEnv) }
+  return out
+
+/-- The roots with a function-typed parameter (a callback). -/
+def callbackRoots (env : Environment) (roots : List Name) : IO (List Name) := do
+  let mut out := []
+  for r in roots do
+    match ← run1 env (do
+      let t ← Lean.Meta.inferType (← Lean.Meta.mkConstWithFreshMVarLevels r)
+      Lean.Meta.forallTelescope t fun xs _ => xs.anyM fun x => do
+        let t ← Lean.Meta.whnf (← Lean.Meta.inferType x)
+        return t.isForall && !(← Lean.Meta.isProp t)) with
+    | .ok true => out := out ++ [r]
+    | _ => pure ()
+  return out
+
+/-- `mod`'s own model's root functions (what its gen exports). -/
+def rootsOf (env : Environment) (mod : Name) : IO (List Name) :=
+  (Leanto.ownExportedDecls env mod).toList.filterM fun n => do
+    let isType ← run1 env do forallTelescope (← inferType (← mkConstWithFreshMVarLevels n)) fun _ r => return r.isSort
+    return !(isType matches .ok true)
+
+/-- Generate a dependency model (recursively, with its own dependencies
+transformed), for the comparison `gen` makes and the core names it exports. It isn't proved: its own gen did that, and what a
+model uses of it is proved again as part of that model. -/
+partial def buildDep (targets : List (Target × System.FilePath)) (o : Opts)
+    (env : Environment) (dep : DepInfo) : ExceptT String IO DepBuild := do
+  let roots ← rootsOf env dep.module
+  let deps ← ExceptT.mk (run1 env (computeDeps dep.module roots))
+  let subs ← deps.mapM (buildDep targets o env)
+  let (env, twinOf, twinTypes) ← ExceptT.mk (Leanto.Frontend.HostTwin.make env dep.module roots run1 runCommands)
+  let b ← ExceptT.mk <| run1 env <|
+    build (targets.map (·.1)) { o with deps, cross := subs } { mod := dep.module, roots, twinOf, twinTypes } .print (withNames := true)
+  return { module := dep.module, model := dep.model, results := b.outputs, names := b.names, subs }
+
+end Leanto.Cli.Gen

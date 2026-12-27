@@ -162,6 +162,9 @@ structure Target where
   typeName : Name → String
   /-- What a type that has two forms, for the host and for the core, is called in the core's, by its name for the host. -/
   coreType : String → String := (· ++ "Core")
+  /-- An option is the value or null, so that one of what can be null itself is in a box, and a type's parameter may have to stand for
+  what an option of it holds (Leanto/Backend/TypeParams.lean). -/
+  boxesOptions : Bool := true
   /-- The files that several modules in one directory share, for all of them. -/
   shared : Opts → Name → System.FilePath → Files → IO (Except String Files) := fun _ _ _ files => return .ok files
   /-- The language's own options: what the first argument, and those that belong to it, set, and the arguments after them. -/

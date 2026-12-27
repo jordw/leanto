@@ -17,10 +17,10 @@ elab "#imports" : command => do
   let mod := `tests.fixtures.small.Fixtures.Models.A.Api
   let deps ← liftTermElabM <| computeDeps mod roots
   let [dep] := deps | throwError "expected one model, not {repr deps}"
-  let b ← match ← buildDep [(ts, ".")] {} env dep with
+  let b ← match ← (buildDep [(ts, ".")] {} env dep).run with
     | .ok b => pure b
     | .error e => throwError "{e}"
-  let genA (b : DepBuild) : TermElabM Unit := do discard <| build [ts] { deps, cross := [b] } mod roots
+  let genA (b : DepBuild) : TermElabM Unit := do discard <| build [ts] { deps, cross := [b] } { mod, roots } .all
   let refused (what : String) (b : DepBuild) : CommandElabM Unit := liftTermElabM <| withoutModifyingEnv do
     let ok ← try genA b; pure true catch e =>
       unless ((← e.toMessageData.toString).splitOn "the file isn't what was proved").length > 1 do throw e

@@ -15,14 +15,14 @@ elab "#imports" : command => do
   let mod := `tests.fixtures.small.Fixtures.Models.A.Api
   let deps ← liftTermElabM <| computeDeps mod roots
   let [dep] := deps | throwError "expected one model, not {repr deps}"
-  let b ← match ← buildDep [(Leanto.Cli.Gen.rust, ".")] {} env dep with
+  let b ← match ← (buildDep [(Leanto.Cli.Gen.rust, ".")] {} env dep).run with
     | .ok b => pure b
     | .error e => throwError "{e}"
   let (twEnv, twinOf, twinTypes) ← match ← HostTwin.make env mod roots run1 runCommands with
     | .ok r => pure r
     | .error e => throwError "{e}"
   setEnv twEnv
-  let genA (b : DepBuild) : TermElabM Unit := do discard <| build [Leanto.Cli.Gen.rust] { deps, cross := [b] } mod roots (twinOf := twinOf) (twinTypes := twinTypes)
+  let genA (b : DepBuild) : TermElabM Unit := do discard <| build [Leanto.Cli.Gen.rust] { deps, cross := [b] } { mod, roots, twinOf, twinTypes } .all
   let refused (what : String) (b : DepBuild) : CommandElabM Unit := liftTermElabM <| withoutModifyingEnv do
     let ok ← try genA b; pure true catch e =>
       unless ((← e.toMessageData.toString).splitOn "the file isn't what was proved").length > 1 do throw e

@@ -11,7 +11,7 @@ open Lean Meta Leanto.Frontend Leanto.Core Leanto.Verification Leanto.Backend
 def goPackage (o : Opts) (m : List String) : String := s!"{o.goModule}/{path (m.map fun s => s.toLower.replace "_" "")}"
 
 def go : Target where
-  code := "go"; name := "Go"; imports := `Leanto.Backend.Go.GoText; forms := false; lang := ``Leanto.Backend.Go.goLang; ok := ``Leanto.Backend.Go.goOK; suffix := `golang; cfg := Go.cfgOf; cfgKey := `go
+  code := "go"; name := "Go"; imports := `Leanto.Backend.Go.GoText; forms := false; boxesOptions := false; lang := ``Leanto.Backend.Go.goLang; ok := ``Leanto.Backend.Go.goOK; suffix := `golang; cfg := Go.cfgOf; cfgKey := `go
   files o m st roots := do
     let m := m.map fun s => s.toLower.replace "_" ""
     let p := m.getLastD "x"
