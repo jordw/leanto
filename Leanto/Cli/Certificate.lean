@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Host
 /-!
 # The proofs of a gen, kept, and checked by others than Lean's kernel
 
@@ -101,9 +102,10 @@ def independent (sysroot : System.FilePath) (path : System.SearchPath) (dir : Sy
   let file := dir / "proofs.ndjson"; let config := dir / "nanoda.json"
   let out ← IO.FS.Handle.mk file .write
   -- (it writes to the file as it goes: more than a hundred megabytes)
-  -- (each runs in `dir`: one that crashes may leave a file as large as its memory where it is)
+  -- (each runs in `dir`: one that crashes may leave a file as large as its memory where it is. No `lean-toolchain` is there, so elan,
+  -- which the exporter may run Lean by, is told which)
   let child ← IO.Process.spawn { cwd := some dir, cmd := (bin "leanexport").toString, args := #[module.toString, "--"] ++ (want.map (·.toString)).toArray, stdin := .null, stdout := .piped, stderr := .piped
-                                 env := #[("LEAN_PATH", some (System.SearchPath.toString (dir :: path))), ("LEAN_ABORT_ON_PANIC", some "1")] }
+                                 env := #[("LEAN_PATH", some (System.SearchPath.toString (dir :: path))), ("LEAN_ABORT_ON_PANIC", some "1"), ("ELAN_TOOLCHAIN", some Leanto.Host.toolchain)] }
   let err ← IO.asTask child.stderr.readToEnd .dedicated
   let mut more := true
   while more do

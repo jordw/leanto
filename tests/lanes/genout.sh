@@ -5,6 +5,7 @@
 { cat <<'STEPS'
 certificate: what isn't proved is refused, by others than Lean's kernel too (tests/genout/certificate.sh) | bash tests/genout/certificate.sh "$S" refused
 certificate: the proofs are kept, and accepted by con-ron and nanoda (tests/genout/certificate.sh): py | bash tests/genout/certificate.sh "$S" py
+verify --independent, where elan has no default toolchain (tests/genout/no-default-toolchain.sh) | bash tests/genout/no-default-toolchain.sh "$S"
 gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh): the kernel mode, options, specs, proofs, imports | bash tests/genout/cache-audit.sh "$S" project
 gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh): another model, indirect imports | bash tests/genout/cache-audit.sh "$S" proofs
 gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh): a model in a dependency package | bash tests/genout/cache-audit.sh "$S" dependency
