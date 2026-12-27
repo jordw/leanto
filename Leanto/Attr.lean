@@ -72,9 +72,10 @@ def isPublic (env : Environment) (n : Name) : Bool :=
 
 /-- All declarations tagged `@[leanto]` (public or private) in `env`, sorted by name. -/
 def exportedDecls (env : Environment) : Array Name :=
-  let names := env.constants.fold (init := #[]) fun acc n _ =>
-    if isTagged env n then acc.push n else acc
-  names.qsort Name.lt
+  -- (what the attribute has of each module, and not each constant that there is)
+  let theirs := (Array.range env.header.moduleNames.size).flatMap fun i => (leantoAttr.ext.getModuleEntries env i).map (·.1)
+  let own := (leantoAttr.ext.getState env).2.toList.toArray.map (·.1)
+  ((theirs ++ own).filter fun n => env.contains n && isTagged env n).qsort Name.lt
 
 /-! ## Models
 

@@ -58,32 +58,33 @@ def writeCached (f : System.FilePath) (c : Cached) : IO Unit := do
 def oleanHash (f : System.FilePath) : IO String :=
   try IO.FS.readFile (f.toString ++ ".hash") catch _ => pure (toString (← IO.FS.readBinFile f).hash)
 
+/-- A hash of the leanto that runs. It is read while the modules are loaded. -/
+def ownHash : IO (Task (Except IO.Error UInt64)) := IO.asTask do
+  let exe ← IO.FS.readBinFile (← IO.appPath)
+  return mixHash exe.hash exe.size.toUInt64
+
 /-- The cache key: a hash of everything a gen reads (above), or none if this gen is not cached. -/
-def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args : List String) (o : Opts) :
-    IO (Option String) := do
+unsafe def cacheKey (sysroot : System.FilePath) (env : Environment) (loaded : ImportState) (exe : Task (Except IO.Error UInt64)) (mod : Name)
+    (args : List String) (o : Opts) : IO (Option String) := do
   if o.verify || o.certificate.isSome || (← IO.getEnv "LEANTO_GEN_CACHE") == some "0" then return none
   -- a gen whose kernel checks were skipped (LEANTO_KERNEL=skip) is kept under keys of its own: it
   -- is served only to another such gen, never to one the kernel checks
   let kernel := (← IO.getEnv "LEANTO_KERNEL").getD "check"
   if o.contract.checkBlocks then return none
-  let exe ← IO.FS.readBinFile (← IO.appPath)
+  let exe ← IO.ofExcept (← IO.wait exe)
   -- the contracts in the comments come from the specs and proofs (`--proofs`), which the code does
-  -- not import: brought up to date with their sources first, as `contractsFor` does before it
-  -- imports them, so the key never names an older build of them
-  let root := (← Leanto.Cli.rootRef.get).getD "."
-  let some proofMods ← (try some <$> o.contract.proofs.toArray.flatMapM (Leanto.Cli.expandModule root) catch _ => pure none)
+  -- not import: `load` brought them up to date with their sources, so the key never names an older build of them (if they can't be
+  -- imported, `contractsFor` says why)
+  let some (proofMods, envs) ← (if o.contract.proofs.isEmpty then pure (some (#[], [env])) else
+      try let (ms, e) ← Leanto.Cli.proofsEnv loaded mod o.contract; pure (some (ms, [env, e])) catch _ => pure none)
     | return none
-  unless proofMods.isEmpty do Leanto.Cli.refreshBuild sysroot (#[mod] ++ proofMods)
-  let mut a : UInt64 := mixHash exe.hash exe.size.toUInt64
+  let mut a : UInt64 := mixHash exe (hash Leanto.Host.version)
   let mut b : UInt64 := mixHash (hash Lean.githash) (hash (kernel :: toString mod :: args))
   -- which modules are listed, not only what they hold: only a listed module's specs count
   b := mixHash b (hash proofMods.toList)
-  -- what the gen imported and what `contractsFor` will: those modules and all they import,
-  -- directly or not
+  -- what the gen imported and what `contractsFor` does: those modules and all they import
   let mut seen : NameSet := {}
-  let mut stack : Array Name := proofMods ++ env.header.moduleNames
-  while let some m := stack.back? do
-    stack := stack.pop
+  for m in envs.toArray.flatMap (·.header.moduleNames) do
     if seen.contains m then continue
     seen := seen.insert m
     let some f ← (try some <$> findOLean m catch _ => pure none) | return none
@@ -95,8 +96,6 @@ def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args 
       let h ← oleanHash g
       a := mixHash a (hash (m, h))
       b := mixHash (hash (h, m)) b
-    let (data, _) ← readModuleData f
-    stack := stack ++ data.imports.map (·.module)
   return some s!"{a}-{b}"
 
 end Leanto.Cli.Gen

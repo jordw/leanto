@@ -86,6 +86,16 @@ unsafe def loadEnv (mod : Name) : IO Environment := do
   enableInitializersExecution
   importModules #[{ module := mod }] {} (trustLevel := trustLevel) (loadExts := true)
 
+/-- An environment with `imports`, and what is loaded then. What `s` has already isn't loaded again: a file that is mapped into memory
+can't be mapped a second time at the address that it was made for, and takes several times as long. -/
+unsafe def importMore (s : ImportState) (imports : Array Name) : IO (Environment × ImportState) := do
+  -- (importing clears it again)
+  enableInitializersExecution
+  let imports := imports.map ({ module := · })
+  withImporting do
+    let (_, s) ← importModulesCore imports |>.run s
+    return (← finalizeImport s imports {} trustLevel (leakEnv := false) (loadExts := true), s)
+
 def runCore (env : Environment) (x : CoreM α) : IO α := do
   let (a, _) ← x.toIO { fileName := "<leanto>", fileMap := default } { env }
   return a
@@ -285,27 +295,26 @@ partial def expandModule (root : System.FilePath) (arg : String) : IO (Array Nam
 
 /-! ## Contracted exports: `leanto contract`, `gen --proofs` (Leanto/Contract.lean) -/
 
-/-- The contracts of the public functions `fnsSrc` of `mod` (each with its
-source): the specs of `o.proofs` that mention each, with their proofs checked as
-`leanto check` does. `.error` (exit code 1, the problems printed) when a
-listed spec has no proof, a `sorry` or a non-standard axiom. -/
-unsafe def contractsFor (mod : Name) (fnsSrc : Array (Name × String)) (o : ContractOptions) :
-    IO (Except UInt32 (Array Leanto.Contract.FnContract × Std.HashMap String String)) := do
+/-- The modules that `--proofs` names (gen has brought them up to date with their sources), and an environment with them and `mod`; kept for
+the next that asks. `s`: what is loaded already. -/
+unsafe def proofsEnv (s : ImportState) (mod : Name) (o : ContractOptions) : IO (Array Name × Environment) := do
   let root? ← rootRef.get
   let (sysroot, sp) ← Leanto.Host.setup root?
   initSearchPath sysroot sp
   let proofMods ← o.proofs.toArray.flatMapM (expandModule (root?.getD "."))
-  -- (importing clears it again, so a second import in one process needs it set)
-  enableInitializersExecution
   let want := #[mod] ++ proofMods
-  refreshBuild sysroot want
-  let env ← match ← proofsEnvCache.get with
-    | some (ms, env) => if ms == want then pure env else
-        importModules (want.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
-    | none => do
-        let env ← importModules (want.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
-        proofsEnvCache.set (some (want, env))
-        pure env
+  if let some (ms, env) ← proofsEnvCache.get then if ms == want then return (proofMods, env)
+  let (env, _) ← importMore s want
+  proofsEnvCache.set (some (want, env))
+  return (proofMods, env)
+
+/-- The contracts of the public functions `fnsSrc` of `mod` (each with its
+source): the specs of `o.proofs` that mention each, with their proofs checked as
+`leanto check` does. `.error` (exit code 1, the problems printed) when a
+listed spec has no proof, a `sorry` or a non-standard axiom. -/
+unsafe def contractsFor (mod : Name) (fnsSrc : Array (Name × String)) (o : ContractOptions) (loaded : ImportState) :
+    IO (Except UInt32 (Array Leanto.Contract.FnContract × Std.HashMap String String)) := do
+  let (proofMods, env) ← proofsEnv loaded mod o
   let fns : Std.HashSet Name := fnsSrc.foldl (init := {}) fun s (f, _) => s.insert f
   let (a, refined, constants) ← runCore env do
     let r ← Leanto.Specs.check proofMods.contains proofMods.contains

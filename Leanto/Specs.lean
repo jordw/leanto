@@ -139,24 +139,24 @@ def vacuousOf (n : Name) : CoreM (Option String) := do
 check the axioms of those and of every theorem in `proofModule`s. -/
 def check (specModule proofModule : Name → Bool) : CoreM Report := do
   let env ← getEnv
-  let mut specs : Array Name := #[]
-  let mut proofsOf : Std.HashMap Name (Array Name) := {}
-  let mut others : Array Name := #[]
-  for (n, ci) in env.constants.toList do
-    match ci with
+  let theirs := env.header.moduleNames.map fun m => (specModule m, proofModule m)
+  -- whether `n` is in a module of the specs, and in one of the proofs
+  let place (n : Name) : Bool × Bool := match env.getModuleIdxFor? n with
+    | some i => theirs[i.toNat]!
+    | none => (specModule env.mainModule, proofModule env.mainModule)
+  let (specs, proofsOf, others) := env.constants.fold (init := ((#[], {}, #[]) : Array Name × Std.HashMap Name (Array Name) × Array Name))
+    fun (specs, proofsOf, others) n ci => match ci with
     | .defnInfo d =>
-      if isSpecName n && d.type.consumeMData == .sort .zero && specModule (moduleOf env n) then
-        specs := specs.push n
+      (if d.type.consumeMData == .sort .zero && (place n).1 && isSpecName n then specs.push n else specs, proofsOf, others)
     | .thmInfo t =>
       -- the spec itself, at universe parameters of the theorem's own (a
       -- proof at `Spec.p.{0}` proves one instance of a polymorphic spec)
-      if let .const s ls := t.type.consumeMData then
-        if generalLevels ls then
-          proofsOf := proofsOf.insert s ((proofsOf.getD s #[]).push n)
-      if !n.isInternalDetail && proofModule (moduleOf env n) then
-        others := others.push n
-    | _ => pure ()
-  specs := specs.qsort Name.lt
+      let proofsOf := match t.type.consumeMData with
+        | .const s ls => if generalLevels ls then proofsOf.insert s ((proofsOf.getD s #[]).push n) else proofsOf
+        | _ => proofsOf
+      (specs, proofsOf, if (place n).2 && !n.isInternalDetail then others.push n else others)
+    | _ => (specs, proofsOf, others)
+  let specs := specs.qsort Name.lt
   let mut infos := #[]
   -- the proof reported for each spec; every other theorem of the proof
   -- modules, a second proof of a spec among them, is checked on its own

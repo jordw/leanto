@@ -284,7 +284,7 @@ def translated : IO String := return if ← unchecked
   else "proved, from the Lean definition to this code and the runtime functions that it calls"
 
 /-- The contract of each of `roots`, from the specs and their proofs, or the exit code. -/
-unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : Leanto.Cli.ContractOptions) :
+unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : Leanto.Cli.ContractOptions) (loaded : ImportState) :
     IO (Except UInt32 ((String → List (Name × List String)) × List Leanto.Schema.Guarantee)) := do
   if o.proofs.isEmpty then return .ok (fun _ => [], [])
   let mut fns : Array (Name × String) := #[]
@@ -293,7 +293,7 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
       | .ok (some d) => s!"{path (mod.components.map (·.toString))}.lean:{d.range.pos.line}"
       | _ => ""
     fns := fns.push (r, source)
-  match ← Leanto.Cli.contractsFor mod fns o with
+  match ← Leanto.Cli.contractsFor mod fns o loaded with
   | .error c => return .error c
   | .ok (cs, docs) =>
     let mut all := #[]
@@ -369,14 +369,17 @@ def schemaless : List String → List String
   | [] => []
 
 /-- Loads the module, and generates the models that it uses, whose files must be there already. -/
-def load (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) : Step (System.FilePath × Job) := do
+unsafe def load (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) : Step (System.FilePath × Job × ImportState) := do
   let (sysroot, sp) ← Leanto.Host.setup (← Leanto.Cli.rootRef.get)
   initSearchPath sysroot sp
-  Leanto.Cli.refreshBuild sysroot #[mod]
+  -- the module, and the specs and proofs of `--proofs`, are brought up to date with their sources (a name among them that is none is
+  -- refused by `proofsEnv`)
+  let root := (← Leanto.Cli.rootRef.get).getD "."
+  let proofs ← ((do try o.contract.proofs.toArray.flatMapM (Leanto.Cli.expandModule root) catch _ => pure #[]) : IO (Array Name))
+  Leanto.Cli.refreshBuild sysroot (#[mod] ++ proofs)
   for (t, _) in targets do
     Leanto.Host.needs t.imports s!"leanto gen --to {t.code}"
-  let env ← importModules (#[{ module := mod }] ++
-    (targets.map fun (t, _) => ({ module := t.imports } : Import)).toArray) {} (trustLevel := 0) (loadExts := true)
+  let (env, loaded) ← Leanto.Cli.importMore default (#[mod] ++ (targets.map (·.1.imports)).toArray)
   -- only this model's own tagged declarations: gen of A does not export B's operations just because A imports B
   let roots ← rootsOf env mod
   if roots.isEmpty then refuse mod "no function has `@[leanto]`"
@@ -384,7 +387,7 @@ def load (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) : 
   let deps ← orRefuse mod (run1 env (computeDeps mod roots))
   let cross ← deps.mapM fun dep => orRefuse mod (at_ := s!"{dep.module}: ") (buildDep targets o env dep)
   checkDepCode targets mod (closure cross)
-  return (sysroot, { targets, mod, o := { o with deps, cross }, env, roots })
+  return (sysroot, { targets, mod, o := { o with deps, cross }, env, roots }, loaded)
 
 /-- Says which of the functions can't be proved, or `e` if each can by itself. It failed at `t`: in that language if `inT`, else before any. -/
 def blame (j : Job) (t : Target) (inT : Bool) (e : String) (build : List Name → IO (Except String Unit)) : IO Unit := do
@@ -477,11 +480,12 @@ def wrote (mod : Name) (o : Opts) : String :=
 
 /-- Generate `mod` for each target into its directory; what they share is done once. Nothing is written unless every target is proved. -/
 unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) (args : List String := []) : Step Unit := do
-  let (sysroot, j) ← load targets mod o
+  let exe ← ownHash
+  let (sysroot, j, loaded) ← load targets mod o
   let dir ← cacheDir
-  let cache := (← cacheKey sysroot j.env mod (schemaless args) o).map fun k => dir / (k ++ ".json")
+  let cache := (← cacheKey sysroot j.env loaded exe mod (schemaless args) o).map fun k => dir / (k ++ ".json")
   let cached ← match cache with | some f => readCached f | none => pure none
-  let (notes, guarantees) ← ExceptT.mk (contracts j.env mod j.roots o.contract)
+  let (notes, guarantees) ← ExceptT.mk (contracts j.env mod j.roots o.contract loaded)
   let kept ← IO.mkRef {}
   let c ← prove j cache cached notes guarantees kept
   let files := c.results.map (·.2.1)
