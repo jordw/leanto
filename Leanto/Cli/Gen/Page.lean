@@ -63,11 +63,12 @@ structure Page where
   pub : List PublicFn
   /-- What its types' parameters stand for. -/
   ways : TypeParams.Ways
+  /-- By exported function, the recursion that is no loop. -/
+  recursion : List (Name × List Deep.Found)
 
-/-- What each function's comment says: which recursion is no loop, and then its contract. -/
-def comments (t : Target) (x : Exports) (st : St) (contract : List (Name × List String)) : MetaM (List (Name × List String)) := do
-  let deep ← Leanto.Frontend.Deep.notes st x.roots t.stack
-  return deep.map (fun (r, ls) => (r, ls ++ (match contract.lookup r with | some c => "" :: c | none => []))) ++
+/-- What each function's comment says: which recursion is no loop (`deep`), and then its contract. -/
+def comments (deep contract : List (Name × List String)) : List (Name × List String) :=
+  deep.map (fun (r, ls) => (r, ls ++ (match contract.lookup r with | some c => "" :: c | none => []))) ++
     contract.filter fun (r, _) => (deep.lookup r).isNone
 
 /-- Refuses a function whose lists the host has in another form, if no twin converts them. -/
@@ -81,8 +82,9 @@ def checkConverted (x : Exports) (st : St) : MetaM Unit := do
 def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contract : List (Name × List String)) : MetaM Page := do
   checkNameCollisions t core.st x.roots x.twinTypes
   let others := (closure o.cross).map (·.namesIn t.code)
+  let deep ← Deep.found core.st x.roots t.stack
   let st := { core.st with
-    notes := ← comments t x core.st contract
+    notes := comments (Deep.notes t.stack deep) contract
     coreTypes := (others.flatMap (·.twoForms)).eraseDups.filter core.st.omitTypes.contains }
   let types := st.types.toList.map (·.lean)
   let ways ← if t.boxesOptions then TypeParams.waysOf types x.twinTypes (others.flatMap (·.ways)).eraseDups st.omitTypes else pure []
@@ -108,7 +110,7 @@ def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contra
   -- the public names by the Lean function they are the code of (`st.plain`)
   let pub := pub.filterMap fun p => (st.plain.toList.find? (·.2 == p.fn)).map fun (l, _) => { p with fn := l.toString }
   smallLog s!"printed {t.name} in {(← IO.monoMsNow) - start} ms"
-  return { target := t, i, x, o, core, st, files, pub, ways }
+  return { target := t, i, x, o, core, st, files, pub, ways, recursion := deep }
 
 def Page.output (p : Page) : Output := { size := p.st.fns.size, files := p.files, pub := p.pub }
 

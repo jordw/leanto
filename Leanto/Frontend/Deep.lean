@@ -109,29 +109,57 @@ def around (st : St) (r : Name) (p : String) (on : Stack) (own : Option String) 
       return some s!"what frees a `{t.getString!}` that `{f.eraseMacroScopes.getString!}` has calls itself as deep as the `{t.getString!}` goes"
   return args.map (·.2) ++ out ++ built.eraseDups
 
-/-- For each of `roots` that gets to such a function, the lines that its comment has. -/
-def notes (st : St) (roots : List Name) (on : Stack) : MetaM (List (Name × List String)) := do
+/-- What is said of one exported function: a sentence, and by which calls it gets there, itself first (`says`; none in what `around` says). -/
+structure Found where
+  root : Name
+  says : String
+  calls : List String
+
+/-- For each of `roots` that gets to such a function, what is to be said. -/
+def found (st : St) (roots : List Name) (on : Stack) : MetaM (List (Name × List Found)) := do
   let nests ← on.frees st roots
   let groups := callGroups st.fns
   let graph := callGraph st.fns
   let mut deep : Std.HashMap String String := {}
   for fn in st.fns do
     if let some s ← says (groups.getD fn.name [fn]) fn then deep := deep.insert fn.name s
-  let ends := if on.endsProcess then "ends the process" else "is an error"
+  -- (the Lean function's name: the core's has those around it, too)
+  let short (p : String) : MetaM String := do
+    let some fn := st.fns.find? (·.name == p) | return p
+    lambdaTelescope fn.lean fun _ b => return ((b.getAppFn.constName?.map (·.eraseMacroScopes.getString!)).getD p)
   roots.filterMapM fun r => do
     let some p := st.plain.find? r | return none
-    let mut seen : List String := [p]
-    let mut next := [p]
+    -- with the functions on the shortest way to each, the last one first
+    let mut seen : List (String × List String) := [(p, [p])]
+    let mut next := seen
     while !next.isEmpty do
-      next := (next.flatMap (graph.getD · [])).eraseDups.filter (!seen.contains ·)
+      let mut after := []
+      for (_, way) in next do
+        for g in graph.getD (way.headD "") [] do
+          unless (seen ++ after).any (·.1 == g) do after := after ++ [(g, g :: way)]
+      next := after
       seen := seen ++ next
-    let found := (seen.filterMap (deep[·]?) ++ (← around st r p on deep[p]? (st.fns.toList.filter (seen.contains ·.name)) nests)).eraseDups
-    if found.isEmpty then return none
-    return some (r, found.map (s!"Not a loop: {·}.") ++ [s!"Limit what a user can pass: a stack overflow {ends}."])
+    let calls ← seen.filterMapM fun (f, way) => do
+      let some s := deep[f]? | return none
+      return some { root := r, says := s, calls := ← way.reverse.mapM short : Found }
+    let whole ← around st r p on deep[p]? (st.fns.toList.filter fun fn => seen.any (·.1 == fn.name)) nests
+    let whole := whole.map fun s => ({ root := r, says := s, calls := [] } : Found)
+    let all := (calls ++ whole).foldl (init := ([] : List Found)) fun acc x => if acc.any (·.says == x.says) then acc else acc ++ [x]
+    if all.isEmpty then return none
+    return some (r, all)
 
-/-- Those that say so, of the comments in a file: what gen says when it is done. -/
-def said (text : String) : List String := ((text.splitOn "\n").filterMap fun l => match l.splitOn "Not a loop: " with
-  | [_, s] => some s
-  | _ => none).eraseDups
+/-- The lines that their comments have. -/
+def notes (on : Stack) (found : List (Name × List Found)) : List (Name × List String) :=
+  let ends := if on.endsProcess then "ends the process" else "is an error"
+  found.map fun (r, fs) => (r, fs.map (s!"Not a loop: {·.says}.") ++ [s!"Limit what a user can pass: a stack overflow {ends}."])
+
+/-- What gen and lint say of a module: each sentence once, and which exported functions get there, by which calls. -/
+def summary (found : List (Name × List Found)) : List String :=
+  let all := found.flatMap (·.2)
+  (all.map (·.says)).eraseDups.map fun s =>
+    let ways := (all.filter fun f => f.says == s && f.calls.length > 1).map fun f => " → ".intercalate (f.calls.map (s!"`{·}`"))
+    let ways := ways.eraseDups
+    let more := if ways.length > 3 then s!", and {ways.length - 3} more" else ""
+    s ++ "." ++ (if ways.isEmpty then "" else s!" Called by way of {", ".intercalate (ways.take 3)}{more}.")
 
 end Leanto.Frontend.Deep

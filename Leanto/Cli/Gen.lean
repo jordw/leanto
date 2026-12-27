@@ -49,21 +49,21 @@ unsafe def load (targets : List (Target × System.FilePath)) (mod : Name) (o : O
   checkDepCode targets mod (closure j.o.cross)
   return (sysroot, j, loaded)
 
-/-- The files for each target, proved: now, or before on these exact inputs, whose files are `cached`. With what a certificate needs of
-the proofs, if they were made now. -/
+/-- The files for each target, proved: now, or before on these exact inputs, whose files are `cached`. With the build, which has
+what a certificate needs of the proofs if they were made now. -/
 def prove (j : Job) (cache : Option System.FilePath) (cached : Option Cached)
-    (contract : String → List (Name × List String)) (guarantees : List Leanto.Schema.Guarantee) : Step (Cached × Kept) := do
+    (contract : String → List (Name × List String)) (guarantees : List Leanto.Schema.Guarantee) : Step (Cached × Built) := do
   let (env, x) ← j.exports
   let entry (b : Built) : Cached := ⟨b.outputs, j.roots.length, guarantees⟩
   if let some c := cached then
     if let .ok b ← run1 env (build (j.targets.map (·.1)) j.o x .print contract) then
       if (Lean.ToJson.toJson (entry b)).compress == (Lean.ToJson.toJson c).compress then
         IO.eprintln "leanto: proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache)"
-        return (entry b, {})
+        return (entry b, b)
       IO.eprintln "leanto: the gen cache holds something else than what was proved; proving again"
   let b ← j.build env x .all contract
   if let some f := cache then writeCached f (entry b)
-  return (entry b, b.kept)
+  return (entry b, b)
 
 /-- `--emit-schema`: its path and its text, from the public names that the printers recorded and the module's own signatures. -/
 def schemaOf (j : Job) (c : Cached) : Step (Option (String × String)) := do
@@ -92,7 +92,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   let cache := (← cacheKey sysroot j.env loaded exe mod (schemaless args) o).map fun k => dir / (k ++ ".json")
   let cached ← match cache with | some f => readCached f | none => pure none
   let (contract, guarantees) ← ExceptT.mk (contracts j.env mod j.roots o.contract loaded)
-  let (c, kept) ← prove j cache cached contract guarantees
+  let (c, built) ← prove j cache cached contract guarantees
   let files := c.results.map (·.files)
   checkDepFiles targets mod (closure j.o.cross) files
   let schema ← schemaOf j c
@@ -110,20 +110,18 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   if let some (f, _) := schema then checkSchemaPath mod f dirs
   if o.verify then
     compareFiles mod dirs schema
-    if o.independent then checkIndependently sysroot j kept
+    if o.independent then checkIndependently sysroot j built.kept
     for line in proved do IO.eprintln line
     IO.println s!"leanto verify: {mod}: proved again without the cache, by Lean's kernel, and the {(dirs.toList.map (·.2.length)).sum} files on disk are what was proved, to the byte; nothing was written"
     return
   progress "writing generated code..."
   writeFiles mod dirs
-  if let some d := o.certificate then writeCertificate j kept dirs d
+  if let some d := o.certificate then writeCertificate j built.kept dirs d
   if let some (f, text) := schema then writeSchema mod dirs f text
   for line in proved do IO.eprintln line
-  -- (from the text, so that it is the same when the proof is the cache's)
-  let deep := (files.head?.toList.flatMap fun fs => fs.flatMap fun (_, text) => Leanto.Frontend.Deep.said text).eraseDups
-  unless deep.isEmpty do
+  unless built.recursion.isEmpty do
     IO.eprintln s!"note: not every function is a loop, and a deep recursion overflows the stack (docs/guide.md, \"What is trusted\"): limit what a user can pass"
-    for s in deep do IO.eprintln s!"note: {s}"
+    for s in built.recursion do IO.eprintln s!"note: {s}"
   IO.println (wrote mod o)
 
 /-- The options after the targets: `gen`'s, and those of the languages `ts`. -/

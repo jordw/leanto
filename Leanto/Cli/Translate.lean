@@ -50,6 +50,7 @@ structure Translated where
   item : Item
   job : Job
   files : List ForTarget
+  recursion : List String
 
 /-- Translates and prints. With `Depth.core` it also makes the proof of the translation, which the kernel doesn't check: some of what gen can't
 translate shows only there (a function that calls itself from inside of a `for`). What can't be is said as gen says it. -/
@@ -57,7 +58,7 @@ def translate (env : Environment) (it : Item) (depth : Depth := .print) : Gen.St
   let job ← jobOf env it.targets it.mod it.o
   let (env, x) ← job.exports
   let b ← job.build env x depth
-  return { item := it, job, files := (it.targets.zip b.outputs).map fun ((target, out), output) => { target, out, output } }
+  return { item := it, job, files := (it.targets.zip b.outputs).map fun ((target, out), output) => { target, out, output }, recursion := b.recursion }
 
 /-- The modules that `names` are, and for which languages: the models of leanto.toml, or modules by their names. -/
 def items (langs names : List String) (genArgs : List String := []) : IO (Except String (FilePath × List Item)) := do
@@ -130,8 +131,7 @@ unsafe def lint (args : List String) : IO UInt32 := do
     | .error _ => bad := bad + 1
     | .ok t =>
       IO.println s!"{it.name}: {t.job.roots.length} function(s) translate ({", ".intercalate (it.targets.map (·.1.code))})"
-      let deep := ((t.files.head?.map (·.output.files)).getD []).flatMap fun (_, text) => Leanto.Frontend.Deep.said text
-      for s in deep.eraseDups do IO.println s!"  note: {s} (limit what a user can pass, or make it a loop)"
+      for s in t.recursion do IO.println s!"  note: {s} (Limit what a user can pass, or make it a loop.)"
   if bad > 0 then
     IO.eprintln s!"leanto lint: {bad} of {its.length} can't be translated (above); nothing was proved or written"; return 1
   IO.println "leanto lint: these translate. gen also proves the generated text and checks your specs, and can still refuse there; nothing was written"

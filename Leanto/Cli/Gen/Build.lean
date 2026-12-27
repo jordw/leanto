@@ -16,6 +16,8 @@ structure Built where
   /-- By the target's code, if they were asked for. -/
   names : List (String × FileNames) := []
   kept : Kept := {}
+  /-- What to say of the recursion that is no loop, in the first language. -/
+  recursion : List String := []
 
 /-- Where a build is, for who says why it failed. -/
 structure Stage where
@@ -39,6 +41,7 @@ def build (ts : List Target) (o : Opts) (x : Exports) (depth : Depth) (contract 
     at_ { target := t, inLanguage := true }
     cores := core :: cores
     let page ← pageOf t i o x core (contract t.code)
+    if i == 0 then out := { out with recursion := Deep.summary page.recursion }
     if withNames then out := { out with names := (t.code, ← page.names) :: out.names }
     if depth == .all then out := { out with kept.theorems := out.kept.theorems ++ [(t.code, ← page.prove)] }
     out := { out with outputs := out.outputs ++ [page.output] }
