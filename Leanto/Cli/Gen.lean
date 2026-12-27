@@ -400,7 +400,9 @@ def blame (j : Job) (t : Target) (inT : Bool) (e : String) (build : List Name �
     if let .error e ← build [r] then
       bad := bad + 1
       let at_ := match ← run1 j.env (place r) with | .ok p => p | .error _ => ""
-      IO.eprintln s!"{at_}error: {r}: {userError e}"
+      -- (what the translation says may begin with the function that it is about)
+      let e := userError e
+      IO.eprintln s!"{at_}error: {if e.startsWith s!"{r}: " then e else s!"{r}: {e}"}"
   let ok := s!"{j.roots.length - bad} of {j.roots.length} functions"
   let all := ", ".intercalate (j.targets.map (·.1.name))
   if bad == 0 then IO.eprintln s!"error: {j.mod}: {userError e}"
