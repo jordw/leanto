@@ -321,7 +321,7 @@ def Config.moreScripts (c : Config) : List (String × String) :=
     [("logic:lint", c.leantoScript "lint" "lint"), ("logic:api", c.leantoScript "api" s!"api --lang {c.lang}"),
      ("logic:models", c.leantoScript "models" "models"), ("logic:model", c.leantoScript "model" "model")]
   else
-    [("logic:lint", c.leantoScript "lint" s!"lint {c.name} --to {c.lang}"), ("logic:api", c.leantoScript "api" s!"api {c.name} --lang {c.lang}")]
+    [("logic:lint", c.leantoScript "lint" s!"lint {c.name} --to {c.lang}"), ("logic:api", c.leantoScript "api" s!"api {c.name} --lang {c.lang} --out {shQuote c.out}{c.genOpts}")]
 def Config.evalScript (c : Config) : String :=
   let b := c.boot c.eval
   let lib := if c.convention then "${LEANTO_MODEL:-" ++ c.name ++ "}" else c.name
@@ -338,12 +338,12 @@ def nat53Type : String → String
   | _ => "a 64-bit integer"
 
 def langNotes : String → String
-  | "ts" => "`Nat` and `Int` are `bigint` (`3n`). Structures are readonly interfaces, an `Array` or a `List` is a readonly array. A union is an object with a `tag` (`{ tag: \"card\", last4: \"1234\" }`). An `Option` is the value or `null`; an `Option` of an `Option`, a list or a map is `{ val: … }` or `null`."
-  | "rb" => "structures are records built with positional arguments (`LineItem.new(\"a\", 250, 3)`), functions are module functions (`Logic.subtotal(items)`), an `Array` is an Array. A union's cases are classes in it (`Pay::Card.new(\"1234\")`). An `Option` is the value or `nil`; an `Option` of an `Option`, a list or a map is in a box, so that `some none` isn't `none`."
-  | "py" => "structures are frozen records with snake_case fields, an `Array` or a `List` is a tuple, and a `list` is refused: pass `tuple(xs)`. A union's cases are classes (`PayCard(\"1234\")`). An `Option` is the value or `None`; an `Option` of an `Option`, a list or a map is in a box, so that `some none` isn't `none`."
-  | "go" => "structures are structs; a `Nat` is an `rt.Nat` (`rt.NatOf(3)`), an `Int` an `rt.Int`, an `Array` or a `List` a slice. A union is an interface, and its cases structs (`PayCard{Last4: \"1234\"}`). An `Option` is a pointer, `nil` for none."
-  | "java" => "structures are records; `Nat` and `Int` are `BigInteger`. A function takes any `java.util.List`, but a record that you make holds an `Rt.Array`: `Rt.Array.of(a, b)`, or `Rt.Array.copyOf(list)`. A union is a sealed interface with a record for each case (`new Pay.Card(\"1234\")`). An `Option` is the value or `null`; an `Option` of an `Option`, a list or a map is in a box."
-  | "rs" => "structures are structs; `Nat` and `Int` are big integers of the runtime (`Nat::from(3)`), an `Array` or a `List` is a `Vec`, a union an enum. A function takes `&Nat` for what it only reads and `Nat` for what it keeps, and a change to the rule can change which: look at the signature. A type that is made of itself has an `impl Drop`, so its fields can't be moved out: match on a reference, or clone."
+  | "ts" => "`Nat` and `Int` are `bigint` (`3n`). Structures are readonly interfaces, an `Array` or a `List` is a readonly array. A union is an object with a `tag` (`{ tag: \"card\", last4: \"1234\" }`). (cases without fields only: a union of strings, `\"red\"`). An `Option` is the value or `null`; an `Option` of an `Option` or of a map is `{ val: … }` or `null`."
+  | "rb" => "structures are records built with positional arguments (`LineItem.new(\"a\", 250, 3)`), functions are module functions (`Logic.subtotal(items)`), an `Array` is an Array. A union's cases are classes in it (`Pay::Card.new(\"1234\")`), or symbols where none has a field. An `Option` is the value or `nil`; an `Option` of an `Option` or of a map is in a box, so that `some none` isn't `none`."
+  | "py" => "structures are frozen records with snake_case fields, an `Array` or a `List` is a tuple, and a `list` is refused: pass `tuple(xs)`. A union's cases are classes (`PayCard(\"1234\")`), or strings where none has a field. An `Option` is the value or `None`; an `Option` of an `Option` or of a map is in a box, so that `some none` isn't `none`."
+  | "go" => "structures are structs; a `Nat` is an `rt.Nat` (`rt.NatOf(3)`), an `Int` an `rt.Int`, an `Array` or a `List` a slice. A union is an interface, and its cases structs (`PayCard{Last4: \"1234\"}`); where none has a field, it is a number with constants. An `Option` is a pointer, `nil` for none."
+  | "java" => "structures are records; `Nat` and `Int` are `BigInteger`. A function takes any `java.util.List`, but a record that you make holds an `Rt.Array`: `Rt.Array.of(a, b)`, or `Rt.Array.copyOf(list)`. A union is a sealed interface with a record for each case (`new Pay.Card(\"1234\")`), or an enum where none has a field. An `Option` is the value or `null`; an `Option` of an `Option` or of a map is in a box."
+  | "rs" => "structures are structs; `Nat` and `Int` are big integers of the runtime (`Nat::from(3)`), a union is an enum. A function takes and returns lists as slices and `Vec`s, but a struct's field holds an `rt::Array` (`vec![…].into()`). A function takes `&Nat` for what it only reads and `Nat` for what it keeps, and a change to the rule can change which: look at the signature. A type that is made of itself has an `impl Drop`, so its fields can't be moved out: match on a reference, or clone."
   | _ => "structures are plain records or structs; `Nat` and `Int` are big integers; an `Array` is the language's own array or list."
 
 /-- Go: the import path of the root module's package. -/

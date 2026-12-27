@@ -104,7 +104,6 @@ cp "$d/api" "$d/Tally/Api.lean"
 cat > "$d/calls" <<'J'
 {"expr": "total", "args": [[{"who": "a\tb", "weight": "3"}, {"who": "é", "weight": "123456789012345678901234567890"}]]}
 {"expr": "total", "args": [[]]}
-
 "counts [⟨\"b\", 1⟩, ⟨\"a\", 2⟩, ⟨\"b\", 3⟩]"
 {"expr": "fun (a b : Nat) => a + b", "args": ["1", "2"]}
 J
@@ -120,10 +119,32 @@ if l eval Tally.Api --batch calls; then fail "a wrong argument was taken"; fi
 [ ! -s "$d/log" ] || fail "values on stdout beside an error"; says "line 2: argument 1: "
 printf '"total []"\n"totl []"\n"total [] + 1"\n' > "$d/calls"
 if l eval Tally.Api --batch calls; then fail "an unknown name was taken"; fi
-[ ! -s "$d/log" ] || fail "values on stdout beside an error"; says "line 2: totl []: error: "; ! grep -q "line [13]:" "$d/err" || fail "a right line is blamed"
+[ ! -s "$d/log" ] || fail "values on stdout beside an error"; says "line 2: totl []: error"; ! grep -q "line [13]:" "$d/err" || fail "a right line is blamed"
 printf '{"expr": "total", "arg": []}\n' > "$d/calls"
 if l eval Tally.Api --batch calls; then fail "an unknown key was taken"; fi
 says "line 1: unknown key arg"
+printf '"total []"\n\n"total []"\n' > "$d/calls"
+if l eval Tally.Api --batch calls; then fail "an empty line was taken"; fi
+says "line 2 is empty"
+# what Lean says of an expression isn't a value, and what follows a panic isn't one either
+printf '"let unread := 1; total []"\n' > "$d/calls"
+l eval Tally.Api --batch calls && [ "$(cat "$d/log")" = '"0"' ] || fail "a warning among the values"
+says "unread"
+l eval Tally.Api 'let unread := 1; total []' && [ "$(cat "$d/log")" = '"0"' ] || fail "eval: a warning beside the value"
+printf '"(#[1, 2, 3] : Array Nat)[7]!"\n' > "$d/calls"
+if l eval Tally.Api --batch calls; then fail "a panic was taken for a value"; fi
+[ ! -s "$d/log" ] || fail "a value after a panic"; says "index out of bounds"
+if l eval Tally.Api '(#[1, 2, 3] : Array Nat)[7]!'; then fail "eval: a panic was taken for a value"; fi
+
+# what only the proof of a translation shows, lint sees too
+cat >> "$d/Tally/Api.lean" <<'L'
+@[leanto] def Tally.inFold : Nat → Nat
+  | 0 => 1
+  | n + 1 => [1, 2, 3].foldl (fun t x => t + x * inFold n) 0
+L
+if l lint Tally; then fail "lint took a function that calls itself from inside of a loop"; fi
+says "calls itself from inside a loop"
+cp "$d/api" "$d/Tally/Api.lean"
 
 # machines, for a program
 if l machines check --json; then fail "a failing machine passed"; fi

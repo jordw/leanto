@@ -424,6 +424,9 @@ initialize results : IO.Ref (Array Json) ← IO.mkRef #[]
 /-- Says that a model failed at a step, and why. -/
 def failed (model step detail : String) : IO Unit := do
   IO.eprintln (failStep model step detail)
+  -- (what a build or a gen finds has its own places)
+  if ["schema", "schema diff", "generated code", "namespace"].contains step then
+    Report.problem "stale" [("model", .str model), ("step", .str step), ("text", .str detail)]
   results.modify (·.push (Json.mkObj [("model", .str model), ("ok", false), ("step", .str step), ("detail", .str detail)]))
 
 def guidance (root : FilePath) : String :=

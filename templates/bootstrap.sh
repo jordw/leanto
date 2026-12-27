@@ -151,6 +151,11 @@ trap - EXIT INT TERM
 [ $# -ge 1 ] || { echo "usage: bootstrap.sh <command> [args...]" >&2; exit 2; }
 PATH="$elan_home/bin:$PATH"
 export PATH ELAN_TOOLCHAIN="$want"
-# Lake's progress lines are for a terminal: -q keeps its errors and leaves them out
-if [ "$1" = lake ] && { [ -n "${CI:-}" ] || [ ! -t 2 ]; }; then shift; set -- lake -q "$@"; fi
+# Lake's progress lines are for a terminal: before leanto (`lake exe`) -q leaves them out, and keeps errors. `lake build` builds your own
+# files: what Lean says of those is shown whole
+if [ "$1" = lake ] && { [ -n "${CI:-}" ] || [ ! -t 2 ]; }; then
+  for a in "$@"; do
+    case "$a" in exe) shift; set -- lake -q "$@"; break;; build) break;; esac
+  done
+fi
 exec "$@"

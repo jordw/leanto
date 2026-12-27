@@ -165,9 +165,9 @@ printf 'AllCops:\n  NewCops: enable\n\nStyle/StringLiterals:\n  EnforcedStyle: d
 printf 'target :lib do\n  signature "sig"\n  check "lib"\nend\n' > "$h/Steepfile"
 (cd "$h" && sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/rb.out" 2>&1 || { cat "$t/rb.out"; fail "init.sh (rb) failed"; }
 [ -x "$h/bin/logic" ] || fail "bin/logic"
-grep -qF 'run gen exe leanto --root "$dir" models update ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (rb): gen"; }
-grep -qF 'run gen-dev exe leanto --root "$dir" models update --without-proofs ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (rb): gen-dev"; }
-grep -qF 'run check exe leanto --root "$dir" models check ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (rb): check is not models check"; }
+grep -qF 'run gen exe leanto --root "$dir" models update "$@" ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (rb): gen"; }
+grep -qF 'run gen-dev exe leanto --root "$dir" models update --without-proofs "$@" ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (rb): gen-dev"; }
+grep -qF 'run check exe leanto --root "$dir" models check "$@" ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (rb): check is not models check"; }
 # RuboCop: AllCops gets an Exclude; Steep: the signatures and an ignore, in the target
 [ "$(sed -n 1,4p "$h/.rubocop.yml")" = 'AllCops:
   Exclude:
@@ -303,7 +303,7 @@ public final class Main {
 }
 EOF
 (cd "$h" && "$leanto" init --build --leanto-path "$root") > "$t/java.out" 2>&1 || { cat "$t/java.out"; fail "leanto init (java) failed"; }
-grep -qF 'run gen exe leanto --root "$dir" models update ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (java)"; }
+grep -qF 'run gen exe leanto --root "$dir" models update "$@" ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (java)"; }
 grep -q '^package = "com.acme"$' "$h/logic/leanto.toml" || { cat "$h/logic/leanto.toml"; fail "leanto.toml: java package"; }
 grep -q '^src/generated/java/\*\* linguist-generated$' "$h/.gitattributes" || fail "java: .gitattributes"
 if grep -q 'Never edit `src/main/java\|src/main/java/\*\*\|diff --exit-code -- src/main/java' "$h/AGENTS.md" "$h/.github/workflows/logic.yml" "$h/.gitattributes"; then fail "java: src/main/java marked generated"; fi
@@ -362,7 +362,7 @@ h="$t/gomod"; mkdir -p "$h/cmd/shop"
 printf 'module example.com/shop\n\ngo 1.24\n' > "$h/go.mod"
 sed 's|example.com/shop/gen/logic/|logic/|' "$t/go/cmd/shop/main.go" > "$h/cmd/shop/main.go"
 (cd "$h" && "$leanto" init --build --leanto-path "$root" --go-module logic) > "$t/gomod.out" 2>&1 || { cat "$t/gomod.out"; fail "leanto init --go-module failed"; }
-grep -qF 'run gen exe leanto --root "$dir" models update ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (--go-module logic)"; }
+grep -qF 'run gen exe leanto --root "$dir" models update "$@" ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (--go-module logic)"; }
 grep -q '^go-module = "logic"$' "$h/logic/leanto.toml" || { cat "$h/logic/leanto.toml"; fail "leanto.toml: --go-module"; }
 grep -qF '`go mod edit -require=logic@v0.0.0 -replace=logic=./gen/logic`' "$t/gomod.out" || { cat "$t/gomod.out"; fail "--go-module: the require/replace hint"; }
 (cd "$h" && go mod edit -require=logic@v0.0.0 -replace=logic=./gen/logic && go build ./... && go vet ./...) || fail "go build (--go-module host)"

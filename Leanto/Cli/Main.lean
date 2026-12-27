@@ -915,11 +915,15 @@ def runWithTimeout (cmd : List String) (env : Array (String × Option String)) (
   try IO.FS.removeFile errFile catch _ => pure ()
   return { exitCode := code.getD 1, stdout, stderr, timedOut }
 
+/-- The environment of an `eval` program: a panic ends it, for Lean would go on with a default value. -/
+def evalEnv (sp : System.SearchPath) : Array (String × Option String) :=
+  #[("LEAN_PATH", some (System.SearchPath.toString sp)), ("LEAN_ABORT_ON_PANIC", some "1")]
+
 /-- Run the temp Lean program at `file` (`lean --run`) under the timeout. -/
 def runLeanFile (file : System.FilePath) (sp : System.SearchPath) (sysroot : System.FilePath)
     (timeoutSec : Nat) : IO ChildRun :=
   runWithTimeout [(sysroot / "bin" / "lean").toString, "--run", file.toString]
-    #[("LEAN_PATH", some (System.SearchPath.toString sp))] timeoutSec
+    (evalEnv sp) timeoutSec
 
 /-- Whether `text` (a failed program's output) actually mentions a missing
 instance, the only case where blaming `EncodeJson`/`DecodeJson` is
@@ -936,7 +940,7 @@ realizations of imported constants, which `importModules` does not set up.) -/
 def evalProgram (mod : Name) (expr : String) (args : Array String) (derive : Array String) : String :=
   let call := s!"Leanto.Eval.apply{args.size} ({expr})" ++ String.join (args.toList.map (" " ++ ·.quote))
   s!"import {mod}\nimport Leanto.Eval\n\n" ++ String.join (derive.toList.map (· ++ "\n")) ++ s!"\nnamespace {mod}\ndef «leanto eval» : Except String String :=\n  {call}\nend {mod}\n\n" ++
-  s!"def main : IO UInt32 := do\n  match {mod}.«leanto eval» with\n  | .ok json => IO.println json; return 0\n  | .error e => IO.eprintln s!\"leanto eval: \{e}\"; return 1\n"
+  s!"def main : IO UInt32 := do\n  match {mod}.«leanto eval» with\n  | .ok json => IO.println (Leanto.Eval.mark ++ json); return 0\n  | .error e => IO.eprintln s!\"leanto eval: \{e}\"; return 1\n"
 
 /-- `types` in declaration order (a module's first, then each type's position
 in it), so that a type's fields' types come before it. -/
@@ -987,6 +991,18 @@ unsafe def evalDerivations (mod : Name) : IO (Array String) := do
   -- (a tagged type can have one of the others in it, and an other a tagged one: those that are tried are tried again after them)
   return tries ++ derivationsOf env types ["EncodeJson", "DecodeJson"] ++ tries
 
+/-- A panic's message without its backtrace, which is addresses. -/
+def noBacktrace (text : String) : String :=
+  "\n".intercalate <| (text.splitOn "\n").filter fun l =>
+    l != "backtrace:" && (l.splitOn "(+0x").length == 1 && (l.splitOn ") [0x").length == 1
+
+/-- The values in what an `eval` program printed; anything else that it said goes to stderr. -/
+def valuesOf (stdout stderr : String) (file name : String) : IO (List String) := do
+  let (vs, rest) := (stdout.splitOn "\n").partition (·.startsWith Leanto.Eval.mark)
+  let said := ("\n".intercalate rest ++ stderr).replace file name
+  unless said.trimAscii.isEmpty do IO.eprintln said.trimAscii.toString
+  return vs.map fun v => (v.drop 1).toString
+
 /-- Split a `--timeout SECONDS` pair out of `leanto eval`'s file list (the
 default `dflt`; 0 means no limit). `except`: why not. -/
 def evalTimeout : List String → Nat → Except String (Nat × List String)
@@ -1020,7 +1036,9 @@ unsafe def eval : List String → IO UInt32
     h.flush
     let out ← runLeanFile file sp sysroot timeoutSec
     try IO.FS.removeFile file catch _ => pure ()
-    if out.exitCode == 0 && !out.timedOut then IO.print out.stdout; return 0
+    if out.exitCode == 0 && !out.timedOut then
+      for v in ← valuesOf out.stdout out.stderr file.toString "<expr>" do IO.println v
+      return 0
     -- Lean's messages name the temporary file: name the expression instead
     if out.exitCode == 1 && !out.timedOut && out.stderr.startsWith "leanto eval:" then
       IO.eprint ((out.stdout ++ out.stderr).replace file.toString "<expr>")
@@ -1029,7 +1047,7 @@ unsafe def eval : List String → IO UInt32
           s!"timed out after {timeoutSec} second(s) and was killed ({describeExit out.exitCode})"
         else describeExit out.exitCode
       IO.eprintln s!"leanto eval: {expr}: the Lean program {how}"
-      let shown := (out.stdout ++ out.stderr).replace file.toString "<expr>"
+      let shown := noBacktrace ((out.stdout ++ out.stderr).replace file.toString "<expr>")
       if mentionsJson shown then
         IO.eprintln "leanto eval: the program's output mentions JSON: the value needs \
           Leanto.EncodeJson, the arguments Leanto.DecodeJson"

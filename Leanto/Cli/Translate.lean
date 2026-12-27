@@ -21,9 +21,10 @@ def lintUsage : String :=
   "  are the model's targets, or --to's; with neither, all six. Exit 0 if each translates, else 1"
 
 def apiUsage : String :=
-  "usage: leanto api --lang <lang> [<Model|Module>...]\n" ++
+  "usage: leanto api --lang <lang> [<Model|Module>...] [--out <dir> [<gen's options>]]\n" ++
   "  what a host calls, as the generated code declares it: the import, the types, the functions' signatures, and\n" ++
-  "  the specs that schema.json has of each. From the rules as they are now: it needs no proof and no gen\n" ++
+  "  the specs that schema.json has of each. From the rules as they are now: it needs no proof and no gen.\n" ++
+  "  Without leanto.toml, give --out and the options as you do to gen: the import depends on them\n" ++
   "       leanto api <schema.json>\n" ++
   "  each operation's inputs, output, guarantees and targets, in no language's own terms"
 
@@ -43,8 +44,9 @@ structure Translated where
   job : Job
   files : List (Target × FilePath × Files × List (String × String))
 
-/-- Translates and prints, and proves nothing. What can't be is said as gen says it. -/
-unsafe def translate (env : Environment) (it : Item) : Gen.Step Translated := do
+/-- Translates and prints. With `core` it also makes the proof of the translation, which the kernel doesn't check: some of what gen can't
+translate shows only there (a function that calls itself from inside of a `for`). What can't be is said as gen says it. -/
+unsafe def translate (env : Environment) (it : Item) (core := false) : Gen.Step Translated := do
   let mod := it.mod
   let roots ← rootsOf env mod
   if roots.isEmpty then refuse mod "no function has `@[leanto]`"
@@ -58,17 +60,17 @@ unsafe def translate (env : Environment) (it : Item) : Gen.Step Translated := do
   let noTwin ← whyNot.get
   let ts := it.targets.map (·.1)
   let stage ← IO.mkRef none
-  match ← Leanto.Frontend.run1 env' (build ts o mod roots (twinOf := twinOf) (twinTypes := twinTypes) (noTwin := noTwin) (prove := false) (stage := some stage)) with
+  match ← Leanto.Frontend.run1 env' (build ts o mod roots (twinOf := twinOf) (twinTypes := twinTypes) (noTwin := noTwin) (prove := false) (core := core) (stage := some stage)) with
   | .ok rs => return { item := it, job := j, files := (it.targets.zip rs).map fun ((t, out), (_, fs, pub)) => (t, out, fs, pub.map fun (l, n, _) => (l, n)) }
   | .error e =>
     if let some (t, inT) ← stage.get then blame j t inT e fun rs => do
       let o := { o with cross := o.cross.map (·.only ((ts.findIdx? (·.code == t.code)).getD 0)) }
-      return (← Leanto.Frontend.run1 env' (build [t] o mod rs (twinOf := twinOf.filter (rs.contains ·.1)) (twinTypes := twinTypes) (noTwin := noTwin) (prove := false))).map fun _ => ()
+      return (← Leanto.Frontend.run1 env' (build [t] o mod rs (twinOf := twinOf.filter (rs.contains ·.1)) (twinTypes := twinTypes) (noTwin := noTwin) (prove := false) (core := core))).map fun _ => ()
     else IO.eprintln s!"error: {mod}: {userError e}"
     throw 1
 
 /-- The modules that `names` are, and for which languages: the models of leanto.toml, or modules by their names. -/
-def items (langs names : List String) : IO (Except String (FilePath × List Item)) := do
+def items (langs names : List String) (genArgs : List String := []) : IO (Except String (FilePath × List Item)) := do
   let root ← match ← ModelsCmd.rootAbs with
     | .error e => return .error e
     | .ok r => pure r
@@ -79,7 +81,12 @@ def items (langs names : List String) : IO (Except String (FilePath × List Item
   let all := if langs.isEmpty then ModelsCmd.langCodes else langs
   unless ← (root / "leanto.toml").pathExists do
     if names.isEmpty then return .error s!"no leanto.toml in {root}: name the modules, as you do for gen"
-    return .ok (root, names.map fun n => { name := n, mod := n.toName, targets := targetsFor all fun l => root / l, o := {} })
+    -- (`--out` and gen's options, as gen is given them: from where the user is)
+    let (out, genArgs) := match genArgs with | "--out" :: d :: r => (some (FilePath.mk d), r) | r => (none, r)
+    let ts := targetsFor all fun l => out.getD (root / l)
+    let some o := opts (ts.map (·.1)) genArgs {} | return .error s!"gen does not take {" ".intercalate genArgs}"
+    return .ok (root, names.map fun n => { name := n, mod := n.toName, targets := ts, o })
+  unless genArgs.isEmpty do return .error s!"leanto.toml says what {" ".intercalate genArgs} would"
   let cfg ← match ← ModelsCmd.loadCfg root with | .error e => return .error e | .ok c => pure c
   let found ← ModelsCmd.discover root
   if found.isEmpty then return .error s!"no model in {root} (a folder with an Api.lean)"
@@ -127,9 +134,10 @@ unsafe def lint (args : List String) : IO UInt32 := do
     | .error e => IO.eprintln s!"leanto lint: {e}"; return 2
     | .ok r => pure r
   let env ← load root its
+  Leanto.Core.Kernel.onlyMake.set true
   let mut bad := 0
   for it in its do
-    match ← (translate env it).run with
+    match ← (translate env it (core := true)).run with
     | .error _ => bad := bad + 1
     | .ok t =>
       IO.println s!"{it.name}: {t.job.roots.length} function(s) translate ({", ".intercalate (it.targets.map (·.1.code))})"
@@ -137,7 +145,7 @@ unsafe def lint (args : List String) : IO UInt32 := do
       for s in deep.eraseDups do IO.println s!"  note: {s} (limit what a user can pass, or make it a loop)"
   if bad > 0 then
     IO.eprintln s!"leanto lint: {bad} of {its.length} can't be translated (above); nothing was proved or written"; return 1
-  IO.println "leanto lint: gen can translate these. No translation, spec or proof was checked, and nothing was written"
+  IO.println "leanto lint: these translate. gen also proves the generated text and checks your specs, and can still refuse there; nothing was written"
   return 0
 
 /-! ## `leanto api --lang` -/
@@ -145,7 +153,8 @@ unsafe def lint (args : List String) : IO UInt32 := do
 /-- `p` from the folder that the user is in, if it is below it. -/
 def fromHere (p : FilePath) : IO String := do
   let here := (← IO.currentDir).normalize.toString ++ "/"
-  let p := p.normalize.toString
+  let here' ← IO.currentDir
+  let p := (if p.isAbsolute then p else here' / p).normalize.toString
   -- (`out = "../src/gen"` is beside the Lean project)
   let parts := (p.splitOn "/").foldl (fun acc c => if c == ".." && !acc.isEmpty then acc.dropLast else if c == "." then acc else acc ++ [c]) []
   let p := "/".intercalate parts
@@ -196,11 +205,12 @@ def guaranteesOf (schema : Option Json) (fn : String) : List String :=
     ((f.map (SchemaCmd.objsOf · "testedOnly")).getD []).map fun g => "NOT proved: " ++ SchemaCmd.guarLine g
 
 unsafe def apiLang (args : List String) : IO UInt32 := do
+  let (args, genArgs) := args.span (· != "--out")
   let (langs, names) ← match parse "--lang" args with
     | .error e => IO.eprintln s!"leanto api: {e}\n{apiUsage}"; return 2
     | .ok r => pure r
   let [_] := langs | IO.eprintln s!"leanto api: one --lang\n{apiUsage}"; return 2
-  let (root, its) ← match ← items langs names with
+  let (root, its) ← match ← items langs names genArgs with
     | .error e => IO.eprintln s!"leanto api: {e}"; return 2
     | .ok r => pure r
   let env ← load root its

@@ -50,6 +50,9 @@ elab "leanto_derive " cls:ident " for " t:ident : command => do
     if (← get).messages.hasErrors then set before
   catch _ => set before
 
+/-- Begins a line that has a value: what Lean says of the program (a warning) is on the same stream. JSON text has no such character. -/
+def mark : String := "\u0001"
+
 /-- `leanto eval --batch`'s program: `fns` are the expressions, and a line of `file` is the input's line, an expression's number and the
 arguments, with tabs between. Prints every value, or, if one has none, no value and why. -/
 def batch (fns : Array (Array String → Except String String)) (file : String) : IO UInt32 := do
@@ -61,7 +64,7 @@ def batch (fns : Array (Array String → Except String String)) (file : String) 
     | .ok v => out := out.push v
     | .error e => bad := true; IO.eprintln s!"line {line}: {e}"
   if bad then return 1
-  for v in out do IO.println v
+  for v in out do IO.println (mark ++ v)
   return 0
 
 /-- The most arguments `leanto eval` decodes (`applyN`). -/

@@ -477,9 +477,9 @@ compatible: added operation Placement.extra
 ### `leanto lint`: can this be translated?
 
 `leanto lint [Model…]` (`bin/logic lint`, `npm run logic:lint`) translates and prints the rules in every language that
-`leanto.toml` names, and writes nothing. It takes about a second for a model that is built, since it checks no spec and no
+`leanto.toml` names, and writes nothing. It takes a second or a few for a model that is built, since it checks no spec and no
 proof, neither yours nor those of the translation. Run it before you prove anything about a new function. What it refuses, `gen`
-refuses for the same reason and at the same place. `gen` can still refuse what `lint` takes: when a translation can't be proved.
+refuses for the same reason and at the same place. `gen` can still refuse what `lint` takes: when the generated text can't be proved.
 Without a `leanto.toml`, name the module: `leanto lint Shop --to py`.
 
 ### `leanto api --lang <language>`: what to call
@@ -558,7 +558,8 @@ printed).
   clean and byte-identical to the committed one and the code identical
   to `[out]`. Naming a model checks it and what it depends on. With `--json`
   (`leanto machines check` has it too) the output is one JSON object: `ok`, what each
-  model came to, and `problems`, each with its file, line and message.
+  model came to up to the first that failed, and `problems`: a message of Lean's or gen's
+  with its file and line, a spec that is missing or isn't proved, or what is stale.
 - `leanto models update [Model...]` — the same, writing code to `[out]`
   and `schema.json` into each model's folder.
 - `leanto models update --without-proofs [Model...]` — the code alone,

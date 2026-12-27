@@ -71,14 +71,18 @@ unsafe def run (mod : Name) (args : List String) : IO UInt32 := do
     | _ => IO.eprintln usage; return 2
   let mut read := []
   let mut bad := false
-  for l in text.splitOn "\n", i in [1:(text.splitOn "\n").length + 1] do
-    if l.trimAscii.isEmpty then continue
+  let lines := (text.trimAsciiEnd.toString.splitOn "\n")
+  for l in lines, i in [1:lines.length + 1] do
+    -- (a value is on the line that its expression is on)
+    if l.trimAscii.isEmpty then
+      if lines.length > 1 then IO.eprintln s!"leanto eval: line {i} is empty"; bad := true
+      continue
     match call i l with
     | .ok c => read := c :: read
     | .error e => IO.eprintln s!"leanto eval: {e}"; bad := true
   if bad then return 2
   let calls := read.reverse
-  if calls.isEmpty then return 0
+  if calls.isEmpty then IO.eprintln "leanto eval: no line to evaluate"; return 2
   let mut index : Std.HashMap (String × Nat) Nat := {}
   let mut fns : Array (String × Nat) := #[]
   let mut lineOf : Array (Nat × String) := #[]
@@ -97,13 +101,18 @@ unsafe def run (mod : Name) (args : List String) : IO UInt32 := do
   let (h, input) ← IO.FS.createTempFile
   h.putStr data; h.flush
   let out ← Leanto.Cli.runWithTimeout [(sysroot / "bin" / "lean").toString, "--run", file.toString, input.toString]
-    #[("LEAN_PATH", some (System.SearchPath.toString sp))] timeoutSec
+    (Leanto.Cli.evalEnv sp) timeoutSec
   for f in [file, input] do try IO.FS.removeFile f catch _ => pure ()
-  if out.exitCode == 0 && !out.timedOut then IO.print out.stdout; return 0
+  if out.exitCode == 0 && !out.timedOut then
+    let vs ← Leanto.Cli.valuesOf (explain out.stdout file.toString starts lineOf.toList) out.stderr file.toString "<batch>"
+    unless vs.length == calls.length do
+      IO.eprintln s!"leanto eval: {vs.length} values for {calls.length} lines, which is a bug in leanto"; return 1
+    for v in vs do IO.println v
+    return 0
   if out.timedOut then
     IO.eprintln s!"leanto eval: timed out after {timeoutSec} second(s) and was killed (--timeout SECONDS)"; return 1
   -- (a failure in the run is on stderr, and what Lean says of the program on stdout)
-  let shown := explain (if out.stderr.startsWith "line " then out.stderr else out.stdout ++ out.stderr) file.toString starts lineOf.toList
+  let shown := Leanto.Cli.noBacktrace <| explain (if out.stderr.startsWith "line " then out.stderr else out.stdout ++ out.stderr) file.toString starts lineOf.toList
   IO.eprintln s!"leanto eval: no value for every line ({Leanto.Cli.describeExit out.exitCode}):"
   if Leanto.Cli.mentionsJson shown then
     IO.eprintln "leanto eval: the output mentions JSON: a value needs Leanto.EncodeJson, an argument Leanto.DecodeJson"

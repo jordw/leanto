@@ -6,7 +6,7 @@ description: Use when adding or changing business rules written in Lean for a ho
 # Leanto: rules in Lean, contracts you can show
 
 How to write Lean that translates and that can be proved, the lemmas about
-maps and sets, and how to state a spec so that it counts: [lean.md](lean.md).
+maps and sets, and how to state a spec so that it counts: `lean.md`, beside this file.
 
 Leanto translates `@[leanto]` Lean functions into the host language and
 proves each translation before writing it. A spec is a separate thing: a

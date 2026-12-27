@@ -84,11 +84,12 @@ def oddNames (env : Environment) (st : Frontend.St) : Option String :=
 /-- Translate `roots` together, write the text, and prove each of them, for each target. The
 translation, and its proof, depend only on whether the language has `forms`: targets that agree
 share them, and targets with one `cfgKey` share the kernel's check that the program translates. `stage` holds the target it is at,
-and whether it is past what comes before any language. -/
+and whether it is past what comes before any language. `core` alone, without `prove`: only that the translation can be proved, not that
+the languages' texts can. -/
 def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : String → List (Name × List String) := fun _ => [])
     (twinOf : List (Name × Name) := []) (twinTypes : List (Name × Name) := [])
     (noTwin : List (Name × String) := [])
-    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String × List Name × TypeParams.Ways))) := none) (prove := true) (stage : Option (IO.Ref (Option (Target × Bool))) := none) (kept : Option (IO.Ref Kept) := none) :
+    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String × List Name × TypeParams.Ways))) := none) (prove := true) (core := prove) (stage : Option (IO.Ref (Option (Target × Bool))) := none) (kept : Option (IO.Ref Kept) := none) :
     MetaM (List (Nat × List (String × String) × List (String × String × List String))) := do
   let pubRoots := roots
   let roots := roots ++ twinOf.map (·.2)
@@ -146,7 +147,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         smallLog s!"translated in {t1 - t0} ms"
         progress s!"translated in {secs (t1 - t0)}; proving to the core..."
         let base := `leanto ++ (if t.forms then `core else `coreStatements) ++ mod
-        if prove then proveAll base st false
+        if core then proveAll base st false
         smallLog s!"proved to the core in {(← IO.monoMsNow) - t1} ms"
         progress s!"proved to the core in {secs ((← IO.monoMsNow) - t1)}" 
         pure (st, base)

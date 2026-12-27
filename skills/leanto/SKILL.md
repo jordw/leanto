@@ -42,8 +42,9 @@ Run these from the host's root. In a TypeScript host `bin/logic x …` is
    statements, and get their approval (below). Attack each one first: which
    wrong function would satisfy it? "A discount never raises the price" holds
    of a function that always returns zero.
-3. **Proofs.** Prove each in `Proof.lean`. `bin/logic check --json` gives
-   every failure with its file and line.
+3. **Proofs.** Prove each in `Proof.lean`. `bin/logic check --json` lists
+   the problems of the first model that fails, with file and line where
+   Lean or `gen` gave one.
 4. **Generate.** `bin/logic gen` checks everything and writes the code and
    `schema.json`. Commit them with the Lean.
 5. **Host.** `bin/logic api` prints the import, the types and the signatures
@@ -97,7 +98,7 @@ bin/logic eval --batch cases.jsonl > want.jsonl
 
 A line of a batch is `{"expr": "discounted", "args": ["849", "15"]}`, and so
 is its value's line: one run of Lean for all of them, and nothing is printed
-if a line has no value. In this JSON a `Nat` or an `Int` is a string, so that
+if a line has no value, or is empty. In this JSON a `Nat` or an `Int` is a string, so that
 no digit is lost. If Lean and what the host did before disagree, that is a
 finding to raise, not a number to adjust.
 

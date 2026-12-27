@@ -122,6 +122,10 @@ says='translation: proved'; [ "${LEANTO_KERNEL:-}" != skip ] || says="translatio
 grep -q "$says" "$h/src/logic/Logic.ts" || fail "ts: no line '$says'"
 # the empty proposal set checks, and a second init changes nothing
 (cd "$h" && npm run logic:check) > /dev/null 2>&1 || fail "ts: check with an empty proposal set"
+# the signatures, imported from where init puts the code
+(cd "$h" && npm run -s logic:api) > "$t/ts-api.out" 2>&1 && grep -q 'from "./src/logic/Logic' "$t/ts-api.out" \
+  || { cat "$t/ts-api.out"; fail "ts: logic:api"; }
+(cd "$h" && npm run -s logic:lint) > "$t/ts-lint.out" 2>&1 || { cat "$t/ts-lint.out"; fail "ts: logic:lint"; }
 # the summary command the agents snippet lists, from logic/ as specified there
 (cd "$h/logic" && lake exe leanto summary Specs proposals Proofs) > "$t/ts-summary.out" 2>&1 \
   || { cat "$t/ts-summary.out"; fail "ts: leanto summary from logic/"; }
