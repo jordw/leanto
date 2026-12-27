@@ -24,7 +24,7 @@ tests/fixtures/small/check.sh go               # from the host: one language's c
 | Path | Contents |
 |---|---|
 | `Leanto/` | the compiler and the `leanto` command line (`Main.lean`, `Leanto/Cli/Main.lean`); `Leanto/Machine/` and `Leanto/Cli/MachinesCmd.lean` are the model checker behind `leanto check` and `leanto machines check` |
-| `Leanto/Frontend/` | translation from Lean, what `leanto gen` runs through: `Translate.lean` turns each Lean function into a core, `HostTwin.lean` the host twins |
+| `Leanto/Frontend/` | translation from Lean, what `leanto gen` runs through: `View.lean` says what a Lean term is to the core, `Generate.lean` writes a function's core code from that, `Prove.lean` proves it, `Loops.lean` makes recursion a loop, `HostTwin.lean` the host twins; `Translate.lean` has the overview |
 | `Leanto/Core/` | the core language: `Core.lean` (syntax, semantics, operations), `Kernel.lean`, `Lib.lean` (`Leanto.Map`, `Leanto.Set` and `Leanto.Key`), and `Strings.lean` |
 | `Leanto/Verification/` | the JS model (`JS.lean`, semantics of the printed JavaScript) and the `ToJS*.lean` proofs: the `*OK` theorems prove the generated code against the core, checked by the kernel |
 | `Leanto/Schema/` | `Schema.lean`: `--emit-schema`'s public interface as JSON |
@@ -185,7 +185,7 @@ A new case goes in files of its own, so parallel branches don't conflict.
 
 If leanto cannot translate something faithfully, it must reject it with a
 location and a reason, never produce approximately-right code. A fix in
-`Leanto/Frontend/Translate.lean` or the core beats a fix in one language's
+`Leanto/Frontend/` or the core beats a fix in one language's
 printer or operations. `tests/fixtures/small/Reject.lean` holds the rejection case that
 exists today: the kernel refuses the proof for code with two arms swapped.
 Don't weaken a check, mark a spec `@[leanto_unproved]` or delete a failing
