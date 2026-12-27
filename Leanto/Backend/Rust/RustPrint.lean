@@ -828,7 +828,7 @@ def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := 
     | none => pure []
   return { kind, shape := s, base, args, ctors := t.ctors, boxed }
 
-/-! ## Host-shaped boundaries (see TSPrint's boundary section) -/
+/-! ## Host-shaped boundaries (see Backend/Boundary.lean) -/
 
 partial def exprNeedsConvRs (mirrors : List Name) (t : Expr) : Bool :=
   match t.getAppFn.constName? with

@@ -217,7 +217,7 @@ uses the same list. `look` is given each function's text. -/
 def moduleText (st : St) (roots : List Name) (runtime : String) (look : String → MetaM Unit := fun _ => pure ()) : MetaM (String × List (String × String × List String)) := do
   let env ← getEnv
   -- host-shaped boundaries: which records mirror, which exported
-  -- functions get wrappers (see the boundary section above)
+  -- functions get wrappers (see Backend/Boundary.lean)
   let isExp := isExported st roots
   let (_, mirrorsB) := boundary st roots
   let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>

@@ -276,7 +276,7 @@ partial def conv (toHost : Bool) (t : Expr) (e : String) (inList : Bool := false
       return s!"({← ref c tw}.{name} {e})"
     let some (.inductInfo iv) := (← getEnv).find? c | throwError "host twin: {c}"
     if recursive iv then
-      -- (Translate.lean refuses such a type, and says so)
+      -- (the translator refuses such a type, and says so)
       let now := (← get).now
       if let some a := args.find? fun a => a.getUsedConstants.any now.contains then
         throwError "`{c}` is a type made of itself, and here it holds `{a}`, which in turn holds this `{c}`. Declare a type of your own in the place of one of the two (for a `Map`, a list of pairs)"

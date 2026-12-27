@@ -848,7 +848,7 @@ def declType (st : St) (c : Name) (mirrors : List Name := []) : MetaM (String ×
     return (head ++ String.join (ctors.map fun (c, fs) => "\n" ++ struct (n ++ c) decl fs) ++ "\n" ++
       String.join ((align (ctors.map fun (c, _) => (s!"func ({n ++ c}{here}) is{n}({ps})", "{}"))).map (· ++ "\n")), n :: ctors.map (n ++ ·.1))
 
-/-! ## Host-shaped boundaries (see TSPrint's boundary section) -/
+/-! ## Host-shaped boundaries (see Backend/Boundary.lean) -/
 
 partial def mentionsListGo (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : Bool :=
   let rec go (seen : List String) (t : Ty) : Bool :=

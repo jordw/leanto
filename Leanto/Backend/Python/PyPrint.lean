@@ -295,7 +295,7 @@ def declType (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (
     let ds ← (iv.ctors.zip cs).zipIdx.mapM fun ((cn, k), i) => body i k cn
     return (["", ""].intercalate ds ++ ["", "", s!"type {n}{ps} = {" | ".intercalate (cs.map (· ++ ps))}"], n :: cs)
 
-/-! ## Host-shaped boundaries (see TSPrint's boundary section) -/
+/-! ## Host-shaped boundaries (see Backend/Boundary.lean) -/
 
 partial def pyHostType (t : Expr) (mirrors : List Name) : MetaM String := do
   let t ← whnfR (noId t)

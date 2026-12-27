@@ -5,7 +5,7 @@ import Leanto.Backend.Theorems
 # What the module writers begin with
 
 For Go, Rust, Ruby, Python and Java: the program as trees, which functions are the module's, and which types and functions have a
-form of their own for the host (see TSPrint's boundary section).
+form of their own for the host (Boundary.lean).
 -/
 namespace Leanto.Backend
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS

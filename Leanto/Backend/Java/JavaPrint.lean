@@ -380,7 +380,7 @@ partial def check (types : List (String × Data)) (deep box : Bool) (k : Nat) (x
 def refuse (place x : String) (c : Text × String) : List String :=
   lines (s!"if ({c.1.1}) " ++ call "throw Rt.refused" [quote place, quote c.2, x] ++ ";")
 
-/-! ## Host-shaped boundaries (see TSPrint's boundary section) -/
+/-! ## Host-shaped boundaries (see Backend/Boundary.lean) -/
 
 partial def javaHostType (m : Names) (box : Bool) (mirrors : List Name) (t : Expr) : MetaM String := do
   let t ← whnfR (noId t)
