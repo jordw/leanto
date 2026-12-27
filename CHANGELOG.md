@@ -18,6 +18,27 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## Unreleased
 
+For coding agents, and people in a hurry.
+
+### Added
+
+- **`leanto lint`** says in about a second whether `gen` can translate the rules, before anything is proved about them.
+- **`leanto api --lang <language>`** prints the import, types and signatures that the host calls, and the specs of each function.
+- **`leanto eval --batch`**: many values from one run of Lean. `eval --model <Model>` names the model. `eval` now also takes
+  arguments of a type that has no `@[leanto]` of its own but is in a signature.
+- **`bin/logic` and the npm scripts** have `lint`, `api`, `models` and `model new`, and take the names of models.
+- **`--json`** for `leanto models check` and `leanto machines check`: one object, with each problem's file and line.
+- `Leanto.Map`: `get?_insert`, and `get?_empty`, `getD_empty`, `contains_empty` and `toList_empty` for `{}`.
+- The skill that `init` installs is about models, and has a page on the Lean that translates and that can be proved, whose
+  examples are tested. `AGENTS.md` says what values look like in the project's language.
+
+### Changed
+
+- When a spec doesn't count for a function, `--require-spec` says why: which definition outside of the specs it goes through.
+- Lake's progress lines are left out where there is no terminal.
+
+## Fixes for 0.12.6
+
 Fixes six bugs that people met in projects of their own. Generated code is the same, but for a
 comment in each Python file and two pairs of brackets in Java's runtime.
 
