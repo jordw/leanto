@@ -342,7 +342,7 @@ def langNotes : String → String
   | "rb" => "structures are records built with positional arguments (`LineItem.new(\"a\", 250, 3)`), functions are module functions (`Logic.subtotal(items)`), an `Array` is an Array. A union's cases are classes in it (`Pay::Card.new(\"1234\")`), or symbols where none has a field. An `Option` is the value or `nil`; an `Option` of an `Option` or of a map is in a box, so that `some none` isn't `none`."
   | "py" => "structures are frozen records with snake_case fields, an `Array` or a `List` is a tuple, and a `list` is refused: pass `tuple(xs)`. A union's cases are classes (`PayCard(\"1234\")`), or strings where none has a field. An `Option` is the value or `None`; an `Option` of an `Option` or of a map is in a box, so that `some none` isn't `none`."
   | "go" => "structures are structs; a `Nat` is an `rt.Nat` (`rt.NatOf(3)`), an `Int` an `rt.Int`, an `Array` or a `List` a slice. A union is an interface, and its cases structs (`PayCard{Last4: \"1234\"}`); where none has a field, it is a number with constants. An `Option` is a pointer, `nil` for none."
-  | "java" => "structures are records; `Nat` and `Int` are `BigInteger`. A function takes any `java.util.List`, but a record that you make holds an `Rt.Array`: `Rt.Array.of(a, b)`, or `Rt.Array.copyOf(list)`. A union is a sealed interface with a record for each case (`new Pay.Card(\"1234\")`), or an enum where none has a field. An `Option` is the value or `null`; an `Option` of an `Option` or of a map is in a box."
+  | "java" => "structures are records; `Nat` and `Int` are `BigInteger`. A function takes any `java.util.List` for a `List`; for an `Array`, and in a record that you make, look at the signature: it can be an `Rt.Array`, `Rt.Array.of(a, b)`, or `Rt.Array.copyOf(list)`. A union is a sealed interface with a record for each case (`new Pay.Card(\"1234\")`), or an enum where none has a field. An `Option` is the value or `null`; an `Option` of an `Option` or of a map is in a box."
   | "rs" => "structures are structs; `Nat` and `Int` are big integers of the runtime (`Nat::from(3)`), a union is an enum. A function takes and returns lists as slices and `Vec`s, but a struct's field holds an `rt::Array` (`vec![…].into()`). A function takes `&Nat` for what it only reads and `Nat` for what it keeps, and a change to the rule can change which: look at the signature. A type that is made of itself has an `impl Drop`, so its fields can't be moved out: match on a reference, or clone."
   | _ => "structures are plain records or structs; `Nat` and `Int` are big integers; an `Array` is the language's own array or list."
 
@@ -1416,10 +1416,10 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
       some ("Main.java", "java",
         s!"import {cls};\n" ++
         "import java.math.BigInteger;\n" ++
-        "import java.util.List;\n\n" ++
+        "import leanto.Rt;\n\n" ++
         "public class Main {\n" ++
         "  public static void main(String[] args) {\n" ++
-        s!"    var items = List.of(new {short}.LineItem(\"a\", BigInteger.valueOf(250), BigInteger.valueOf(3)),\n" ++
+        s!"    var items = Rt.Array.of(new {short}.LineItem(\"a\", BigInteger.valueOf(250), BigInteger.valueOf(3)),\n" ++
         s!"        new {short}.LineItem(\"b\", BigInteger.valueOf(99), BigInteger.valueOf(1)));\n" ++
         s!"    System.out.println({short}.discounted({short}.subtotal(items), BigInteger.valueOf(10)));\n" ++
         "  }\n" ++

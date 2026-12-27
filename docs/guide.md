@@ -384,7 +384,8 @@ inductive Pay where
   keeps. A change to the Lean function can change which, and
   `leanto schema diff` reports it.
 
-- Java: a function takes any `java.util.List`; a record of yours that you make holds an `Rt.Array`: `Rt.Array.of(a, b)`, or
+- Java: a function takes any `java.util.List` for a `List`. For an `Array`, and in a record of yours that you make, it can be an
+  `Rt.Array` (the signature says): `Rt.Array.of(a, b)`, or
   `Rt.Array.copyOf(list)`.
 - TypeScript: in a type of yours with a parameter, an option of an option shows in the type: a `Slot α` with an `Option α` in it is a
   `Slot<{ readonly val: bigint | null }>` at `Option Nat`, and `{ val: null }` is `some none`.

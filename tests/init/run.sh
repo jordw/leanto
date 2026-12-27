@@ -313,6 +313,12 @@ sed -n '/<\/pluginManagement>/,/<\/build>/p' "$h/pom.xml" | grep -q '<source>src
 rendered "$h"
 (cd "$h" && find src -name '*.java' > "$t/java.srcs" && javac --release 21 -Xlint:all -Werror -d "$t/java-classes" @"$t/java.srcs") || fail "javac (java host)"
 [ "$(java -cp "$t/java-classes" com.acme.shop.Main)" = "$(cd "$h" && bin/logic eval 'discounted 849 15' | tr -d '"')" ] || fail "java: generated code differs from Lean (eval)"
+# the example that init prints compiles, and prints Lean's answer
+mkdir -p "$t/java-example"; sed -n '/^     import /,/^     }$/p' "$t/java.out" | sed 's/^     //' > "$t/java-example/Main.java"
+grep -q 'class Main' "$t/java-example/Main.java" || { cat "$t/java.out"; fail "java: init printed no example"; }
+javac --release 21 -Xlint:all -Werror -sourcepath "$h/src/generated/java" -d "$t/java-example" "$t/java-example/Main.java" || { cat "$t/java-example/Main.java"; fail "java: the example that init prints doesn't compile"; }
+want=$(cd "$h" && bin/logic eval 'discounted (subtotal #[⟨"a", 250, 3⟩, ⟨"b", 99, 1⟩]) 10' | tr -d '"')
+[ -n "$want" ] && [ "$(java -cp "$t/java-example" Main)" = "$want" ] || fail "java: the example that init prints gives another answer than Lean"
 # Gradle: sourceSets
 h="$t/gradle"; mkdir -p "$h"
 printf 'plugins { id("java") }\ngroup = "org.shop"\n' > "$h/build.gradle.kts"
