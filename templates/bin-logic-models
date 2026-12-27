@@ -1,6 +1,12 @@
 #!/bin/sh
 # Written by leanto init. The Lean models in {{dir}}/ (see {{dir}}/leanto.toml),
 # through leanto's {{lang_name}} command ({{exe}}):
+#   bin/logic lint [<Model>]...
+#                     whether the rules can be translated, in seconds: no
+#                     proof is checked and nothing is written
+#   bin/logic api [<Model>]...
+#                     what your code calls: import, types, signatures, and
+#                     the specs of each function
 #   bin/logic gen     `leanto models update`: builds every model, checks its
 #                     proofs, and regenerates {{out}}/ and each model's
 #                     schema.json (commit the result)
@@ -8,7 +14,8 @@
 #                     proofs (`leanto models update --without-proofs`), so a
 #                     proof you are still fixing does not block host work;
 #                     do not commit its output as final — finish with gen
-#   bin/logic check   `leanto models check`: the same checks to a scratch
+#   bin/logic check [--json]
+#                     `leanto models check`: the same checks to a scratch
 #                     folder; fails if a proof is broken or a schema or the
 #                     generated code is stale. It does not run machines
 #   bin/logic machines [--tier extended]...
@@ -16,8 +23,15 @@
 #   bin/logic eval '<expr>' [<arg.json>|-]...
 #                     prints the Lean value of <expr> (applied to the
 #                     arguments, read from JSON files; - is stdin) as JSON:
-#                     expected values for your tests. LEANTO_MODEL=<Model>
-#                     before it: of that model, not {{name}}
+#                     expected values for your tests
+#   bin/logic eval --batch [<cases.jsonl>|-]
+#                     many values from one run: a line is
+#                     {"expr": "<expr>", "args": [...]}
+#                     (either with --model <Model>: of that model, not {{name}})
+#   bin/logic models  lists the models
+#   bin/logic model new <Name>
+#                     makes a new model
+# gen, gen-dev and check take the names of models too: only those.
 # Every command goes through {{dir}}/bootstrap.sh, which finds (or, with
 # your consent, installs) the pinned Lean toolchain from
 # {{dir}}/lean-toolchain into $ELAN_HOME -- a fresh clone needs no setup
@@ -27,17 +41,20 @@ dir="$(dirname "$0")/../{{dir}}"
 boot="$dir/bootstrap.sh"
 run() { c=$1; shift; LEANTO_HOST_COMMAND="bin/logic $c" sh "$boot" lake -d "$dir" "$@"; }
 case "${1:-gen}" in
-  gen) run gen exe {{exe}} --root "$dir" models update ;;
-  gen-dev) run gen-dev exe {{exe}} --root "$dir" models update --without-proofs ;;
-  check) run check exe {{exe}} --root "$dir" models check ;;
+  lint) shift; run lint exe {{exe}} --root "$dir" lint "$@" ;;
+  api) shift; run api exe {{exe}} --root "$dir" api --lang {{lang}} "$@" ;;
+  gen) [ $# -eq 0 ] || shift; run gen exe {{exe}} --root "$dir" models update "$@" ;;
+  gen-dev) shift; run gen-dev exe {{exe}} --root "$dir" models update --without-proofs "$@" ;;
+  check) shift; run check exe {{exe}} --root "$dir" models check "$@" ;;
   machines) shift; run machines exe {{exe}} --root "$dir" machines check "$@" ;;
+  models) run models exe {{exe}} --root "$dir" models ;;
+  model) shift; run model exe {{exe}} --root "$dir" model "$@" ;;
   eval)
     shift
     model="${LEANTO_MODEL:-{{name}}}"
-    [ $# -ge 1 ] || { echo "usage: [LEANTO_MODEL=<Model>] bin/logic eval '<expr>' [<arg.json>|-]..." >&2; exit 2; }
+    [ $# -ge 1 ] || { echo "usage: bin/logic eval [--model <Model>] '<expr>' [<arg.json>|-]... (or --batch [<cases.jsonl>|-])" >&2; exit 2; }
     # file names stay relative to where you are: bootstrap runs the
     # command here (no cd), with the toolchain pinned by environment
-    run eval build -q "$model" >&2
     LEANTO_HOST_COMMAND="bin/logic eval" exec sh "$boot" lake -d "$dir" exe {{exe}} --root "$dir" eval "$model.Api" "$@" ;;
-  *) echo "usage: bin/logic [gen|gen-dev|check|machines|eval '<expr>' [<arg.json>|-]...]" >&2; exit 2 ;;
+  *) echo "usage: bin/logic lint|api|gen|gen-dev|check|machines|models|model new <Name>|eval '<expr>' [<arg.json>|-]..." >&2; exit 2 ;;
 esac

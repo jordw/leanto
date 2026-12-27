@@ -3,6 +3,7 @@ import Leanto.Specs
 import Leanto.ContractText
 import Leanto.ContractData
 import Leanto.ContractKits
+import Leanto.Attr
 
 /-!
 # Contracted exports: computing a function's contract
@@ -181,6 +182,30 @@ def analyze (r : Report) (fns : Std.HashSet Name) (specMods : Name → Bool) : C
   -- stable order: by function, then spec
   let refs := out.refs.qsort fun a b => a.1.lt b.1 || (a.1 == b.1 && a.2.name < b.2.name)
   return { out with refs, problems := out.problems.qsort (· < ·) }
+
+/-- The specs that reach one of `fns` through a definition that isn't in the spec modules, and so don't count for it: for each such
+function, the spec and the first such definition (`Escrow.workflow`, in Api.lean, whose `start` is the function). A definition is
+followed as `scan` does it, but wherever it is, Lean's and leanto's own apart. -/
+def reachedThrough (r : Report) (fns : List Name) (specMods : Name → Bool) : CoreM (List (Name × Name × Name)) := do
+  let env ← getEnv
+  let own (c : Name) : Bool := !([`Init, `Std, `Lean, `Leanto, `Lake].contains (moduleOf env c).getRoot)
+  let mut out := []
+  for s in r.specs do
+    unless s.status.ok do continue
+    let mut seen : Std.HashSet Name := {}
+    let mut todo : List (Name × Option Name) := [(s.name, none)]
+    while let (c, via) :: rest := todo do
+      todo := rest
+      if seen.contains c then continue
+      seen := seen.insert c
+      if fns.contains c then
+        if let some v := via then out := (c, s.name, v) :: out
+        continue
+      if Leanto.isTagged env c || !own c then continue
+      let some (.defnInfo d) := env.find? c | continue
+      let via := via.orElse fun _ => if specMods (moduleOf env c) then none else some c
+      todo := (d.value.getUsedConstants.toList.map (·, via)) ++ todo
+  return out.reverse
 
 /-- The parameters of the public functions whose Lean type carries a
 refinement that no entry point checks: `Fin`, `Vector` and

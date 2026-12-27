@@ -261,6 +261,10 @@ def Config.machines (c : Config) : String :=
 def Config.eval (c : Config) : String :=
   if c.lang == "ts" then "npm run -s logic:eval --" else "bin/logic eval"
 
+/-- The other commands, by name: `lint`, `api`, `model`. -/
+def Config.typed (c : Config) (cmd : String) : String :=
+  if c.lang == "ts" then s!"npm run -s logic:{cmd}" else s!"bin/logic {cmd}"
+
 /-- The commands, run from the host's root, through `<dir>/bootstrap.sh`:
 it puts the pinned toolchain's lake first (whatever else is on PATH),
 installing elan and Lean into `$ELAN_HOME` on first use (with consent:
@@ -309,11 +313,20 @@ def Config.machinesScript (c : Config) : String :=
 root (no `cd`, so file names are relative to it; the bootstrap pins the
 toolchain by environment). Its build output goes to stderr, so stdout
 stays the JSON value. With models, `LEANTO_MODEL` names another than the first. -/
+def Config.leantoScript (c : Config) (cmd args : String) : String :=
+  s!"{c.boot (c.typed cmd)} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} {args}"
+/-- The npm scripts beside gen, check, eval and machines. -/
+def Config.moreScripts (c : Config) : List (String × String) :=
+  if c.convention then
+    [("logic:lint", c.leantoScript "lint" "lint"), ("logic:api", c.leantoScript "api" s!"api --lang {c.lang}"),
+     ("logic:models", c.leantoScript "models" "models"), ("logic:model", c.leantoScript "model" "model")]
+  else
+    [("logic:lint", c.leantoScript "lint" s!"lint {c.name} --to {c.lang}"), ("logic:api", c.leantoScript "api" s!"api {c.name} --lang {c.lang} --out {shQuote c.out}{c.genOpts}")]
 def Config.evalScript (c : Config) : String :=
   let b := c.boot c.eval
   let lib := if c.convention then "${LEANTO_MODEL:-" ++ c.name ++ "}" else c.name
   let mod := if c.convention then lib ++ ".Api" else c.name
-  s!"{b} lake -d {shQuote c.dir} build -q {lib} >&2 && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} eval {mod}"
+  s!"{b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} eval {mod}"
 def natType : String → String
   | "ts" => "`bigint`" | "rb" => "`Integer`" | "py" => "`int`"
   | "java" => "`BigInteger`" | "go" => "`rt.Nat`" | "rs" => "`Nat` (its runtime's big integer)"
@@ -325,9 +338,12 @@ def nat53Type : String → String
   | _ => "a 64-bit integer"
 
 def langNotes : String → String
-  | "ts" => "`Nat` and `Int` are `bigint`. Structures are readonly interfaces, an `Array` or a `List` is a readonly array."
-  | "rb" => "structures are records built with positional arguments (`LineItem.new(\"a\", 250, 3)`), functions are module functions (`Logic.subtotal(items)`), an `Array` is an Array."
-  | "py" => "structures are frozen records with snake_case fields, an `Array` is a tuple."
+  | "ts" => "`Nat` and `Int` are `bigint` (`3n`). Structures are readonly interfaces, an `Array` or a `List` is a readonly array. A union is an object with a `tag` (`{ tag: \"card\", last4: \"1234\" }`). (cases without fields only: a union of strings, `\"red\"`). An `Option` is the value or `null`; an `Option` of an `Option` or of a map is `{ val: … }` or `null`."
+  | "rb" => "structures are records built with positional arguments (`LineItem.new(\"a\", 250, 3)`), functions are module functions (`Logic.subtotal(items)`), an `Array` is an Array. A union's cases are classes in it (`Pay::Card.new(\"1234\")`), or symbols where none has a field. An `Option` is the value or `nil`; an `Option` of an `Option` or of a map is in a box, so that `some none` isn't `none`."
+  | "py" => "structures are frozen records with snake_case fields, an `Array` or a `List` is a tuple, and a `list` is refused: pass `tuple(xs)`. A union's cases are classes (`PayCard(\"1234\")`), or strings where none has a field. An `Option` is the value or `None`; an `Option` of an `Option` or of a map is in a box, so that `some none` isn't `none`."
+  | "go" => "structures are structs; a `Nat` is an `rt.Nat` (`rt.NatOf(3)`), an `Int` an `rt.Int`, an `Array` or a `List` a slice. A union is an interface, and its cases structs (`PayCard{Last4: \"1234\"}`); where none has a field, it is a number with constants. An `Option` is a pointer, `nil` for none."
+  | "java" => "structures are records; `Nat` and `Int` are `BigInteger`. A function takes any `java.util.List`, but a record that you make holds an `Rt.Array`: `Rt.Array.of(a, b)`, or `Rt.Array.copyOf(list)`. A union is a sealed interface with a record for each case (`new Pay.Card(\"1234\")`), or an enum where none has a field. An `Option` is the value or `null`; an `Option` of an `Option` or of a map is in a box."
+  | "rs" => "structures are structs; `Nat` and `Int` are big integers of the runtime (`Nat::from(3)`), a union is an enum. A function takes and returns lists as slices and `Vec`s, but a struct's field holds an `rt::Array` (`vec![…].into()`). A function takes `&Nat` for what it only reads and `Nat` for what it keeps, and a change to the rule can change which: look at the signature. A type that is made of itself has an `impl Drop`, so its fields can't be moved out: match on a reference, or clone."
   | _ => "structures are plain records or structs; `Nat` and `Int` are big integers; an `Array` is the language's own array or list."
 
 /-- Go: the import path of the root module's package. -/
@@ -365,6 +381,8 @@ def Config.vars (c : Config) (srcLayout : Bool) : List (String × String) :=
    ("specs_lib", c.specsLib), ("proofs_lib", c.proofsLib), ("specs_dir", c.specsDir), ("proofs_dir", c.proofsDir),
    ("machines", c.machines), ("machines_check", c.machinesScript),
    ("nat_type", natType c.lang), ("nat53_type", nat53Type c.lang), ("toml_opts", c.tomlOpts),
+   ("lint", c.typed "lint"), ("api", c.typed "api"),
+   ("model_new", if c.lang == "ts" then "npm run -s logic:model -- new" else "bin/logic model new"),
    ("lang_notes", c.notes srcLayout)]
 
 /-- `host/src` holds a src-layout package: `src/` with no `__init__.py`. -/
@@ -595,7 +613,7 @@ def packageJson (c : Config) : M Unit := do
   let there ← readIfExists p
   let text := there.getD "{\n  \"private\": true,\n  \"type\": \"module\"\n}\n"
   let wanted := [("logic:gen", c.genScript), ("logic:gen-dev", c.genDevScript), ("logic:check", c.checkScript), ("logic:eval", c.evalScript)] ++
-    (if c.convention then [("logic:machines", c.machinesScript)] else [])
+    (if c.convention then [("logic:machines", c.machinesScript)] else []) ++ c.moreScripts
   let .ok json := Json.parse text | keep rel "it is not valid JSON"; return
   let scripts := (json.getObjVal? "scripts").toOption
   let current k := scripts.bind fun s => (s.getObjValAs? String k).toOption
@@ -1474,8 +1492,9 @@ def main (args : List String) : IO UInt32 := do
       placeSource c s!"{d}/Proofs/{c.name}.lean" (← c.render tProofs)
     unless c.convention do
       placeSource c s!"{d}/proposals/README.md" (← c.render tProposalsReadme)
-    place c ".agents/skills/leanto/SKILL.md" tSkill
-    place c ".claude/skills/leanto/SKILL.md" tSkill
+    for folder in [".agents", ".claude"] do
+      place c s!"{folder}/skills/leanto/SKILL.md" (if c.convention then tSkill else tSkillSpecs)
+      place c s!"{folder}/skills/leanto/lean.md" tSkillLean
     if c.lang == "ts" then packageJson c
     else place c "bin/logic" (← c.render (if c.convention then tBinLogicModels else tBinLogic)) (exec := true)
     -- a TypeScript project with no tsconfig.json gets `.ts` imports

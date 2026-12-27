@@ -22,7 +22,9 @@ open Lean System
 
 def usage : String :=
   "usage: leanto models                        each model, its dependencies, targets and require-spec level\n" ++
-  "       leanto models check [Model...]      build, check proofs, generate to scratch and compare\n" ++
+  "       leanto models check [--json] [Model...]\n" ++
+  "                                           build, check proofs, generate to scratch and compare; --json: one object with\n" ++
+  "                                           each model's outcome and every problem, with its place, in place of the text\n" ++
   "       leanto models update [Model...]     the same, writing code to [out] and schema.json per model\n" ++
   "       leanto models update --without-proofs [Model...]\n" ++
   "                                           write the code from the rules alone, while a proof is broken: don't commit it\n" ++
@@ -404,16 +406,28 @@ def selfExe : IO String := return (← IO.appPath).toString
 
 /-- Run a command in `cwd`, capturing output. -/
 def runCmd (cmd : List String) (cwd : FilePath) : IO (UInt32 × String × String) := do
-  let out ← try IO.Process.output { cmd := cmd.headD "", args := cmd.tail.toArray, cwd := some cwd }
+  let out ← try IO.Process.output { cmd := cmd.headD "", args := cmd.tail.toArray, cwd := some cwd, env := ← Report.childEnv }
     catch e => return (1, "", s!"{cmd.headD ""}: {e}")
   return (out.exitCode, out.stdout, out.stderr)
 
 def showRun (out err : String) : IO Unit := do
+  let (out, err) := (← Report.quiet out, ← Report.quiet err)
   unless out.isEmpty do IO.print out
   unless err.isEmpty do IO.eprint err
 
 def failStep (model step detail : String) : String :=
   s!"error: model {model}: step {step} failed: {detail}"
+
+/-- What each model of this run came to, and where the first that failed did: for `--json`. -/
+initialize results : IO.Ref (Array Json) ← IO.mkRef #[]
+
+/-- Says that a model failed at a step, and why. -/
+def failed (model step detail : String) : IO Unit := do
+  IO.eprintln (failStep model step detail)
+  -- (what a build or a gen finds has its own places)
+  if ["schema", "schema diff", "generated code", "namespace"].contains step then
+    Report.problem "stale" [("model", .str model), ("step", .str step), ("text", .str detail)]
+  results.modify (·.push (Json.mkObj [("model", .str model), ("ok", false), ("step", .str step), ("detail", .str detail)]))
 
 def guidance (root : FilePath) : String :=
   s!"leanto: no leanto.toml in {root}: this project does not use the model convention yet, and nothing was changed.\n" ++
@@ -554,6 +568,17 @@ def walkFiles (dir : FilePath) : IO (List String) := do
 def readText? (p : FilePath) : IO (Option String) := do
   try return some (← IO.FS.readFile p) catch _ => return none
 
+/-- The models' Rust is one crate, which no one of them names: it keeps the name that it has, which a host's code says, and a new one
+for several models is `api`. -/
+def crateOf (root : FilePath) (cfg : Cfg) (found : List ModelInfo) : IO (Option String) := do
+  let oneCrate := (found.filter fun m => (cfg.targetsOf m.name).contains "rs").length > 1
+  let had ← match cfg.outOf "rs" with
+    | none => pure none
+    | some out => do
+      let some text ← readText? (outAbs root out / "Cargo.toml") | pure none
+      pure <| ((text.splitOn "\n").find? (·.startsWith "name = \"")).map fun l => ((l.drop 8).takeWhile (· != '"')).toString
+  return (had.filter Leanto.Cli.Gen.crateNameOk).orElse fun _ => if oneCrate then some "api" else none
+
 /-! ## `models check` / `models update` -/
 
 /-- Builds a model: its libraries, or with `proofs` false its rules alone, whose proofs may be broken. -/
@@ -564,7 +589,9 @@ def buildModel (root : FilePath) (libs : List LakeLib) (m : ModelInfo) (step : S
   let (code, out, err) ← runCmd (["lake", "build"] ++ ls) root
   if code == 0 then return .ok ()
   showRun out err
-  return .error s!"model {m.name}: step {step} failed: lake build {", ".intercalate ls} exited {code}"
+  let detail := s!"lake build {", ".intercalate ls} exited {code}"
+  results.modify (·.push (Json.mkObj [("model", .str m.name), ("ok", false), ("step", .str step), ("detail", .str detail)]))
+  return .error s!"model {m.name}: step {step} failed: {detail}"
 
 /-- `models check`, or `models update`: with `proofs` false, the code alone, from the rules alone. -/
 unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool := true) : IO UInt32 := do
@@ -586,7 +613,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
   let libs ← lakeLibs root
   for m in found.filter (fun m => selected.contains m.name) do
     match ← layoutProblem root libs m with
-    | some e => IO.eprintln (failStep m.name "check" e); return 1
+    | some e => failed m.name "check" e; return 1
     | none => pure ()
   let byName (n : String) : ModelInfo := (found.find? (·.name == n)).get!
   for n in selected do
@@ -612,7 +639,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
           IO.eprintln s!"error: a model depends on {d}, which is not a model here (no {d}/Api.lean)"; return 1
       for m in found.filter (fun m => extra.contains m.name) do
         match ← layoutProblem root libs m with
-        | some e => IO.eprintln (failStep m.name "check" e); return 1
+        | some e => failed m.name "check" e; return 1
         | none => pure ()
         match ← buildModel root libs m "build" proofs with
         | .error e => IO.eprintln e; return 1
@@ -629,7 +656,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
     unless wanted.contains m do continue
     for (decl, ns) in viol do
       let what := s!"export {decl} is outside its namespace {ns}: move it into namespace {ns}"
-      IO.eprintln (if proofs then s!"error: model {m}: step namespace failed: {what}" else s!"warning: model {m}: {what}, or `models update` refuses it")
+      if proofs then failed m "namespace" what else IO.eprintln s!"warning: model {m}: {what}, or `models update` refuses it"
     if proofs then return 1
   -- the scratch folder (shared by all models: cross-model imports need the
   -- dependencies' files beside the dependents')
@@ -639,15 +666,8 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
   IO.FS.createDirAll scratch
   let cleanup := try IO.FS.removeDirAll scratch catch _ => pure ()
   let exe ← selfExe
-  -- the models' Rust is one crate, which no one of them names: it keeps the name that it has, which a host's code says, and a new
-  -- one for several models is `api`
-  let oneCrate := (found.filter fun m => (cfg.targetsOf m.name).contains "rs").length > 1
-  let had ← match cfg.outOf "rs" with
-    | none => pure none
-    | some out => do
-      let some text ← readText? (outAbs root out / "Cargo.toml") | pure none
-      pure <| ((text.splitOn "\n").find? (·.startsWith "name = \"")).map fun l => ((l.drop 8).takeWhile (· != '"')).toString
-  let crate := (had.filter Leanto.Cli.Gen.crateNameOk).orElse fun _ => if oneCrate then some "api" else none
+  let crate ← crateOf root cfg found
+  let done (m : String) := Json.mkObj [("model", .str m), ("ok", true), ("targets", toJson (cfg.targetsOf m)), ("requireSpec", .str (cfg.levelOf m))]
   let mut schemas : List (String × String) := []
   for mname in order do
     let m := byName mname
@@ -662,7 +682,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
         mname ++ ".Spec", mname ++ ".Proof"] root
       if cc != 0 then
         showRun co ce
-        IO.eprintln (failStep mname "check" s!"leanto check {mname}.Spec {mname}.Proof exited {cc}")
+        failed mname "check" s!"leanto check {mname}.Spec {mname}.Proof exited {cc}"
         cleanup; return 1
     let schemaTmp := scratch / s!"schema-{mname}.json"
     let outs := targets.map fun l =>
@@ -675,21 +695,22 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
     let (gc, go, ge) ← runCmd genArgs root
     if gc != 0 then
       showRun go ge
-      IO.eprintln (failStep mname "gen" s!"leanto gen {mname}.Api exited {gc}")
+      failed mname "gen" s!"leanto gen {mname}.Api exited {gc}"
       cleanup; return 1
     unless proofs do
       IO.println s!"model {mname}: build, gen ok ({", ".intercalate targets}; proofs not checked)"
       continue
     let some schemaText ← readText? schemaTmp
-      | IO.eprintln (failStep mname "gen" "no schema was emitted"); cleanup; return 1
+      | failed mname "gen" "no schema was emitted"; cleanup; return 1
     let injected ← match injectSchema schemaText level reason with
-      | .error e => IO.eprintln (failStep mname "gen" e); cleanup; return 1
+      | .error e => failed mname "gen" e; cleanup; return 1
       | .ok s => pure s
     if update then
       IO.FS.writeFile (m.dir / "schema.json") injected
     else
       schemas := schemas ++ [(mname, injected)]
     IO.println s!"model {mname}: build, check, gen ok ({", ".intercalate targets}; require-spec {level})"
+    if update then results.modify (·.push (done mname))
   unless proofs do
     IO.println s!"leanto models update --without-proofs: wrote the code of {order.length} model(s) from the rules alone; no spec or proof was checked and no schema.json written. Don't commit it: finish with `leanto models update`"
     cleanup; return 0
@@ -707,18 +728,18 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
     let m := byName mname
     let newText := ((schemas.find? (·.1 == mname)).map (·.2)).getD ""
     let some committed ← readText? (m.dir / "schema.json")
-      | IO.eprintln (failStep mname "schema" s!"{mname}/schema.json is missing: run `leanto models update`"); cleanup; return 1
+      | failed mname "schema" s!"{mname}/schema.json is missing: run `leanto models update`"; cleanup; return 1
     match Json.parse committed, Json.parse newText with
     | .ok cj, .ok nj =>
       let (bad, good) := Leanto.Cli.SchemaCmd.diffSchemas cj nj
       unless bad.isEmpty do
         for l in bad do IO.eprintln l
         for l in good do IO.eprintln l
-        IO.eprintln (failStep mname "schema diff" "incompatible changes above; run `leanto models update` only if they are intended")
+        failed mname "schema diff" "incompatible changes above; run `leanto models update` only if they are intended"
         cleanup; return 1
     | _, _ => pure ()
     unless committed == newText do
-      IO.eprintln (failStep mname "schema" s!"{mname}/schema.json differs from the generated schema: run `leanto models update {mname}`")
+      failed mname "schema" s!"{mname}/schema.json differs from the generated schema: run `leanto models update {mname}`"
       cleanup; return 1
   for mname in order do
     let targets := cfg.targetsOf mname
@@ -730,11 +751,11 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
       -- (one model and its dependencies) cannot equal the full crate's
       for rel in rels.filter fun r => r != ".leanto-files" && (r != "src/lib.rs" || names.isEmpty) do
         let some disk ← readText? (outDir / rel)
-          | IO.eprintln (failStep mname "generated code" s!"{outDir / rel}: missing (run `leanto models update`)"); cleanup; return 1
+          | failed mname "generated code" s!"{outDir / rel}: missing (run `leanto models update`)"; cleanup; return 1
         let some fresh ← readText? (scratchLang / rel)
           | continue
         unless disk == fresh do
-          IO.eprintln (failStep mname "generated code" s!"{outDir / rel}: differs from what leanto generates (hand-edited, or stale): run `leanto models update`")
+          failed mname "generated code" s!"{outDir / rel}: differs from what leanto generates (hand-edited, or stale): run `leanto models update`"
           cleanup; return 1
       -- files the manifest owns for this model must still be generated
       let man ← try pure (some (← IO.FS.lines (outDir / ".leanto-files"))) catch _ => pure none
@@ -742,9 +763,10 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
         let (p, owners) := Leanto.Cli.manifestEntry line
         unless owners.contains (mname ++ ".Api") do continue
         unless rels.contains p do
-          IO.eprintln (failStep mname "generated code" s!"{outDir / p}: no longer generated: run `leanto models update`")
+          failed mname "generated code" s!"{outDir / p}: no longer generated: run `leanto models update`"
           cleanup; return 1
   IO.println s!"leanto models check: {order.length} model(s) ok"
+  for m in order do results.modify (·.push (done m))
   let machines ← machineModulesOnDisk root found
   if machines.isEmpty then
     IO.println "leanto models check: built the models, checked their proofs (Spec/Proof), and compared the schema and generated code with the committed copies; no machines discovered (<Model>/Machine.lean, Machines/<Name>/Machine.lean), so no machines were run (`leanto machines check` runs them)"
@@ -835,7 +857,9 @@ unsafe def runNew (name : String) : IO UInt32 := do
 
 unsafe def main : List String → IO UInt32
   | ["models"] => runList
-  | "models" :: "check" :: rest => runCheckUpdate false rest
+  | "models" :: "check" :: rest =>
+    if rest.contains "--json" then Report.asJson (runCheckUpdate false (rest.filter (· != "--json"))) do return [("models", .arr (← results.get))]
+    else runCheckUpdate false rest
   | "models" :: "update" :: rest =>
     runCheckUpdate true (rest.filter (· != "--without-proofs")) (proofs := !rest.contains "--without-proofs")
   | "models" :: "--help" :: _ | "model" :: "--help" :: _ => do IO.println usage; return 0

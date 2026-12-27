@@ -23,9 +23,13 @@ def tLeantoToml : String := include_str "../templates/leanto.toml"
 def tBinLogicModels : String := include_str "../templates/bin-logic-models"
 def tTsconfig : String := include_str "../templates/tsconfig.json"
 def tProposalsReadme : String := include_str "../templates/proposals-readme.md"
-/-- The skill, from its one canonical source in this repository
-(`skills/leanto/SKILL.md`): embedded, so packaged binaries and Lake
+/-- The skill for a project with models, from its one canonical source in this repository
+(`skills/leanto/`): embedded, so packaged binaries and Lake
 dependencies install the version that ships with the compiler. -/
 def tSkill : String := include_str "../skills/leanto/SKILL.md"
+/-- Beside it: the Lean that translates and that can be proved. -/
+def tSkillLean : String := include_str "../skills/leanto/lean.md"
+/-- The skill for a project from before models (`Specs/`, `Proofs/`, `proposals/`). -/
+def tSkillSpecs : String := include_str "../templates/skill-specs.md"
 
 end LeantoFiles

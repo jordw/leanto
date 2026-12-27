@@ -1,168 +1,137 @@
 ---
 name: leanto
-description: Use when adding or changing business rules written in Lean for a host application, drafting or proving a spec, regenerating host code from Lean, or testing generated code. Applies in a repository where `leanto init` has set up the Lean project (a `bin/logic` script, or `logic:*` npm scripts, sits beside the host code). Covers the propose-prove-approve workflow, the difference between a proved translation and a proved business property, and getting expected test values from Lean instead of writing them by hand.
+description: Use when adding or changing business rules written in Lean for a host application, drafting or proving a spec, regenerating host code from Lean, or testing generated code. Applies in a repository where `leanto init` has set up a Lean project with models (`leanto.toml`, a folder with `Api.lean`, `Spec.lean` and `Proof.lean` for each model, and a `bin/logic` script or `logic:*` npm scripts beside the host code). Covers the order to work in, who owns a spec, what each failure means, and getting expected test values from Lean instead of writing them by hand.
 ---
 
 # Leanto: rules in Lean, contracts you can show
 
 Leanto translates `@[leanto]` Lean functions into the host language and
 proves each translation before writing it. A spec is a separate thing: a
-`Prop` someone approved as a requirement, with a proof. Generated code
-carries the approved specs in its doc comments, so a reviewer sees what is
-promised where the app calls the function. This skill is the workflow for
-getting a requirement from an idea to an approved, proved, generated
-contract without ever editing generated code or an approved spec.
+`Prop` that someone approved as a requirement, with a proof. The generated
+code has the specs in its doc comments, so a reader sees what is promised
+where the app calls the function.
 
-## The layout you are working in
+How to write Lean that translates and that can be proved, the lemmas about
+maps and sets, and how to state a spec so that it counts: [lean.md](lean.md).
+Read it before you write a rule or a spec. What values look like in this
+repository's language is in the leanto section of `AGENTS.md`.
 
-`<dir>/` is the Lean project (default `logic/`). Inside it:
+## A model
 
-- rules in `<dir>/<Name>.lean` (and modules under `<dir>/<Name>/`),
-  marked `@[leanto]`;
-- **approved** requirements in `<dir>/Specs/` — human-owned (below);
-- **draft** requirements in `<dir>/proposals/` — yours to write;
-- proofs of both in `<dir>/Proofs/`;
-- generated host code in the directory the scripts name — never edit it.
+`<dir>/` is the Lean project (default `logic/`); `<dir>/leanto.toml` says
+where the code goes. Each model is a folder in it:
 
-Commands (from the host root): `bin/logic gen`, `bin/logic gen-dev`,
-`bin/logic check`, `bin/logic eval '<expr>' [args...]` — in a TypeScript
-host, `npm run logic:gen`, `logic:gen-dev`, `logic:check` and
-`npm run -s logic:eval -- '<expr>' [...]` are the same commands.
-`<dir>/.leanto-init.json` records what `leanto init` wrote; rerunning init
-updates its own files, keeps yours, and never replaces your Lean sources,
-specs, proofs or proposals. The host commands provision the pinned Lean
-toolchain themselves through `<dir>/bootstrap.sh` (cached in
-`$ELAN_HOME`): in a fresh clone, just run them. First use downloads
-elan and Lean; a terminal is asked for consent, and
-`LEANTO_BOOTSTRAP_YES=1` or `CI=true` counts as yes in agents and CI.
-Without consent a noninteractive run exits before downloading and
-prints the retry command — rerun exactly that. If it reports a failed
-download or checksum, fix the network (or set `ELAN_HOME`/`LEANTO_ELAN_TARBALL`
-mirrors) and rerun the same host command; a warm cache runs offline.
+| File | What | Who |
+| --- | --- | --- |
+| `<Model>/Api.lean` | the rules; `@[leanto]` marks what the app calls | you |
+| `<Model>/Spec.lean` | what they promise: `def … : Prop` in `<Model>.Spec` | people: propose, then ask |
+| `<Model>/Proof.lean` | a theorem for each promise | you |
+| `<Model>/Machine.lean` | optional: state machines to search | you |
+| `<Model>/schema.json`, the generated folder | written by `gen`: never edit, always commit | leanto |
 
-## The model convention (new projects)
+## The order to work in
 
-A project set up by `leanto init` may instead use the model convention
-(`<dir>/leanto.toml`): each model is a folder — `<Model>/Api.lean` (its
-`@[leanto]` public API, in namespace `<prefix>.<Model>`), `Spec.lean`,
-`Proof.lean`, committed `schema.json` — and there are no top-level
-`Specs/`/`Proofs/`. Specs may import other models' Specs, proofs other
-models' Proofs. `bin/logic gen` is `leanto models update` and
-`bin/logic check` is `leanto models check`: build, check proofs,
-generate; check also fails if a schema or the generated code is stale.
-Every exported function needs a proved spec by default
-(`require-spec = "all"`, constants exempt); lowering it in
-`leanto.toml` needs a reason. A new model comes from
-`leanto model new <Name>` in `<dir>/`. In such a project the rules
-above apply per model folder (its `Spec.lean` is the approved specs).
+Run these from the host's root. In a TypeScript host `bin/logic x …` is
+`npm run -s logic:x -- …`.
 
-## Ownership: proposals are drafts, Specs are approved
+1. **Rules.** Write or change `Api.lean`, then `bin/logic lint`: seconds,
+   and it needs no spec and no proof. It says whether `gen` can translate
+   the rules and, if not, where and why. Get this clean *before* you prove
+   anything: a rule that you have to write again has its proofs again too.
+2. **Specs.** Write the promises in `Spec.lean`, show the person the exact
+   statements, and get their approval (below). Attack each one first: which
+   wrong function would satisfy it? "A discount never raises the price" holds
+   of a function that always returns zero.
+3. **Proofs.** Prove each in `Proof.lean`. `bin/logic check --json` lists
+   the problems of the first model that fails, with file and line where
+   Lean or `gen` gave one.
+4. **Generate.** `bin/logic gen` checks everything and writes the code and
+   `schema.json`. Commit them with the Lean.
+5. **Host.** `bin/logic api` prints the import, the types and the signatures
+   that the host calls, so there is no need to read the generated files. It
+   works from step 1 on. Tests get their expected values from Lean (below).
 
-- You may **draft and prove a new requirement immediately**: write the spec
-  in `<dir>/proposals/<Thing>.lean` (module `proposals.<Thing>`, in the
-  `<Name>.Spec` namespace), prove it in `<dir>/Proofs/<Thing>.lean`, and
-  keep `check` green. A proved draft is still only a draft.
-- **Changing, weakening, moving or deleting an approved spec in `Specs/`
-  requires explicit human approval** in the conversation, not just a green
-  build. If the right fix is a different promise, say so and stop at the
-  proposal.
-- Proofs are yours to write and fix. No `sorry`, no new axioms: a proof
-  you cannot finish stays unfinished, and you say so.
-- These instructions are written convention, not enforcement. `check`
-  catches an unproved or `sorry`-proved spec; it cannot tell a weakened
-  approved spec that someone re-proved. A human compares the `Specs/`
-  diff. Protect that review; it is the guarantee.
-- **Adoption** (a human, or you after explicit approval): move the `def`
-  from `<dir>/proposals/<Thing>.lean` into the `<Name>.Spec` namespace in
-  `<dir>/Specs/<Name>.lean`, delete the proposal file (never leave the
-  same spec defined in both places), point the proof's import at
-  `Specs.<Name>`, then regenerate. Until that move, the draft must not
-  appear in generated contracts — check the comments (below).
+While a proof is broken and the host's work can't wait, `bin/logic gen-dev`
+writes the code from the rules alone. Never commit that as final: finish
+with `gen`.
 
-## Which failures mean what
+## Specs are people's
 
-- **Generation failures** (`gen`, exit 1, nothing written): leanto could
-  not translate a function faithfully, or could not prove the generated
-  code computes what the Lean says. The error names the Lean line and the
-  construct. Fix the Lean as the message says; never work around it in
-  host code. This is the *translation* proof, and it is unconditional:
-  there is no tested-only output.
-- **Proof-checking failures** (`check`, and the build inside `gen`):
-  a spec with no proof, a proof using `sorry` or non-standard axioms, or
-  a proof that no longer typechecks after a rule change. Fix the proof in
-  `Proofs/`. A proved spec that says nothing (`True`, `x = x`, `P ->
-  P`) warns, and under `--require-spec=all` does not count.
-- "only a hypothesis": the spec assumes the function (`step s e = .ok s'
-  → P s'`), so it says nothing if `step` always fails, and doesn't count.
-  State it as `match step s e with | .ok s' => P s' | .error _ => True`.
-  And a spec about a `Leanto.Workflow` counts for its `start` and
-  `resume` only if `def workflow` is in `Spec.lean`, not in `Api.lean`.
-- While repairing a proof, `gen-dev` regenerates from the rules alone so
-  host work can continue. Its output has no spec contract blocks, so
-  **never commit `gen-dev` output as the final generated code**: finish
-  with plain `gen` and commit that. Plain `gen` and CI regenerate
-  identically, and CI diffs the result.
+- **Adding, changing, weakening or deleting a promise in `Spec.lean` needs a
+  person's approval** in the conversation, not just a green build. Show the
+  statement itself. If the right fix is another promise, say so and stop
+  there.
+- No `sorry`, no new axiom. A proof that you can't finish stays unfinished,
+  and you say so.
+- Nothing enforces this. `check` finds a spec without a proof; it can't tell
+  a weakened one that was proved again. Keep the `Spec.lean` diff small and
+  visible, since a person's review of it is the guarantee.
+- By default each exported function needs a proved spec
+  (`require-spec = "all"`; constants are exempt). Lowering that in
+  `leanto.toml` needs a `reason`, and the same approval.
 
-## The workflow, worked through
+## What a failure means
 
-Take pricing: the app must never charge more after a discount.
-
-1. **Separate the decision from the effects.** The discount rule is pure
-   (`discounted cents percent := cents - cents * min percent 100 / 100`
-   in Lean). Charging a card, reading the cart and writing logs stay in
-   the host; only the decision moves.
-2. **Capture existing behaviour first.** Pin the current host behaviour
-   with host tests calling today's function. If today's behaviour and the
-   requirement you are about to propose disagree (say it rounds the
-   discount up), flag that for human review before writing any Lean —
-   do not silently pick one.
-3. **Extract the rule and propose properties.** Port the decision to
-   supported Lean (`@[leanto]`, no `IO`, no `partial`). Draft the spec
-   in `proposals/`, and attack it: "a discount never raises the price"
-   (`discounted c p <= c`) is satisfied by a function that always returns
-   zero, so it cannot be the whole contract. Add the missing half the
-   business actually needs, for example `discounted c 0 = c` (no discount,
-   no change) and a sanity bound the other way. State assumptions
-   (percent is a whole percent, over 100 counts as 100) in the spec, not
-   in a comment nobody checks.
-4. **Prove, get approval, generate, integrate.** Prove each draft in
-   `Proofs/` until `check` passes. Show the human the exact statements,
-   get approval, adopt them into `Specs/` as above, then run `gen`:
-   the generated function's comment now lists each approved spec as
-   proved, and a function with no approved spec says `specs: none` —
-   read both. Wire the generated function into the host, keeping host
-   tests for input conversion (malformed JSON, out-of-range numbers),
-   effects, and paths that bypass the generated code.
-5. **Report honestly.** Say what is proved (the approved specs in the
-   generated comments, plus the unconditional translation proof), what
-   remains proposed (drafts in `proposals/`, checked but not approved and
-   absent from generated contracts), and what the host must ensure
-   (effects, a limit on the arguments that `gen`'s notes name for recursion
-   that isn't a loop, argument validity beyond the generated checks, and
-   anything the spec assumed).
+- **`lint`, or `gen` before anything is written:** a function can't be
+  translated faithfully. The message has the line and the construct. Change
+  the Lean as it says; never work around it in the host.
+- **"the file isn't what was proved", or a translation that can't be
+  proved:** `lint` can't see these. The message says which function; a
+  smaller one, or other names, usually gets past it. Report it.
+- **A spec that is missing, `sorry` or doesn't typecheck:** fix the proof.
+- **`--require-spec=all` names a function:** no spec that counts says
+  anything of its result. The message says why a spec that you expected
+  doesn't count; [lean.md](lean.md) has the two usual reasons.
+- **Stale schema or generated code:** run `gen`, and commit.
+- **An incompatible schema change:** the host's calls break. Check that it
+  is meant.
 
 ## Expected values come from Lean
 
-Never type an expected output into a host test. `eval '<expr>' [file...]`
-prints the Lean value of an expression (arguments decoded from JSON
-files, the same format the generated decoders read) — that is the
-expected value, and generated code must equal it. If Lean and the legacy
-host behaviour disagree, that is a finding to raise, not a number to
-adjust until tests pass.
+Never type an expected output into a host test.
 
-## Commands quick reference
+```sh
+bin/logic eval 'discounted 849 15'             # the value, as JSON
+bin/logic eval --model Rates renew acct.json   # another model; arguments from files
+bin/logic eval --batch cases.jsonl > want.jsonl
+```
 
-Run from the host root (`bin/logic …`), or `npm run logic:…` for
-TypeScript hosts:
+A line of a batch is `{"expr": "discounted", "args": ["849", "15"]}`, and so
+is its value's line: one run of Lean for all of them, and nothing is printed
+if a line has no value, or is empty. In this JSON a `Nat` or an `Int` is a string, so that
+no digit is lost. If Lean and what the host did before disagree, that is a
+finding to raise, not a number to adjust.
 
-- `gen` — build rules, specs and proofs; generate with the approved
-  specs' contracts in the comments. This is the committed output.
-- `gen-dev` — regenerate from the rules only, while a proof is being
-  repaired. Do not commit its output as final.
-- `check` — build everything; every spec in `Specs/` and `proposals/`
-  proved, no `sorry`, standard axioms only.
-- `eval '<expr>' [args...]` — Lean's value of `<expr>` as JSON. With
-  several models, `LEANTO_MODEL=<Model>` before it names another than the
-  first.
-- `machines` — with models: run their `Machine.lean`s, which `check`
-  doesn't.
+## Moving a rule out of the host
+
+1. Separate the decision from the effects. The database, the clock and the
+   network stay in the host, which passes their results in.
+2. Pin what the host does today with tests, before you write any Lean. Where
+   that and the requirement disagree, ask.
+3. Then the order above. Keep the host's tests of what it still does:
+   reading input, effects, and any path that doesn't use the generated code.
+
+## Report honestly
+
+Say what is proved (the specs in the comments, and the translation), what
+you proposed and nobody has approved, and what the host must see to: effects,
+a limit on the arguments that `lint` and `gen` name for a recursion that
+isn't a loop, and whatever a spec assumes.
+
+## Commands
+
+| `bin/logic` | |
+| --- | --- |
+| `lint [Model…]` | can the rules be translated? In seconds; proves and writes nothing |
+| `api [Model…]` | what the host calls: import, types, signatures, specs |
+| `gen [Model…]` | check everything, write the code and the schemas |
+| `gen-dev [Model…]` | write the code from the rules alone: not to commit |
+| `check [--json] [Model…]` | the same checks as `gen`, and that what is committed is current; doesn't run machines |
+| `machines [--json] [--tier extended] [Machine…]` | search the state machines |
+| `eval [--model M] '<expr>' [file.json…]`, `eval --batch [file.jsonl]` | Lean's values, as JSON |
+| `models`, `model new <Name>` | list the models; make a new one |
+
+The commands find the Lean toolchain themselves, or install it once
+(`<dir>/bootstrap.sh`): a terminal is asked first, and
+`LEANTO_BOOTSTRAP_YES=1` or `CI=true` is a yes. If one stops with the command
+to run again, run exactly that.

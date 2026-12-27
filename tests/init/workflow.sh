@@ -80,8 +80,8 @@ adopt() { # adopt <logicdir>: move the draft into Specs/, repoint the proof
 skillchecks() { # skillchecks <host>: both copies present, identical, sane
   cmp "$1/.agents/skills/leanto/SKILL.md" "$1/.claude/skills/leanto/SKILL.md" \
     || fail "the two installed skills differ ($1)"
-  cmp "$1/.agents/skills/leanto/SKILL.md" "$root/skills/leanto/SKILL.md" \
-    || fail "the installed skill is not the shipped skills/leanto/SKILL.md ($1)"
+  cmp "$1/.agents/skills/leanto/SKILL.md" "$root/templates/skill-specs.md" \
+    || fail "the installed skill is not the shipped templates/skill-specs.md ($1)"
   grep -q '^name: leanto$' "$1/.agents/skills/leanto/SKILL.md" \
     || fail "skill front matter: no name ($1)"
   grep -q '^description:.*[Uu]se when' "$1/.agents/skills/leanto/SKILL.md" \
@@ -122,6 +122,10 @@ says='translation: proved'; [ "${LEANTO_KERNEL:-}" != skip ] || says="translatio
 grep -q "$says" "$h/src/logic/Logic.ts" || fail "ts: no line '$says'"
 # the empty proposal set checks, and a second init changes nothing
 (cd "$h" && npm run logic:check) > /dev/null 2>&1 || fail "ts: check with an empty proposal set"
+# the signatures, imported from where init puts the code
+(cd "$h" && npm run -s logic:api) > "$t/ts-api.out" 2>&1 && grep -q 'from "./src/logic/Logic' "$t/ts-api.out" \
+  || { cat "$t/ts-api.out"; fail "ts: logic:api"; }
+(cd "$h" && npm run -s logic:lint) > "$t/ts-lint.out" 2>&1 || { cat "$t/ts-lint.out"; fail "ts: logic:lint"; }
 # the summary command the agents snippet lists, from logic/ as specified there
 (cd "$h/logic" && lake exe leanto summary Specs proposals Proofs) > "$t/ts-summary.out" 2>&1 \
   || { cat "$t/ts-summary.out"; fail "ts: leanto summary from logic/"; }
@@ -142,10 +146,10 @@ grep -q 'locally edited by the host team' "$h/.agents/skills/leanto/SKILL.md" ||
 rm "$h/.claude/skills/leanto/SKILL.md"
 (cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --leanto-path "$root" --no-build) > "$t/ts4.out" 2>&1 \
   || { cat "$t/ts4.out"; fail "init after deleting the claude skill copy"; }
-cmp "$h/.claude/skills/leanto/SKILL.md" "$root/skills/leanto/SKILL.md" || fail "the deleted skill copy was not recreated from the shipped version"
+cmp "$h/.claude/skills/leanto/SKILL.md" "$root/templates/skill-specs.md" || fail "the deleted skill copy was not recreated from the shipped version"
 (cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --leanto-path "$root" --no-build --force) > "$t/ts5.out" 2>&1 \
   || { cat "$t/ts5.out"; fail "init --force (skill)"; }
-cmp "$h/.agents/skills/leanto/SKILL.md" "$root/skills/leanto/SKILL.md" || fail "--force did not restore the edited skill"
+cmp "$h/.agents/skills/leanto/SKILL.md" "$root/templates/skill-specs.md" || fail "--force did not restore the edited skill"
 
 echo "== workflow: a proved draft checks, but is not an approved contract"
 draft "$h/logic"

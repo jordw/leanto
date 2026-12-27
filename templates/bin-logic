@@ -1,6 +1,9 @@
 #!/bin/sh
 # Written by leanto init. The Lean rules in {{dir}}/, through leanto's {{lang_name}}
 # command ({{exe}}):
+#   bin/logic lint    whether the rules can be translated, in seconds: no
+#                     proof is checked and nothing is written
+#   bin/logic api     what your code calls: import, types, signatures
 #   bin/logic gen     builds the rules, specs and proofs, regenerates {{out}}/
 #                     with the approved specs (Specs/) in its contract comments,
 #                     and fails if a proof is broken (commit the result)
@@ -13,7 +16,9 @@
 #   bin/logic eval '<expr>' [<arg.json>|-]...
 #                     prints the Lean value of <expr> (applied to the arguments, read
 #                     from JSON files; - is stdin) as JSON:
-#                     expected values for your tests
+#                     expected values for your tests; with --batch
+#                     [<cases.jsonl>|-] for <expr>, many from one run: a line
+#                     is {"expr": "<expr>", "args": [...]}
 # Every command goes through {{dir}}/bootstrap.sh, which finds (or, with
 # your consent, installs) the pinned Lean toolchain from
 # {{dir}}/lean-toolchain into $ELAN_HOME -- a fresh clone needs no setup
@@ -23,6 +28,8 @@ dir="$(dirname "$0")/../{{dir}}"
 boot="$dir/bootstrap.sh"
 run() { c=$1; shift; LEANTO_HOST_COMMAND="bin/logic $c" sh "$boot" lake -d "$dir" "$@"; }
 case "${1:-gen}" in
+  lint) run lint exe {{exe}} --root "$dir" lint {{name}} --to {{lang}} ;;
+  api) run api exe {{exe}} --root "$dir" api {{name}} --lang {{lang}} --out {{out}}{{gen_opts}} ;;
   gen) run gen build {{name}} {{specs_lib}} {{proofs_lib}} && run gen exe {{exe}} --root "$dir" gen {{name}} --to {{lang}} --out {{out}}{{gen_opts}} --proofs {{specs_lib}} {{proofs_lib}} ;;
   gen-dev) run gen-dev build {{name}} && run gen-dev exe {{exe}} --root "$dir" gen {{name}} --to {{lang}} --out {{out}}{{gen_opts}} ;;
   check) run check build && run check exe {{exe}} --root "$dir" check {{specs_dir}} proposals {{proofs_dir}} ;;
@@ -31,7 +38,6 @@ case "${1:-gen}" in
     [ $# -ge 1 ] || { echo "usage: bin/logic eval '<expr>' [<arg.json>|-]..." >&2; exit 2; }
     # file names stay relative to where you are: bootstrap runs the
     # command here (no cd), with the toolchain pinned by environment
-    run eval build -q {{name}} >&2
     LEANTO_HOST_COMMAND="bin/logic eval" exec sh "$boot" lake -d "$dir" exe {{exe}} --root "$dir" eval {{name}} "$@" ;;
-  *) echo "usage: bin/logic [gen|gen-dev|check|eval '<expr>' [<arg.json>|-]...]" >&2; exit 2 ;;
+  *) echo "usage: bin/logic [lint|api|gen|gen-dev|check|eval '<expr>' [<arg.json>|-]...]" >&2; exit 2 ;;
 esac

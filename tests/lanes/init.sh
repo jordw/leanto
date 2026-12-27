@@ -12,7 +12,7 @@
 suites="run-a:run.sh:a run-b:run.sh:b workflow:workflow.sh first-run:first-run.sh
   bootstrap:bootstrap.sh npm:npm.sh path:path.sh existing:existing.sh nested:nested.sh:
   smoke-py:smoke-py.sh: smoke-ts:smoke-ts.sh: no-package:no-package.sh: smoke-go:smoke-go.sh: machines-discovery:machines-discovery.sh:
-  two-models:two-models.sh:"
+  two-models:two-models.sh: commands-rb:host-commands.sh:rb commands-ts:host-commands.sh:ts"
 max="${LEANTO_INIT_JOBS:-$((jobs / 4 > 4 ? jobs / 4 : 4))}"
 # every host generates the same starter module: one gen cache for all of them
 # (the key holds everything a gen reads, so a hit is that gen's own output)

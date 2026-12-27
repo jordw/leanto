@@ -84,11 +84,12 @@ def oddNames (env : Environment) (st : Frontend.St) : Option String :=
 /-- Translate `roots` together, write the text, and prove each of them, for each target. The
 translation, and its proof, depend only on whether the language has `forms`: targets that agree
 share them, and targets with one `cfgKey` share the kernel's check that the program translates. `stage` holds the target it is at,
-and whether it is past what comes before any language. -/
+and whether it is past what comes before any language. `core` alone, without `prove`: only that the translation can be proved, not that
+the languages' texts can. -/
 def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : String → List (Name × List String) := fun _ => [])
     (twinOf : List (Name × Name) := []) (twinTypes : List (Name × Name) := [])
     (noTwin : List (Name × String) := [])
-    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String × List Name × TypeParams.Ways))) := none) (prove := true) (stage : Option (IO.Ref (Option (Target × Bool))) := none) (kept : Option (IO.Ref Kept) := none) :
+    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String × List Name × TypeParams.Ways))) := none) (prove := true) (core := prove) (stage : Option (IO.Ref (Option (Target × Bool))) := none) (kept : Option (IO.Ref Kept) := none) :
     MetaM (List (Nat × List (String × String) × List (String × String × List String))) := do
   let pubRoots := roots
   let roots := roots ++ twinOf.map (·.2)
@@ -146,7 +147,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         smallLog s!"translated in {t1 - t0} ms"
         progress s!"translated in {secs (t1 - t0)}; proving to the core..."
         let base := `leanto ++ (if t.forms then `core else `coreStatements) ++ mod
-        if prove then proveAll base st false
+        if core then proveAll base st false
         smallLog s!"proved to the core in {(← IO.monoMsNow) - t1} ms"
         progress s!"proved to the core in {secs ((← IO.monoMsNow) - t1)}" 
         pure (st, base)
@@ -299,7 +300,7 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
     fns := fns.push (r, source)
   match ← Leanto.Cli.contractsFor mod fns o loaded with
   | .error c => return .error c
-  | .ok (cs, docs) =>
+  | .ok (cs, docs, through) =>
     let mut all := #[]
     let mut guarantees : List Leanto.Schema.Guarantee := []
     let says ← translated
@@ -316,7 +317,14 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
     -- the model's folder (`Placement`, or `tests/fixtures/small/Fixtures/Models/B`): the
     -- fix line names its Spec.lean and Proof.lean
     let hint := "/".intercalate ((Leanto.targetModel mod).components.map toString)
-    if let some e := Leanto.Cli.requireSpecError all o hint then IO.eprintln e; return .error 1
+    if let some e := Leanto.Cli.requireSpecError all o hint through then
+      if let some gate := o.requireSpec then
+        for c in Leanto.Contract.lacking all gate do
+          Leanto.Cli.Report.problem "missing-spec" [("function", .str c.fn), ("source", .str c.source), ("status", .str c.statusLabel),
+            ("specs", toJson (c.specs.toList.map fun s => Json.mkObj [("spec", .str s.name), ("file", .str s.file), ("line", toJson s.line),
+              ("status", .str s.statusText), ("onlyAssumes", toJson (s.position == .assumes))])),
+            ("notCounted", toJson ((through.filter (·.1.toString == c.fn)).map fun (_, s, v) => Json.mkObj [("spec", .str s.toString), ("through", .str v.toString)]))]
+      IO.eprintln e; return .error 1
     return .ok (fun _ => all.toList.map fun c => (c.fn.toName, Leanto.Contract.contractLinesOf c (translation := says)), guarantees)
 
 /-- The inductive types `t` mentions, transitively through constructors'

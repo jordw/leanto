@@ -4,6 +4,7 @@ import Leanto.Eval
 import Leanto.Machine.Compiled
 import Leanto.Cli.Scaffold
 import Leanto.Contract
+import Leanto.Cli.Report
 import Leanto.Cli.SchemaCmd
 import Leanto.Machine.Gate
 
@@ -33,10 +34,17 @@ def usage : String :=
                                                   machine is INCONCLUSIVE (bound), exit 2 on usage errors
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
        leanto schema diff <old.json> <new.json>  incompatible changes exit 1, additions exit 0
+       leanto lint [--to <lang>]... [Model|Module...]
+                                                  whether gen can translate the rules, and if not, why and
+                                                  where: in seconds, before there is a spec or a proof
+       leanto api --lang <lang> [Model|Module...] what a host calls, as the generated code declares it
        leanto api <schema.json>                   each operation's inputs, output, guarantees, targets
        leanto eval <Module> <expr> [<file.json>|-]... [--timeout SECONDS]
                                                   print <expr>'s value as JSON, applied to arguments
                                                   decoded from the files (- is stdin)
+       leanto eval <Module> --batch [<file.jsonl>|-] [--timeout SECONDS]
+                                                  many values from one run: a line {\"expr\": \"…\", \"args\": […]}
+                                                  each, and a line of JSON for each
        leanto models [check|update] [Model...]  the model convention (leanto.toml): list, check or
                                                   update every model (leanto models --help)
        leanto machines check [--tier routine|extended] [--jobs N] [Machine...]
@@ -314,15 +322,15 @@ source): the specs of `o.proofs` that mention each, with their proofs checked as
 `leanto check` does. `.error` (exit code 1, the problems printed) when a
 listed spec has no proof, a `sorry` or a non-standard axiom. -/
 unsafe def contractsFor (mod : Name) (fnsSrc : Array (Name × String)) (o : ContractOptions) (loaded : ImportState) :
-    IO (Except UInt32 (Array Leanto.Contract.FnContract × Std.HashMap String String)) := do
+    IO (Except UInt32 (Array Leanto.Contract.FnContract × Std.HashMap String String × List (Name × Name × Name))) := do
   let (proofMods, env) ← proofsEnv loaded mod o
   let fns : Std.HashSet Name := fnsSrc.foldl (init := {}) fun s (f, _) => s.insert f
-  let (a, refined, constants) ← runCore env do
+  let (r, a, refined, constants) ← runCore env do
     let r ← Leanto.Specs.check proofMods.contains proofMods.contains
     let a ← Leanto.Contract.analyze r fns proofMods.contains
     let refined ← (Leanto.Contract.refinedParams fns.toArray).run'
     let constants ← (Leanto.Contract.constantFns fns.toArray).run'
-    pure (a, refined, constants)
+    pure (r, a, refined, constants)
   -- warnings (Leanto.Vacuous): a proved spec that says nothing; never a failure
   for w in a.warnings do IO.eprintln w
   unless a.problems.isEmpty do
@@ -338,13 +346,19 @@ unsafe def contractsFor (mod : Name) (fnsSrc : Array (Name × String)) (o : Cont
       let doc := ((← findDocString? (← getEnv) n.toName).map flat).getD ""
       out := out.insert n doc
     pure out
-  return .ok (Leanto.Contract.build fnsSrc a.refs refined (constants := constants), docs)
+  let cs := Leanto.Contract.build fnsSrc a.refs refined (constants := constants)
+  let bare := match o.requireSpec with
+    | some gate => ((Leanto.Contract.lacking cs gate).filter (·.status.isNone)).toList.map (·.fn.toName)
+    | none => []
+  let through ← if bare.isEmpty then pure [] else runCore env (Leanto.Contract.reachedThrough r bare proofMods.contains)
+  return .ok (cs, docs, through)
 
 /-- `--require-spec`: the public functions that do not meet the gate, as an
 error text, or `none`. `=all` also names each spec of such a function that is
-not a proof (tested only, proved under assumptions, or vacuous). -/
+not a proof (tested only, proved under assumptions, or vacuous). `through`: the
+specs that don't count for a function, and why (`Leanto.Contract.reachedThrough`). -/
 def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : ContractOptions)
-    (model : String := "") : Option String :=
+    (model : String := "") (through : List (Name × Name × Name) := []) : Option String :=
   o.requireSpec.bind fun gate =>
     let bad := Leanto.Contract.lacking cs gate
     if bad.isEmpty then none else
@@ -369,18 +383,22 @@ def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : ContractOption
         if !(c.specs.all (·.position == .assumes)) || specs.isEmpty then "" else
           s!"    {", ".intercalate specs}: only a hypothesis (left of a →) mentions {c.fn}, so it doesn't count: it says nothing if {c.fn} never gives that\n" ++
           s!"    say what {c.fn} gives, as in: match {c.fn} … with | <the result meant> => <what holds> | _ => True\n"
+      let hidden (c : Leanto.Contract.FnContract) : String := String.join <|
+        ((through.filter (·.1.toString == c.fn)).map fun (_, s, v) =>
+          s!"    {s} doesn't count: it reaches {c.fn} through {v}, which isn't defined beside the specs, so it isn't looked into\n" ++
+          s!"    define {v} in {if model.isEmpty then "a spec module" else s!"{model}/Spec.lean"}, or say what {c.fn} gives in the spec itself\n").eraseDups
       match gate with
       | .all =>
         some <| s!"error: --require-spec=all: {bad.size} public function(s) not meeting it (every spec proved):\n" ++
           String.join (bad.toList.map fun c =>
             s!"  {c.fn}{src c}: {c.statusLabel}\n" ++
             String.join ((c.specs.filter (!·.isProof)).toList.map fun s =>
-              s!"    {s.name} ({s.file}{if s.line == 0 then "" else s!":{s.line}"}): {s.statusText}\n") ++ assumed c ++ fix c)
+              s!"    {s.name} ({s.file}{if s.line == 0 then "" else s!":{s.line}"}): {s.statusText}\n") ++ assumed c ++ hidden c ++ fix c)
       | _ =>
         let any := gate == .any
         let need := if any then "a spec (proved, or tested only)" else "a proved spec"
         some <| s!"error: --require-spec{if any then "=any" else ""}: {bad.size} public function(s) without {need}:\n" ++
-          String.join (bad.toList.map fun c => s!"  {c.fn}{src c}: {c.statusLabel}\n" ++ assumed c ++ fix c)
+          String.join (bad.toList.map fun c => s!"  {c.fn}{src c}: {c.statusLabel}\n" ++ assumed c ++ hidden c ++ fix c)
 
 /-- `gen --check`: the contract blocks of the generated `files` against the
 ones already in `out`. Prints each stale block's first differing line. A
@@ -772,6 +790,11 @@ unsafe def checkSpecsIn (mods : Array Name) (env : Environment) (machineMods : A
   for (n, axs) in r.badTheorems do
     unless exempt.contains n do bad := bad.push (n, axs)
   let r := { r with badTheorems := bad }
+  for s in r.specs do
+    unless s.status.ok do
+      Report.problem "spec" [("spec", .str s.name.toString), ("module", .str s.module.toString), ("status", .str s.status.label),
+        ("proof", match s.proof with | some p => .str p.toString | none => .null)]
+  for (n, axs) in bad do Report.problem "theorem" [("theorem", .str n.toString), ("axioms", toJson (axs.map toString))]
   -- a named module that checked nothing (no machine, no spec, no proof of
   -- one) is named on stderr, never a silent success; the exit code is as
   -- it was (0 when nothing failed)
@@ -892,11 +915,15 @@ def runWithTimeout (cmd : List String) (env : Array (String × Option String)) (
   try IO.FS.removeFile errFile catch _ => pure ()
   return { exitCode := code.getD 1, stdout, stderr, timedOut }
 
+/-- The environment of an `eval` program: a panic ends it, for Lean would go on with a default value. -/
+def evalEnv (sp : System.SearchPath) : Array (String × Option String) :=
+  #[("LEAN_PATH", some (System.SearchPath.toString sp)), ("LEAN_ABORT_ON_PANIC", some "1")]
+
 /-- Run the temp Lean program at `file` (`lean --run`) under the timeout. -/
 def runLeanFile (file : System.FilePath) (sp : System.SearchPath) (sysroot : System.FilePath)
     (timeoutSec : Nat) : IO ChildRun :=
   runWithTimeout [(sysroot / "bin" / "lean").toString, "--run", file.toString]
-    #[("LEAN_PATH", some (System.SearchPath.toString sp))] timeoutSec
+    (evalEnv sp) timeoutSec
 
 /-- Whether `text` (a failed program's output) actually mentions a missing
 instance, the only case where blaming `EncodeJson`/`DecodeJson` is
@@ -913,7 +940,7 @@ realizations of imported constants, which `importModules` does not set up.) -/
 def evalProgram (mod : Name) (expr : String) (args : Array String) (derive : Array String) : String :=
   let call := s!"Leanto.Eval.apply{args.size} ({expr})" ++ String.join (args.toList.map (" " ++ ·.quote))
   s!"import {mod}\nimport Leanto.Eval\n\n" ++ String.join (derive.toList.map (· ++ "\n")) ++ s!"\nnamespace {mod}\ndef «leanto eval» : Except String String :=\n  {call}\nend {mod}\n\n" ++
-  s!"def main : IO UInt32 := do\n  match {mod}.«leanto eval» with\n  | .ok json => IO.println json; return 0\n  | .error e => IO.eprintln s!\"leanto eval: \{e}\"; return 1\n"
+  s!"def main : IO UInt32 := do\n  match {mod}.«leanto eval» with\n  | .ok json => IO.println (Leanto.Eval.mark ++ json); return 0\n  | .error e => IO.eprintln s!\"leanto eval: \{e}\"; return 1\n"
 
 /-- `types` in declaration order (a module's first, then each type's position
 in it), so that a type's fields' types come before it. -/
@@ -934,13 +961,47 @@ def derivationsOf (env : Environment) (types : Array Name) (classes : List Strin
       unless env.contains inst do out := out.push s!"deriving instance Leanto.{cls} for {t}"
   return out
 
+/-- The project's types that the types of `fns` name, and those that these name: a function's arguments and its result, tagged or not. -/
+def typesOf (env : Environment) (fns : Array Name) : Array Name := Id.run do
+  let own (c : Name) : Bool := !([`Init, `Std, `Lean, `Leanto, `Lake].contains (Leanto.Specs.moduleOf env c).getRoot)
+  let mut seen : NameSet := {}
+  let mut out := #[]
+  let mut todo := fns.toList.flatMap fun f => ((env.find? f).map (·.type.getUsedConstants.toList)).getD []
+  while let c :: rest := todo do
+    todo := rest
+    if seen.contains c || !own c then continue
+    seen := seen.insert c
+    match env.find? c with
+    | some (.inductInfo iv) =>
+      out := out.push c
+      todo := (iv.ctors.flatMap fun k => ((env.find? k).map (·.type.getUsedConstants.toList)).getD []) ++ todo
+    -- (a name for a type: `abbrev Votes := List Vote`)
+    | some (.defnInfo d) => todo := d.value.getUsedConstants.toList ++ todo
+    | _ => pure ()
+  return out
+
 /-- `derivationsOf` for every `@[leanto]` type of `mod` (what `leanto eval`
-needs: `EncodeJson` and `DecodeJson`). -/
+needs: `EncodeJson` and `DecodeJson`), and an attempt at it for the other types of its functions' signatures. -/
 unsafe def evalDerivations (mod : Name) : IO (Array String) := do
   let env ← loadEnv mod
   let types := (Leanto.exportedDecls env).filter fun n =>
     match env.find? n with | some (.inductInfo _) => true | _ => false
-  return derivationsOf env types ["EncodeJson", "DecodeJson"]
+  let others := (typesOf env (Leanto.exportedDecls env)).filter (!types.contains ·)
+  let tries := (declOrder env others).flatMap fun t => #["EncodeJson", "DecodeJson"].map fun c => s!"leanto_derive Leanto.{c} for {t}"
+  -- (a tagged type can have one of the others in it, and an other a tagged one: those that are tried are tried again after them)
+  return tries ++ derivationsOf env types ["EncodeJson", "DecodeJson"] ++ tries
+
+/-- A panic's message without its backtrace, which is addresses. -/
+def noBacktrace (text : String) : String :=
+  "\n".intercalate <| (text.splitOn "\n").filter fun l =>
+    l != "backtrace:" && (l.splitOn "(+0x").length == 1 && (l.splitOn ") [0x").length == 1
+
+/-- The values in what an `eval` program printed; anything else that it said goes to stderr. -/
+def valuesOf (stdout stderr : String) (file name : String) : IO (List String) := do
+  let (vs, rest) := (stdout.splitOn "\n").partition (·.startsWith Leanto.Eval.mark)
+  let said := ("\n".intercalate rest ++ stderr).replace file name
+  unless said.trimAscii.isEmpty do IO.eprintln said.trimAscii.toString
+  return vs.map fun v => (v.drop 1).toString
 
 /-- Split a `--timeout SECONDS` pair out of `leanto eval`'s file list (the
 default `dflt`; 0 means no limit). `except`: why not. -/
@@ -975,7 +1036,9 @@ unsafe def eval : List String → IO UInt32
     h.flush
     let out ← runLeanFile file sp sysroot timeoutSec
     try IO.FS.removeFile file catch _ => pure ()
-    if out.exitCode == 0 && !out.timedOut then IO.print out.stdout; return 0
+    if out.exitCode == 0 && !out.timedOut then
+      for v in ← valuesOf out.stdout out.stderr file.toString "<expr>" do IO.println v
+      return 0
     -- Lean's messages name the temporary file: name the expression instead
     if out.exitCode == 1 && !out.timedOut && out.stderr.startsWith "leanto eval:" then
       IO.eprint ((out.stdout ++ out.stderr).replace file.toString "<expr>")
@@ -984,7 +1047,7 @@ unsafe def eval : List String → IO UInt32
           s!"timed out after {timeoutSec} second(s) and was killed ({describeExit out.exitCode})"
         else describeExit out.exitCode
       IO.eprintln s!"leanto eval: {expr}: the Lean program {how}"
-      let shown := (out.stdout ++ out.stderr).replace file.toString "<expr>"
+      let shown := noBacktrace ((out.stdout ++ out.stderr).replace file.toString "<expr>")
       if mentionsJson shown then
         IO.eprintln "leanto eval: the program's output mentions JSON: the value needs \
           Leanto.EncodeJson, the arguments Leanto.DecodeJson"
@@ -1003,9 +1066,7 @@ unsafe def run : List String → IO UInt32
   | "init" :: rest => Leanto.Cli.Scaffold.main rest
   | "check" :: rest => checkCmd rest
   | "summary" :: rest => summary rest
-  | "eval" :: rest => eval rest
   | "schema" :: "diff" :: rest => Leanto.Cli.SchemaCmd.diffCmd rest
-  | "api" :: rest => Leanto.Cli.SchemaCmd.apiCmd rest
   | _ => do
     IO.eprintln usage
     return 2
@@ -1017,15 +1078,16 @@ matcher info, instances), which Lean allows only after
 declarations of the imported modules. So leanto runs the host project's
 initializers, as `lean` and `lake build` do: run it only on projects whose
 code you would build (SECURITY.md, "Running leanto on a project"). -/
-unsafe def main (gen models machines : List String → IO UInt32) (args : List String) : IO UInt32 := do
+unsafe def main (gen models machines rules : List String → IO UInt32) (args : List String) : IO UInt32 := do
   enableInitializersExecution
   match args with
   | ["--version"] =>
     IO.println s!"leanto {Leanto.Host.version} (Lean {Lean.versionString})"; return 0
-  | "--root" :: dir :: rest => rootRef.set (some dir); main gen models machines rest
+  | "--root" :: dir :: rest => rootRef.set (some dir); main gen models machines rules rest
   | "gen" :: _ | "verify" :: _ => gen args
   | "models" :: _ | "model" :: _ => models args
   | "machines" :: _ => machines args
+  | "lint" :: _ | "api" :: _ | "eval" :: _ => rules args
   | _ => run args
 
 end Leanto.Cli

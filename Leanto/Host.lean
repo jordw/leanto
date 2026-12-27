@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Cli.Report
 
 /-!
 # Running leanto against a host Lean project
@@ -188,14 +189,14 @@ def lakeBuild (lake : String) (root : FilePath) (targets : Array String) : IO (A
         throw <| IO.userError s!"leanto: cannot run `lake build` to bring the build up to date ({e}); run it yourself, or install the Lean toolchain"
     if out.exitCode == 0 then
       -- warnings of a module that was just rebuilt
-      IO.eprint out.stdout
-      IO.eprint out.stderr
+      IO.eprint (← Leanto.Cli.Report.quiet out.stdout)
+      IO.eprint (← Leanto.Cli.Report.quiet out.stderr)
       return unknown
     let text := out.stdout ++ out.stderr
     let now := left.filter fun t => (text.splitOn s!"unknown target `{t}`").length > 1
     if now.isEmpty then
-      IO.eprint out.stdout
-      IO.eprint out.stderr
+      IO.eprint (← Leanto.Cli.Report.quiet out.stdout)
+      IO.eprint (← Leanto.Cli.Report.quiet out.stderr)
       throw <| IO.userError s!"leanto: `lake build {" ".intercalate left.toList}` failed (exit {out.exitCode}): the source does not build, so nothing was checked"
     unknown := unknown ++ now
     left := left.filter (!now.contains ·)
