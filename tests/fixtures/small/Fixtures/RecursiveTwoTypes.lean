@@ -1,0 +1,22 @@
+import Leanto
+/-! A type made of itself, with a type parameter that is used at two types: its constructors can't tell which is meant, so a function
+looks at what the first value has where the parameter is (tests/fixtures/small/Fixtures/RecursiveTwoTypes-check.sh). -/
+namespace Small.Fixtures.RecursiveTwoTypes
+
+inductive Tree (α : Type) | leaf | node (l : Tree α) (key : α) (r : Tree α)
+/-- One that holds trees, and is not made of itself. -/
+structure Wood (α : Type) where
+  name : String
+  tree : Tree α
+
+@[leanto] def sumTree : Tree Nat → Nat
+  | .leaf => 0
+  | .node l k r => sumTree l + k + sumTree r
+@[leanto] def joinTree : Tree String → String
+  | .leaf => ""
+  | .node l k r => joinTree l ++ k ++ joinTree r
+@[leanto] def sumAll (ts : Array (Tree Nat)) : Nat := ts.foldl (fun n t => n + sumTree t) 0
+@[leanto] def sumWood (w : Wood Nat) : Nat := sumTree w.tree
+@[leanto] def joinWood (w : Wood String) : String := w.name ++ joinTree w.tree
+
+end Small.Fixtures.RecursiveTwoTypes

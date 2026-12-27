@@ -5,7 +5,8 @@ import Leanto.Frontend.Translate
 
 A constructor checks its fields: the host calls it. What is in a list or an array it checks too, unless generated code makes objects of
 that type: a loop would go through the whole array each time around. A function that is given such an object looks at those fields itself
-(`Data.inside`). A type that holds lists has a twin for the host, which only the host and the conversions make: it checks all.
+(`Data.inside`). Of an object made of others of its type (a tree) it looks at the fields of the first alone, and not at those of the
+others: going through all of them would make a function that looks up one key read the whole tree. A type that holds lists has a twin for the host, which only the host and the conversions make: it checks all.
 -/
 namespace Leanto.Backend.Dyn.Tree
 open Lean Leanto.Core Leanto.Frontend Leanto.Verification.ToJS
@@ -60,8 +61,9 @@ def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String ×
   -- (the core's form of a type with a twin: no function takes it from the host)
   let core (c : Name) : Bool := st.twinTypes.contains c || st.coreTypes.contains c
   let other (c : Name) : Bool := st.omitTypes.contains c
-  -- a function's check of a type made of itself would have no end: its constructors check all
-  let recursive (l : String) (d : Data) : Bool := d.ctors.any fun (_, fs) => fs.any fun (_, t) => (reached data [] t).contains l
+  -- a function's check of a type made of itself would have no end: its constructors check all that they can
+  let again (l : String) (t : Ty) : Bool := (reached data [] t).contains l
+  let recursive (l : String) (d : Data) : Bool := d.ctors.any fun (_, fs) => fs.any (again l ·.2)
   let looks (c : Name) (l : String) (d : Data) : Bool := d.kind == .user && (d.shape == .struct || d.shape == .union) && !core c && !recursive l d
   let making (c : Name) : Bool := !twin c && (other c || types.any fun (c', _, l, _) => c' == c && makes.contains l)
   let open_ ← ((types.filter (·.2.1)).map (·.1)).eraseDups.mapM fun c => return (c, ← ofParams c)
@@ -71,10 +73,14 @@ def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String ×
     | none => false
   -- a type with parameters is written once: what its uses don't agree on, its constructors don't check
   let differ (c : Name) (k i : Nat) (t : Ty) : Bool := types.any fun (c', _, _, d) => c' == c && ((d.ctors[k]?.bind (·.2[i]?)).map (·.2)) != some t
-  let fields (c : Name) (l : String) (d : Data) (which : Nat → Nat → Ty → Bool) : List String := if !looks c l d then [] else
+  let fields (d : Data) (which : Nat → Nat → Ty → Bool) : List String :=
     (d.ctors.zipIdx.flatMap fun ((_, fs), k) => fs.zipIdx.filterMap fun ((f, t), i) => if which k i t then some f else none).eraseDups
-  let step (data : List (String × Data)) : List (String × Data) := types.map fun (c, params, l, d) =>
-    (l, { d with inside := fields c l d fun k i t => (params && (other c || differ c k i t)) || ((making c || generic data c) && holds? data t) })
+  let inside (data : List (String × Data)) (c : Name) (params : Bool) (l : String) (d : Data) : List String :=
+    if looks c l d then fields d fun k i t => (params && (other c || differ c k i t)) || ((making c || generic data c) && holds? data t)
+    -- of a type made of itself, what its uses don't agree on is looked at in the value that a function is given, not in those it is made of
+    else if d.kind == .user && !core c && recursive l d then fields d fun k i t => params && differ c k i t && !again l t
+    else []
+  let step (data : List (String × Data)) : List (String × Data) := types.map fun (c, params, l, d) => (l, { d with inside := inside data c params l d })
   let data := (List.range (data.length + 1)).foldl (fun data _ => step data) data
   return (data, fun c => !core c && !((making c || generic data c) && types.any fun (c', _, l, d) => c' == c && looks c l d))
 end Leanto.Backend.Dyn.Tree
