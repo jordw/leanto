@@ -21,8 +21,8 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 ## [0.12.5] - 2026-12-27
 
 Fixes declarations of types with parameters that compilers and type checkers refused, and
-makes a repeated `gen` faster. Code that they took is the same, except for a signature in
-Ruby that said the wrong type.
+makes a repeated `gen` faster. Code that they took is the same, except where a declaration
+said the wrong type and no function of the module showed it (Ruby's signatures, mostly).
 
 ### Fixed
 
