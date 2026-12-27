@@ -38,6 +38,19 @@ theorem sorted_foldl_insert [Key α] (es : List (α × β)) {m : Map α β} (h :
   | cons e es ih => exact ih (sorted_insert h e.1 e.2)
 theorem ofList_sorted [Key α] (es : List (α × β)) : (ofList es).Sorted := sorted_foldl_insert es .nil
 theorem empty_sorted [Key α] : (empty : Map α β).Sorted := .nil
+
+/-! ### The empty map, written `{}` -/
+@[simp] theorem get?_empty [Key α] (k : α) : ({} : Map α β).get? k = none := rfl
+@[simp] theorem getD_empty [Key α] (k : α) (d : β) : ({} : Map α β).getD k d = d := rfl
+@[simp] theorem contains_empty [Key α] (k : α) : ({} : Map α β).contains k = false := rfl
+@[simp] theorem toList_empty : ({} : Map α β).toList = [] := rfl
+
+/-- `get?` after `insert`, for any key. -/
+theorem get?_insert [Key α] [DecidableEq α] {m : Map α β} (h : m.Sorted) (k x : α) (v : β) :
+    (m.insert k v).get? x = if x = k then some v else m.get? x := by
+  split
+  · next e => rw [e]; exact get?_insert_self h k v
+  · next e => exact get?_insert_other h e
 end Map
 
 namespace Set
