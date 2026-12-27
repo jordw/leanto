@@ -938,54 +938,44 @@ def evalProgram (mod : Name) (expr : String) (args : Array String) (derive : Arr
   s!"import {mod}\nimport Leanto.Eval\n\n" ++ String.join (derive.toList.map (· ++ "\n")) ++ s!"\nnamespace {mod}\ndef «leanto eval» : Except String String :=\n  {call}\nend {mod}\n\n" ++
   s!"def main : IO UInt32 := do\n  match {mod}.«leanto eval» with\n  | .ok json => IO.println (Leanto.Eval.mark ++ json); return 0\n  | .error e => IO.eprintln s!\"leanto eval: \{e}\"; return 1\n"
 
-/-- `types` in declaration order (a module's first, then each type's position
-in it), so that a type's fields' types come before it. -/
-def declOrder (env : Environment) (types : Array Name) : Array Name :=
-  let pos (n : Name) : Nat × Nat := match env.getModuleIdxFor? n with
-    | some i => (i.toNat, ((env.header.moduleData[i.toNat]?.map (·.constNames)).getD #[]).idxOf n)
-    | none => (0, 0)
-  types.qsort fun a b => let (p, q) := (pos a, pos b); p.1 < q.1 || (p.1 == q.1 && p.2 < q.2)
+/-- What a type's fields, or a name for a type, mention: the project's own, not Lean's or leanto's. -/
+def mentions (env : Environment) (t : Name) : List Name :=
+  let used := match env.find? t with
+    | some (.inductInfo iv) => iv.ctors.flatMap fun k => match env.find? k with | some i => i.type.getUsedConstants.toList | none => []
+    -- (a name for a type: `abbrev Votes := List Vote`)
+    | some (.defnInfo d) => if d.type.getForallBody.isSort then d.value.getUsedConstants.toList else []
+    | _ => []
+  used.filter fun c => !([`Init, `Std, `Lean, `Leanto, `Lake].contains (Leanto.Specs.moduleOf env c).getRoot)
 
-/-- `deriving instance Leanto.<cls> for T` for each of `types` and each class
-in `classes` that has no instance of its own yet (by the name Lean gives an
-instance, derived or written as `instance : Leanto.<cls> T`). -/
-def derivationsOf (env : Environment) (types : Array Name) (classes : List String) : Array String := Id.run do
-  let mut out := #[]
-  for t in declOrder env types do
-    for cls in classes do
-      let inst := t.getPrefix ++ Name.mkSimple s!"inst{cls}{t.getString!}"
-      unless env.contains inst do out := out.push s!"deriving instance Leanto.{cls} for {t}"
-  return out
-
-/-- The project's types that the types of `fns` name, and those that these name: a function's arguments and its result, tagged or not. -/
-def typesOf (env : Environment) (fns : Array Name) : Array Name := Id.run do
-  let own (c : Name) : Bool := !([`Init, `Std, `Lean, `Leanto, `Lake].contains (Leanto.Specs.moduleOf env c).getRoot)
+/-- The inductive types among `start` and all that these mention, each after those that its fields mention. (An `.olean` keeps no
+order of declaration.) -/
+def typesOf (env : Environment) (start : List Name) : Array Name := Id.run do
   let mut seen : NameSet := {}
   let mut out := #[]
-  let mut todo := fns.toList.flatMap fun f => ((env.find? f).map (·.type.getUsedConstants.toList)).getD []
-  while let c :: rest := todo do
+  -- (`true`: what it mentions is done)
+  let mut todo := start.map (·, false)
+  while let (c, done) :: rest := todo do
     todo := rest
-    if seen.contains c || !own c then continue
-    seen := seen.insert c
-    match env.find? c with
-    | some (.inductInfo iv) =>
-      out := out.push c
-      todo := (iv.ctors.flatMap fun k => ((env.find? k).map (·.type.getUsedConstants.toList)).getD []) ++ todo
-    -- (a name for a type: `abbrev Votes := List Vote`)
-    | some (.defnInfo d) => todo := d.value.getUsedConstants.toList ++ todo
-    | _ => pure ()
+    if done then
+      if let some (.inductInfo _) := env.find? c then out := out.push c
+    else if !seen.contains c then
+      seen := seen.insert c
+      todo := (mentions env c).map (·, false) ++ (c, true) :: rest
   return out
 
-/-- `derivationsOf` for every `@[leanto]` type of `mod` (what `leanto eval`
-needs: `EncodeJson` and `DecodeJson`), and an attempt at it for the other types of its functions' signatures. -/
+/-- What `leanto eval` needs of the types of `mod`'s functions, tagged or not: `EncodeJson` and `DecodeJson`, those of a field's type
+first. A type without the tag may be one that Lean can derive neither for: that is an error only where a value needs it. -/
 unsafe def evalDerivations (mod : Name) : IO (Array String) := do
   let env ← loadEnv mod
-  let types := (Leanto.exportedDecls env).filter fun n =>
-    match env.find? n with | some (.inductInfo _) => true | _ => false
-  let others := (typesOf env (Leanto.exportedDecls env)).filter (!types.contains ·)
-  let tries := (declOrder env others).flatMap fun t => #["EncodeJson", "DecodeJson"].map fun c => s!"leanto_derive Leanto.{c} for {t}"
-  -- (a tagged type can have one of the others in it, and an other a tagged one: those that are tried are tried again after them)
-  return tries ++ derivationsOf env types ["EncodeJson", "DecodeJson"] ++ tries
+  let tagged := Leanto.exportedDecls env
+  let inSignatures := tagged.toList.flatMap fun f => ((env.find? f).map (·.type.getUsedConstants.toList)).getD []
+  let own := inSignatures.filter fun c => !([`Init, `Std, `Lean, `Leanto, `Lake].contains (Leanto.Specs.moduleOf env c).getRoot)
+  let isType (n : Name) : Bool := match env.find? n with | some (.inductInfo _) => true | _ => false
+  return (typesOf env (tagged.toList.filter isType ++ own)).flatMap fun t => #["EncodeJson", "DecodeJson"].filterMap fun cls =>
+    if !tagged.contains t then some s!"leanto_derive Leanto.{cls} for {t}"
+    -- (by the name that Lean gives an instance, derived or written as `instance : Leanto.<cls> T`)
+    else if env.contains (t.getPrefix ++ Name.mkSimple s!"inst{cls}{t.getString!}") then none
+    else some s!"deriving instance Leanto.{cls} for {t}"
 
 /-- A panic's message without its backtrace, which is addresses. -/
 def noBacktrace (text : String) : String :=

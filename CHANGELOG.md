@@ -35,6 +35,8 @@ the same, but for a comment in each Python file and two pairs of brackets in Jav
 - **Linters.** Error Prone finds nothing in `Rt.java`, and ruff nothing in the generated Python,
   which tells it to look elsewhere (`# ruff: noqa`): a fix would change what was proved.
 - **`bin/logic gen-dev` generates every model**, not the first alone.
+- **`leanto eval` with a type that has another of the module's types in a field** could say that it has no `EncodeJson`: the
+  two were derived in the wrong order.
 - The example that `leanto init` prints for Java imports the class from its package, `gen`, in a project without one or models.
 
 ### Added
