@@ -1,4 +1,5 @@
 import Leanto.Backend.TypeScript.TSSyntax
+import Leanto.Backend.Check.Same
 import Leanto.Frontend.Translate
 import Leanto.Verification.JS
 /-!

@@ -23,6 +23,7 @@ a panic, or code that the runtime doesn't have.
 -/
 namespace Leanto.Backend.Rust.Rt
 open Lean Check.Read
+open Rust.Read (inWord)
 
 /-! ## The code -/
 

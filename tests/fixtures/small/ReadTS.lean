@@ -1,4 +1,4 @@
-import Leanto.Backend.TypeScript.TSSyntax
+import Leanto.Backend.TypeScript.TSRead
 /-!
 # What leanto reads TypeScript as, for a comparison with TypeScript's own parser (ts/read.test.mts)
 

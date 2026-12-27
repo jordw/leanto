@@ -2,8 +2,7 @@ import Leanto.Core.Core
 /-!
 # Reading generated code
 
-The syntax that function bodies are written in, for the languages that read alike (all but Rust, which has a tree of its own, and
-TypeScript, which has this one and a reader of its own): one tree, words, and expressions grouped as a language's table of operators says. Each language's
+The syntax that function bodies are written in, for the languages that read alike (all but Rust, which has a tree of its own): one tree, words, and expressions grouped as a language's table of operators says. Each language's
 `*Read.lean` adds its own forms. A reader accepts only what it knows; anything else is an error, and never a guess.
 -/
 namespace Leanto.Backend.Check.Read
@@ -118,8 +117,11 @@ structure Lang where
   ruby : Bool := false
   /-- those words -/
   asks : List String := ["nil", "is_a"]
+  /-- what a word goes on with -/
+  inWord : Char → Bool := fun c => c.isAlphanum || c == '_' || c.toNat > 0x7f
+  /-- `/* … */`, on one line -/
+  comments : Bool := false
 
-def inWord (c : Char) : Bool := c.isAlphanum || c == '_' || c.toNat > 0x7f
 def hex (ds : List Char) : Except String Nat := do
   if ds.isEmpty then throw "a bad escape"
   ds.foldlM (init := 0) fun n c =>
@@ -146,7 +148,9 @@ partial def units (L : Lang) (q : Char) (acc : List Nat) : List Char → Except 
     let n ← match c with
       | 'n' => pure 10 | 't' => pure 9 | '\\' => pure 92
       | 'r' => if L.escapes.contains 'r' then pure 13 else throw "the escape \\r"
-      | c => if c == q || (c == '#' && L.escapes.contains '#') then pure c.toNat else throw s!"the escape \\{c}"
+      | 'b' => if L.escapes.contains 'b' then pure 8 else throw "the escape \\b"
+      | 'f' => if L.escapes.contains 'f' then pure 12 else throw "the escape \\f"
+      | c => if c == q || ((c == '#' || c == '/') && L.escapes.contains c) then pure c.toNat else throw s!"the escape \\{c}"
     units L q (n :: acc) r
   | c :: r =>
     if c == q then .ok (acc.reverse, r)
@@ -162,11 +166,18 @@ def text : List Nat → Except String (List Char)
       | [] => .error "half a character"
     else if a.isValidChar then return Char.ofNat a :: (← text r) else .error "no character"
 
+partial def comment : List Char → Except String (List Char)
+  | '*' :: '/' :: r => .ok r
+  -- (these end lines too, for some languages)
+  | '\n' :: _ | '\r' :: _ | '\u2028' :: _ | '\u2029' :: _ => .error "a comment of several lines"
+  | _ :: r => comment r
+  | [] => .error "a comment without an end"
 partial def words (L : Lang) (acc : Array Tok) (space first : Bool) (col : Nat) : List Char → Except String (Array Tok)
   | [] => .ok acc
   | '\n' :: r => words L acc true true 0 r
   | ' ' :: r | '\t' :: r => words L acc true first (col + 1) r
   | c :: r => do
+    if L.comments && c == '/' && r.head? == some '*' then return ← words L acc true first (col + 1) (← comment (r.drop 1))
     let all := c :: r
     let put (w : Word) (n : Nat) : Except String (Array Tok) := words L (acc.push ⟨w, space, first, col⟩) false false (col + n) (all.drop n)
     if c == '"' then
@@ -177,10 +188,11 @@ partial def words (L : Lang) (acc : Array Tok) (space first : Bool) (col : Nat) 
       let (us, r') ← units L '\'' [] r
       match ← text us with | [x] => return ← put (.chr x.toNat) (all.length - r'.length) | _ => throw "not one character"
     if c.isDigit then
-      let ds := all.takeWhile inWord
+      let ds := all.takeWhile L.inWord
       let (n, sfx) ← if c == '0' && r.head? == some 'x' then do
           let body := (ds.drop 2).filter (· != '_')
-          let (body, sfx) := if body.getLast? == some 'L' then (body.dropLast, "L") else (body, "")
+          let last := String.ofList (body.drop (body.length - 1))
+          let (body, sfx) := if L.suffixes.contains last then (body.dropLast, last) else (body, "")
           pure (← hex body, sfx)
         else do
           let num := ds.takeWhile fun c => c.isDigit || c == '_'
@@ -188,10 +200,10 @@ partial def words (L : Lang) (acc : Array Tok) (space first : Bool) (col : Nat) 
           pure (num.foldl (fun n d => if d == '_' then n else n * 10 + (d.toNat - 48)) 0, String.ofList (ds.drop num.length))
       unless sfx == "" || L.suffixes.contains sfx do throw s!"a number that ends with {sfx}"
       -- (`5.` is a number too, but in Ruby)
-      if (all.drop ds.length).head? == some '.' && (!L.ruby || (all.drop (ds.length + 1)).head?.any Char.isDigit) then throw "a number with a point"
+      if sfx == "" && (all.drop ds.length).head? == some '.' && (!L.ruby || (all.drop (ds.length + 1)).head?.any Char.isDigit) then throw "a number with a point"
       return ← put (.int n sfx) ds.length
-    if inWord c then
-      let w := all.takeWhile inWord
+    if L.inWord c then
+      let w := all.takeWhile L.inWord
       let s := String.ofList w
       if L.ruby && L.asks.contains s && (all.drop w.length).head? == some '?' then return ← put (.word (s ++ "?")) (w.length + 1)
       -- (in Ruby `if!` is a name)
@@ -199,7 +211,7 @@ partial def words (L : Lang) (acc : Array Tok) (space first : Bool) (col : Nat) 
       return ← put (.word s) w.length
     if L.ruby && c == ':' && (r.head?.any fun d => d.isAlpha || d == '_') then
       unless space || (acc.back?.any fun t => t.w == .sym "(" || t.w == .sym "[") do throw "a : next to a word"
-      let w := r.takeWhile inWord
+      let w := r.takeWhile L.inWord
       return ← put (.sym (":" ++ String.ofList w)) (w.length + 1)
     let some s := L.syms.find? (·.toList.isPrefixOf all) | throw s!"the character {c}"
     if L.unused.contains s then throw s!"the operator {s}"
