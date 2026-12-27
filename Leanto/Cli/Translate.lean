@@ -134,7 +134,6 @@ unsafe def lint (args : List String) : IO UInt32 := do
     | .error e => IO.eprintln s!"leanto lint: {e}"; return 2
     | .ok r => pure r
   let env ← load root its
-  Leanto.Core.Kernel.onlyMake.set true
   let mut bad := 0
   for it in its do
     match ← (translate env it (core := true)).run with

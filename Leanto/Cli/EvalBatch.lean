@@ -101,10 +101,10 @@ unsafe def run (mod : Name) (args : List String) : IO UInt32 := do
   let (h, input) ← IO.FS.createTempFile
   h.putStr data; h.flush
   let out ← Leanto.Cli.runWithTimeout [(sysroot / "bin" / "lean").toString, "--run", file.toString, input.toString]
-    (Leanto.Cli.evalEnv sp) timeoutSec
+    #[("LEAN_PATH", some (System.SearchPath.toString sp))] timeoutSec
   for f in [file, input] do try IO.FS.removeFile f catch _ => pure ()
   if out.exitCode == 0 && !out.timedOut then
-    let vs ← Leanto.Cli.valuesOf (explain out.stdout file.toString starts lineOf.toList) out.stderr file.toString "<batch>"
+    let some vs ← Leanto.Cli.valuesOf (explain out.stdout file.toString starts lineOf.toList) out.stderr file.toString "<batch>" | return 1
     unless vs.length == calls.length do
       IO.eprintln s!"leanto eval: {vs.length} values for {calls.length} lines, which is a bug in leanto"; return 1
     for v in vs do IO.println v

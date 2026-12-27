@@ -915,15 +915,11 @@ def runWithTimeout (cmd : List String) (env : Array (String × Option String)) (
   try IO.FS.removeFile errFile catch _ => pure ()
   return { exitCode := code.getD 1, stdout, stderr, timedOut }
 
-/-- The environment of an `eval` program: a panic ends it, for Lean would go on with a default value. -/
-def evalEnv (sp : System.SearchPath) : Array (String × Option String) :=
-  #[("LEAN_PATH", some (System.SearchPath.toString sp)), ("LEAN_ABORT_ON_PANIC", some "1")]
-
 /-- Run the temp Lean program at `file` (`lean --run`) under the timeout. -/
 def runLeanFile (file : System.FilePath) (sp : System.SearchPath) (sysroot : System.FilePath)
     (timeoutSec : Nat) : IO ChildRun :=
   runWithTimeout [(sysroot / "bin" / "lean").toString, "--run", file.toString]
-    (evalEnv sp) timeoutSec
+    #[("LEAN_PATH", some (System.SearchPath.toString sp))] timeoutSec
 
 /-- Whether `text` (a failed program's output) actually mentions a missing
 instance, the only case where blaming `EncodeJson`/`DecodeJson` is
@@ -996,12 +992,17 @@ def noBacktrace (text : String) : String :=
   "\n".intercalate <| (text.splitOn "\n").filter fun l =>
     l != "backtrace:" && (l.splitOn "(+0x").length == 1 && (l.splitOn ") [0x").length == 1
 
-/-- The values in what an `eval` program printed; anything else that it said goes to stderr. -/
-def valuesOf (stdout stderr : String) (file name : String) : IO (List String) := do
+/-- The values in what an `eval` program printed; anything else that it said goes to stderr. None, if it panicked: Lean goes on with a
+default value then, and only says so on stderr. (Having it abort instead, `LEAN_ABORT_ON_PANIC`, can take minutes where the system keeps
+what a crashed program had in memory.) -/
+def valuesOf (stdout stderr : String) (file name : String) : IO (Option (List String)) := do
   let (vs, rest) := (stdout.splitOn "\n").partition (·.startsWith Leanto.Eval.mark)
-  let said := ("\n".intercalate rest ++ stderr).replace file name
+  let said := noBacktrace (("\n".intercalate rest ++ stderr).replace file name)
   unless said.trimAscii.isEmpty do IO.eprintln said.trimAscii.toString
-  return vs.map fun v => (v.drop 1).toString
+  if ["PANIC at ", "Error: index out of bounds", "backtrace:"].any fun p => (stderr.splitOn p).length > 1 then
+    IO.eprintln "leanto eval: the program panicked (above): an expression that does has no value"
+    return none
+  return some (vs.map fun v => (v.drop 1).toString)
 
 /-- Split a `--timeout SECONDS` pair out of `leanto eval`'s file list (the
 default `dflt`; 0 means no limit). `except`: why not. -/
@@ -1037,7 +1038,8 @@ unsafe def eval : List String → IO UInt32
     let out ← runLeanFile file sp sysroot timeoutSec
     try IO.FS.removeFile file catch _ => pure ()
     if out.exitCode == 0 && !out.timedOut then
-      for v in ← valuesOf out.stdout out.stderr file.toString "<expr>" do IO.println v
+      let some vs ← valuesOf out.stdout out.stderr file.toString "<expr>" | return 1
+      for v in vs do IO.println v
       return 0
     -- Lean's messages name the temporary file: name the expression instead
     if out.exitCode == 1 && !out.timedOut && out.stderr.startsWith "leanto eval:" then

@@ -338,7 +338,7 @@ def nat53Type : String → String
   | _ => "a 64-bit integer"
 
 def langNotes : String → String
-  | "ts" => "`Nat` and `Int` are `bigint` (`3n`). Structures are readonly interfaces, an `Array` or a `List` is a readonly array. A union is an object with a `tag` (`{ tag: \"card\", last4: \"1234\" }`). (cases without fields only: a union of strings, `\"red\"`). An `Option` is the value or `null`; an `Option` of an `Option` or of a map is `{ val: … }` or `null`."
+  | "ts" => "`Nat` and `Int` are `bigint` (`3n`). Structures are readonly interfaces, an `Array` or a `List` is a readonly array. A union is an object with a `tag` (`{ tag: \"card\", last4: \"1234\" }`), or a string (`\"red\"`) where no case has a field. An `Option` is the value or `null`; an `Option` of an `Option` or of a map is `{ val: … }` or `null`."
   | "rb" => "structures are records built with positional arguments (`LineItem.new(\"a\", 250, 3)`), functions are module functions (`Logic.subtotal(items)`), an `Array` is an Array. A union's cases are classes in it (`Pay::Card.new(\"1234\")`), or symbols where none has a field. An `Option` is the value or `nil`; an `Option` of an `Option` or of a map is in a box, so that `some none` isn't `none`."
   | "py" => "structures are frozen records with snake_case fields, an `Array` or a `List` is a tuple, and a `list` is refused: pass `tuple(xs)`. A union's cases are classes (`PayCard(\"1234\")`), or strings where none has a field. An `Option` is the value or `None`; an `Option` of an `Option` or of a map is in a box, so that `some none` isn't `none`."
   | "go" => "structures are structs; a `Nat` is an `rt.Nat` (`rt.NatOf(3)`), an `Int` an `rt.Int`, an `Array` or a `List` a slice. A union is an interface, and its cases structs (`PayCard{Last4: \"1234\"}`); where none has a field, it is a number with constants. An `Option` is a pointer, `nil` for none."
@@ -1348,7 +1348,8 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
       let modp := if c.convention then s!"{snakeCase c.name}::api" else snakeCase c.name
       s!"add {c.out}/ to Cargo.toml as a path dependency ({krate} = \{ path = \"{c.out}\" }), then `use {krate}::{modp}::\{{", ".intercalate (some3 tys ++ some3 (fns.map snakeCase))}}`"
     | _ =>
-      let cls := (if c.javaPackage.isEmpty then "" else c.javaPackage ++ ".") ++
+      -- (gen puts a class that has no package in `gen`)
+      let cls := (if c.javaPackage.isEmpty then (if c.convention then "" else "gen.") else c.javaPackage ++ ".") ++
         (if c.convention then (snakeCase c.name) ++ ".Api" else c.name)
       s!"import {cls}; ({c.out}/ is a source root{if c.out == "src/main/java" then "" else ": pom.xml or build.gradle adds it"})"
   -- a complete example beside the import, for the starter rules: it runs
@@ -1408,7 +1409,8 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
         "    println!(\"{}\", discounted(&subtotal(&items), &Nat::from(10)));\n" ++
         "}")
     | _ =>
-      let cls := (if c.javaPackage.isEmpty then "" else c.javaPackage ++ ".") ++
+      -- (gen puts a class that has no package in `gen`)
+      let cls := (if c.javaPackage.isEmpty then (if c.convention then "" else "gen.") else c.javaPackage ++ ".") ++
         (if c.convention then (snakeCase c.name) ++ ".Api" else c.name)
       let short := (cls.splitOn ".").getLastD cls
       some ("Main.java", "java",

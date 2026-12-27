@@ -11,14 +11,9 @@ same, CI's runs always check, and the gen cache neither serves nor stores it.
 namespace Leanto.Core.Kernel
 open Lean
 
-/-- For `leanto lint`, which writes nothing and says that nothing was checked: whether a proof can be made is all that it asks. -/
-initialize onlyMake : IO.Ref Bool ← IO.mkRef false
-
-def skipped : IO Bool := return (← onlyMake.get) || (← IO.getEnv "LEANTO_KERNEL") == some "skip"
-
 /-- Add a proved theorem: checked by the kernel, unless `LEANTO_KERNEL=skip`. -/
 def addThm (t : TheoremVal) : CoreM Unit := do
-  if ← skipped then
+  if (← IO.getEnv "LEANTO_KERNEL") == some "skip" then
     withOptions (debug.skipKernelTC.set · true) <| addDecl (.thmDecl t)
   else
     addDecl (.thmDecl t)
@@ -27,7 +22,7 @@ def addThm (t : TheoremVal) : CoreM Unit := do
 side (each at work takes memory of its own, for a large model over half a GB). One is added only when the kernel has accepted it, in this
 same environment; if it doesn't accept one, `addThm` says why. -/
 def addThms (ts : List TheoremVal) (width : Nat := 4) : CoreM Unit := do
-  if ts.length < 2 || (← skipped) then ts.forM addThm; return
+  if ts.length < 2 || (← IO.getEnv "LEANTO_KERNEL") == some "skip" then ts.forM addThm; return
   let env := (← getEnv).toKernelEnv
   let opts := debug.skipKernelTC.set (← getOptions) false
   let todo ← IO.mkRef ts.zipIdx

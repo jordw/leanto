@@ -35,6 +35,7 @@ the same, but for a comment in each Python file and two pairs of brackets in Jav
 - **Linters.** Error Prone finds nothing in `Rt.java`, and ruff nothing in the generated Python,
   which tells it to look elsewhere (`# ruff: noqa`): a fix would change what was proved.
 - **`bin/logic gen-dev` generates every model**, not the first alone.
+- The example that `leanto init` prints for Java imports the class from its package, `gen`, in a project without one or models.
 
 ### Added
 
@@ -62,7 +63,7 @@ the same, but for a comment in each Python file and two pairs of brackets in Jav
 ### Changed
 
 - When a spec doesn't count for a function, `--require-spec` says why: which definition outside of the specs it goes through.
-- Lake's progress lines are left out where there is no terminal.
+- Lake's progress lines before leanto's own commands are left out where there is no terminal.
 - `leanto eval` prints nothing but the value on stdout: Lean's warnings go to stderr. An expression that panics has no value.
 - `leanto init`, run again, brings the new skill, commands and notes to a project; files that you changed are kept.
 

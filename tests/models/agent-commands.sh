@@ -133,8 +133,10 @@ says "unread"
 l eval Tally.Api 'let unread := 1; total []' && [ "$(cat "$d/log")" = '"0"' ] || fail "eval: a warning beside the value"
 printf '"(#[1, 2, 3] : Array Nat)[7]!"\n' > "$d/calls"
 if l eval Tally.Api --batch calls; then fail "a panic was taken for a value"; fi
-[ ! -s "$d/log" ] || fail "a value after a panic"; says "index out of bounds"
+[ ! -s "$d/log" ] || fail "a value after a panic"; says "index out of bounds"; says "panicked"
 if l eval Tally.Api '(#[1, 2, 3] : Array Nat)[7]!'; then fail "eval: a panic was taken for a value"; fi
+if l eval Tally.Api '(panic! "no" : Nat)'; then fail "eval: panic! was taken for a value"; fi
+says "panicked"; ! grep -q 'backtrace\|(+0x' "$d/err" || fail "a panic's addresses are shown"
 
 # what only the proof of a translation shows, lint sees too
 cat >> "$d/Tally/Api.lean" <<'L'

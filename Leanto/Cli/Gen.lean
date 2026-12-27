@@ -147,7 +147,9 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         smallLog s!"translated in {t1 - t0} ms"
         progress s!"translated in {secs (t1 - t0)}; proving to the core..."
         let base := `leanto ++ (if t.forms then `core else `coreStatements) ++ mod
-        if core then proveAll base st false
+        -- (without `prove` nothing is written, and nothing said to be checked: that the proof can be made is enough)
+        if prove then proveAll base st false
+        else if core then withOptions (debug.skipKernelTC.set · true) (proveAll base st false)
         smallLog s!"proved to the core in {(← IO.monoMsNow) - t1} ms"
         progress s!"proved to the core in {secs ((← IO.monoMsNow) - t1)}" 
         pure (st, base)
