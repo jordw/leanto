@@ -14,10 +14,10 @@ elab "#drop_mutants " ids:ident+ : command => liftTermElabM <| withoutModifyingE
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let (st, _) ← HostTwin.translateWith (roots.head! ++ `module) roots true
   let (file, pub) ← moduleText st roots
-  let some js := ToJS.toJS (cfgOf st) (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Rust"
+  let some js := ToJS.toJS (Rust.cfgOf st) (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Rust"
   let some w ← worldOf st roots | throwError "no functions"
-  let (free, _) ← freeing st (← plan st roots "Rust" (cfgOf st)).mirrorNames
-  let wrong (text : String) : List String := (readFile text (cfgOf st) st w js (pub.map fun (f, p, _) => (f, p)) [] free).not
+  let (free, _) ← freeing st (← plan st roots "Rust" (Rust.cfgOf st)).mirrorNames
+  let wrong (text : String) : List String := (readFile text (Rust.cfgOf st) st w js (pub.map fun (f, p, _) => (f, p)) [] free).not
   unless (wrong file).isEmpty do throwError "not covered: {wrong file}\n{file}"
   unless free.any (·.any fun l => l.startsWith "impl" && (l.splitOn " Drop for ").length == 2) do throwError "no impl Drop"
   let lines := file.splitOn "\n"
