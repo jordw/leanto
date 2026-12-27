@@ -51,6 +51,10 @@ comment in each Python file and two pairs of brackets in Java's runtime.
   leaves it, and doesn't take the default one's exporter for leanto's Lean.
 - **`decide (limit ≤ score m)`, with a function `score` that the host passes in,** was refused as a
   call that can run more than once. It is one call. What does call twice is still refused.
+- **More is refused where Lean would call a function that the host passes in another number of times than
+  the generated code:** the same call twice by way of a helper (`g f a + g f a`, `xs.map f` twice), a
+  condition whose `Decidable` instance is a proof or makes other calls than the condition shows, and a
+  pair with a call in it that is compared (`(a, f b) = (3, 4)`). Bind the result with `let`.
 - A refusal of a translation names the function once, not twice.
 - **Linters.** Error Prone finds nothing in `Rt.java`, and ruff nothing in the generated Python,
   which tells it to look elsewhere (`# ruff: noqa`): a fix would change what was proved.
@@ -60,7 +64,8 @@ comment in each Python file and two pairs of brackets in Java's runtime.
 
 - `Leanto.Map` and `Leanto.Set` have `Repr`, `BEq`, `DecidableEq`, `Hashable`, `EncodeJson` and
   `DecodeJson`, so that a type that holds one can derive them, be shown by `leanto eval` and be a
-  machine's state. `==` compares the entries. `Map.ofList_sorted` is proved.
+  machine's state. `==` compares the entries. `Map.ofList_sorted` is proved: a project that proved it
+  itself under that very name takes its own out.
 - In a project with models: `bin/logic machines` (`npm run logic:machines`), `LEANTO_MODEL=<Model>`
   before `bin/logic eval`, and `leanto models update --without-proofs`. Run `leanto init` again to
   get them in a project that has the older script.

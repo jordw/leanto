@@ -51,7 +51,23 @@ open Lean Meta Elab Command
 /-- A call of a function the host passed in occurs in `e`. -/
 def hasHostCall (e : Expr) : Bool := (e.find? fun s => s.isApp && s.getAppFn.isFVar).isSome
 
-/-- The host calls `e` may make on one path, each once, for `checkRepeatedHost`. -/
+/-- The variables of `e` that are functions: what the host passed in, to be called here or by what they are handed to. -/
+def hostFns (e : Expr) : MetaM (List FVarId) :=
+  (collectFVars {} e).fvarIds.toList.filterM fun x => do
+    let some d := (← getLCtx).find? x | return false
+    let t ← whnf d.type
+    return t.isForall && !(← isProp t) && !(← forallTelescopeReducing t fun _ r => return r.isSort)
+
+/-- Whether an argument of `e` is a function that has a host's function in it: then what `e` calls may call the host, where `e` doesn't
+show it (`g f a`, `xs.map f`, `xs.foldl (fun t x => t + f x) 0`). -/
+def handsOn (e : Expr) : MetaM Bool :=
+  e.getAppArgs.anyM fun a => do
+    if (← hostFns a).isEmpty then return false
+    let t ← whnf (← inferType a)
+    return t.isForall && !(← isProp t) && !(← forallTelescopeReducing t fun _ r => return r.isSort)
+
+/-- The host calls `e` may make on one path, each once, for `checkRepeatedHost`: the calls of a host's function, and those of a function
+that is handed one, which Lean merges just the same. -/
 partial def hostCallsOnPath (fn : Name) (e : Expr) (once : Bool := true) : MetaM (List Expr) := do
   let e := e.consumeMData
   let repeated (c : Expr) : MetaM Unit := throwError "{fn}: the host function call `{c}` can run more than once on one path: Lean may merge equal calls into one, and then the host would be called a different number of times than in the generated code. Bind the result with `let r := {c}` and use `r`"
@@ -62,21 +78,52 @@ partial def hostCallsOnPath (fn : Name) (e : Expr) (once : Bool := true) : MetaM
   let seqs (es : List (List Expr)) : MetaM (List Expr) := es.foldlM seq []
   -- one of several alternatives runs: a call in two of them runs once
   let alts (es : List (List Expr)) : List Expr := es.foldl (fun acc l => acc ++ l.filter (!acc.contains ·)) []
-  -- the arguments of `f`. A proof isn't computed; and `decide p` is given both `p` and what decides it, which has the calls of `p`
-  -- again: it runs them, and `p` doesn't
+  -- the calls of a condition `p`, which `inst` decides. Lean runs `inst`, and the generated code is made from `p`: they have to be the
+  -- same calls, in one order. `p`'s are in `inst` where it is one of Lean's own instances, put together as `p` is. A project's own can
+  -- compute anything, so it is unfolded to those; that of `x = y` for every `x` and `y` (`deriving DecidableEq`) is given the two sides
+  let decided (p inst : Expr) : MetaM (List Expr) := do
+    if (← hostFns p).isEmpty && (← hostFns inst).isEmpty then return []
+    let env ← getEnv
+    let lean (c : Name) : Bool := ((env.getModuleIdxFor? c).bind fun k => env.header.moduleNames[k]?).any fun m =>
+      [`Init, `Std, `Leanto].contains m.getRoot
+    let rec opened (stop : Expr → Bool) (e : Expr) : Nat → MetaM Expr
+      | 0 => return e
+      | n + 1 => do
+        let e := e.consumeMData
+        if e.isAppOf ``inferInstance && e.getAppNumArgs == 2 then opened stop e.appArg! n
+        else if stop e || !(e.getAppFn.constName?.any (!lean ·)) then return e
+        else match ← unfoldDefinition? e with
+          | some e => opened stop e.headBeta n
+          | none => return e
+    let p ← opened (fun _ => false) p 20
+    let i ← opened (fun i => p.isAppOfArity ``Eq 3 && i.getAppNumArgs ≥ 2 && i.appFn!.appArg! == p.appFn!.appArg! && i.appArg! == p.appArg!) inst 20
+    let sides := p.isAppOfArity ``Eq 3 && i.getAppFn.isConst && i.getAppNumArgs ≥ 2 && i.appFn!.appArg! == p.appFn!.appArg! && i.appArg! == p.appArg!
+    let known := sides || i.getAppFn.constName?.any fun c =>
+      lean c && ![``ite, ``dite, ``cond].contains c && !isMatcherCore env c && !(isCasesOnRecursor env c)
+    if let some e := p.find? fun e => e.isAppOfArity ``Eq 3 && (e.find? fun x => x.isAppOfArity ``Prod.mk 4 && hasHostCall x).isSome then
+      throwError "{fn}: `{e}` compares a pair with a call of a host function in it. Lean makes every call before it compares, and the generated code stops at the first part that differs. Bind the call's result with `let` first, and compare that"
+    let shown (cs : List Expr) := cs.filter (·.getAppFn.isFVar)
+    let cs ← hostCallsOnPath fn i false
+    let ps ← hostCallsOnPath fn p false
+    unless known && shown cs == shown ps do
+      throwError "{fn}: `{p}` has a call of a host function in it, and is decided by `{inst}`, which may call the host another number of times or in another order than the condition says, as the generated code does. Bind the call's result with `let` first, and compare that"
+    return alts [cs, ps]
+  -- the arguments of `f`. A proof isn't computed; and `decide p` is given both `p` and what decides it
   let given (f : Expr) (args : Array Expr) : MetaM (List Expr) := do
     -- each parameter that decides another one, and which
-    let decides ← forallBoundedTelescope (← inferType f) args.size fun xs _ => xs.mapM fun x => do
-      let t ← inferType x
-      return if t.isAppOfArity ``Decidable 1 then xs.findIdx? (· == t.appArg!) else none
+    let (decides, props) ← forallBoundedTelescope (← inferType f) args.size fun xs r => do
+      let ds ← xs.mapM fun x => do
+        let t ← inferType x
+        return if t.isAppOfArity ``Decidable 1 then xs.findIdx? (· == t.appArg!) else none
+      -- what decides a condition doesn't compute the condition: `isTrue h` is given it, and calls nothing
+      let ps ← if r.isAppOf ``Decidable then xs.mapM fun x => return (← inferType x).isProp else pure #[]
+      return (ds, ps)
     let mut out := []
     for a in args, i in [0:args.size] do
-      if !hasHostCall a || decides.contains (some i) || (← isProof a) then continue
-      let cs ← hostCallsOnPath fn a false
-      let p ← match decides[i]?.join with
-        | some k => hostCallsOnPath fn args[k]! false
-        | none => pure []
-      out ← seq out (alts [cs, p])
+      if decides.contains (some i) || props[i]?.getD false || (← hostFns a).isEmpty || (← isProof a) then continue
+      out ← seq out (← match decides[i]?.join with
+        | some k => decided args[k]! a
+        | none => hostCallsOnPath fn a false)
     return out
   match e with
   | .lam n t b bi =>
@@ -112,10 +159,10 @@ partial def hostCallsOnPath (fn : Name) (e : Expr) (once : Bool := true) : MetaM
       seq d (alts a)
     else match f.constName?, args.size with
     | some ``ite, 5 =>
-      let c ← hostCallsOnPath fn args[1]! false
+      let c ← decided args[1]! args[2]!
       seq c (alts [← hostCallsOnPath fn args[3]! once, ← hostCallsOnPath fn args[4]! once])
     | some ``dite, 5 =>
-      let c ← hostCallsOnPath fn args[1]! false
+      let c ← decided args[1]! args[2]!
       seq c (alts [← hostCallsOnPath fn args[3]! once, ← hostCallsOnPath fn args[4]! once])
     | some ``cond, 4 =>
       let c ← hostCallsOnPath fn args[1]! false
@@ -124,7 +171,8 @@ partial def hostCallsOnPath (fn : Name) (e : Expr) (once : Bool := true) : MetaM
       if isCasesOnRecursor (← getEnv) c || ((← getEnv).find? c).any (fun i => i matches .recInfo _) then
         if hasHostCall e then
           throwError "{fn}: a host function is called inside `{c}`, which leanto cannot check for calls that Lean may merge: bind the call's result with `let` first"
-      given f args
+      let cs ← given f args
+      if ← handsOn e then seq cs [e] else return cs
     | none, _ => seqs ((← hostCallsOnPath fn f false) :: (← args.toList.mapM (hostCallsOnPath fn · false)))
   | _ => return []
 
@@ -132,7 +180,8 @@ partial def hostCallsOnPath (fn : Name) (e : Expr) (once : Bool := true) : MetaM
 path: Lean's compiler merges equal calls, so it would call the host once where the generated code calls it twice.
 Equal calls in different branches of one `if` or `match` are fine. -/
 def checkRepeatedHost (fn : Name) (rhs : Expr) : MetaM Unit := do
-  if hasHostCall rhs then discard <| hostCallsOnPath fn rhs
+  lambdaTelescope rhs fun _ b => do
+    unless (← hostFns b).isEmpty do discard <| hostCallsOnPath fn b
 
 /-- `(fun x => b) a` with a call of a host function in `a`, as `let x := a; b`: Lean computes the argument once, and
 the host is called as often as Lean calls it, not once for each place `x` is used. -/

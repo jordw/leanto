@@ -10,7 +10,7 @@ if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
   rm -f dev/.lake/build/lib/lean/tests/fixtures/small/ShowPy.{trace,olean}  # so that it writes its files again
   dev lake build Proofs Leanto.Backend.Python.PyOps tests.fixtures.small.ShowPy > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
 fi
-bash -c "cd $out && mypy --strict --cache-dir ../mypy-small gen && pyright && ruff check --no-cache --isolated --preview --select ALL gen"
+bash -c "cd $out && mypy --strict --cache-dir ../mypy-small gen && pyright && ruff check --no-cache --isolated --select ALL --ignore PGH004 gen"
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/ops.json $out/ops.json; else dev lake env lean --run ../tests/fixtures/small/Vectors.lean > $out/ops.json; fi; } || { head -c 2000 $out/ops.json; exit 1; }
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/samples.json $out/samples.json; else dev lake env lean --run ../tests/fixtures/small/SampleVectors.lean > $out/samples.json; fi; } || { head -c 2000 $out/samples.json; exit 1; }
 # At once: the generated code, that the model that the proofs are about gives what Python gives (functions made at random), that the

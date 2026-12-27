@@ -53,13 +53,13 @@ grep -q "can run more than once on one path" "$out/refused-callback-repeat.log" 
 if grep -q "RefusedCallbackRepeat.branches: " "$out/refused-callback-repeat.log"; then echo "refused-callback-repeat: equal calls in two branches were refused"; cat "$out/refused-callback-repeat.log"; exit 1; fi
 ;;
 callback-decide)
-# a call that is made twice in what one or two `decide` decide; and a refusal names its function once
+# calls that Lean makes another number of times than the condition says; and a refusal names its function once
 (cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.RefusedCallbackDecide) || exit 1
 if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.RefusedCallbackDecide --to ts --out "$out/gen/refused-callback-decide" > "$out/refused-callback-decide.log" 2>&1); then
   echo "refused-callback-decide: gen accepted a repeated host call"; exit 1
 fi
-for fn in both beside; do
-  grep -q "error: Small.Fixtures.RefusedCallbackDecide.$fn: the host function call" "$out/refused-callback-decide.log" || { echo "refused-callback-decide: $fn"; cat "$out/refused-callback-decide.log"; exit 1; }
+for fn in $(sed -n 's/^@\[leanto\] def \([A-Za-z]*\).*/\1/p' "$root/tests/fixtures/small/Fixtures/RefusedCallbackDecide.lean"); do
+  grep -q "error: Small.Fixtures.RefusedCallbackDecide.$fn: .*call" "$out/refused-callback-decide.log" || { echo "refused-callback-decide: $fn"; cat "$out/refused-callback-decide.log"; exit 1; }
 done
 ;;
 callback-loops)

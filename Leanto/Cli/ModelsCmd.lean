@@ -857,8 +857,8 @@ unsafe def main : List String → IO UInt32
   | "models" :: "check" :: rest =>
     if rest.contains "--json" then Report.asJson (runCheckUpdate false (rest.filter (· != "--json"))) do return [("models", .arr (← results.get))]
     else runCheckUpdate false rest
-  | "models" :: "update" :: "--without-proofs" :: rest => runCheckUpdate true rest (proofs := false)
-  | "models" :: "update" :: rest => runCheckUpdate true rest
+  | "models" :: "update" :: rest =>
+    runCheckUpdate true (rest.filter (· != "--without-proofs")) (proofs := !rest.contains "--without-proofs")
   | "models" :: "--help" :: _ | "model" :: "--help" :: _ => do IO.println usage; return 0
   | ["model", "new", name] => runNew name
   | _ => do IO.eprintln usage; return 2
