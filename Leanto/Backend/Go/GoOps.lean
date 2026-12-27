@@ -1,4 +1,4 @@
-import Leanto.Verification.ToJSOps
+import Leanto.Verification.LangOps
 import Leanto.Backend.Go.GoStd
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
@@ -195,289 +195,60 @@ section
 attribute [local instance] goLang
 variable [JHost] {D : Types}
 
-theorem bin_u {o : Op} {w v1 v2 j1 j2 v} {f : Nat → Nat → Nat} (_hw : width w = true)
-    (h1 : Rep D (.u w) v1 j1) (h2 : Rep D (.u w) v2 j2) (hr : o.run [v1, v2] = some v)
-    (hf : ∀ a b, a < 2 ^ w → b < 2 ^ w → f a b < 2 ^ w)
-    (run : ∀ a b, o.run [.nat a, .nat b] = some (.nat (f a b)))
-    (n : ∀ a b, a < 2 ^ w → b < 2 ^ w → gop o [.num a, .num b] = some (.num (f a b))) :
-    ∃ r, gop o [j1, j2] = some r ∧ Rep D (.u w) v r := by
-  obtain ⟨x, rfl, hx, rfl⟩ := rep_u h1
-  obtain ⟨y, rfl, hy, rfl⟩ := rep_u h2
-  rw [run] at hr; cases hr
-  exact ⟨_, n _ _ hx hy, .u (hf _ _ hx hy)⟩
+theorem goOps : @LangOps goLang where
+  natAdd _ _ := congrArg (some <| J.gnat ·) (natBin natAdd_correct _ _)
+  natSub _ _ := congrArg (some <| J.gnat ·) (natBin natSub_correct _ _)
+  natMul _ _ := congrArg (some <| J.gnat ·) (natBin natMul_correct _ _)
+  natDiv _ _ := congrArg (some <| J.gnat ·) (natBin natDiv_correct _ _)
+  natMod _ _ := congrArg (some <| J.gnat ·) (natBin natMod_correct _ _)
+  natLt _ _ := congrArg (some <| J.bool ·) (natLt_eq _ _)
+  natLe _ _ := congrArg (some <| J.bool ·) (natLe_eq _ _)
+  natEq _ _ := congrArg (some <| J.bool ·) (natEq_eq _ _)
+  intAdd _ _ := congrArg (some <| J.gint ·) (intBin intAdd_correct _ _)
+  intSub _ _ := congrArg (some <| J.gint ·) (intBin intSub_correct _ _)
+  intMul _ _ := congrArg (some <| J.gint ·) (intBin intMul_correct _ _)
+  intDiv _ _ := congrArg (some <| J.gint ·) (intBin intDiv_correct _ _)
+  intMod _ _ := congrArg (some <| J.gint ·) (intBin intMod_correct _ _)
+  intLt _ _ := congrArg (some <| J.bool ·) (intLt_eq _ _)
+  intLe _ _ := congrArg (some <| J.bool ·) (intLe_eq _ _)
+  intEq _ _ := congrArg (some <| J.bool ·) (intEq_eq _ _)
+  intOfNat a := congrArg (some <| J.gint ·) (int_uniq (by have := natToInt_correct _ (natOf_spec a).1; rwa [(natOf_spec a).2] at this))
+  intToNat a := congrArg (some <| J.gnat ·) (nat_uniq (by have := intToNat_correct _ (intOwned_spec a).1; rwa [(intOwned_spec a).2] at this))
+  uOfNat hw _ := congrArg (some <| J.num ·) (low_mod (width_le hw).2)
+  uToNat hw ha := by
+    have ha := Nat.lt_of_lt_of_le ha (Nat.pow_le_pow_right (by omega) (width_le hw).2)
+    exact (ite_eq_left ha).trans (congrArg (fun a => some (J.gnat a)) (small_nat ha))
+  uAdd _ _ _ := rfl
+  uSub _ _ hb := by simp only [Lang.op, Lang.u, gop, sub_mod hb, Int.toNat_natCast]
+  uMul _ _ _ := rfl
+  uXor _ _ _ := rfl
+  uShr _ _ _ := rfl
+  strEq _ _ := rfl
+  strLt a b := congrArg (some <| J.bool ·) ((runeLt_eq _ _).trans (decide_eq_decide.mpr String.lt_iff.symm))
+  strAppend _ _ := rfl
+  strChars _ := rfl
+  strOfChars h1 h2 h3 := by simp only [Lang.op, Lang.nat, gop, h1, h2, h3, Option.bind_eq_bind, Option.bind_some, ite_true]
+  natRepr a := by have h := goNatString_spec (natOf_spec a).1; rw [(natOf_spec a).2] at h; simp only [Lang.op, Lang.nat, gop, h]
+  charToNat {a} h := by
+    have ha := (show a < 2 ^ 64 by unfold Nat.isValidChar at h; omega)
+    exact (ite_eq_left ha).trans (congrArg (fun a => some (J.gnat a)) (small_nat ha))
+  charOfNat a := congrArg (some <| J.num ·) ((ofNat_eq a).symm)
+  arrEmpty _ := rfl
+  arrSize _ := rfl
+  arrGet _ i := by simp only [Lang.op, Lang.nat, gop, (natOf_spec i).2]
+  arrSet {xs i} x h := (ite_eq_left (by rw [(natOf_spec i).2]; exact h)).trans (by rw [(natOf_spec i).2])
+  arrPush _ _ := rfl
+  arrOfList h := by simp only [Lang.op, Lang.nat, gop, h, Option.map_some]
+  arrToList _ := rfl
+  arrAppend _ _ := rfl
+  arrSlice _ a b := by simp only [Lang.op, Lang.nat, gop, (natOf_spec a).2, (natOf_spec b).2]
+  listRevAppend h k := by simp only [Lang.op, Lang.nat, gop, h, k, Option.bind_eq_bind, Option.bind_some]
 
-theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs js) (hv : o.run vs = some v) :
-    ∃ w, gop o js = some w ∧ Rep D τ v w := by
-  unfold opTy at h
-  split at h
-  -- two naturals
-  iterate 8
-    · cases h
-      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
-      obtain ⟨a, rfl, rfl⟩ := rep_nat h1
-      obtain ⟨b, rfl, rfl⟩ := rep_nat h2
-      simp only [Op.run, Option.some.injEq] at hv; subst hv
-      refine ⟨_, rfl, ?_⟩
-      first
-        | (rw [natBin natAdd_correct]; exact .nat)
-        | (rw [natBin natSub_correct]; exact .nat)
-        | (rw [natBin natMul_correct]; exact .nat)
-        | (rw [natBin natDiv_correct]; exact .nat)
-        | (rw [natBin natMod_correct]; exact .nat)
-        | (rw [natLt_eq]; exact rep_bool _)
-        | (rw [natLe_eq]; exact rep_bool _)
-        | (rw [natEq_eq]; exact rep_bool _)
-  iterate 8
-    · cases h
-      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
-      obtain ⟨a, rfl, rfl⟩ := rep_int h1
-      obtain ⟨b, rfl, rfl⟩ := rep_int h2
-      simp only [Op.run, Option.some.injEq] at hv; subst hv
-      refine ⟨_, rfl, ?_⟩
-      first
-        | (rw [intBin intAdd_correct]; exact .int)
-        | (rw [intBin intSub_correct]; exact .int)
-        | (rw [intBin intMul_correct]; exact .int)
-        | (rw [intBin intDiv_correct]; exact .int)
-        | (rw [intBin intMod_correct]; exact .int)
-        | (rw [intLt_eq]; exact rep_bool _)
-        | (rw [intLe_eq]; exact rep_bool _)
-        | (rw [intEq_eq]; exact rep_bool _)
-  · -- intOfNat
-    cases h
-    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
-    obtain ⟨a, rfl, rfl⟩ := rep_nat h1
-    simp only [Op.run, Option.some.injEq] at hv; subst hv
-    have := natToInt_correct _ (natOf_spec a).1
-    rw [(natOf_spec a).2] at this
-    exact ⟨_, rfl, by rw [int_uniq this]; exact .int⟩
-  · -- intToNat
-    cases h
-    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
-    obtain ⟨a, rfl, rfl⟩ := rep_int h1
-    simp only [Op.run, Option.some.injEq] at hv; subst hv
-    exact ⟨_, rfl, by
-      have := intToNat_correct _ (intOwned_spec a).1
-      rw [(intOwned_spec a).2] at this
-      rw [nat_uniq this]; exact .nat⟩
-  · -- uOfNat
-    split at h
-    · cases h
-      obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
-      obtain ⟨a, rfl, rfl⟩ := rep_nat h1
-      simp only [Op.run, Option.some.injEq] at hv; subst hv
-      rename_i w hw
-      refine ⟨_, rfl, ?_⟩
-      rw [low_mod (width_le hw).2]; exact .u (Nat.mod_lt a (Nat.two_pow_pos w))
-    · cases h
-  · -- uToNat
-    split at h
-    · rename_i hw; cases h; obtain ⟨hw, rfl⟩ := hw
-      obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
-      obtain ⟨a, rfl, ha, rfl⟩ := rep_u h1
-      simp only [Op.run, Option.some.injEq] at hv; subst hv
-      have ha : a < 2 ^ 64 := Nat.lt_of_lt_of_le ha (Nat.pow_le_pow_right (by omega) (width_le hw).2)
-      exact ⟨_, (if_pos ha).trans (by rw [small_nat ha]; rfl), .nat⟩
-    · cases h
-  · -- uAdd
-    split at h
-    · rename_i hw; cases h; obtain ⟨hw, rfl, rfl⟩ := hw
-      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
-      exact bin_u (f := fun a b => (a + b) % 2 ^ _) hw h1 h2 hv (fun _ _ _ _ => Nat.mod_lt _ (Nat.two_pow_pos _))
-        (fun _ _ => rfl) (fun _ _ _ _ => rfl)
-    · cases h
-  · -- uSub
-    split at h
-    · rename_i hw; cases h; obtain ⟨hw, rfl, rfl⟩ := hw
-      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
-      exact bin_u (f := fun a b => (2 ^ _ - b + a) % 2 ^ _) hw h1 h2 hv (fun _ _ _ _ => Nat.mod_lt _ (Nat.two_pow_pos _))
-        (fun _ _ => rfl) (fun _ _ _ hb => by simp only [gop, sub_mod hb, Int.toNat_natCast])
-    · cases h
-  · -- uMul
-    split at h
-    · rename_i hw; cases h; obtain ⟨hw, rfl, rfl⟩ := hw
-      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
-      exact bin_u (f := fun a b => a * b % 2 ^ _) hw h1 h2 hv (fun _ _ _ _ => Nat.mod_lt _ (Nat.two_pow_pos _))
-        (fun _ _ => rfl) (fun _ _ _ _ => rfl)
-    · cases h
-  · -- uXor
-    split at h
-    · rename_i hw; cases h; obtain ⟨hw, rfl, rfl⟩ := hw
-      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
-      exact bin_u (f := fun a b => a ^^^ b) hw h1 h2 hv (fun _ _ => Nat.xor_lt_two_pow)
-        (fun _ _ => rfl) (fun _ _ _ _ => rfl)
-    · cases h
-  · -- uShr
-    split at h
-    · rename_i hw; cases h; obtain ⟨hw, rfl, rfl⟩ := hw
-      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
-      exact bin_u (f := fun a b => a >>> (b % _)) hw h1 h2 hv (fun _ _ h _ => shr_lt _ h)
-        (fun _ _ => rfl) (fun _ _ _ _ => rfl)
-    · cases h
-  iterate 3
-    · cases h
-      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
-      obtain ⟨a, rfl, rfl⟩ := rep_str h1
-      obtain ⟨b, rfl, rfl⟩ := rep_str h2
-      simp only [Op.run, Option.some.injEq] at hv; subst hv
-      refine ⟨_, rfl, ?_⟩
-      first
-        | exact .str
-        | exact rep_bool _
-        | (rw [runeLt_eq, show decide (a.toList < b.toList) = decide (a < b) from
-             decide_eq_decide.mpr String.lt_iff.symm]; exact rep_bool _)
-  · -- strChars
-    obtain ⟨l, rfl, hl⟩ := list_of h
-    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
-    obtain ⟨a, rfl, rfl⟩ := rep_str h1
-    simp only [Op.run, Option.some.injEq] at hv; subst hv
-    refine ⟨_, rfl, ?_⟩
-    rw [enc_chars]
-    exact list_rep hl (chars_rep _)
-  · -- strOfChars
-    split at h
-    · rename_i hl; cases h
-      obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
-      simp only [Op.run, Option.map_eq_some_iff] at hv
-      obtain ⟨cs, hc, rfl⟩ := hv
-      obtain ⟨ns, hn, rfl⟩ := chars_list hc
-      obtain ⟨js, hj, hr⟩ := rep_list (list_def hl) hn h1
-      have := nums_rep hr
-      refine ⟨.str (String.ofList (ns.map Char.ofNat)), ?_, .str⟩
-      simp only [gop, hj, this.1, Option.bind_eq_bind, Option.bind_some, this.2, ite_true]
-    · cases h
-  · -- natRepr
-    cases h
-    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
-    obtain ⟨a, rfl, rfl⟩ := rep_nat h1
-    simp only [Op.run, Option.some.injEq] at hv; subst hv
-    have hs := goNatString_spec (natOf_spec a).1
-    rw [(natOf_spec a).2] at hs
-    exact ⟨_, rfl, by rw [hs]; exact .str⟩
-  · -- charToNat
-    cases h
-    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
-    obtain ⟨a, rfl, rfl, hc⟩ := rep_char h1
-    simp only [Op.run, Option.some.injEq] at hv; subst hv
-    have ha : a < 2 ^ 64 := by unfold Nat.isValidChar at hc; omega
-    exact ⟨_, (if_pos ha).trans (by rw [small_nat ha]; rfl), .nat⟩
-  · -- charOfNat
-    cases h
-    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
-    obtain ⟨a, rfl, rfl⟩ := rep_nat h1
-    simp only [Op.run, Option.some.injEq] at hv; subst hv
-    refine ⟨_, rfl, ?_⟩
-    rw [← ofNat_eq]; exact .char (valid_char _)
-  · -- arrEmpty
-    cases h; obtain ⟨rfl, rfl⟩ := repL0 hr
-    simp only [Op.run, Option.some.injEq] at hv; subst hv
-    exact ⟨_, rfl, .arr .nil⟩
-  · -- arrSize
-    cases h
-    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
-    obtain ⟨xs, ys, rfl, rfl, h2⟩ := rep_arr h1
-    simp only [Op.run, Option.some.injEq] at hv; subst hv
-    refine ⟨_, rfl, ?_⟩
-    rw [← h2.length.2]; exact Rep.nat (n := xs.length)
-  · -- arrGet
-    cases h
-    obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
-    obtain ⟨xs, ys, rfl, rfl, h3⟩ := rep_arr h1
-    obtain ⟨i, rfl, rfl⟩ := rep_nat h2
-    simp only [Op.run] at hv
-    have hi := (List.getElem?_eq_some_iff.mp hv).1
-    obtain ⟨v', j, a, b, c⟩ := h3.get (i := i) (t := τ) (by simp [hi])
-    rw [hv] at a; cases a
-    exact ⟨j, by show ys[(natOf i).val]? = _; rw [(natOf_spec i).2]; exact b, c⟩
-  · -- arrSet
-    split at h
-    · cases h; subst_vars
-      obtain ⟨_, _, _, _, _, _, rfl, rfl, h1, h2, h3⟩ := repL3 hr
-      obtain ⟨xs, ys, rfl, rfl, h4⟩ := rep_arr h1
-      obtain ⟨i, rfl, rfl⟩ := rep_nat h2
-      simp only [Op.run] at hv
-      split at hv
-      · rename_i hi; cases hv
-        have hi' : i < ys.length := by rw [← h4.length.2]; exact hi
-        refine ⟨_, ?_, .arr (replicate_set h4 h3 i)⟩
-        show (if (natOf i).val < _ then some (J.arr (List.set _ (natOf i).val _)) else none) = _
-        rw [(natOf_spec i).2]; exact ite_eq_left hi'
-      · cases hv
-    · cases h
-  · -- arrPush
-    split at h
-    · cases h; subst_vars
-      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
-      obtain ⟨xs, ys, rfl, rfl, h3⟩ := rep_arr h1
-      simp only [Op.run, Option.some.injEq] at hv; subst hv
-      exact ⟨_, rfl, .arr (replicate_push h3 h2)⟩
-    · cases h
-  · -- arrOfList
-    simp only [Option.map_eq_some_iff] at h
-    obtain ⟨t, ht, rfl⟩ := h
-    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
-    simp only [Op.run, Option.map_eq_some_iff] at hv
-    obtain ⟨xs, hx, rfl⟩ := hv
-    obtain ⟨js, hj, hr⟩ := rep_list (list_def ht) hx h1
-    exact ⟨_, by simp [gop, hj], .arr hr⟩
-  · -- arrToList
-    obtain ⟨l, rfl, hl⟩ := list_of h
-    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
-    obtain ⟨xs, ys, rfl, rfl, h2⟩ := rep_arr h1
-    simp only [Op.run, Option.some.injEq] at hv; subst hv
-    exact ⟨_, rfl, list_rep hl h2⟩
-  · -- arrAppend
-    split at h
-    · cases h; subst_vars
-      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
-      obtain ⟨xs, js, rfl, rfl, h3⟩ := rep_arr h1
-      obtain ⟨ys, ks, rfl, rfl, h4⟩ := rep_arr h2
-      simp only [Op.run, Option.some.injEq] at hv; subst hv
-      exact ⟨_, rfl, .arr (replicate_append h3 h4)⟩
-    · cases h
-  · -- arrSlice
-    cases h
-    obtain ⟨_, _, _, _, _, _, rfl, rfl, h1, h2, h3⟩ := repL3 hr
-    obtain ⟨xs, js, rfl, rfl, h4⟩ := rep_arr h1
-    obtain ⟨a, rfl, rfl⟩ := rep_nat h2
-    obtain ⟨b, rfl, rfl⟩ := rep_nat h3
-    simp only [Op.run, Option.some.injEq] at hv; subst hv
-    exact ⟨_, rfl, .arr (by simpa only [(natOf_spec _).2] using replicate_take (replicate_drop h4 a) (b - a))⟩
-  · -- listRevAppend
-    split at h
-    · rename_i hl; cases h; obtain ⟨rfl, hl⟩ := hl
-      obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp hl
-      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
-      simp only [Op.run, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hv
-      obtain ⟨xs, hx, ys, hy, rfl⟩ := hv
-      obtain ⟨js, hj, h3⟩ := rep_list (list_def ht) hx h1
-      obtain ⟨ks, hk, h4⟩ := rep_list (list_def ht) hy h2
-      exact ⟨_, by simp only [gop, hj, hk, Option.bind_eq_bind, Option.bind_some], list_rep (list_def ht) (replicate_append (replicate_reverse h3) h4)⟩
-    · cases h
-  · cases h
-
-
-theorem goOK : @LangOK goLang _ where
-  nat_null _ := rfl
-  int_null _ := rfl
-  u_null _ _ := rfl
-  op_ok := op_ok
-  charToNat {v w} h := by
-    change gop _ _ = _ at h
-    cases v <;> simp [gop] at h
-    exact ⟨_, rfl, by rw [← h.2, small_nat h.1]; rfl⟩
-  uToNat {k v w} _ h := by
-    change gop _ _ = _ at h
-    cases v <;> simp [gop] at h
-    exact ⟨_, rfl, by rw [← h.2, small_nat h.1]; rfl⟩
-  cmp {o c m n w} hc h := by
-    change gop _ [.gnat _, .gnat _] = _ at h
-    cases o <;> simp only [cmpOf, Option.some.injEq, reduceCtorEq] at hc <;> subst hc <;>
-      (simp only [gop, natLt_eq, natLe_eq, natEq_eq, Option.some.injEq] at h; rw [← h]; rfl)
-  charOfNat {n w} hv h := by
-    change gop _ [.gnat _] = _ at h
-    simp only [gop, Option.some.injEq] at h
-    rw [← h, ← ofNat_eq]; exact congrArg J.num (Correctness.Runtime.TSString.ofNat_val_valid _ hv)
+theorem goOK : @LangOK goLang _ :=
+  have := goOps
+  LangOps.ok (fun _ => rfl) (fun _ => rfl) (fun _ _ => rfl)
+    (fun {v w} h => by change gop _ _ = _ at h; cases v <;> simp [gop] at h; exact ⟨_, rfl, h.2.symm.trans (congrArg J.gnat (small_nat h.1))⟩)
+    (fun {k v w} hk h => by change gop _ _ = _ at h; cases v <;> simp [gop] at h; exact ⟨_, rfl, h.2.symm.trans (congrArg J.gnat (small_nat h.1))⟩)
 
 end
 end Leanto.Backend.Go
