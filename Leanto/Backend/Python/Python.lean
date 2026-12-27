@@ -1,4 +1,5 @@
 import Leanto.Bounded
+import Leanto.Backend.Dyn.Floor
 
 /-!
 # Runtime/Python: the arithmetic core of `Leanto/Backend/Python/rt.py` equals Lean's
@@ -78,25 +79,11 @@ def nat_mod(a: int, b: int) -> int:
 -/
 def rt_nat_mod (a b : Int) : Int := if b = 0 then a else HostPyFloorMod a b
 
-theorem rt_nat_sub_eq (a b : Nat) : rt_nat_sub a b = ((a - b : Nat) : Int) := by
-  unfold rt_nat_sub
-  split <;> omega
+theorem rt_nat_sub_eq (a b : Nat) : rt_nat_sub a b = ((a - b : Nat) : Int) := Floor.nat_sub_eq a b
 
-theorem rt_nat_div_eq (a b : Nat) : rt_nat_div a b = ((a / b : Nat) : Int) := by
-  unfold rt_nat_div HostPyFloorDiv
-  by_cases hb : b = 0
-  · subst hb; simp
-  · have hb' : (b : Int) ≠ 0 := by exact_mod_cast hb
-    simp only [hb', ↓reduceIte]
-    rw [Int.fdiv_eq_ediv_of_nonneg _ (Int.natCast_nonneg b), Int.natCast_ediv]
+theorem rt_nat_div_eq (a b : Nat) : rt_nat_div a b = ((a / b : Nat) : Int) := Floor.nat_div_eq a b
 
-theorem rt_nat_mod_eq (a b : Nat) : rt_nat_mod a b = ((a % b : Nat) : Int) := by
-  unfold rt_nat_mod HostPyFloorMod
-  by_cases hb : b = 0
-  · subst hb; simp
-  · have hb' : (b : Int) ≠ 0 := by exact_mod_cast hb
-    simp only [hb', ↓reduceIte]
-    rw [Int.fmod_eq_emod_of_nonneg _ (Int.natCast_nonneg b), Int.natCast_emod]
+theorem rt_nat_mod_eq (a b : Nat) : rt_nat_mod a b = ((a % b : Nat) : Int) := Floor.nat_mod_eq a b
 
 /-! ## Int: `int_div` (Lean's `/` is `Int.ediv`), `int_mod` (`Int.emod`) -/
 
@@ -121,45 +108,10 @@ def int_mod(a: int, b: int) -> int:
 def rt_int_mod (a b : Int) : Int := if b = 0 then a else HostPyFloorMod a (HostPyAbs b)
 
 /-- `int_div` is `Int.ediv`, Lean's `/` on `Int`. -/
-theorem rt_int_div_eq (a b : Int) : rt_int_div a b = a / b := by
-  by_cases hb : b = 0
-  · subst hb; simp [rt_int_div]
-  · unfold rt_int_div HostPyFloorDiv
-    simp only [hb, ↓reduceIte]
-    have hfm : Int.fmod a b = a - b * Int.fdiv a b := Int.fmod_def a b
-    rcases Int.lt_or_gt_of_ne hb with hneg | hpos
-    · -- b < 0: the floored remainder r = a - b*q lies in (b, 0]; Euclid wants [0, -b)
-      obtain ⟨hr1, hr2, hr3⟩ := (Int.fdiv_fmod_unique' (a := a) (b := b)
-        (r := Int.fmod a b) (q := Int.fdiv a b) hneg).mp ⟨rfl, rfl⟩
-      by_cases hz : a - b * Int.fdiv a b ≥ 0
-      · simp only [hz, ↓reduceIte]
-        have hr0 : Int.fmod a b = 0 := by omega
-        exact ((Int.ediv_emod_unique' (a := a) (b := b) (r := 0) (q := Int.fdiv a b) hneg).mpr
-          ⟨by omega, by omega, by omega⟩).1.symm
-      · simp only [hz, ↓reduceIte]
-        have e : Int.fmod a b - b + b * (Int.fdiv a b + 1) = a := by
-          rw [Int.mul_add, Int.mul_one]; omega
-        exact ((Int.ediv_emod_unique' (a := a) (b := b) (r := Int.fmod a b - b)
-          (q := Int.fdiv a b + 1) hneg).mpr ⟨e, by omega, by omega⟩).1.symm
-    · -- b > 0: the floored remainder is nonnegative, so the branch takes q = a / b
-      have hq : Int.fdiv a b = a / b := Int.fdiv_eq_ediv_of_nonneg a (by omega)
-      have hm : 0 ≤ Int.fmod a b := Int.fmod_nonneg_of_pos a hpos
-      have hc : a - b * Int.fdiv a b ≥ 0 := by omega
-      simp only [hc, ↓reduceIte]
-      exact hq
+theorem rt_int_div_eq (a b : Int) : rt_int_div a b = a / b := Floor.int_div_eq a b
 
 /-- `int_mod` is `Int.emod`, Lean's `%` on `Int`. -/
-theorem rt_int_mod_eq (a b : Int) : rt_int_mod a b = a % b := by
-  by_cases hb : b = 0
-  · subst hb; simp [rt_int_mod]
-  · unfold rt_int_mod HostPyFloorMod
-    simp only [hb, ↓reduceIte]
-    rcases Int.lt_or_gt_of_ne hb with hneg | hpos
-    · have habs : HostPyAbs b = -b := by simp [HostPyAbs, hneg]
-      rw [habs, Int.fmod_eq_emod_of_nonneg _ (by omega), Int.emod_neg]
-    · have hnb : ¬ b < 0 := by omega
-      have habs : HostPyAbs b = b := by simp [HostPyAbs, hnb]
-      rw [habs, Int.fmod_eq_emod_of_nonneg _ (by omega)]
+theorem rt_int_mod_eq (a b : Int) : rt_int_mod a b = a % b := Floor.int_mod_eq a b
 
 /-! ## Characters: `char_of_nat` (`Char.ofNat`) -/
 
@@ -172,14 +124,6 @@ def rt_char_of_nat (n : Nat) : Nat :=
   if n < 0xD800 ∨ (0xDFFF < n ∧ n ≤ 0x10FFFF) then HostPyChr n else HostPyNulChar
 
 /-- The code point of `char_of_nat n`, against `Char.ofNat n` (Lean core). -/
-theorem rt_char_of_nat_eq (n : Nat) : rt_char_of_nat n = (Char.ofNat n).toNat := by
-  unfold Char.ofNat rt_char_of_nat HostPyChr HostPyNulChar
-  by_cases h : n < 0xD800 ∨ (0xDFFF < n ∧ n ≤ 0x10FFFF)
-  · have hv : n.isValidChar := by unfold Nat.isValidChar; omega
-    simp only [h, ↓reduceIte, hv, ↓reduceDIte]
-    simp [Char.toNat, Char.ofNatAux]
-  · have hv : ¬ n.isValidChar := by unfold Nat.isValidChar; omega
-    simp only [h, ↓reduceIte, hv, ↓reduceDIte]
-    rfl
+theorem rt_char_of_nat_eq (n : Nat) : rt_char_of_nat n = (Char.ofNat n).toNat := Floor.char_of_nat_eq n
 
 end Correctness.Runtime.Python
