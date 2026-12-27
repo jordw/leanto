@@ -5,28 +5,14 @@
 #   follow are the checks lane (tests/lanes/checks.sh).
 . tests/lanes/lib.sh
 
-# The package hosts require (lakefile.toml) is the `Leanto` library and the
-# `leanto` command only: everything else is in dev/, so its module names
-# (Specs.*, Examples.*) never clash with a host's.
-libs="$(sed -n 's/^name = "\(.*\)"$/\1/p' lakefile.toml | LC_ALL=C sort | tr '\n' ' ')"
-if [ "$(echo "$libs" | tr ' ' '\n' | grep -v '^$' | grep -cvx 'Leanto\|leanto')" != 0 ]; then
-  echo "lakefile.toml declares more than the Leanto library and the leanto command: $libs" >&2; exit 1
+# The package hosts require (lakefile.toml) is the `Leanto` library, with
+# `LeantoFiles` (the files it has inside), and the `leanto` command only:
+# everything else is in dev/, so its module names (Specs.*, Examples.*) never
+# clash with a host's.
+libs="$(awk '/^\[\[/ {of = $0} /^name = / && of !~ /input_(dir|file)/ {gsub(/"/, "", $3); print $3}' lakefile.toml | LC_ALL=C sort | tr '\n' ' ')"
+if [ "$libs" != "Leanto LeantoFiles leanto leanto " ]; then
+  echo "lakefile.toml declares other than the Leanto and LeantoFiles libraries and the leanto command: $libs" >&2; exit 1
 fi
-
-# include_str staleness guard: Lake does not rebuild a module when a file
-# it embeds changes (moreDeps does not feed module traces in this Lake
-# version), nor when the module is touched: it compares contents. Remove what
-# was built of each embedding module that is older than an included file, so
-# the build below cannot ship stale templates/runtimes, or prove an old rt.ts.
-for src in $(grep -rl 'include_str "' Leanto --include='*.lean'); do
-  olean=".lake/build/lib/lean/${src%.lean}.olean"
-  [ -f "$olean" ] || continue
-  for inc in $(grep -o 'include_str "[^"]*"' "$src" | sed 's/include_str "//; s/"$//' | sort -u); do
-    dep=$(realpath -m "$(dirname "$src")/$inc")
-    rel=${dep#/work/}
-    if [ "$rel" -nt "$olean" ]; then rm -f "${olean%.olean}".*; break; fi
-  done
-done
 
 step "the runtime functions that the proofs quote"
 "$(command -v python3 || command -v python)" tests/fixtures/small/quotes.py
