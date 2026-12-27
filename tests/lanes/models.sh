@@ -7,6 +7,8 @@ models: the convention, leanto.toml and models check/update (tests/models/conven
 models: schema model/dependencies/guarantees/targets (tests/models/schema.sh) | bash tests/models/schema.sh "$S"
 models: schema diff (tests/models/diff.sh) | bash tests/models/diff.sh "$S"
 models: a function without a docstring, used by another model; update --without-proofs (tests/models/two-models.sh) | bash tests/models/two-models.sh "$S"
+models: lint, api --lang, eval --batch, --json (rules; tests/models/agent-commands.sh) | bash tests/models/agent-commands.sh "$S" rules
+models: lint, api --lang, eval --batch, --json (check; tests/models/agent-commands.sh) | bash tests/models/agent-commands.sh "$S" check
 models: leanto api (tests/models/api.sh) | bash tests/models/api.sh "$S"
 STEPS
 # each case on a copy of what `update` left

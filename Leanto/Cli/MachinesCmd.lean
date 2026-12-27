@@ -31,14 +31,15 @@ namespace Leanto.Cli.MachinesCmd
 open Lean System
 
 def usage : String :=
-  "usage: leanto machines check [--tier routine|extended] [--jobs N] [Machine...]\n" ++
+  "usage: leanto machines check [--tier routine|extended] [--jobs N] [--json] [Machine...]\n" ++
   "  run the discovered machines (routine tier by default; extended includes\n" ++
   "  routine), N machines in parallel (default: from the machine's cores,\n" ++
   "  capped; mind memory: each search holds its visited set). [Machine...] are\n" ++
   "  module names (Model.Machine, Machines.<Name>.Machine), model folder names\n" ++
   "  or machine declaration names. leanto.toml [defaults] may set tier/jobs.\n" ++
   "  Per machine: states, transitions, time and verdict; mutants print the\n" ++
-  "  expected failure seen. Exit 0/1/3 as `leanto check`, 2 on usage errors."
+  "  expected failure seen. --json: one object in place of the text, with each\n" ++
+  "  machine's verdict, counts, failed property and trace. Exit 0/1/3 as `leanto check`, 2 on usage errors."
 
 def resultTag : String := "leantoMachinesResult"
 
@@ -275,6 +276,22 @@ def verdictLine (r : JobResult) : Bool × String := Id.run do
     else if r.inconclusive then (false, s!"{r.job.decl}: INCONCLUSIVE (bound) ({r.job.tier}): {counts}")
     else (false, s!"{r.job.decl}: FAIL ({r.job.tier}): {counts} — {describeFailure o}")
 
+/-- What the machines of this run came to: for `--json`. -/
+initialize outcomes : IO.Ref (Array Json) ← IO.mkRef #[]
+
+/-- A machine's outcome. `trace` is the run that shows the failure, as Lean's JSON of it, and `text` the same for people. -/
+def JobResult.json (r : JobResult) (pass : Bool) : Json :=
+  let trace := (r.text.splitOn "\n").findSome? fun l =>
+    ["shortest counterexample: ", "lasso counterexample: ", "shortest trace to the stuck state: "].findSome? fun p =>
+      if l.startsWith p then (Json.parse (l.drop p.length).toString).toOption else none
+  let verdict := if r.ok then "pass" else if r.inconclusive then "inconclusive" else "fail"
+  Json.mkObj <| [("machine", .str r.job.decl), ("module", .str r.job.module), ("tier", .str r.job.tier), ("ok", toJson pass), ("verdict", .str verdict),
+      ("states", toJson r.states), ("transitions", toJson r.transitions), ("ms", toJson r.ms)] ++
+    (match r.job.mutant with | some i => [("mutantOf", .str i.ofName), ("expectedFailure", .str i.fails)] | none => []) ++
+    (if r.ok then [] else [("failure", Json.mkObj [("kind", .str (if r.inconclusive then "bound" else r.failureKind)), ("property", .str r.failureProp)]), ("text", .str (r.text ++ r.errText))]) ++
+    (match trace with | some t => [("trace", t)] | none => []) ++
+    (if r.vacuousAllowed.isEmpty then [] else [("vacuousAllowed", toJson r.vacuousAllowed)])
+
 /-- Does positional `arg` select machine `decl` (in `module`)? -/
 def selectsMachine (arg decl module : String) : Bool :=
   arg == module || arg == decl || decl.endsWith ("." ++ arg) || module.endsWith ("." ++ arg)
@@ -394,6 +411,7 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
   for r in results do
     let (pass, line) := verdictLine r
     IO.println line
+    outcomes.modify (·.push (r.json pass))
     unless r.foundResult do
       IO.eprintln s!"leanto machines: {r.job.decl}: no result from the child process (exit lost): {r.errText.trimAscii.toString}"
     for l in r.errText.splitOn "\n" do
@@ -426,7 +444,9 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
   return if failed then 1 else if inconclusive then 3 else 0
 
 unsafe def main : List String → IO UInt32
-  | "machines" :: "check" :: rest => runCheck rest
+  | "machines" :: "check" :: rest =>
+    if rest.contains "--json" then Report.asJson (runCheck (rest.filter (· != "--json"))) do return [("machines", .arr (← outcomes.get))]
+    else runCheck rest
   | "machines" :: "--run-one" :: mod :: decl :: [] => runOne mod decl
   | "machines" :: "--help" :: _ => do IO.println usage; return 0
   | _ => do IO.eprintln usage; return 2

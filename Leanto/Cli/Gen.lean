@@ -299,7 +299,7 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
     fns := fns.push (r, source)
   match ← Leanto.Cli.contractsFor mod fns o loaded with
   | .error c => return .error c
-  | .ok (cs, docs) =>
+  | .ok (cs, docs, through) =>
     let mut all := #[]
     let mut guarantees : List Leanto.Schema.Guarantee := []
     let says ← translated
@@ -316,7 +316,14 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
     -- the model's folder (`Placement`, or `tests/fixtures/small/Fixtures/Models/B`): the
     -- fix line names its Spec.lean and Proof.lean
     let hint := "/".intercalate ((Leanto.targetModel mod).components.map toString)
-    if let some e := Leanto.Cli.requireSpecError all o hint then IO.eprintln e; return .error 1
+    if let some e := Leanto.Cli.requireSpecError all o hint through then
+      if let some gate := o.requireSpec then
+        for c in Leanto.Contract.lacking all gate do
+          Leanto.Cli.Report.problem "missing-spec" [("function", .str c.fn), ("source", .str c.source), ("status", .str c.statusLabel),
+            ("specs", toJson (c.specs.toList.map fun s => Json.mkObj [("spec", .str s.name), ("file", .str s.file), ("line", toJson s.line),
+              ("status", .str s.statusText), ("onlyAssumes", toJson (s.position == .assumes))])),
+            ("notCounted", toJson ((through.filter (·.1.toString == c.fn)).map fun (_, s, v) => Json.mkObj [("spec", .str s.toString), ("through", .str v.toString)]))]
+      IO.eprintln e; return .error 1
     return .ok (fun _ => all.toList.map fun c => (c.fn.toName, Leanto.Contract.contractLinesOf c (translation := says)), guarantees)
 
 /-- The inductive types `t` mentions, transitively through constructors'
