@@ -30,8 +30,8 @@ and Java. Other generated code is the same.
   now, with all their digits, and `rt.Chars` is a string.
 - **Python, Ruby, Java: a recursive type used at two types is checked.** With a `Tree Nat`
   and a `Tree String` in one module, a function of the first took a tree of the second.
-  It now refuses, in most cases, a tree whose top key is of the wrong type;
-  [the guide](docs/guide.md) says which, and what isn't looked at.
+  It now often refuses a tree whose top key is of the wrong type, but not always;
+  [the guide](docs/guide.md) says what isn't looked at.
 - In leanto's own repository, a change to a runtime file or a template alone was not
   built: `leanto` kept the old text. Releases were not affected.
 

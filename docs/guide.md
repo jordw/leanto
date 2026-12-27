@@ -833,9 +833,9 @@ order and the sizes in a `Map` or `Set` that you built yourself, instead of gett
 it from a generated function, the elements of Go's `rt.Chars`, and a Go function that is nil.
 In Python, Ruby and Java also not looked at: most of what a parameter stands for in a type of yours that
 is made of itself and used at two types (a `Tree Nat` and a `Tree String`). In a module that uses both, a
-function checks the key at the top of a tree that is an argument or directly a field of one, if that takes no walk: not
-where a key is or has an array, a list or an option, or shares its name with such a field, or with a tree, of
-another constructor. Count on no more: keys further down are let through, and so are those of trees in an array.
+function often checks the key at the top of a tree that it is given, where that takes no walk, but don't count on
+it: it depends on the key's type and on the fields around it. Keys further down are let through, and so are those
+of trees in an array.
 
 A check goes through the whole argument, except for what is known to be right:
 
