@@ -136,7 +136,7 @@ theorem mem_does (hr : Good W K M r) (hs : State W c ρ σ) {f u x} (hu : ty c (
       obtain ⟨x, hx, rfl⟩ := h
       obtain ⟨v, hv, hw⟩ := get hx
       have hb : t ≠ boolTy := by rintro rfl; obtain ⟨_, e, _⟩ := same_boolTy hs.ok hw; cases e
-      rcases same_plain hs.ok hw hd hp F.noChars hb with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, e, _⟩ | ⟨k, fs, js, vs, _, hc, hj, e, rfl⟩ | ⟨_, _, _, _, e, _⟩
+      rcases same_plain hw hd hp F.noChars hb with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, e, _⟩ | ⟨k, fs, js, vs, _, hc, hj, e, rfl⟩ | ⟨_, _, _, _, e, _⟩
       · cases e
       · cases e
       · cases e; rw [hc] at hm1; simp at hm1; obtain ⟨rfl, rfl⟩ := hm1
@@ -229,7 +229,7 @@ theorem is_does (hr : Good W K M r) (hs : State W c ρ σ) {s no x b} (h : exIs 
   obtain ⟨v, hv, hw⟩ := hr _ _ _ _ _ _ hs hx _ he
   obtain ⟨hp, h1, h2, h3⟩ := enum_does (M := M) hs hd hy
   rename_i s'
-  rcases same_plain hs.ok hw hd hp (W.fine hs.ok hd).noChars (not_bool hs.ok hd (by rw [h1]; nofun)) with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, h4, e, rfl⟩ | ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, _, _, _, _, e, _⟩
+  rcases same_plain hw hd hp (W.fine hs.ok hd).noChars (not_bool hs.ok hd (by rw [h1]; nofun)) with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, h4, e, rfl⟩ | ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, _, _, _, _, e, _⟩
   · cases e
   · cases e
     refine ev_bin (by cases no <;> simp) hv h3 ?_

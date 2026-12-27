@@ -172,7 +172,7 @@ theorem spread_does (hr : Good W K M r) (hs : State W c ρ σ) {fs es x} (h : ex
   have hf : c.field = W.field := by rw [← hs.w]; rfl
   intro w hw; cases hw with | spread he _ hes =>
   obtain ⟨v0, e0, s0⟩ := hr _ _ _ _ _ _ hs hb _ he
-  rcases same_plain hs.ok s0 hd hp F.noChars (not_bool hs.ok hd (by rw [hsh]; nofun)) with ⟨_, _, _, _, h', _⟩ | ⟨_, h', _⟩ | ⟨_, _, js, vs, _, hc', hj, e', rfl⟩ | ⟨_, _, _, _, h', _⟩
+  rcases same_plain s0 hd hp F.noChars (not_bool hs.ok hd (by rw [hsh]; nofun)) with ⟨_, _, _, _, h', _⟩ | ⟨_, h', _⟩ | ⟨_, _, js, vs, _, hc', hj, e', rfl⟩ | ⟨_, _, _, _, h', _⟩
   · rw [hsh] at h'; cases h'
   · rw [hsh] at h'; cases h'
   · rw [hc] at hc'; simp at hc'; obtain ⟨_, rfl⟩ := hc'

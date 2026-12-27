@@ -274,7 +274,7 @@ theorem plain_of (hW : H.ok W = true) (hd : W.data t = some d) (hs : d.shape ≠
   exact ⟨fun e => hs (this.2 (.inl e)), fun e => hs (this.2 (.inr (.inl e))), fun e => hs (this.2 (.inr (.inr (.inl e))))⟩
 theorem not_bool (hW : H.ok W = true) (hd : W.data t = some d) (hs : d.shape ≠ .bool) : t ≠ boolTy := fun e => hs ((W.fine hW hd).bool e).1
 /-- What a value is of a type that holds fields. -/
-theorem same_plain (hW : H.ok W = true) (h : Same W t w v) (hd : W.data t = some d) (hk : plain d) (hc : d.kind ≠ .chars) (hb : t ≠ boolTy) :
+theorem same_plain (h : Same W t w v) (hd : W.data t = some d) (hk : plain d) (hc : d.kind ≠ .chars) (hb : t ≠ boolTy) :
     (∃ k fs js vs, d.shape = .pair ∧ d.ctors = [(k, fs)] ∧ SameL W (fs.map (·.2)) js vs ∧ w = .arr js ∧ v = H.pair vs) ∨
     (∃ s, d.shape = .enum ∧ s ∈ d.ctors.map (·.1) ∧ w = .str s ∧ v = H.data (H.ctor W d s) []) ∨
     (∃ k fs js vs, d.shape = .struct ∧ d.ctors = [(k, fs)] ∧ SameL W (fs.map (·.2)) js vs ∧ w = .obj ((fs.map (·.1)).zip js) ∧
@@ -324,7 +324,7 @@ theorem one_of {α β} {g : α → β} : ∀ {l : List α} {a b}, (l.map g).Nodu
 theorem is_union (hW : H.ok W = true) (h : Same W t w v) (hd : W.data t = some d) (hk : plain d) (hs : d.shape = .union) :
     ∃ k fs js vs, d.ctors.lookup k = some fs ∧ SameL W (fs.map (·.2)) js vs ∧ w = .obj (("tag", .str k) :: (fs.map (·.1)).zip js) ∧
       v = H.data (H.ctor W d k) ((fs.map (W.field ·.1)).zip vs) ∧ ∀ k', Is d k' w ↔ k' = k := by
-  rcases same_plain hW h hd hk (not_chars hW hd (by rw [hs]; nofun)) (not_bool hW hd (by rw [hs]; nofun)) with
+  rcases same_plain h hd hk (not_chars hW hd (by rw [hs]; nofun)) (not_bool hW hd (by rw [hs]; nofun)) with
     ⟨_, _, _, _, e, _⟩ | ⟨_, e, _⟩ | ⟨_, _, _, _, e, _⟩ | ⟨k, fs, js, vs, _, h1, h2, rfl, rfl⟩
   iterate 3 · rw [hs] at e; cases e
   refine ⟨k, fs, js, vs, h1, h2, rfl, rfl, fun k' => ?_⟩
@@ -374,7 +374,7 @@ theorem tag_tagged (hW : H.ok W = true) (h : Same W t w v) (hd : W.data t = some
   refine ⟨hp, ?_⟩
   by_cases hb : t = boolTy
   · subst hb; obtain ⟨b, e, _⟩ := same_boolTy hW h; rw [hw] at e; cases e
-  rcases same_plain hW h hd hp hc' hb with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, e, _⟩ | ⟨k, fs, _, _, _, hc, _, e, _⟩ | ⟨_, _, _, _, e, _⟩
+  rcases same_plain h hd hp hc' hb with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, e, _⟩ | ⟨k, fs, _, _, _, hc, _, e, _⟩ | ⟨_, _, _, _, e, _⟩
   · rw [hw] at e; cases e
   · rw [hw] at e; cases e
   · exact (fields (k := k) (fs := fs) (by simp [hc]) e).elim
@@ -447,18 +447,18 @@ theorem Same.unique (hW : H.ok W = true) {t w w'} {u : V} : Same W t w u → Sam
       have l := h.length; have l' := h2.length; simp only [List.length_map] at l l'
       cases H.node_inj (l.1.trans l.2) (l'.1.trans l'.2) e; rw [SameL.unique hW h h2]
   | .pair (fs := fs) hd hp hs hc h, h' => by
-    rcases same_plain hW h' hd hp (not_chars hW hd (by rw [hs]; nofun)) (not_bool hW hd (by rw [hs]; nofun)) with
+    rcases same_plain h' hd hp (not_chars hW hd (by rw [hs]; nofun)) (not_bool hW hd (by rw [hs]; nofun)) with
       ⟨_, _, _, _, _, hc', h2, rfl, e⟩ | ⟨_, e, _⟩ | ⟨_, _, _, _, e, _⟩ | ⟨_, _, _, _, e, _⟩ <;> try (rw [hs] at e; cases e)
     rw [hc] at hc'; cases hc'
     have two : (fs.map (·.2)).length = 2 := by obtain ⟨_, _, _, e'⟩ := (W.fine hW hd).pair hs; rw [hc] at e'; cases e'; rfl
     have l := h.length; have l' := h2.length
     cases H.pair_inj (l.2.symm.trans (l.1.symm.trans two)) (l'.2.symm.trans (l'.1.symm.trans two)) e; rw [SameL.unique hW h h2]
   | .enum hd hp hs hm, h' => by
-    rcases same_plain hW h' hd hp (not_chars hW hd (by rw [hs]; nofun)) (not_bool hW hd (by rw [hs]; nofun)) with
+    rcases same_plain h' hd hp (not_chars hW hd (by rw [hs]; nofun)) (not_bool hW hd (by rw [hs]; nofun)) with
       ⟨_, _, _, _, e, _⟩ | ⟨_, _, hm', rfl, e⟩ | ⟨_, _, _, _, e, _⟩ | ⟨_, _, _, _, e, _⟩ <;> try (rw [hs] at e; cases e)
     rw [ctor_inj hW hd hm hm' (H.data_inj e).1]
   | .struct hd hp hs hc h, h' => by
-    rcases same_plain hW h' hd hp (not_chars hW hd (by rw [hs]; nofun)) (not_bool hW hd (by rw [hs]; nofun)) with
+    rcases same_plain h' hd hp (not_chars hW hd (by rw [hs]; nofun)) (not_bool hW hd (by rw [hs]; nofun)) with
       ⟨_, _, _, _, e, _⟩ | ⟨_, e, _⟩ | ⟨_, _, _, _, _, hc', h2, rfl, e⟩ | ⟨_, _, _, _, e, _⟩ <;> try (rw [hs] at e; cases e)
     rw [hc] at hc'; cases hc'
     cases zip_inj (by simp) h h2 (H.data_inj e).2; rw [SameL.unique hW h h2]

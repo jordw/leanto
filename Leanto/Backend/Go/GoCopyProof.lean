@@ -126,7 +126,7 @@ end
 omit [JHost] in
 theorem same_struct (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hs : d.shape = .struct) {k ts} (hc : d.ctors = [(k, ts)]) :
     ∃ js vs, SameL W (ts.map (·.2)) js vs ∧ w = .obj ((ts.map (·.1)).zip js) ∧ v = .data d.base ((ts.map (W.field ·.1)).zip vs) := by
-  rcases same_plain hW h hd (plain_of hW hd (by rw [hs]; nofun)) (not_chars hW hd (by rw [hs]; nofun)) (not_bool hW hd (by rw [hs]; nofun)) with
+  rcases same_plain h hd (plain_of hW hd (by rw [hs]; nofun)) (not_chars hW hd (by rw [hs]; nofun)) (not_bool hW hd (by rw [hs]; nofun)) with
     ⟨_, _, _, _, e, _⟩ | ⟨_, e, _⟩ | ⟨_, _, js, vs, _, h1, h2, h3, h4⟩ | ⟨_, _, _, _, e, _⟩
   · rw [hs] at e; cases e
   · rw [hs] at e; cases e

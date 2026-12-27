@@ -138,7 +138,7 @@ theorem follow (hW : W.ok = true) (h : Follows W t (.obj o) v) (hd : W.data t = 
   obtain ⟨v', hv', e'⟩ : ∃ v', Same W t (.obj o) v' ∧ (v = v' ∨ v = .ptr v') := by
     rcases h with h | ⟨v', _, e, h, _⟩; exact ⟨_, h, .inl rfl⟩; exact ⟨_, h, .inr e⟩
   have hb : t ≠ boolTy := by rintro rfl; obtain ⟨_, e, _⟩ := same_boolTy hW hv'; cases e
-  rcases same_plain hW hv' hd hp h2 hb with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, e, _⟩ | ⟨k', fs', js, vs, _, hc, hj, e, rfl⟩ | ⟨_, _, _, _, e, _⟩
+  rcases same_plain hv' hd hp h2 hb with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, e, _⟩ | ⟨k', fs', js, vs, _, hc, hj, e, rfl⟩ | ⟨_, _, _, _, e, _⟩
   · cases e
   · cases e
   · cases e; rw [hc] at hm; simp at hm; obtain ⟨rfl, rfl⟩ := hm
@@ -346,7 +346,7 @@ theorem strs_eq (hW : W.ok = true) {a b : String} {v v'} (h : Same W t (.str a) 
     | enum hd' _ _ h2 =>
       rw [hd] at hd'; cases hd'; cases hj; cases hj'
       have : decide (W.ctor _ a = W.ctor _ b) = decide (a = b) := decide_eq_decide.2 ⟨ctor_inj hW hd h1 h2, fun e => by rw [e]⟩
-      cases no <;> simp only [binop, like, Option.bind_eq_bind, Option.bind_some, this] <;> simpa [plainEq] using this
+      cases no <;> simp only [binop, like, Option.bind_eq_bind] <;> simpa [plainEq] using this
     | _ => cases hj'
   | _ => cases hj
 theorem is_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {k no b} (hw : DEv K ρ (.eqs e k) (.bool b)) :
