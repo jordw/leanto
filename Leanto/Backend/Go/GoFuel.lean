@@ -1,4 +1,4 @@
-import Leanto.Backend.Go.GoSame
+import Leanto.Backend.Go.GoEvals
 /-!
 # More fuel changes nothing
 

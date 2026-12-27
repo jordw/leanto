@@ -1,4 +1,4 @@
-import Leanto.Backend.Go.GoSame
+import Leanto.Backend.Go.GoData
 import Leanto.Backend.TypeScript.Checks
 /-!
 # The checks of what a caller passes: how they are written

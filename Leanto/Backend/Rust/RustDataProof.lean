@@ -231,15 +231,6 @@ theorem fields_values {vs : List (String × Val)} : ∀ {ns : List (String × St
       fields_values (p := p) fun q hq => h q (.tail _ hq), binds, Tree.W.at, Option.getD_some]; rfl
 
 omit [JHost] in
-theorem one_of {α β} {g : α → β} : ∀ {l : List α} {a b}, (l.map g).Nodup → a ∈ l → b ∈ l → g a = g b → a = b
-  | x :: l, a, b, hn, ha, hb, e => by
-    simp only [List.map_cons, List.nodup_cons] at hn
-    rcases List.mem_cons.1 ha with ea | ha <;> rcases List.mem_cons.1 hb with eb | hb
-    · rw [ea, eb]
-    · exact absurd (List.mem_map.2 ⟨b, hb, by rw [← e, ea]⟩) hn.1
-    · exact absurd (List.mem_map.2 ⟨a, ha, by rw [e, eb]⟩) hn.1
-    · exact one_of hn.2 ha hb e
-omit [JHost] in
 /-- A pattern tells what the constructor is, and names its fields. -/
 theorem pattern_ok (hs : State W c ρ σ) (h : Same W t w v) (hd : W.data t = some d) (ht : tagged d) {k fs} (hk : d.ctors.lookup k = some fs)
     {ns : List (String × String)} (hn : (ns.map (·.1)).Sublist (fs.map (·.1))) :

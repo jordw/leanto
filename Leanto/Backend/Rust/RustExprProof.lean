@@ -167,12 +167,12 @@ theorem spread_does (hr : Good W K M r) (hs : State W c ρ σ) {fs es x} (h : ex
   rename_i k ts hsh hc
   simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨as, ha, b, hb, rfl⟩ := h
-  have hp : plain d := F.shape.2 (by rw [hsh]; nofun)
+  have hp : plain d := plain_of hs.ok hd (by rw [hsh]; nofun)
   obtain ⟨n1, n2, n3⟩ := F.names k ts (by simp [hc])
   have hf : c.field = W.field := by rw [← hs.w]; rfl
   intro w hw; cases hw with | spread he _ hes =>
   obtain ⟨v0, e0, s0⟩ := hr _ _ _ _ _ _ hs hb _ he
-  rcases same_plain s0 hd hp (not_bool hs.ok hd (by rw [hsh]; nofun)) with ⟨_, _, _, _, h', _⟩ | ⟨_, h', _⟩ | ⟨_, _, js, vs, _, hc', hj, e', rfl⟩ | ⟨_, _, _, _, h', _⟩
+  rcases same_plain hs.ok s0 hd hp F.noChars (not_bool hs.ok hd (by rw [hsh]; nofun)) with ⟨_, _, _, _, h', _⟩ | ⟨_, h', _⟩ | ⟨_, _, js, vs, _, hc', hj, e', rfl⟩ | ⟨_, _, _, _, h', _⟩
   · rw [hsh] at h'; cases h'
   · rw [hsh] at h'; cases h'
   · rw [hc] at hc'; simp at hc'; obtain ⟨_, rfl⟩ := hc'

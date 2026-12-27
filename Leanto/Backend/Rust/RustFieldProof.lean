@@ -99,7 +99,7 @@ theorem mem_does (hr : Good W K M r) (hs : State W c ρ σ) {f u x} (hu : ty c (
             have := congrArg (·[0]?) e''; simpa using this
           simp [method, this]
   · rename_i hk
-    obtain ⟨n, k, fs, hc, hfs⟩ := F.map hk
+    obtain ⟨n, k, fs, hc, hfs⟩ := F.node hk
     rw [hc] at hm1; simp at hm1
     rcases hm1 with ⟨_, rfl⟩ | ⟨_, rfl⟩; cases hf1
     simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
@@ -136,7 +136,7 @@ theorem mem_does (hr : Good W K M r) (hs : State W c ρ σ) {f u x} (hu : ty c (
       obtain ⟨x, hx, rfl⟩ := h
       obtain ⟨v, hv, hw⟩ := get hx
       have hb : t ≠ boolTy := by rintro rfl; obtain ⟨_, e, _⟩ := same_boolTy hs.ok hw; cases e
-      rcases same_plain hw hd hp hb with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, e, _⟩ | ⟨k, fs, js, vs, _, hc, hj, e, rfl⟩ | ⟨_, _, _, _, e, _⟩
+      rcases same_plain hs.ok hw hd hp F.noChars hb with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, e, _⟩ | ⟨k, fs, js, vs, _, hc, hj, e, rfl⟩ | ⟨_, _, _, _, e, _⟩
       · cases e
       · cases e
       · cases e; rw [hc] at hm1; simp at hm1; obtain ⟨rfl, rfl⟩ := hm1
@@ -207,10 +207,10 @@ theorem enum_does (hs : State W c ρ σ) (hd : W.data t = some d) {s x} (h : c.e
   rename_i hs'; simp only [Bool.and_eq_true, beq_iff_eq] at hs'
   obtain ⟨h1, h2⟩ := hs'
   obtain ⟨fs, hl⟩ := Option.isSome_iff_exists.1 h2
-  have hp : plain d := F.shape.2 (by rw [h1]; nofun)
+  have hp : plain d := plain_of hs.ok hd (by rw [h1]; nofun)
   have hm := lookup_mem hl
   refine ⟨hp, h1, List.mem_map_of_mem (f := (·.1)) hm, ?_⟩
-  rw [ctor_eq hs]; exact ev_ctor hs (F.own hp (.inl h1) _ _ hm (F.enum hp h1 _ _ hm))
+  rw [ctor_eq hs]; exact ev_ctor hs (F.own (.inl h1) _ (F.enum h1 _ _ hm ▸ hm))
 theorem str_does (hs : State W c ρ σ) {s x} (h : exStr c t s = some x) : Does W K M ρ σ t (.str s) x := by
   intro w hw; cases hw
   unfold exStr at h; split at h
@@ -219,13 +219,6 @@ theorem str_does (hs : State W c ρ σ) {s x} (h : exStr c t s = some x) : Does 
     obtain ⟨d, hd, h⟩ := h
     obtain ⟨hp, h1, h2, h3⟩ := enum_does (M := M) hs hd h
     exact ⟨_, h3, .enum hd hp h1 h2⟩
-omit [JHost] in
-theorem ctor_inj (hW : W.ok = true) (hd : W.data t = some d) {k k'} (h : k ∈ d.ctors.map (·.1)) (h' : k' ∈ d.ctors.map (·.1)) (e : W.ctor d k = W.ctor d k') : k = k' := by
-  simp only [Tree.W.ctor] at e
-  have e := List.append_cancel_left e; simp only [List.cons.injEq, and_true] at e
-  obtain ⟨a, ha, rfl⟩ := List.mem_map.1 h
-  obtain ⟨b, hb, rfl⟩ := List.mem_map.1 h'
-  exact congrArg Prod.fst (one_of (g := fun p => W.variant p.1) (W.fine hW hd).variants ha hb e)
 theorem is_does (hr : Good W K M r) (hs : State W c ρ σ) {s no x b} (h : exIs r c e s no = some x) (he : DEv K ρ (.eqs e s) (.bool b)) :
     Evals M σ x (.bool (b != no)) := by
   simp only [exIs, Option.bind_eq_bind, Option.bind_eq_some_iff, hs.data, Option.some.injEq] at h
@@ -236,7 +229,7 @@ theorem is_does (hr : Good W K M r) (hs : State W c ρ σ) {s no x b} (h : exIs 
   obtain ⟨v, hv, hw⟩ := hr _ _ _ _ _ _ hs hx _ he
   obtain ⟨hp, h1, h2, h3⟩ := enum_does (M := M) hs hd hy
   rename_i s'
-  rcases same_plain hw hd hp (not_bool hs.ok hd (by rw [h1]; nofun)) with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, h4, e, rfl⟩ | ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, _, _, _, _, e, _⟩
+  rcases same_plain hs.ok hw hd hp (W.fine hs.ok hd).noChars (not_bool hs.ok hd (by rw [h1]; nofun)) with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, h4, e, rfl⟩ | ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, _, _, _, _, e, _⟩
   · cases e
   · cases e
     refine ev_bin (by cases no <;> simp) hv h3 ?_
@@ -312,17 +305,17 @@ theorem obj_does (hM : M.fns.find? (·.name == "Some") = none) (hr : Good W K M 
   · rename_i a k ts hk hc
     split at h <;> try cases h
     rename_i hf; have hf := eq_of_beq hf; subst hf
-    obtain ⟨_, k', fs, hc', hn⟩ := F.map hk
+    obtain ⟨_, k', fs, hc', hn⟩ := F.node hk
     rw [hc] at hc'; simp at hc'; obtain ⟨_, _, rfl⟩ := hc'
     refine rt_does hr hs h hw fun vs hv => ?_
-    refine ⟨_, ?_, .node hd hk hc hn hv⟩
+    refine ⟨_, ?_, .node hd hk hc hv⟩
     have hl := hv.length
     have := congrArg List.length hn; simp only [List.length_map, List.length_cons, List.length_nil] at this hl
     have hl : vs.length = 5 := by omega
     match vs, hl with
-    | [a, b, c, d, e], _ => rw [hn]; simp [Model.rt]
+    | [a, b, c, d, e], _ => simp [Model.rt, hn]
   · rename_i k ts hsh hc
-    have hp : plain d := F.shape.2 (by rw [hsh]; nofun)
+    have hp : plain d := plain_of hs.ok hd (by rw [hsh]; nofun)
     split at h <;> try cases h
     rename_i hf; have hf := eq_of_beq hf; subst hf
     simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
@@ -330,11 +323,10 @@ theorem obj_does (hM : M.fns.find? (·.name == "Some") = none) (hr : Good W K M 
     obtain ⟨vs, a1, a2, a3⟩ := fields_does hr hs hx hw
     refine ⟨_, made_ev hs a1 fun e => ?_, by rw [a2]; exact .struct hd hp hsh hc a3⟩
     subst e
-    obtain ⟨_, _, hc', ho⟩ := F.one hp (.inr hsh)
-    rw [hc] at hc'; cases hc'
-    refine ⟨ho hsh (by simpa using a2.symm), fun x e => ⟨F.reserved x e, F.plainName x e⟩⟩
+    have a2 : ts = [] := by simpa using a2.symm
+    refine ⟨F.ownBase hsh k (by simp [hc, a2]), fun x e => ⟨F.reserved x e, F.plainName x e⟩⟩
   · rename_i hsh _ _ _
-    have hp : plain d := F.shape.2 (by rw [hsh]; nofun)
+    have hp : plain d := plain_of hs.ok hd (by rw [hsh]; nofun)
     split at h <;> try cases h
     rename_i k es
     simp only [Option.bind_eq_some_iff] at h
@@ -349,7 +341,7 @@ theorem obj_does (hM : M.fns.find? (·.name == "Some") = none) (hr : Good W K M 
     rw [ctor_eq hs]
     refine ⟨_, made_ev hs a1 fun e => ?_, by rw [a2]; exact .union hd hp hsh hl a3⟩
     subst e
-    have := pair_own (F.own hp (.inr hsh) _ _ (lookup_mem hl) (by simpa using a2.symm))
+    have := pair_own (F.own (.inr hsh) _ (List.map_eq_nil_iff.1 a2.symm ▸ lookup_mem hl))
     exact ⟨this.1, fun x e => absurd e (this.2 x)⟩
   · cases h
 theorem tuple_does (hr : Good W K M r) (hs : State W c ρ σ) {es x} (h : exTuple r c t es = some x) : Does W K M ρ σ t (.arr es) x := by
@@ -362,6 +354,6 @@ theorem tuple_does (hr : Good W K M r) (hs : State W c ρ σ) {es x} (h : exTupl
   simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨xs, hx, rfl⟩ := h
   obtain ⟨vs, h1, h2⟩ := all_does hr hs hx hw
-  exact ⟨_, ev_tuple h1, .pair hd (F.shape.2 (by rw [hsh]; nofun)) hsh hc h2⟩
+  exact ⟨_, ev_tuple h1, .pair hd (plain_of hs.ok hd (by rw [hsh]; nofun)) hsh hc h2⟩
 
 end Leanto.Backend.Rust.Tree

@@ -3,68 +3,15 @@ import Leanto.Backend.Go.GoTree
 import Leanto.Backend.Go.GoOps
 import Leanto.Verification.JSDepth
 /-!
-# One value, in the proved tree and in Go
+# What the forms of a tree give
 
-`Same W t w v`: `w`, a value of the proved tree (JS.lean), and `v`, one of the model of Go (GoModel.lean), are the same value of
-type `t`. And what each form of a Go tree gives, from what the expressions in it give.
+What each form of a Go tree gives, from what the expressions in it give.
 -/
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree
 open RuntimeGo
 open Check.Read Model
-
-/-- A module's types, and the names of their fields and constructors. -/
-structure W where
-  types : Table Data
-  field : String → String
-  variant : String → String
-  fns : Table String
-  sigs : Table (List Ty × Ty)
-def Cx.w (c : Cx) : W := ⟨c.types, c.field, c.variant, c.fns, c.sigs⟩
-def W.data (W : W) : Ty → Option Data | .data l => W.types.lookup l | _ => none
-def W.ctor (W : W) (d : Data) (k : String) : String := d.base ++ W.variant k
-mutual
-inductive Same (W : W) : Ty → J → Val → Prop where
-  | nat {n} : Same W .nat (.gnat (natOf n)) (.nat n)
-  | int {i} : Same W .int (.gint (intOwned i)) (.int i)
-  | str {s} : Same W .str (.str s) (.str s)
-  | chr {n : Nat} : n.isValidChar → Same W .char (.num n) (.chr n)
-  | u {w n} : n < 2 ^ w → Same W (.u w) (.num n) (.u w n)
-  | bool {b} : Same W boolTy (.bool b) (.bool b)
-  | fn {k a r} : Same W (.fn a r) (.fn k (.fn a r)) (.fn k)
-  | arr {t js vs} : SameL W (List.replicate js.length t) js vs → Same W (.arr t) (.arr js) (.arr vs)
-  | noChars {t d} : W.data t = some d → d.kind = .chars → Same W t .null (.chars [])
-  | chars {t d n k j} {a : Nat} {cs} : W.data t = some d → d.kind = .chars → d.ctors = [n, (k, [("head", .char), ("tail", t)])] →
-      a.isValidChar → Same W t j (.chars cs) → Same W t (.obj [("head", .num a), ("tail", j)]) (.chars (a :: cs))
-  | nil {t d} : W.data t = some d → d.kind = .list → Same W t .null .nil
-  | cons {t d n k u h a j v} : W.data t = some d → d.kind = .list → d.ctors = [n, (k, [("head", u), ("tail", t)])] →
-      Same W u h a → Same W t j v → Same W t (.obj [("head", h), ("tail", j)]) (Model.cons a v)
-  | none {t d} : W.data t = some d → d.kind = .opt → Same W t .null .nil
-  | some {t d n k f u j v} : W.data t = some d → d.kind = .opt → d.ctors = [n, (k, [(f, u)])] → Same W u j v →
-      Same W t (.obj [(f, j)]) (.ptr v)
-  | leaf {t d} : W.data t = some d → d.kind = .map → Same W t .null .nil
-  | node {t d n k fs js vs} : W.data t = some d → d.kind = .map → d.ctors = [n, (k, fs)] → SameL W (fs.map (·.2)) js vs →
-      Same W t (.obj ((fs.map (·.1)).zip js)) (.ptr (.data d.base ((fs.map (W.field ·.1)).zip vs)))
-  | pair {t d k fs js vs} : W.data t = some d → plain d → d.shape = .pair → d.ctors = [(k, fs)] → SameL W (fs.map (·.2)) js vs →
-      Same W t (.arr js) (.data "rt.Pair" (["A", "B"].zip vs))
-  | enum {t d s} : W.data t = some d → plain d → d.shape = .enum → s ∈ d.ctors.map (·.1) → Same W t (.str s) (.data (W.ctor d s) [])
-  | struct {t d k fs js vs} : W.data t = some d → plain d → d.shape = .struct → d.ctors = [(k, fs)] → SameL W (fs.map (·.2)) js vs →
-      Same W t (.obj ((fs.map (·.1)).zip js)) (.data d.base ((fs.map (W.field ·.1)).zip vs))
-  | union {t d k fs js vs} : W.data t = some d → plain d → d.shape = .union → d.ctors.lookup k = some fs → SameL W (fs.map (·.2)) js vs →
-      Same W t (.obj (("tag", .str k) :: (fs.map (·.1)).zip js)) (.data (W.ctor d k) ((fs.map (W.field ·.1)).zip vs))
-inductive SameL (W : W) : List Ty → List J → List Val → Prop where
-  | nil : SameL W [] [] []
-  | cons {t ts j js v vs} : Same W t j v → SameL W ts js vs → SameL W (t :: ts) (j :: js) (v :: vs)
-end
-
-theorem Same.held {W t w v} (h : Same W t w v) : held v = Option.some v := by cases h <;> rfl
-theorem SameL.held {W} : ∀ {ts ws vs}, SameL W ts ws vs → vs.mapM Model.held = some vs
-  | _, _, _, .nil => rfl
-  | _, _, _, .cons h hs => by rw [List.mapM_cons, h.held, SameL.held hs]; rfl
-
-/-! ## What the forms of a tree give -/
-
 
 /-- `x` gives `v`. -/
 def Evals (M : Module) (σ : Model.Env) (x : X) (v : Val) : Prop := Gives (eval · M σ x) v

@@ -46,63 +46,11 @@ theorem State.unbound (hs : State W c ρ σ) {y} (hy : y ∈ W.reserved) : σ.lo
 omit [JHost] in
 /-- No option is the value itself. -/
 theorem State.noOpt (hs : State W c ρ σ) : ∀ t d, c.data t = some d → d.shape ≠ .opt := by
-  intro t d hd e
-  rw [hs.data] at hd
-  have F := W.fine hs.ok hd
-  unfold Tree.W.data at hd; split at hd <;> try cases hd
-  have h := hs.ok
-  simp only [Tree.W.ok, Bool.and_eq_true] at h
-  have h := List.all_eq_true.1 (by first | exact h.2 | exact h) _ (Table.mem hd)
-  simp only [Tree.W.okData, Bool.and_eq_true] at h
-  have hk : plain d := by simp [plain]; have := F.shape; simp_all
-  revert h; rw [e]; cases hk' : d.kind <;> simp_all [plain]
-
-
-omit [JHost] in
-/-- What has a tag is of a type that has them. -/
-theorem tag_tagged (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) {o s} (hw : w = .obj o) (ho : o.lookup "tag" = some s) :
-    plain d ∧ d.shape = .union := by
-  have F := W.fine hW hd
-  by_cases hk : d.kind = .opt
-  · exfalso
-    rcases same_opt hW h hd hk with ⟨rfl, _⟩ | ⟨n, k, f, u, _, _, hc, rfl, _⟩
-    · cases hw
-    · cases hw
-      have := (F.names k [(f, u)] (by simp [hc])).2.2
-      simp only [List.lookup] at ho; split at ho
-      · rename_i e; have e := eq_of_beq e; subst e; simp at this
-      · cases ho
-  by_cases hk' : d.kind = .list
-  · exfalso
-    rcases same_list hW h hd hk' with ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, rfl, _⟩
-    · cases hw
-    · cases hw; simp [List.lookup] at ho
-  by_cases hc' : d.kind = .chars
-  · exfalso
-    rcases same_chars hW h hd hc' with ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, rfl, _⟩
-    · cases hw
-    · cases hw; simp [List.lookup] at ho
-  by_cases hk'' : d.kind = .map
-  · exfalso
-    rcases same_map hW h hd hk'' with ⟨rfl, _⟩ | ⟨n, k, fs, _, _, hc, rfl, _⟩
-    · cases hw
-    · cases hw; rw [zip_none (F.names k fs (by simp [hc])).2.2] at ho; cases ho
-  have hp : plain d := ⟨hk, hk', hk''⟩
-  refine ⟨hp, ?_⟩
-  by_cases hb : t = boolTy
-  · subst hb; obtain ⟨b, rfl, _⟩ := same_boolTy hW h; cases hw
-  rcases same_plain hW h hd hp hc' hb with ⟨_, _, _, _, _, _, _, _, rfl, _⟩ | ⟨_, _, _, rfl, _⟩ | ⟨k, fs, _, _, _, hc, _, rfl, _⟩ | ⟨_, _, _, _, e, _⟩
-  · cases hw
-  · cases hw
-  · cases hw; rw [zip_none (F.names k fs (by simp [hc])).2.2] at ho; cases ho
-  · exact e
-
+  intro t d hd; rw [hs.data] at hd; exact (W.fine hs.ok hd).noOpt
 /-- What the proofs of Known.lean ask of values. -/
-def Typed (W : Tree.W) (t : Ty) (w : J) : Prop := ∃ v, Same W t w v
+abbrev Typed (W : Tree.W) := Backend.Tree.Typed Val W
 omit [JHost] in
-theorem State.kinds (hs : State W c ρ σ) : Kinds c.data (Typed W) where
-  tag := fun ⟨_, h⟩ hd hw ho => .inl <| tag_tagged hs.ok h (by rwa [hs.data] at hd) hw ho
-  one := fun ⟨_, h⟩ hd ht => is_one hs.ok h (by rwa [hs.data] at hd) ht
+theorem State.kinds (hs : State W c ρ σ) : Kinds c.data (Typed W) := (funext hs.data : c.data = W.data) ▸ same_kinds hs.ok
 omit [JHost] in
 theorem State.knows (hs : State W c ρ σ) : Knows (Typed W) c ρ where
   facts := fun p t k y hm w d hw hd ⟨v, hv⟩ => hs.facts p t k y hm w v d hw (by rwa [hs.data] at hd) hv

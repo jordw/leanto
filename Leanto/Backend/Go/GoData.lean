@@ -1,10 +1,10 @@
-import Leanto.Backend.Go.GoSame
-import Leanto.Backend.Rows
+import Leanto.Backend.Go.GoEvals
+import Leanto.Backend.Values
 /-!
-# What the values of a type look like
+# How Go holds a value
 
-`W.ok` is what the proofs ask of a module's types, for the kernel to work out: names that differ, and constructors as each kind of
-type has them. Then what a value of each kind of type is, in the proved tree and in Go.
+`Same W t w v` (Values.lean) says that `w`, a value of the proved tree, and `v`, one of the model of Go (GoModel.lean), are the same value of
+type `t`. Here: what Go holds a value of each kind of type as, and what else `W.ok` asks of a module's types.
 -/
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
@@ -12,28 +12,15 @@ open Leanto.Backend.Tree
 open RuntimeGo
 open Check.Read Model
 
+abbrev W := Backend.Tree.W
+def W.ctor (W : W) (d : Data) (k : String) : String := d.base ++ W.variant k
 /-- A structure's name that means a structure of its own: the runtime's types, and slices, are made otherwise. -/
 def isOwn (t : String) : Bool :=
   !(["rt.Chars", "rt.Nat", "rt.Int", "rt.List", "rt.Pair", "true", "false", "nil"].contains t) && !['[', ']'].isPrefixOf t.toList
-/-- The type that `l` names. -/
-def W.okData (W : W) (l : String) (d : Data) : Bool :=
-  (l == "Bool") == (d.shape == .bool) && (l != "Bool" || d.kind == .bool) &&
-  decide (d.ctors.map (·.1)).Nodup && decide (d.ctors.map (W.ctor d ·.1)).Nodup &&
-  (d.ctors.all fun (_, fs) => decide (fs.map (·.1)).Nodup && decide (fs.map (W.field ·.1)).Nodup && !(fs.map (·.1)).contains "tag") &&
-  (d.shape == .nul) == (d.kind == .opt || d.kind == .list || d.kind == .map || d.kind == .chars) &&
-  match d.kind with
-  | .opt => match d.ctors with | [(_, []), (_, [_])] => true | _ => false
-  | .list => match d.ctors with | [(_, []), (_, [(h, _), (t, u)])] => h == "head" && t == "tail" && decide (u = .data l) | _ => false
-  | .chars => match d.ctors with | [(_, []), (_, [(h, u'), (t, u)])] => h == "head" && t == "tail" && decide (u' = .char) && decide (u = .data l) | _ => false
-  | .map => match d.ctors with | [(_, []), _] => isOwn d.base | _ => false
-  | _ => match d.shape with
-    | .bool => true
-    | .pair => match d.ctors with | [(_, [_, _])] => true | _ => false
-    | .struct => match d.ctors with | [_] => isOwn d.base | _ => false
-    | .enum => d.ctors.all fun (k, fs) => fs.isEmpty && isOwn (W.ctor d k)
-    | .union => d.ctors.all fun (k, _) => isOwn (W.ctor d k)
-    | .opt | .nul => false
-def W.ok (W : W) : Bool := W.field "head" == "Head" && W.field "tail" == "Tail" && W.types.list.all fun (l, d) => W.okData l d
+/-- The structures of a type are its own. -/
+def W.own (W : W) (d : Data) : Bool :=
+  (d.kind != .map && d.shape != .struct || isOwn d.base) && (d.shape != .enum && d.shape != .union || d.ctors.all fun (k, _) => isOwn (W.ctor d k))
+def W.ok (W : W) : Bool := W.field "head" == "Head" && W.field "tail" == "Tail" && W.okTypes && W.types.list.all fun (_, d) => W.own d
 /-- The names, besides those of the file, that code uses: no variable has one. -/
 def builtins : List String :=
   ["uint8", "uint16", "uint32", "uint64", "rune"] ++ (["NatOf", "IntOf", "NatFromString", "IntFromString", "Same", "Some", "HostStr", "HostChar", "IsStr", "IsChar", "StrChars",
@@ -43,186 +30,77 @@ def builtins : List String :=
 def W.reserved (W : W) : List String :=
   ["true", "false", "nil", "_"] ++ builtins ++ W.fns.list.map (·.2) ++ W.types.list.flatMap fun (_, d) => if d.shape == .enum then d.ctors.map (W.ctor d ·.1) else []
 
+theorem items_of : ∀ vs, items (ofItems vs) = some vs
+  | [] => rfl
+  | v :: vs => by simp [ofItems, items, Model.cons] ; exact items_of vs
+instance : Held Val String where
+  jnat n := .gnat (natOf n)
+  jint i := .gint (intOwned i)
+  nat := .nat
+  int := .int
+  str := .str
+  chr := .chr
+  u := .u
+  bool := .bool
+  fn := .fn
+  arr := .arr
+  list vs := ofItems vs
+  chars := .chars
+  none := .nil
+  some := .ptr
+  leaf := .nil
+  node field d fs vs := .ptr (.data d.base ((fs.map (field ·.1)).zip vs))
+  pair vs := .data "rt.Pair" (["A", "B"].zip vs)
+  data := .data
+  base d := d.base
+  ctor := W.ctor
+  ctor_fns := rfl
+  nat_inj := by simp
+  int_inj := by simp
+  str_inj := by simp
+  chr_inj := by simp
+  u_inj := by simp
+  bool_inj := by simp
+  fn_inj := by simp
+  arr_inj := by simp
+  list_inj h := by simpa [items_of] using congrArg items h
+  chars_inj := by simp
+  some_inj := by simp
+  not_none := nofun
+  not_leaf := nofun
+  node_inj h h' e := zip_snd (by simpa using h) (by simpa using h') (Val.data.inj (Val.ptr.inj e)).2
+  pair_inj h h' e := zip_snd (fs := ["A", "B"]) h.symm h'.symm (Val.data.inj e).2
+  data_inj := by simp
+  ctor_inj h := by simpa [W.ctor] using h
+  ok := W.ok
+  okTypes h := by simp only [W.ok, Bool.and_eq_true] at h; exact h.1.2
+
+abbrev Same (W : W) : Ty → J → Val → Prop := Backend.Tree.Same W
+abbrev SameL (W : W) : List Ty → List J → List Val → Prop := Backend.Tree.SameL W
+
 /-- What `W.ok` says of a type. -/
-structure Fine (W : W) (t : Ty) (d : Data) : Prop where
-  ctors : (d.ctors.map (·.1)).Nodup
-  variants : (d.ctors.map (W.ctor d ·.1)).Nodup
-  names : ∀ k fs, (k, fs) ∈ d.ctors → (fs.map (·.1)).Nodup ∧ (fs.map (W.field ·.1)).Nodup ∧ "tag" ∉ fs.map (·.1)
-  opt : d.kind = .opt → ∃ n k f u, d.ctors = [(n, []), (k, [(f, u)])]
-  list : d.kind = .list → ∃ n k u, d.ctors = [(n, []), (k, [("head", u), ("tail", t)])]
-  chars : d.kind = .chars → ∃ n k, d.ctors = [(n, []), (k, [("head", .char), ("tail", t)])]
-  map : d.kind = .map → isOwn d.base = true ∧ ∃ n k fs, d.ctors = [(n, []), (k, fs)]
-  bool : t = boolTy → d.shape = .bool ∧ plain d
-  pair : plain d → d.shape = .pair → ∃ k a b, d.ctors = [(k, [a, b])]
-  struct : plain d → d.shape = .struct → isOwn d.base = true ∧ ∃ k fs, d.ctors = [(k, fs)]
-  own : plain d → d.shape = .enum ∨ d.shape = .union → ∀ k ∈ d.ctors.map (·.1), isOwn (W.ctor d k) = true
-  enum : plain d → d.shape = .enum → ∀ k fs, (k, fs) ∈ d.ctors → fs = []
-  shape : d.shape = .nul ↔ d.kind = .opt ∨ d.kind = .list ∨ d.kind = .map ∨ d.kind = .chars
-
+structure Fine (W : W) (t : Ty) (d : Data) : Prop extends Backend.Tree.Fine W t d where
+  ownBase : d.kind = .map ∨ d.shape = .struct → isOwn d.base = true
+  own : d.shape = .enum ∨ d.shape = .union → ∀ k ∈ d.ctors.map (·.1), isOwn (W.ctor d k) = true
 theorem W.fine {W : Tree.W} (h : W.ok = true) {t d} (hd : W.data t = some d) : Fine W t d := by
-  unfold Tree.W.data at hd; split at hd <;> try cases hd
-  rename_i l
-  have hm := Table.mem hd
+  have F := Backend.Tree.W.fine (V := Val) h hd
+  unfold Backend.Tree.W.data at hd; split at hd <;> try cases hd
   simp only [Tree.W.ok, Bool.and_eq_true] at h
-  have h := List.all_eq_true.1 h.2 _ hm
-  simp only [Tree.W.okData, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩ := h
-  have hs : d.shape = .nul ↔ d.kind = .opt ∨ d.kind = .list ∨ d.kind = .map ∨ d.kind = .chars := by
-    cases e : d.shape <;> cases e' : d.kind <;> simp [e, e'] at h6 ⊢ <;> revert h6 <;> decide
-  refine ⟨h3, h4, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hs⟩
-  · intro k fs hm
-    have := List.all_eq_true.1 h5 _ hm
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at this
-    exact ⟨this.1.1, this.1.2, this.2⟩
-  · intro hk; rw [hk] at h7; dsimp only at h7
-    split at h7
-    · rename_i e; exact ⟨_, _, _, _, e⟩
-    · cases h7
-  · intro hk; rw [hk] at h7; dsimp only at h7
-    split at h7
-    · rename_i e
-      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h7
-      obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h7; exact ⟨_, _, _, e⟩
-    · cases h7
-  · intro hk; rw [hk] at h7; dsimp only at h7
-    split at h7
-    · rename_i e
-      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h7
-      obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := h7; exact ⟨_, _, e⟩
-    · cases h7
-  · intro hk; rw [hk] at h7; dsimp only at h7
-    split at h7
-    · rename_i e; exact ⟨h7, _, _, _, e⟩
-    · cases h7
-  · intro e; cases e
-    simp only [beq_self_eq_true, bne_self_eq_false, Bool.false_or, beq_iff_eq] at h1 h2
-    refine ⟨beq_iff_eq.1 h1.symm, ?_⟩
-    simp [plain, h2]
-  all_goals
-    intro hp hs'
-    have hc : d.kind ≠ .chars := fun e => by have := hs.2 (.inr (.inr (.inr e))); simp_all
-  · split at h7 <;> try (rename_i e; first | exact absurd e hp.1 | exact absurd e hp.2.1 | exact absurd e hp.2.2 | exact absurd e hc)
-    rw [hs'] at h7; dsimp only at h7; split at h7
-    · rename_i e; exact ⟨_, _, _, e⟩
-    · cases h7
-  · split at h7 <;> try (rename_i e; first | exact absurd e hp.1 | exact absurd e hp.2.1 | exact absurd e hp.2.2 | exact absurd e hc)
-    rw [hs'] at h7; dsimp only at h7; split at h7
-    · rename_i e; exact ⟨h7, _, _, e⟩
-    · cases h7
-  · split at h7 <;> try (rename_i e; first | exact absurd e hp.1 | exact absurd e hp.2.1 | exact absurd e hp.2.2 | exact absurd e hc)
-    intro k hk
-    obtain ⟨⟨k, fs⟩, hm, rfl⟩ := List.mem_map.1 hk
-    rcases hs' with e | e <;> rw [e] at h7 <;> have := List.all_eq_true.1 h7 _ hm <;> simp_all
-  · split at h7 <;> try (rename_i e; first | exact absurd e hp.1 | exact absurd e hp.2.1 | exact absurd e hp.2.2 | exact absurd e hc)
-    intro k fs hk
-    rw [hs'] at h7
-    have := List.all_eq_true.1 h7 _ hk; simp at this; exact this.1
+  have h := List.all_eq_true.1 h.2 _ (Table.mem hd)
+  simp only [Tree.W.own, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne] at h
+  refine ⟨F, fun e => h.1.resolve_left fun ⟨a, b⟩ => e.elim a b, fun e k hk => ?_⟩
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hk
+  exact List.all_eq_true.1 (h.2.resolve_left fun ⟨a, b⟩ => e.elim a b) _ hp
 
-/-! ## Fields -/
+restate same_opt same_list same_chars same_map same_plain same_boolTy same_nat same_int same_str same_chr same_u same_arr plain_of not_bool not_chars is_union elem_of list_of list_each ctor_inj for Val
 
-section
-variable {W : Tree.W}
-instance : Rows (Same W) (SameL W) where
-  nil := .nil
-  cons := .cons
-  inv h := by cases h <;> first | trivial | exact ⟨‹_›, ‹_›⟩
-theorem SameL.length {ts js vs} (h : SameL W ts js vs) : ts.length = js.length ∧ js.length = vs.length := rows_length h
-
-/-! ## The values of each kind of type -/
-
-variable {t : Ty} {d : Data} {w : J} {v : Val}
-theorem same_opt (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hk : d.kind = .opt) :
-    (w = .null ∧ v = .nil) ∨ ∃ n k f u j u', d.ctors = [n, (k, [(f, u)])] ∧ w = .obj [(f, j)] ∧ v = .ptr u' ∧ Same W u j u' := by
-  have hs := (W.fine hW hd).shape
+theorem Same.held {W : Tree.W} {t w} {v : Val} (h : Same W t w v) : Model.held v = some v := by
   cases h with
-  | none => exact .inl ⟨rfl, rfl⟩
-  | some h1 _ h3 h4 => rw [hd] at h1; cases h1; exact .inr ⟨_, _, _, _, _, _, h3, rfl, rfl, h4⟩
-  | bool => have hb := (W.fine hW hd).bool rfl; simp_all
-  | _ => first | (cases hd; done) | (simp_all [plain]; done)
-theorem same_list (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hk : d.kind = .list) :
-    (w = .null ∧ v = .nil) ∨ ∃ n k u j a l r, d.ctors = [n, (k, [("head", u), ("tail", t)])] ∧ w = .obj [("head", j), ("tail", l)] ∧
-      v = Model.cons a r ∧ Same W u j a ∧ Same W t l r := by
-  have hs := (W.fine hW hd).shape
-  cases h with
-  | nil => exact .inl ⟨rfl, rfl⟩
-  | cons h1 _ h3 h4 h5 => rw [hd] at h1; cases h1; exact .inr ⟨_, _, _, _, _, _, _, h3, rfl, rfl, h4, h5⟩
-  | bool => have hb := (W.fine hW hd).bool rfl; simp_all
-  | _ => first | (cases hd; done) | (simp_all [plain]; done)
-theorem same_chars (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hk : d.kind = .chars) :
-    (w = .null ∧ v = .chars []) ∨ ∃ n k l cs, ∃ a : Nat, d.ctors = [n, (k, [("head", .char), ("tail", t)])] ∧ w = .obj [("head", .num a), ("tail", l)] ∧
-      v = .chars (a :: cs) ∧ a.isValidChar ∧ Same W t l (.chars cs) := by
-  have hs := (W.fine hW hd).shape
-  cases h with
-  | noChars => exact .inl ⟨rfl, rfl⟩
-  | chars h1 _ h3 h4 h5 => rw [hd] at h1; cases h1; exact .inr ⟨_, _, _, _, _, h3, rfl, rfl, h4, h5⟩
-  | bool => have hb := (W.fine hW hd).bool rfl; simp_all
-  | _ => first | (cases hd; done) | (simp_all [plain]; done)
-theorem same_map (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hk : d.kind = .map) :
-    (w = .null ∧ v = .nil) ∨ ∃ n k fs js vs, d.ctors = [n, (k, fs)] ∧ w = .obj ((fs.map (·.1)).zip js) ∧
-      v = .ptr (.data d.base ((fs.map (W.field ·.1)).zip vs)) ∧ SameL W (fs.map (·.2)) js vs := by
-  have hs := (W.fine hW hd).shape
-  cases h with
-  | leaf => exact .inl ⟨rfl, rfl⟩
-  | node h1 _ h3 h4 => rw [hd] at h1; cases h1; exact .inr ⟨_, _, _, _, _, h3, rfl, rfl, h4⟩
-  | bool => have hb := (W.fine hW hd).bool rfl; simp_all
-  | _ => first | (cases hd; done) | (simp_all [plain]; done)
-/-- What a value is of a type that holds fields. -/
-theorem same_plain (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hk : plain d) (hc : d.kind ≠ .chars) (hb : t ≠ boolTy) :
-    (∃ k a b js vs, d.shape = .pair ∧ d.ctors = [(k, [a, b])] ∧ SameL W [a.2, b.2] js vs ∧ w = .arr js ∧ v = .data "rt.Pair" (["A", "B"].zip vs)) ∨
-    (∃ s, d.shape = .enum ∧ s ∈ d.ctors.map (·.1) ∧ w = .str s ∧ v = .data (W.ctor d s) []) ∨
-    (∃ k fs js vs, d.shape = .struct ∧ d.ctors = [(k, fs)] ∧ SameL W (fs.map (·.2)) js vs ∧ w = .obj ((fs.map (·.1)).zip js) ∧
-      v = .data d.base ((fs.map (W.field ·.1)).zip vs)) ∨
-    ∃ k fs js vs, d.shape = .union ∧ d.ctors.lookup k = some fs ∧ SameL W (fs.map (·.2)) js vs ∧ w = .obj (("tag", .str k) :: (fs.map (·.1)).zip js) ∧
-      v = .data (W.ctor d k) ((fs.map (W.field ·.1)).zip vs) := by
-  cases h with
-  | pair h1 h2 h3 h4 h5 =>
-    rw [hd] at h1; cases h1
-    obtain ⟨k, a, b, e⟩ := (W.fine hW hd).pair h2 h3
-    rw [e] at h4; cases h4
-    exact .inl ⟨_, _, _, _, _, h3, e, h5, rfl, rfl⟩
-  | enum h1 _ h3 h4 => rw [hd] at h1; cases h1; exact .inr (.inl ⟨_, h3, h4, rfl, rfl⟩)
-  | struct h1 _ h3 h4 h5 => rw [hd] at h1; cases h1; exact .inr (.inr (.inl ⟨_, _, _, _, h3, h4, h5, rfl, rfl⟩))
-  | union h1 _ h3 h4 h5 => rw [hd] at h1; cases h1; exact .inr (.inr (.inr ⟨_, _, _, _, h3, h4, h5, rfl, rfl⟩))
-  | bool => exact absurd rfl hb
-  | _ => first | (cases hd; done) | (simp_all [plain]; done)
-theorem same_boolTy (hW : W.ok = true) (h : Same W boolTy w v) : ∃ b, w = .bool b ∧ v = .bool b := by
-  generalize ht : boolTy = t at h
-  cases h with
-  | bool => exact ⟨_, rfl, rfl⟩
-  | nat | int | str | chr | u | fn | arr => cases ht
-  | noChars h | chars h | nil h | cons h | none h | some h | leaf h | node h | pair h | enum h | struct h | union h =>
-    have hb := (W.fine hW h).bool ht.symm; have hs := (W.fine hW h).shape; simp_all [plain]
-theorem not_bool (hW : W.ok = true) (hd : W.data t = some d) (hs : d.shape ≠ .bool) : t ≠ boolTy := fun e => hs ((W.fine hW hd).bool e).1
-
-/-! ## Which constructor a value has -/
-
-theorem not_chars (hW : W.ok = true) (hd : W.data t = some d) (hs : d.shape ≠ .nul) : d.kind ≠ .chars := fun e =>
-  hs ((W.fine hW hd).shape.2 (.inr (.inr (.inr e))))
-theorem is_union (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (hk : plain d) (hs : d.shape = .union) :
-    ∃ k fs js vs, d.ctors.lookup k = some fs ∧ SameL W (fs.map (·.2)) js vs ∧ w = .obj (("tag", .str k) :: (fs.map (·.1)).zip js) ∧
-      v = .data (W.ctor d k) ((fs.map (W.field ·.1)).zip vs) ∧ ∀ k', Is d k' w ↔ k' = k := by
-  rcases same_plain hW h hd hk (not_chars hW hd (by rw [hs]; nofun)) (not_bool hW hd (by rw [hs]; nofun)) with
-    ⟨_, _, _, _, _, e, _⟩ | ⟨_, e, _⟩ | ⟨_, _, _, _, e, _⟩ | ⟨k, fs, js, vs, _, h1, h2, rfl, rfl⟩
-  iterate 3 · rw [hs] at e; cases e
-  refine ⟨k, fs, js, vs, h1, h2, rfl, rfl, fun k' => ?_⟩
-  rw [Is, ite_eq_right hk.1]
-  constructor
-  · rintro ⟨o, e, h⟩; cases e; simp [List.lookup] at h; exact h.symm
-  · rintro rfl; exact ⟨_, rfl, by simp [List.lookup]⟩
-/-- A value has one of the constructors, and only that. -/
-theorem is_one (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) (ht : tagged d) :
-    ∃ k ∈ d.ctors.map (·.1), Is d k w ∧ ∀ k' ∈ d.ctors.map (·.1), Is d k' w → k' = k := by
-  have F := W.fine hW hd
-  rcases ht with hk | ⟨hk, hs⟩
-  · obtain ⟨n, k, f, u, hc⟩ := F.opt hk
-    have hn := F.ctors; rw [hc] at hn; simp at hn
-    rcases same_opt hW h hd hk with ⟨rfl, rfl⟩ | ⟨_, _, _, _, _, _, _, rfl, rfl, _⟩
-    · refine ⟨n, by simp [hc], by simp [Is, hk, hc], ?_⟩
-      intro k' _ h; simp [Is, hk, hc] at h; exact h.symm
-    · refine ⟨k, by simp [hc], by simp [Is, hk, hc, hn], ?_⟩
-      intro k' h1 h; simp [Is, hk, hc] at h h1; rcases h1 with rfl | h1; exact absurd rfl h; exact h1
-  · obtain ⟨k, fs, _, _, h1, _, _, _, h2⟩ := is_union hW h hd hk hs
-    exact ⟨k, List.mem_map_of_mem (f := (·.1)) (lookup_mem h1), (h2 k).2 rfl, fun k' _ h => (h2 k').1 h⟩
-end
+  | cons => rfl
+  | nil => rfl
+  | _ => rfl
+theorem SameL.held {W : Tree.W} : ∀ {ts ws} {vs : List Val}, SameL W ts ws vs → vs.mapM Model.held = some vs
+  | _, _, _, .nil => rfl
+  | _, _, _, .cons h hs => by rw [List.mapM_cons, Same.held h, SameL.held hs]; rfl
 
 end Leanto.Backend.Go.Tree

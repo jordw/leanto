@@ -125,12 +125,6 @@ inductive Num : Bool → J → Val → Prop where
   | natL {n : Nat} : n < 2 ^ 64 → Num true (.rnat (natOf n)) (.lit n)
   | intL {i : Int} : -(2 ^ 63) ≤ i → i < 2 ^ 63 → Num true (.rint (intOf i)) (.lit i)
 
-omit [JHost] in
-theorem same_nat {w v} (h : Same W .nat w v) : ∃ n, w = .rnat (natOf n) ∧ v = .nat n := by
-  cases h with | nat => exact ⟨_, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
-omit [JHost] in
-theorem same_int {w v} (h : Same W .int w v) : ∃ i, w = .rint (intOf i) ∧ v = .int i := by
-  cases h with | int => exact ⟨_, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
 theorem side_does (hr : Good W K M r) (hs : State W c ρ σ) {t e lit x w} (ht : t = .nat ∨ t = .int) (h : side r c t e lit = some x)
     (he : DEv K ρ e w) : ∃ v, Evals M σ x v ∧ Num (lit && (small e).isSome) w v := by
   unfold side at h
@@ -312,9 +306,6 @@ theorem if_does {t q a b x y z} (hb : W.ok = true) (hq : Does W K M ρ σ boolTy
 
 /-! ## Strings -/
 
-omit [JHost] in
-theorem same_str {w v} (h : Same W .str w v) : ∃ s, w = .str s ∧ v = .str s := by
-  cases h with | str => exact ⟨_, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
 theorem append_does (hr : Good W K M r) (hs : State W c ρ σ) {a b x y} (h1 : r c .str a = some x) (h2 : r c .str b = some y) :
     Does W K M ρ σ .str (.prim .strAppend [a, b]) (.bin "+" x y) := by
   intro w hw

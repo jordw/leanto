@@ -2,59 +2,15 @@ import Leanto.Backend.Rust.RustTree
 import Leanto.Backend.Rust.RustOps
 import Leanto.Verification.JSDepth
 /-!
-# One value, in the proved tree and in Rust
+# What the forms of a tree give
 
-`Same W t w v`: `w`, a value of the proved tree (JS.lean), and `v`, one of the model of Rust (RustModel.lean), are the same
-value of type `t`. And what each form of a Rust tree gives, from what the expressions in it give.
+What each form of a Rust tree gives, from what the expressions in it give.
 -/
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
 open Leanto.Backend.Tree
 open Read Model
-
-/-- A module's types, and the names of their fields and constructors. -/
-structure W where
-  types : Table Data
-  field : String → String
-  variant : String → String
-  fns : Table String
-  sigs : Table (List Ty × Ty)
-def Cx.w (c : Cx) : W := ⟨c.types, c.field, c.variant, c.fns, c.sigs⟩
-def W.data (W : W) : Ty → Option Data | .data l => W.types.lookup l | _ => none
-def W.ctor (W : W) (d : Data) (k : String) : List String := base d ++ [W.variant k]
-mutual
-inductive Same (W : W) : Ty → J → Val → Prop where
-  | nat {n} : Same W .nat (.rnat (natOf n)) (.nat n)
-  | int {i} : Same W .int (.rint (intOf i)) (.int i)
-  | str {s} : Same W .str (.str s) (.str s)
-  | chr {n : Nat} : n.isValidChar → Same W .char (.num n) (.chr n)
-  | u {w n} : n < 2 ^ w → Same W (.u w) (.num n) (.u w n)
-  | bool {b} : Same W boolTy (.bool b) (.bool b)
-  | fn {k a r} : Same W (.fn a r) (.fn k (.fn a r)) (.fn k)
-  | arr {t js vs} : SameL W (List.replicate js.length t) js vs → Same W (.arr t) (.arr js) (.arr vs)
-  | nil {t d} : W.data t = some d → d.kind = .list → Same W t .null (.list [])
-  | cons {t d n k u h a j vs} : W.data t = some d → d.kind = .list → d.ctors = [n, (k, [("head", u), ("tail", t)])] →
-      Same W u h a → Same W t j (.list vs) → Same W t (.obj [("head", h), ("tail", j)]) (.list (a :: vs))
-  | none {t d} : W.data t = some d → d.kind = .opt → Same W t .null .none
-  | some {t d n k f u j v} : W.data t = some d → d.kind = .opt → d.ctors = [n, (k, [(f, u)])] → Same W u j v →
-      Same W t (.obj [(f, j)]) (.some v)
-  | leaf {t d} : W.data t = some d → d.kind = .map → Same W t .null .leaf
-  | node {t d n k fs js vs} : W.data t = some d → d.kind = .map → d.ctors = [n, (k, fs)] → fs.map (·.1) = ["size", "key", "val", "left", "right"] →
-      SameL W (fs.map (·.2)) js vs → Same W t (.obj ((fs.map (·.1)).zip js)) (.data ["rt", "Node"] ((fs.map (·.1)).zip vs))
-  | pair {t d k fs js vs} : W.data t = some d → plain d → d.shape = .pair → d.ctors = [(k, fs)] → SameL W (fs.map (·.2)) js vs →
-      Same W t (.arr js) (.tuple vs)
-  | enum {t d s} : W.data t = some d → plain d → d.shape = .enum → s ∈ d.ctors.map (·.1) → Same W t (.str s) (.data (W.ctor d s) [])
-  | struct {t d k fs js vs} : W.data t = some d → plain d → d.shape = .struct → d.ctors = [(k, fs)] → SameL W (fs.map (·.2)) js vs →
-      Same W t (.obj ((fs.map (·.1)).zip js)) (.data (base d) ((fs.map (W.field ·.1)).zip vs))
-  | union {t d k fs js vs} : W.data t = some d → plain d → d.shape = .union → d.ctors.lookup k = some fs → SameL W (fs.map (·.2)) js vs →
-      Same W t (.obj (("tag", .str k) :: (fs.map (·.1)).zip js)) (.data (W.ctor d k) ((fs.map (W.field ·.1)).zip vs))
-inductive SameL (W : W) : List Ty → List J → List Val → Prop where
-  | nil : SameL W [] [] []
-  | cons {t ts j js v vs} : Same W t j v → SameL W ts js vs → SameL W (t :: ts) (j :: js) (v :: vs)
-end
-
-/-! ## What the forms of a tree give -/
 
 /-- `x` gives `v`, and leaves the variables as they are. -/
 def Evals (M : Module) (σ : Model.Env) (x : RE) (v : Val) : Prop := Gives (eval · M σ x) (.val v σ)

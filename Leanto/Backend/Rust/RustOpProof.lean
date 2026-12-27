@@ -17,57 +17,19 @@ variable {W : W} {t : Ty} {d : Data} {w : J} {v : Val} {c : Cx}
 
 /-! ## Values by their types -/
 
-theorem same_chr (h : Same W .char w v) : ∃ n : Nat, n.isValidChar ∧ w = .num n ∧ v = .chr n := by
-  cases h with | chr h => exact ⟨_, h, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
-theorem same_u {k} (h : Same W (.u k) w v) : ∃ n, n < 2 ^ k ∧ w = .num n ∧ v = .u k n := by
-  cases h with | u h => exact ⟨_, h, rfl, rfl⟩ | _ => simp_all [Tree.W.data]
 /-- Values of one type. -/
 abbrev Alls (W : Tree.W) := Backend.Tree.Alls (SameL W)
-theorem same_arr {u} (h : Same W (.arr u) w v) : ∃ js vs, w = .arr js ∧ v = .arr vs ∧ Alls W u js vs := by
-  cases h with | arr h => exact ⟨_, _, rfl, rfl, h⟩ | _ => simp_all [Tree.W.data]
 
 /-! ## Lists -/
 
-/-- What a list's type is. -/
-theorem elem_of (hc : c.w = W) (hW : W.ok = true) {u} (h : elemOf c t = some u) :
-    ∃ d n k, W.data t = some d ∧ d.kind = .list ∧ d.ctors = [n, (k, [("head", u), ("tail", t)])] := by
-  have hd : c.data t = W.data t := by rw [← hc]; cases t <;> rfl
-  simp only [Backend.Tree.elemOf, Option.bind_eq_bind, Option.bind_eq_some_iff, hd] at h
-  obtain ⟨d, hd, h⟩ := h
-  split at h <;> try cases h
-  rename_i hk
-  have hk : d.kind = .list := by
-    simp only [Bool.or_eq_true, beq_iff_eq] at hk
-    exact hk.resolve_right (W.fine hW hd).noChars
-  obtain ⟨n, k, u', hc'⟩ := (W.fine hW hd).list hk
-  rw [hc'] at h; simp at h; subst h
-  exact ⟨d, _, k, hd, hk, hc'⟩
-theorem list_of {d n k u js vs} (hd : W.data t = some d) (hk : d.kind = .list) (hc : d.ctors = [n, (k, [("head", u), ("tail", t)])])
-    (h : Alls W u js vs) : Same W t (jlist js) (.list vs) :=
-  Alls.ind (P := fun js vs => Same W t (jlist js) (.list vs)) (.nil hd hk) (fun a _ b => .cons hd hk hc a b) h
-theorem list_each (hW : W.ok = true) {d n k u} (hd : W.data t = some d) (hk : d.kind = .list) (hc : d.ctors = [n, (k, [("head", u), ("tail", t)])]) :
-    ∀ {vs w}, Same W t w (.list vs) → ∃ js, w.list? = some js ∧ Alls W u js vs
-  | [], _, h => by
-    rcases same_list hW h hd hk with ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, e, _⟩
-    · exact ⟨[], rfl, .nil⟩
-    · cases e
-  | _ :: vs, _, h => by
-    rcases same_list hW h hd hk with ⟨_, e⟩ | ⟨_, _, _, _, _, _, _, hc', rfl, e, h1, h2⟩
-    · cases e
-    · cases e; rw [hc] at hc'; simp at hc'; obtain ⟨_, _, rfl⟩ := hc'
-      obtain ⟨js, a, b⟩ := list_each hW hd hk hc h2
-      exact ⟨_, by simp [J.list?, a], .cons h1 b⟩
 /-- A list of `u`, as the lists of both sides. -/
 theorem same_elems (hc : c.w = W) (hW : W.ok = true) {u} (hu : elemOf c t = some u) (h : Same W t w v) :
     ∃ js vs, w.list? = some js ∧ v = .list vs ∧ Alls W u js vs := by
-  obtain ⟨d, n, k, hd, hk, hc'⟩ := elem_of hc hW hu
-  have : ∃ vs, v = .list vs := by rcases same_list hW h hd hk with ⟨_, e⟩ | ⟨_, _, _, _, _, _, _, _, _, e, _⟩ <;> exact ⟨_, e⟩
-  obtain ⟨vs, rfl⟩ := this
-  obtain ⟨js, a, b⟩ := list_each hW hd hk hc' h
-  exact ⟨js, vs, a, rfl, b⟩
+  obtain ⟨d, n, k, hd, hc', hk⟩ := elem_of hc hW hu
+  exact list_each hW hd (hk.resolve_right fun h => (W.fine hW hd).noChars h.1) hc' h
 theorem elems_same (hc : c.w = W) (hW : W.ok = true) {u js vs} (hu : elemOf c t = some u) (h : Alls W u js vs) : Same W t (jlist js) (.list vs) := by
-  obtain ⟨d, n, k, hd, hk, hc'⟩ := elem_of hc hW hu
-  exact list_of hd hk hc' h
+  obtain ⟨d, n, k, hd, hc', hk⟩ := elem_of hc hW hu
+  exact list_of hd (hk.resolve_right fun h => (W.fine hW hd).noChars h.1) hc' h
 
 theorem each_chars : ∀ cs : List Char, Alls W .char (cs.map fun c => .num c.toNat) (cs.map fun c => .chr c.toNat)
   | [] => .nil
@@ -80,9 +42,6 @@ theorem chars_each {js vs} (h : Alls W .char js vs) : ∃ ns, J.nums? js = some 
 
 /-! ## The runtime's functions -/
 
-theorem one_args {ts ws vs t} (h : SameL W (t :: ts) ws vs) : ∃ j js v vs', ws = j :: js ∧ vs = v :: vs' ∧ Same W t j v ∧ SameL W ts js vs' := by
-  cases h with | cons a b => exact ⟨_, _, _, _, rfl, rfl, a, b⟩
-theorem no_args {ws vs} (h : SameL W [] ws vs) : ws = [] ∧ vs = [] := by cases h; exact ⟨rfl, rfl⟩
 theorem rt_strLt {ws vs} (h : SameL W [.str, .str] ws vs) (ho : rsop .strLt ws = some w) : ∃ v, Model.rt "str_lt" vs = some v ∧ Same W boolTy w v := by
   obtain ⟨_, _, _, _, rfl, rfl, h1, h⟩ := one_args h
   obtain ⟨_, _, _, _, rfl, rfl, h2, h⟩ := one_args h
@@ -152,7 +111,7 @@ theorem rt_append {u} {ws vs} (h : SameL W [.arr u, .arr u] ws vs) (ho : rsop .a
   obtain ⟨js, vs, rfl, rfl, b⟩ := same_arr h1
   obtain ⟨js', vs', rfl, rfl, b'⟩ := same_arr h2
   simp only [rsop, Option.some.injEq] at ho; subst ho
-  exact ⟨_, by simp only [Model.rt, ite_true], .arr (b.append b')⟩
+  exact ⟨.arr _, by simp only [Model.rt, ite_true], .arr (b.append b')⟩
 theorem rt_slice {u} {ws vs} (h : SameL W [.arr u, .nat, .nat] ws vs) (ho : rsop .arrSlice ws = some w) : ∃ v, Model.rt "slice" vs = some v ∧ Same W (.arr u) w v := by
   obtain ⟨_, _, _, _, rfl, rfl, h1, h⟩ := one_args h
   obtain ⟨_, _, _, _, rfl, rfl, h2, h⟩ := one_args h
@@ -162,7 +121,7 @@ theorem rt_slice {u} {ws vs} (h : SameL W [.arr u, .nat, .nat] ws vs) (ho : rsop
   obtain ⟨i, rfl, rfl⟩ := same_nat h2
   obtain ⟨k, rfl, rfl⟩ := same_nat h3
   simp only [rsop, Option.some.injEq, (natOf_spec _).2] at ho; subst ho
-  exact ⟨_, by simp only [Model.rt, ite_true], .arr ((b.drop _).take _)⟩
+  exact ⟨.arr _, by simp only [Model.rt, ite_true], .arr ((b.drop _).take _)⟩
 theorem rt_push {u} {j a vs} (h : SameL W [u, .arr u] [j, a] vs) (ho : rsop .arrPush [a, j] = some w) : ∃ v, Model.rt "push" vs = some v ∧ Same W (.arr u) w v := by
   obtain ⟨_, _, v, _, e, rfl, h1, h⟩ := one_args h; cases e
   obtain ⟨_, _, _, _, e, rfl, h2, h⟩ := one_args h; cases e
