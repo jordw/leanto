@@ -178,12 +178,23 @@ install) and `.leanto-files`, the list of files leanto wrote. A later run
 replaces and removes only files on that list, and refuses to overwrite a file
 of yours. Don't edit generated files: change the Lean and regenerate.
 
+#### Proved now, or proved before
+
 A repeat `gen` with the same inputs (the leanto binary, the toolchain, the
 options, and the `.olean` hashes of the module, the `--proofs` modules and all
-they import) reuses the proof already
-produced, kept in `.lake/leanto-gen-cache/` — same output, same warnings;
-`--check` is not cached. `LEANTO_GEN_CACHE=0` turns the
-cache off; `LEANTO_GEN_CACHE_DIR` puts it elsewhere.
+they import) doesn't prove again. It says `proved before on these exact inputs`,
+prints the files anew, and takes the earlier proof's word only if they are what
+was proved then, to the byte; if they aren't, it proves again. So a quick `gen`
+rests on an entry in `.lake/leanto-gen-cache/`, and on whoever can write there.
+
+| To have it proved now | |
+| --- | --- |
+| `leanto verify` (below) | without the cache, against the files on disk; for a release, or in CI |
+| `LEANTO_GEN_CACHE=0 leanto gen …` | without the cache, once |
+
+`--check` is not cached. `LEANTO_GEN_CACHE_DIR` puts the cache elsewhere. Lake
+keeps results of its own: `lake build` checks your proofs again only if they, or
+what they import, changed.
 
 `leanto verify`, with the module and the options that it was generated with,
 proves everything again without the cache, and compares each file in `--out`
@@ -366,6 +377,23 @@ inductive Pay where
 | `Pay.cash` | `shop.PayCash{}` | `new Shop.Pay.Cash()` | `Pay::Cash` |
 | `Pay.card "1234"` | `shop.PayCard{Last4: "1234"}` | `new Shop.Pay.Card("1234")` | `Pay::Card { last4: "1234".to_string() }` |
 
+In Go, Java and Rust, a number that you have comes in, and an answer goes out, like this (`n` and `m` are of type `Nat`, `i` of type
+`Int`):
+
+| To do | Go | Java | Rust |
+| --- | --- | --- | --- |
+| read a `Nat` | `rt.NatFromString("300")` | `new BigInteger("300")` | `"300".parse::<Nat>()` |
+| read an `Int` | `rt.IntFromString("-7")` | `new BigInteger("-7")` | `"-7".parse::<Int>()` |
+| `n` as 64 bits | `n.Uint64()` | `n.longValueExact()` | `n.to_u64()` |
+| `i` as 64 bits | `strconv.ParseInt(i.String(), 10, 64)` | `i.longValueExact()` | `i.to_i64()` |
+| `n` as text | `n.String()` | `n.toString()` | `n.to_string()` |
+| `n + m` | `n.Add(m)` | `n.add(m)` | `&n + &m` |
+
+These numbers have no largest one, so each says when 64 bits aren't enough: Go's `Uint64` with a second result, `false`, and `ParseInt`
+with an error; Java with an `ArithmeticException`; Rust with `None`. Text that is no number is an `Err` in Rust, but a panic in Go: check
+what a user typed before you read it. Compare Go's numbers with `==`, `n.Lt(m)` and `n.Cmp(m)`, Rust's with `==` and `<`, and Java's with
+`compareTo`. The [refund hosts](../apps/refund/host/) do this in a whole program.
+
 - An option of an option, a list or a map is in a box in TypeScript, Python, Ruby
   and Java, so that `some none` isn't `none`. If your module uses a type of yours with an
   `Option α` in it at such a type (`Cell (Option Nat)`), its declaration there is in terms
@@ -483,10 +511,14 @@ proof, neither yours nor those of the translation. Run it before you prove anyth
 refuses for the same reason and at the same place. `gen` can still refuse what `lint` takes: when the generated text can't be proved.
 Without a `leanto.toml`, name the module: `leanto lint Shop --to py`.
 
+It also notes recursion that is no loop, and which exported functions get there: ``` `depth` calls itself as deep as its `a` makes it.
+Called by way of `fits` → `tooDeep` → `depth`. ``` Limit what a user can pass to `fits`, or make `depth` a loop.
+
 ### `leanto api --lang <language>`: what to call
 
 `leanto api --lang ts Shop` (`bin/logic api Shop`) prints the import, the types and the signatures that your code uses, cut out
-of the code that `gen` would write, with each function's specs as of the last `gen`. It needs no proof.
+of the code that `gen` would write, with each function's specs as of the last `gen`. It needs no proof. Paths are from the folder that
+you are in; Python's package is from the nearest folder above the code with a `pyproject.toml`, and below its `src`.
 
 ### `leanto api <schema.json>`
 

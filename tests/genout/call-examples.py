@@ -84,6 +84,24 @@ for lang in TAG:
     got = program(lang, dir, host(lang, dir), "shop").splitlines()
     assert got == expected, f"the guide's {lang} values give {got}; Lean gives {expected}"
 
+# the table of conversions: | To do | Go | Java | Rust |, each of which gives the number that Lean has
+N, I = "300", "-7"
+WANT = {"read a `Nat`": f"({N} : Nat)", "read an `Int`": f"({I} : Int)", "`n` as 64 bits": f"({N} : Nat).toUInt64", "`i` as 64 bits": f"({I} : Int).toInt64",
+        "`n` as text": f"toString ({N} : Nat)", "`n + m`": f"({N} : Nat) + 45"}
+table = next(t for t in re.findall(r"(?m)(?:^\|.*\n)+", guide) if t.startswith("| To do |"))
+cells = [[c.strip() for c in l.strip().strip("|").split(" | ")] for l in table.strip().splitlines()[2:]]
+assert [c[0] for c in cells] == list(WANT), f"the guide's table of conversions has {cells}"
+expected = lean([], [f"#eval IO.println ({e})" for e in WANT.values()])
+code = {l: [c[k].strip("`") for c in cells] for k, l in enumerate(["go", "java", "rs"], 1)}
+PROGRAMS = {
+    "go": lambda es: 'package main\nimport ("fmt"; "strconv"; "leanto.gen/rt")\nfunc main() {\n' + f"n, m, i := rt.NatOf({N}), rt.NatOf(45), rt.IntOf({I})\n" + "\n".join(f"fmt.Println({e})" for e in es) + "\n}\n",
+    "java": lambda es: "import java.math.BigInteger;\nclass Main { public static void main(String[] a) {\n" + f"var n = BigInteger.valueOf({N}); var m = BigInteger.valueOf(45); var i = BigInteger.valueOf({I});\n" + "\n".join(f"System.out.println({e});" for e in es) + "\n} }\n",
+    "rs": lambda es: "use split_bill::rt::{Int, Nat};\nfn main() {\n" + f"let (n, m, i) = (Nat::from({N}), Nat::from(45), Int::from({I}));\n" + "\n".join(f'println!("{{}}", {e}{".unwrap()" if "parse" in e or "_u64" in e or "_i64" in e else ""});' for e in es) + "\n}\n"}
+for lang, es in code.items():
+    # (Go prints whether it fits, or the error, after the number)
+    got = [l.split()[0] for l in program(lang, D / "Examples.SplitBill" / lang, PROGRAMS[lang](es), "split_bill").splitlines()]
+    assert got == expected, f"the guide's {lang} conversions give {got}; Lean gives {expected}"
+
 # what a wrong argument does, as the guide says it
 BAD = {"ts": ('import { split } from "./logic/Examples/SplitBill.ts";\nsplit(-1n, 3n);', "TypeError"),
        "py": ("from logic.examples.split_bill import split\nsplit(-1, 3)", "ValueError"),
