@@ -46,11 +46,11 @@ omit [JHost] in
 theorem classes_again {cs} (h : classesOk W cs = true) (fs) : classesOk (W.names fs) cs = true := by
   have e : ∀ I n deep x t, bad (W.names fs) I n deep x t = bad W I n deep x t := by
     intro I n
-    induction n with
+    induction n generalizing I with
     | zero => intros; rfl
     | succ n ih =>
       intro deep x t
-      have : ∀ deep, bad (W.names fs) I n deep = bad W I n deep := fun _ => by funext x t; exact ih _ _ _
+      have : ∀ deep, bad (W.names fs) I n deep = bad W I n deep := fun _ => by funext x t; exact ih _ _ _ _
       unfold bad; simp only [ih, this]; rfl
   have e' : badField (W.names fs) = badField W := by funext x t s; unfold badField; simp only [e]
   unfold classesOk classOk at h ⊢; rw [e']; exact h

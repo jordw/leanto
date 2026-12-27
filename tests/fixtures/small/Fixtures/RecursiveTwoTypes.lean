@@ -33,6 +33,11 @@ inductive Path (α : Type) | here | step (key : α) (rest : Path α)
 @[leanto] def moreText (p : Page String) (i : Nat) : String := match p with | .last => "" | .sheet _ k m _ => k ++ m[i]?.getD ""
 /-- A tree of what has arrays in it. -/
 @[leanto] def rootRing : Tree (Wood Nat) → Nat → Nat | .leaf, _ => 0 | .node _ w _, i => w.rings[i]?.getD 0
+/-- What is in an array is checked for no more than it was: Java, which has nothing to ask of an option of a tree, doesn't go through it. -/
+structure Shelf where
+  slots : Array (Option (Tree Nat))
+  size : Nat
+@[leanto] def shelfSize (s : Shelf) : Nat := s.size
 @[leanto] def rootNumber : Rose Nat → Nat | .mk k _ => k
 @[leanto] def rootText : Rose String → String | .mk k _ => k
 @[leanto] def firstNumber : Path Nat → Nat | .here => 0 | .step k _ => k

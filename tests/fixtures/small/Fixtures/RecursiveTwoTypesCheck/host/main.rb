@@ -23,6 +23,7 @@ Last = Two::Page::Last.new
 def page(key, more, sizes) = Two::Page::Sheet.new(Last, key, more, sizes)
 puts "#{Two.more_number(page(1, [5, 6], [7, 8]), 1)} #{Two.more_text(page("k", %w[a b], []), 1)}"
 puts Two.root_ring(node(Leaf, Two::Wood.new("oak", Leaf, [8, 9]), Leaf), 1)
+puts Two.shelf_size(Two::Shelf.new([nil, Leaf], 2))
 puts "#{Two.root_number(Two::Rose.new(1, [Two::Rose.new(2, [])]))} #{Two.root_text(Two::Rose.new("r", [Two::Rose.new("s", [])]))}"
 puts "#{Two.first_number(step(3))} #{Two.first_text(step("t"))} #{Two.first_length(Two::Path::Step.new([1, 2], Two::Path::Here.new))}"
 
@@ -32,7 +33,6 @@ puts "#{Two.first_number(step(3))} #{Two.first_text(step("t"))} #{Two.first_leng
   refused("root_number #{bad.inspect}") { Two.root_number(Two::Rose.new(bad, [])) }
   refused("first_number #{bad.inspect}") { Two.first_number(step(bad)) }
   refused("more_number #{bad.inspect}") { Two.more_number(page(bad, [], []), 0) }
-  refused("sum_all #{bad.inspect}") { Two.sum_all([Leaf, tree]) }
   refused("sum_wood #{bad.inspect}") { Two.sum_wood(Two::Wood.new("oak", tree, [])) }
 end
 [3, nil, "\xff"].each do |bad|

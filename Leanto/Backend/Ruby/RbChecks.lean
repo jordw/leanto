@@ -14,7 +14,7 @@ attribute [local instance] rbLang rbDy rbHold
 
 def lam (q : X) : X := .obj "lambda" [("v", q)]
 /-- The class, or module, of an array's elements, where that is all that is asked of them. -/
-def classOf? (W : W) (I : Data → List String) (t : Ty) : Option String := match W.data t with | some d => if d.kind = .user ∧ (d.shape = .struct ∨ d.shape = .union) ∧ (I d).isEmpty then some d.base else none | none => none
+def classOf? (W : W) (t : Ty) : Option String := match W.data t with | some d => if d.kind = .user ∧ (d.shape = .struct ∨ d.shape = .union) ∧ d.made.isEmpty then some d.base else none | none => none
 /-- The checks of the fields of `v`, one of the objects with the fields `fs`, that a function looks at; `f` has that of one. -/
 def fieldChks (W : W) (I : Data → List String) (f : X → Ty → Option X) (d : Data) (fs : List (String × Ty)) : List X := (looked (I d) fs).filterMap fun (g, t) => f (.mem (.id "v") (W.field g)) t
 def several : List X → X | [q] => q | qs => .arr qs
@@ -23,22 +23,23 @@ def insideChks (W : W) (I : Data → List String) (f : X → Ty → Option X) (d
   | .union => d.ctors.filterMap fun (k, fs) => match fieldChks W I f d fs with | [] => none | qs => some (.cond (.isA (.id "v") [W.ctor d k] none) (several qs) (.id "nil"))
   | _ => d.ctors.flatMap fun (_, fs) => fieldChks W I f d fs
 /-- `e`, checked to be a `t`. `deep`: what is in a list or an array is checked too, and those fields of an object that no constructor has
-checked (`Data.inside`). -/
+checked (`Data.inside`): those that `I` says. In a list or an array it is as a constructor has it (`Data.made`), so that no method goes
+through one for more than that. -/
 def chk (W : W) (I : Data → List String) (place : String) : Nat → Bool → X → Ty → Option X
   | 0, _, _, _ => none
   | n + 1, deep, e, t => match t with
     | .fn .. => some (rt "is" [e, .cls "::Proc", .str place])
     | .arr t =>
       if !deep then some (rt "is" [e, .cls "::Array", .str place]) else
-      if t = .nat then some (rt "nats" [e, .str place]) else match classOf? W I t with
+      if t = .nat then some (rt "nats" [e, .str place]) else match classOf? W t with
         | some b => some (rt "all" [e, .cls b, .str place])
-        | none => do some (rt "array_of" [e, lam (← chk W I place n deep (.id "v") t), .str place])
+        | none => do some (rt "array_of" [e, lam (← chk W Data.made place n deep (.id "v") t), .str place])
     | t => match W.data t with
       | none => checkOne place e t
       | some d => match d.shape, d.ctors with
         | .bool, _ => checkOne place e t
         | .nul, cs => if d.kind = .list then match cs with
-            | [_, (_, (_, u) :: _)] => if deep then do some (rt "list_of" [e, lam (← chk W I place n deep (.id "v") u), .str place]) else some (rt "optional" [e, .cls "Rt::Cons", .str place])
+            | [_, (_, (_, u) :: _)] => if deep then do some (rt "list_of" [e, lam (← chk W Data.made place n deep (.id "v") u), .str place]) else some (rt "optional" [e, .cls "Rt::Cons", .str place])
             | _ => none
           else some (rt "optional" [e, .cls d.base, .str place])
         | .opt, [_, (_, [(_, u)])] => do some (.cond (.isNull e) (.id "nil") (← chk W I place n deep e u))
@@ -122,9 +123,9 @@ theorem inside_ok (hE : Env0 W R M) (hc : Free σ) {f : X → Ty → Option X} (
       exact ⟨z, ev_cond (t := true) (by simpa using ht) hz⟩
     · exact ⟨_, ev_cond (t := false) (by simpa [ek] using ht) (ev_name (hc _ (by decide)) rfl)⟩
 omit [JHost] in
-theorem chk_ok (hE : Env0 W R M) : ∀ {p n deep x t q σ w v}, chk W I p n deep x t = some q → Free σ → Evals M σ x v → Same W t w v → Evals M σ q v
-  | _, 0, _, _, _, _, _, _, _, h, _, _, _ => by cases h
-  | p, n + 1, deep, x, t, q, σ, w, v, h, hc, hx, hv => by
+theorem chk_ok (hE : Env0 W R M) : ∀ {p n I deep x t q σ w v}, chk W I p n deep x t = some q → Free σ → Evals M σ x v → Same W t w v → Evals M σ q v
+  | _, 0, _, _, _, _, _, _, _, _, h, _, _, _ => by cases h
+  | p, n + 1, I, deep, x, t, q, σ, w, v, h, hc, hx, hv => by
     have ih := @chk_ok hE p n
     unfold chk at h; split at h
     · -- a function

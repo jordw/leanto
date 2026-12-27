@@ -39,6 +39,9 @@ partial def goesThrough (data : List (String × Data)) (t : Ty) : Bool := match 
     | none => false
   | _ => false
 
+/-- The types as a check goes by them in an array or a list: as a constructor does. -/
+def inArray (types : List (String × Data)) : List (String × Data) := types.map fun (l, d) => (l, { d with inside := d.made })
+
 /-- The types whose values a value of type `t` can have in it. -/
 partial def reached (data : List (String × Data)) (seen : List String) (t : Ty) : List String := match t with
   | .arr t => reached data seen t
@@ -97,5 +100,5 @@ def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String ×
   let given := (types.zip data).map fun ((c, params, _, _), (l, d)) =>
     (l, { d with made := d.inside, inside := (d.inside ++ if recursive l d then own c params l d else
       if d.kind == .user && (d.shape == .struct || d.shape == .union) then fields d fun _ _ t => owns t else []).eraseDups })
-  return (data, given, fun c => !core c && !((making c || generic data c) && types.any fun (c', _, l, d) => c' == c && looks c l d))
+  return (data.map fun (l, d) => (l, { d with made := d.inside }), given, fun c => !core c && !((making c || generic data c) && types.any fun (c', _, l, d) => c' == c && looks c l d))
 end Leanto.Backend.Dyn.Tree

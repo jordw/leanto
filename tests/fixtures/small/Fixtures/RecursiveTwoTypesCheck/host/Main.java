@@ -1,5 +1,6 @@
 import java.math.BigInteger;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import leanto.Rt;
 import tests.fixtures.small.fixtures.RecursiveTwoTypes;
@@ -36,6 +37,7 @@ public class Main {
     System.out.println(RecursiveTwoTypes.moreNumber(new Page.Sheet<>(last, n(1), nats(n(5), n(6)), nats(n(7), n(8))), n(1)) + " "
       + RecursiveTwoTypes.moreText(new Page.Sheet<>(new Page.Last<String>(), "k", Rt.Array.copyOf(List.of("a", "b")), nats()), n(1)));
     System.out.println(RecursiveTwoTypes.rootRing(node(new Tree.Leaf<>(), new Wood<>("oak", ints, nats(n(8), n(9))), new Tree.Leaf<>()), n(1)));
+    System.out.println(RecursiveTwoTypes.shelfSize(new Shelf(Rt.Array.copyOf(Arrays.asList(null, ints)), n(2))));
     System.out.println(RecursiveTwoTypes.rootNumber(rose(n(1), List.of(rose(n(2), List.of())))) + " " + RecursiveTwoTypes.rootText(rose("r", List.of(rose("s", List.of())))));
     var here = new PathCore.Here<BigInteger>();
     var hereText = new PathCore.Here<String>();
@@ -48,7 +50,6 @@ public class Main {
       refused("rootNumber " + bad, () -> RecursiveTwoTypes.rootNumber(rose(bad, List.of())));
       refused("firstNumber " + bad, () -> RecursiveTwoTypes.firstNumber(new PathCore.Step<>(bad, here)));
       refused("moreNumber " + bad, () -> RecursiveTwoTypes.moreNumber(new Page.Sheet<>(last, bad, nats(), nats()), n(0)));
-      refused("sumAll " + bad, () -> RecursiveTwoTypes.sumAll(Rt.Array.copyOf(Arrays.asList(ints, tree))));
       refused("sumWood " + bad, () -> RecursiveTwoTypes.sumWood(new Wood<>("oak", tree, nats())));
     }
     for (String bad : new String[] {"\ud800", null}) {
@@ -62,5 +63,23 @@ public class Main {
     refused("Node", () -> node(null, n(1), ints));
     refused("Wood", () -> new Wood<BigInteger>("oak", null, nats()));
     refused("Step", () -> new PathCore.Step<>(n(1), null));
+
+    // and an array inside of one isn't gone through again by each function
+    Tree<BigInteger> one = node(ints, n(1), ints);
+    var shelf = new Shelf(Rt.Array.copyOf(Collections.nCopies(1_000_000, one)), n(2));
+    var many = Rt.Array.copyOf(Collections.nCopies(1_000_000, n(1)));
+    var page = new Page.Sheet<>(last, n(1), many, many);
+    var wood = new Wood<>("oak", ints, many);
+    int c = 0;
+    for (Runnable call : new Runnable[] {() -> RecursiveTwoTypes.shelfSize(shelf), () -> RecursiveTwoTypes.moreNumber(page, n(5)), () -> RecursiveTwoTypes.ring(wood, n(5))}) {
+      long least = Long.MAX_VALUE;
+      for (int k = 0; k < 20; k++) {
+        long t = System.nanoTime();
+        for (int j = 0; j < 100; j++) call.run();
+        least = Math.min(least, System.nanoTime() - t);
+      }
+      if (least > 5_000_000) throw new AssertionError("call " + c + " goes through the array: " + least);
+      c++;
+    }
   }
 }

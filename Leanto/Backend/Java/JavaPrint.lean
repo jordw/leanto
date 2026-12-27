@@ -333,7 +333,7 @@ Java value is one. `deep`: what is in a list or an array is checked too, and tho
 (Dyn/Inside.lean). `box`: `x` is an object. `k`: lambdas around. -/
 partial def check (types : List (String × Data)) (deep box : Bool) (k : Nat) (x : String) (t : Ty) : Option (Text × String) := do
   let v := if k == 0 then "each" else s!"each{k + 1}"
-  let fn (t : Ty) : Option (String × String) := (check types deep true (k + 1) v t).map fun (b, w) => (s!"{v} -> {b.1}", w)
+  let fn (t : Ty) : Option (String × String) := (check (Dyn.Tree.inArray types) deep true (k + 1) v t).map fun (b, w) => (s!"{v} -> {b.1}", w)
   let missing : Text := (s!"{x} == null", 5)
   match t with
   | .fn .. => some (missing, "a function")

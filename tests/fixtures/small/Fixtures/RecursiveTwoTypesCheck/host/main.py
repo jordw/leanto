@@ -27,6 +27,7 @@ print(two.ring(Wood("oak", leaf, (8, 9)), 1))
 last: Any = two.PageLast()
 print(two.more_number(two.PageSheet(last, 1, (5, 6), (7, 8)), 1), two.more_text(two.PageSheet(last, "k", ("a", "b"), ()), 1))
 print(two.root_ring(Node(leaf, Wood("oak", leaf, (8, 9)), leaf), 1))
+print(two.shelf_size(two.Shelf((None, leaf), 2)))
 print(two.root_number(Rose(1, (Rose(2, ()),))), two.root_text(Rose("r", (Rose("s", ()),))))
 print(two.first_number(StepCore(3, here)), two.first_text(StepCore("t", here)), two.first_length(Step((1, 2), Here())))
 
@@ -36,7 +37,6 @@ for bad in ("x", None, -1, 1.5, True):
     refused(f"root_number {bad!r}", lambda bad=bad: two.root_number(Rose(bad, ())))
     refused(f"first_number {bad!r}", lambda bad=bad: two.first_number(StepCore(bad, here)))
     refused(f"more_number {bad!r}", lambda bad=bad: two.more_number(two.PageSheet(last, bad, (), ()), 0))
-    refused(f"sum_all {bad!r}", lambda tree=tree: two.sum_all((leaf, tree)))
     refused(f"sum_wood {bad!r}", lambda tree=tree: two.sum_wood(Wood("oak", tree, ())))
 for bad in (3, None, "\ud800"):
     tree = Node(leaf, bad, leaf)
