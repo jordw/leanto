@@ -404,7 +404,7 @@ unsafe def load (targets : List (Target × System.FilePath)) (mod : Name) (o : O
   return (sysroot, { targets, mod, o := { o with deps, cross }, env, roots }, loaded)
 
 /-- Says which of the functions can't be proved, or `e` if each can by itself. It failed at `t`: in that language if `inT`, else before any. -/
-def blame (j : Job) (t : Target) (inT : Bool) (e : String) (build : List Name → IO (Except String Unit)) : IO Unit := do
+def blame (j : Job) (t : Target) (inT : Bool) (e : String) (build : List Name → IO (Except String Unit)) (prove := true) : IO Unit := do
   let mut bad := 0
   for r in j.roots do
     if let .error e ← build [r] then
@@ -416,6 +416,7 @@ def blame (j : Job) (t : Target) (inT : Bool) (e : String) (build : List Name �
   let ok := s!"{j.roots.length - bad} of {j.roots.length} functions"
   let all := ", ".intercalate (j.targets.map (·.1.name))
   if bad == 0 then IO.eprintln s!"error: {j.mod}: {userError e}"
+  else if !prove then IO.eprintln s!"leanto: {j.mod}: {ok} can be translated"
   else if inT || j.targets.length == 1 then IO.eprintln s!"leanto: {j.mod}: {ok} proved from Lean to {t.name}; nothing written"
   else IO.eprintln s!"leanto: {j.mod}: {ok} can be translated, to any language; nothing written ({all})"
 

@@ -95,6 +95,7 @@ cp "$d/Tally/Api.lean" "$d/api"
 sed -i 's/^end Tally/@[leanto] def twice (f : Nat → Nat) (n : Nat) : Nat := f n + f n\n@[leanto] def ok (n : Nat) : Nat := n\nend Tally/' "$d/Tally/Api.lean"
 if l lint; then fail "lint took a callback that runs twice"; fi
 says "Tally/Api.lean:12:1: error: Tally.twice: "
+! grep -q "functions proved" "$d/err" || fail "lint speaks of proofs"
 says "Escrow: 2 function(s) translate"
 if l lint Nothing; then fail "lint took a model that isn't there"; fi
 says "unknown model Nothing (want one of Escrow, Tally)"
@@ -195,6 +196,11 @@ assert 'Core' not in '\n'.join(code) and 'nchecked' not in '\n'.join(code)
 for n in ('Vote','Outcome'): assert any(n in l and l.split(n)[0].split()[-1:] in (['interface'],['type'],['class'],['module'],['record'],['struct'],['enum']) for l in code), n
 P
 done
+# a function that takes one has no specs in schema.json, and api says where they are
+sed -i 's/^end Tally/@[leanto] def weigh (f : String → Nat) (v : Vote) : Nat := f v.who\nend Tally/' "$d/Tally/Api.lean"
+l api --lang ts Tally || fail "api with a callback"
+says "(it takes a function, so schema.json leaves it and its specs out: they are in Tally/Spec.lean)"
+[ "$(grep -c 'it takes a function' "$d/log")" = 1 ] || fail "api says it of other functions too"
 if l api --lang cobol; then fail "api took a language that there isn't"; fi
 
 

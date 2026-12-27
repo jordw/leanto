@@ -63,7 +63,7 @@ unsafe def translate (env : Environment) (it : Item) (core := false) : Gen.Step 
   match ← Leanto.Frontend.run1 env' (build ts o mod roots (twinOf := twinOf) (twinTypes := twinTypes) (noTwin := noTwin) (prove := false) (core := core) (stage := some stage)) with
   | .ok rs => return { item := it, job := j, files := (it.targets.zip rs).map fun ((t, out), (_, fs, pub)) => (t, out, fs, pub.map fun (l, n, _) => (l, n)) }
   | .error e =>
-    if let some (t, inT) ← stage.get then blame j t inT e fun rs => do
+    if let some (t, inT) ← stage.get then blame j t inT e (prove := false) fun rs => do
       let o := { o with cross := o.cross.map (·.only ((ts.findIdx? (·.code == t.code)).getD 0)) }
       return (← Leanto.Frontend.run1 env' (build [t] o mod rs (twinOf := twinOf.filter (rs.contains ·.1)) (twinTypes := twinTypes) (noTwin := noTwin) (prove := false) (core := core))).map fun _ => ()
     else IO.eprintln s!"error: {mod}: {userError e}"
@@ -249,10 +249,15 @@ unsafe def apiLang (args : List String) : IO UInt32 := do
     let schema ← match it.dir with
       | some d => pure ((← ModelsCmd.readText? (d / "schema.json")).bind fun s => (Json.parse s).toOption)
       | none => pure none
+    let callbacks ← callbackRoots tr.job.env tr.job.roots
     for (n, ls) in sigs do
       for l in ls do IO.println l
       for (lean, m) in pub do
-        if m == n then for g in guaranteesOf schema lean do IO.println s!"{c}   {g}"
+        if m == n then
+          for g in guaranteesOf schema lean do IO.println s!"{c}   {g}"
+          -- (or it would look like a function without specs)
+          if schema.isSome && callbacks.any (·.toString == lean) then
+            IO.println s!"{c}   (it takes a function, so schema.json leaves it and its specs out: they are in {it.name}/Spec.lean)"
     stale := stale || schema.isSome
   if stale then
     let c := if langs == ["py"] || langs == ["rb"] then "#" else "//"
