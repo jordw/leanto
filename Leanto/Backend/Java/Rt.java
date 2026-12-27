@@ -178,7 +178,7 @@ public final class Rt {
   }
 
   private static boolean isChar(int c) {
-    return 0 <= c && c < 0xD800 || 0xDFFF < c && c <= 0x10FFFF;
+    return (0 <= c && c < 0xD800) || (0xDFFF < c && c <= 0x10FFFF);
   }
 
   /** `a < b`, character by character; `compareTo` would go by UTF-16 units. */

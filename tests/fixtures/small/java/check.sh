@@ -24,5 +24,11 @@ bash -c "cd $out && javac --release 21 -Xlint:all -Werror -d cls leanto/*.java g
   javac $inside -d $r/cls tests/fixtures/small/java/Read.java && java $inside -cp $r/cls Read $r/random.txt 1000 && java $inside -cp $r/cls Read $r/files.txt 400; } & c=$!
 { t=.lake/java-rt; rm -rf $t; mkdir -p $t/leanto && cp Leanto/Backend/Java/Rt.java $t/leanto/ &&
   dev lake env lean --run ../tests/fixtures/small/RandomRtJava.lean "$PWD/$t" && (cd $t && javac -nowarn -d cls leanto/Rt.java Main.java && java -cp cls Main); } & d=$!
-failed=0; for p in $a $b $c $d; do wait $p || failed=1; done
+# What Error Prone finds by default: nothing in Rt.java; and in the generated code no error, but for what the code compares with itself
+# because the Lean does (`'0' ≤ '0'`), and warnings of style.
+{ e=.lake/java-errorprone; rm -rf $e; mkdir -p $e &&
+  inside=$(for p in api code comp file main model parser processing tree util; do echo "-J--add-exports=jdk.compiler/com.sun.tools.javac.$p=ALL-UNNAMED"; done; for p in code comp; do echo "-J--add-opens=jdk.compiler/com.sun.tools.javac.$p=ALL-UNNAMED"; done) &&
+  check() { to=$1; how=$2; shift 2; javac $inside --release 21 -XDcompilePolicy=simple --should-stop=ifError=FLOW -processorpath "$ERRORPRONE_PATH" "-Xplugin:ErrorProne $how" -d "$to" "$@" > "$to.log" 2>&1 || { cat "$to.log"; false; }; } &&
+  check $e/rt "" -Werror Leanto/Backend/Java/Rt.java && check $e/gen "-XepAllErrorsAsWarnings:false -Xep:IdentityBinaryExpression:OFF" $out/leanto/Rt.java $out/gen/*.java; } & f=$!
+failed=0; for p in $a $b $c $d $f; do wait $p || failed=1; done
 [ $failed = 0 ]

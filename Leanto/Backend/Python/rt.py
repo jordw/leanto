@@ -5,6 +5,8 @@ the operation of Leanto/Core/Core.lean.
 """
 # The checks at the end look into values of any type.
 # pyright: reportUnknownVariableType=false
+# This is the text that was proved, which a linter's changes would not be.
+# ruff: noqa
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
