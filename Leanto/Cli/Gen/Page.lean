@@ -72,7 +72,7 @@ def comments (t : Target) (x : Exports) (st : St) (contract : List (Name × List
 
 /-- Refuses a function whose lists the host has in another form, if no twin converts them. -/
 def checkConverted (x : Exports) (st : St) : MetaM Unit := do
-  let f :: _ := TypeScript.untwinned st (TypeScript.converted st x.roots) | return
+  let f :: _ := untwinned st (converted st x.roots) | return
   if let some (_, why) := x.noTwin.find? fun (r, _) => st.plain.find? r == some f then
     throwError "{f}: its lists can't be converted for the host with a proof: {why}"
   throwError "{f}: its lists can't be converted for the host with a proof. A type that it takes or returns has an index, or a value as a parameter, beside a list: write the type out for the one that you use, or keep the list outside of it"
@@ -119,7 +119,7 @@ def Page.names (p : Page) : MetaM FileNames := do
   return {
     fns := ns.filterMap fun (f, n) => (p.st.plain.toList.find? (·.2 == f)).map fun (l, _) => (l, n)
     calls := ns.filterMap fun (f, n) => (p.st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)
-    used, twoForms := TypeScript.coreTypes p.st p.x.roots, ways := p.ways }
+    used, twoForms := coreTypes p.st p.x.roots, ways := p.ways }
 
 /-- Proves that the file's text is the program, and that the program in this language means what the core does. The theorems of the first
 kind. -/
@@ -139,7 +139,7 @@ def Page.prove (p : Page) : MetaM (List Name) := do
   unless not.isEmpty && (t.leavesOutTwins || thms.length == all) do
     let why := (oddNames (← getEnv) p.st).getD "This is a limit or a bug of leanto's, not a mistake in your Lean: a smaller function, or another name for one that is also a variable's or a field's, can get past it. Please report it, with the function"
     throwError "the file isn't what was proved: {", ".intercalate not}. Nothing was written. {why}"
-  let trees ← TypeScript.proveLang t.lang t.ok t.suffix (t.cfg p.st) p.core.base p.st p.x.all (key := t.cfgKey)
+  let trees ← proveLang t.lang t.ok t.suffix (t.cfg p.st) p.core.base p.st p.x.all (key := t.cfgKey)
   let took := (← IO.monoMsNow) - start
   smallLog s!"proved to {t.name} in {took} ms"
   progress s!"proved to {t.name} in {secs took}"

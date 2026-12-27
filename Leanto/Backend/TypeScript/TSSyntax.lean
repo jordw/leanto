@@ -90,6 +90,10 @@ def isLetter (c : Char) : Bool :=
   let n := c.toNat
   (0xc0 ≤ n && n ≤ 0x24f && n != 0xd7 && n != 0xf7) || (0x388 ≤ n && n ≤ 0x3ff && n != 0x38b && n != 0x38d && n != 0x3a2 && n != 0x3f6) || (0x4e00 ≤ n && n ≤ 0x9fa5)
 def inWord (c : Char) : Bool := c.isAlphanum || c == '_' || c == '$' || isLetter c
+/-- `Array<Shop.Rule>`: `ArrayRule` -/
+def checkedName (k : String) : String :=
+  let parts := (String.ofList (k.toList.map fun c => if inWord c || c == '.' then c else ' ')).splitOn " " |>.filter (!·.isEmpty)
+  String.join (parts.map fun p => let p := (p.splitOn ".").getLastD p; String.ofList (match p.toList with | c :: r => c.toUpper :: r | [] => []))
 /-- Words that can't name a variable in a module. -/
 def reservedWords : List String :=
   ["await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "enum", "export", "extends",

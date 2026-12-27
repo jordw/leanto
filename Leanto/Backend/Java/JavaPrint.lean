@@ -473,7 +473,7 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) 
       let unchecked := (List.range fs.length).any fun i => (checked k i (fs.getD i "") (ts.getD i "")).any fun c => (c.1.1.splitOn ">) (Object) ").length > 1
       let quiet := if unchecked then ["@SuppressWarnings(\"unchecked\")"] else []
       return lines (head ++ " {") ++ inner (quiet ++ s!"public {n} \{" :: inner cs ++ ["}"]) ++ ["}"]
-  match TypeScript.shapeOf ti with
+  match shapeOf ti with
   | .enum => return [s!"public enum {n} \{ {", ".intercalate (ti.ctors.map (constant ·.1))} }"]
   | .struct => body 0 n n "" "public " iv.ctors.head!
   | _ =>
@@ -486,7 +486,7 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) 
 text, without the checks of what other code passes in. -/
 def moduleText (st : St) (roots : List Name) (outer : String) (package : String := "gen") (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
   -- Except is not mirrored: its generic records hold host values as well as core ones
-  let plan ← plan st roots "Java" (TypeScript.cfgOf st) (generic := (· != ``Except))
+  let plan ← plan st roots "Java" (cfgOf st) (generic := (· != ``Except))
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
@@ -495,17 +495,17 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   let mut hidden := []
   for c in types do
     if let some ti := st.types.find? (·.lean.isAppOf c) then
-      if TypeScript.shapeOf ti == .union then hidden := hidden ++ ti.ctors.map fun (k, _) => ctorName (typeName c.getString!) k
+      if shapeOf ti == .union then hidden := hidden ++ ti.ctors.map fun (k, _) => ctorName (typeName c.getString!) k
   if hidden.any reservedTypes.contains then throwError "a constructor is called as one of {reservedTypes}"
   let m : Names := ⟨outer, hidden⟩
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf m t d.shape mirrorNamesB)
   let (made, data, deep) ← Dyn.Tree.lookInside st data
   -- Java reads `\u` in a comment too
-  let comment (ls : List String) : List String := TypeScript.starDoc (ls.map (·.replace "\\" "&#92;"))
+  let comment (ls : List String) : List String := starDoc (ls.map (·.replace "\\" "&#92;"))
   let ds ← types.toList.mapM fun c => do
     let d ← declType m st made (deep c) c mirrorNamesB
     if d.isEmpty then return d
-    return comment (← TypeScript.docOf c) ++ d
+    return comment (← docOf c) ++ d
   let isRoot := isRoot st roots
   let mut fns : List (String × String) := []
   for f in st.fns.toList.filter isRoot ++ st.fns.toList.filter (!isRoot ·) do
@@ -583,7 +583,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
     match go.run { temps := (vars.map (·.2.1)).reverse ++ used } with
     | .ok ((t, core), s) => do
       look world f.name fn ("\n".intercalate core)
-      let doc := comment (← TypeScript.fnDoc st roots f)
+      let doc := comment (← fnDoc st roots f)
       out := out ++ match t with | t :: r => (doc ++ t) :: r | [] => []
       numbers := numbers ++ (s.used.filter (·.startsWith "#")).map (·.drop 1 |>.toString)
     | .error e => throwError "{f.name}: {e}"
@@ -604,7 +604,7 @@ elab "#small_java " file:str ids:ident+ : command => liftTermElabM <| (withTheRe
   let path : System.FilePath := file.getString
   let (text, _) ← moduleText st roots (path.fileStem.getD "Generated")
   proveAll base st false
-  let thms ← TypeScript.proveLang ``javaLang ``javaOK `java (TypeScript.cfgOf st) base st all
+  let thms ← proveLang ``javaLang ``javaOK `java (cfgOf st) base st all
   if let some d := path.parent then IO.FS.createDirAll d
   IO.FS.writeFile path text
   logInfo m!"proved from Lean to Java, {st.fns.size} functions: {thms}"

@@ -14,7 +14,7 @@ The command `#file_mutants`, which tests/lean/FileMutantsTS*.lean use: as Mutant
 about a whole file rest on (Leanto/Backend/TypeScript/TextProof.lean): `readFile` has to say of each changed file that
 something in it isn't as the proofs say. The files are as gen writes them, with the functions that the host calls.
 -/
-open Lean Meta Elab Command Leanto.Core Leanto.Frontend Leanto.Backend.TypeScript
+open Lean Meta Elab Command Leanto.Core Leanto.Frontend Leanto.Backend Leanto.Backend.TypeScript
 
 elab "#file_mutants " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw

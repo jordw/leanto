@@ -17,7 +17,7 @@ def required (f : Name) : MetaM (Array String × Array String) := do
       let t ← inferType x
       if ← isProp t then hyps := hyps.push s!"{(← x.fvarId!.getUserName).eraseMacroScopes} : {← line t}"; continue
       let mut found := #[]
-      for c in (← TypeScript.userTypes t #[]) do
+      for c in (← userTypes t #[]) do
         let .inductInfo iv ← getConstInfo c | continue
         for k in iv.ctors do
           let ps ← forallTelescope (← getConstInfo k).type fun ys _ => do

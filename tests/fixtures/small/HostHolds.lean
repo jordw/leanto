@@ -69,7 +69,7 @@ elab "#host_proofs" : command => liftTermElabM do
     let st ← translateAll roots t.forms
     let base := `Small.HostHolds ++ t.suffix
     proveAll base st false
-    discard <| Leanto.Backend.TypeScript.proveLang t.lang t.ok t.suffix (t.cfg st) base st roots
+    discard <| Leanto.Backend.proveLang t.lang t.ok t.suffix (t.cfg st) base st roots
 #host_proofs
 
 open Small.Fixtures.CallbacksOrder (ifOrder)

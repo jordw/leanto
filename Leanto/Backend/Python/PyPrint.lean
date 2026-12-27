@@ -287,7 +287,7 @@ def declType (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (
       let cs := (fs.zip ts).zipIdx.flatMap fun ((f, ty), i) => match checked k i s!"self.{f}" ty with | some c => refuse s!"{n}.{f}" s!"self.{f}" c | none => []
       let fields := (fs.zip ts).map fun (f, t) => s!"{f}: {t}"
       return ["@rt.record", s!"class {n}{ps}:"] ++ inner (fields ++ (if cs.isEmpty then [] else ["", "def __post_init__(self) -> None:"] ++ inner cs))
-  match TypeScript.shapeOf ti with
+  match shapeOf ti with
   | .enum => return ([s!"type {n} = Literal[{", ".intercalate (ti.ctors.map (quote ·.1))}]"], [n])
   | .struct => return (← body 0 n iv.ctors.head!, [n])
   | _ =>
@@ -324,7 +324,7 @@ partial def pyHostType (t : Expr) (mirrors : List Name) : MetaM String := do
 text, without the checks of what other code passes in. -/
 def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
   -- Except is not mirrored: its generic classes hold host values as well as core ones
-  let plan ← plan st roots "Python" (TypeScript.cfgOf st) (generic := (· != ``Except))
+  let plan ← plan st roots "Python" (cfgOf st) (generic := (· != ``Except))
   let allTysB := plan.tys; let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   for c in plan.bases do
     let uses := (allTysB.filterMap fun t => match t with
@@ -338,7 +338,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
   let ds ← types.toList.mapM fun c => do
     let (d, ns) ← declType st made (deep c) c mirrorNamesB
     if d.isEmpty then return (d, ns)
-    return ((← TypeScript.docOf c).map (fun l => if l.isEmpty then "#" else s!"# {l}") ++ d, ns)
+    return ((← docOf c).map (fun l => if l.isEmpty then "#" else s!"# {l}") ++ d, ns)
   let typeNames := ds.flatMap (·.2)
   distinct "types" typeNames
   let isRoot := isRoot st roots
@@ -368,7 +368,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
     let sigH ← match (st.twins.lookup f.name).bind fun tw => st.fns.toList.find? (·.name == tw) with
       | some tf => sigOf tf.lean (pyType · mirrorNamesB)
       | none => sigOf f.lean (pyHostType · mirrorNamesB)
-    let doc := match (← TypeScript.fnDoc st roots f).map fun l => (l.replace "\\" "\\\\").replace "\"\"\"" "\\\"\\\"\\\"" with
+    let doc := match (← fnDoc st roots f).map fun l => (l.replace "\\" "\\\\").replace "\"\"\"" "\\\"\\\"\\\"" with
       | [] => []
       | [l] => [s!"\"\"\"{l}{if l.endsWith "\"" then " " else ""}\"\"\""]
       | l :: ls => s!"\"\"\"{l}" :: ls ++ ["\"\"\""]
@@ -418,7 +418,7 @@ elab "#small_py " file:str ids:ident+ : command => liftTermElabM <| (withTheRead
   let path : System.FilePath := file.getString
   let (text, _) ← moduleText st roots
   proveAll base st false
-  let thms ← TypeScript.proveLang ``pyLang ``pyOK `python (TypeScript.cfgOf st) base st all
+  let thms ← proveLang ``pyLang ``pyOK `python (cfgOf st) base st all
   if let some d := path.parent then IO.FS.createDirAll d
   IO.FS.writeFile path text
   logInfo m!"proved from Lean to Python, {st.fns.size} functions: {thms}"

@@ -234,7 +234,7 @@ def missing (code : Name) (fns : List (String × String)) (st : St) (pub : List 
 /-- The theorems of the roots, about the functions of the file `T`. -/
 def prove (L : Of) (T : Terms) (cfg : ToJS.Cfg) (base kb : Name) (st : St) (roots : List Name) : MetaM (List Name) := do
   let t0 ← IO.monoMsNow
-  TypeScript.declareCfg cfg kb
+  declareCfg cfg kb
   let rb := kb ++ L.code
   let refl := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true)
   let decl (n : Name) (type value : Expr) : MetaM Expr := do
@@ -282,10 +282,10 @@ def prove (L : Of) (T : Terms) (cfg : ToJS.Cfg) (base kb : Name) (st : St) (root
   let lang := mkConst L.lang
   let wrappers := wraps
   let found {α} [ToExpr α] (a : α) : Expr := let t := toTypeExpr α; rflOf (mkApp (mkConst ``Option [0]) t) (mkApp2 (mkConst ``Option.some [0]) t (toExpr a))
-  TypeScript.proveRoots s!"{L.code}.file" (· ++ L.code ++ `file) base st roots
+  proveRoots s!"{L.code}.file" (· ++ L.code ++ `file) base st roots
     { ty := mkForall `k .default (mkConst ``Nat) (mkForall `vs .default vals (mkApp (mkConst ``Option [0]) (mkConst L.val)))
       fits := fun o t h => mkAppN (mkConst ``HostFns) #[mkConst L.val, lang, held t, o, D, S, h]
-      none := (noHost, mkAppN (mkConst ``HostFns.none) #[mkConst L.val, lang, held TypeScript.noTypes, D, S, noHost]) }
+      none := (noHost, mkAppN (mkConst ``HostFns.none) #[mkConst L.val, lang, held noTypes, D, S, noHost]) }
     fun x => do
       let some n := T.fns.lookup x.f.name | return none
       let some sig := T.sigs.lookup x.f.name | return none

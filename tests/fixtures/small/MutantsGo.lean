@@ -17,7 +17,7 @@ open Lean Meta Elab Command Leanto.Core Leanto.Verification Leanto.Verification.
 elab "#mutants_go " ids:ident+ : command => liftTermElabM do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `mutantsGo) roots false
-  let some js := toJS (cfgOf st) (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Go"
+  let some js := toJS (Go.cfgOf st) (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Go"
   let refused ← IO.mkRef 0
   let kept ← IO.mkRef ([] : List String)
   discard <| moduleText st roots "m" (look := fun w name f text => do

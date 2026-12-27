@@ -20,7 +20,7 @@ elab "#file_py " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let (text, pub) ← moduleText st roots
   let pub := pub.map fun (f, n, _) => (f, n)
   proveAll base st false
-  let cfg := Leanto.Backend.TypeScript.cfgOf st
+  let cfg := Leanto.Backend.cfgOf st
   let (thms, bad) ← proveText text cfg base st all roots pub
   unless bad.isEmpty && thms.length == all.length do throwError "{thms.length} of {all.length}; not covered: {bad}\n{text}"
 

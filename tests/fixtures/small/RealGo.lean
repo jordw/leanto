@@ -14,7 +14,7 @@ elab "#real_go " id:ident : command => liftTermElabM <| withoutModifyingEnv do
   let (st, all) ← HostTwin.translateWith base [root] true
   let (text, pub) ← moduleText st [root] "shop"
   proveAll base st false
-  let (thms, bad) ← proveText text (Leanto.Backend.TypeScript.cfgOf st) base st all [root] (pub.map fun (f, n, _) => (f, n))
+  let (thms, bad) ← proveText text (Leanto.Backend.cfgOf st) base st all [root] (pub.map fun (f, n, _) => (f, n))
   unless bad.isEmpty && !thms.isEmpty do throwError "not covered: {bad}"
   for t in thms do
     let used := (← getConstInfo t).type.getUsedConstants

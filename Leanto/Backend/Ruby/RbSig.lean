@@ -45,7 +45,7 @@ partial def sigType (st : St) (ns : String) (t : Expr) (mirrors : List Name := [
   | some ``Set => return s!"{rtName "Set"}[{← sub args[0]!}]"
   | some c =>
     let targs ← TypeParams.args .capital sub (s!"{rtName "Some"}[{·}]") t
-    let enum := match st.types.find? (·.lean.isAppOf c) with | some ti => (TypeScript.shapeOf ti matches .enum) | none => false
+    let enum := match st.types.find? (·.lean.isAppOf c) with | some ti => (shapeOf ti matches .enum) | none => false
     let n := if enum then ns ++ "::" ++ snake c.getString! else ns ++ "::" ++ typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
     if targs.isEmpty then return n
     return s!"{n}[{", ".intercalate targs}]"
@@ -76,7 +76,7 @@ partial def sigHostType (st : St) (ns : String) (t : Expr) (mirrors : List Name)
   | some ``Map | some ``Set => sigType st ns t mirrors
   | some c =>
     let targs ← TypeParams.args .capital sub (s!"{rtName "Some"}[{·}]") t TypeParams.hostNull
-    let enum := match st.types.find? (·.lean.isAppOf c) with | some ti => (TypeScript.shapeOf ti matches .enum) | none => false
+    let enum := match st.types.find? (·.lean.isAppOf c) with | some ti => (shapeOf ti matches .enum) | none => false
     let n := if enum then ns ++ "::" ++ snake c.getString! else ns ++ "::" ++ typeName c.getString!
     if targs.isEmpty then return n
     return s!"{n}[{", ".intercalate targs}]"
@@ -118,7 +118,7 @@ def sigDecl (st : St) (ns : String) (c : Name) (mirrors : List Name := []) (host
       (if fs.isEmpty then [] else
         [s!"def initialize: ({", ".intercalate (fs.map (·.2))}) -> void"] ++
         (if copy then [s!"def with: ({", ".intercalate (fs.map fun (f, t) => s!"?{f}: {t}")}) -> instance"] else []))) ++ ["end"]
-  match TypeScript.shapeOf ti with
+  match shapeOf ti with
   | .enum =>
     let cs := ti.ctors.map (snake ·.1)
     return [s!"type {snake c.getString!}{ps} = {" | ".intercalate (cs.map (":" ++ ·))}", "", s!"module {n}", "  VALUES: ::Array[::Symbol]", "end"]
@@ -131,7 +131,7 @@ def sigDecl (st : St) (ns : String) (c : Name) (mirrors : List Name := []) (host
 def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn × String)) : MetaM String := do
   let ns := "::" ++ modName
   -- (the same as the Ruby's: RbPrint.moduleTexts)
-  let plan ← plan st roots "Ruby" (TypeScript.cfgOf st)
+  let plan ← plan st roots "Ruby" (cfgOf st)
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped
   -- roots whose core is also public in the Ruby (wrapped, or shared with a
   -- checked wrapper): the core layer other models call (models item 7)
@@ -142,7 +142,7 @@ def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn �
   let mut decls : List (List String) := []
   for c in types do
     let d ← sigDecl st ns c mirrorNamesB false
-    unless d.isEmpty do decls := decls ++ [comment (← TypeScript.docOf c) ++ d]
+    unless d.isEmpty do decls := decls ++ [comment (← docOf c) ++ d]
     if mirrorNamesB.contains c && !st.twinTypes.contains c then
       let md ← sigDecl st ns c mirrorNamesB true
       unless md.isEmpty do decls := decls ++ [md]
@@ -162,7 +162,7 @@ def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn �
           pure [s!"def self.unchecked_{n}: {brackets vars}{if vars.isEmpty then "" else " "}({", ".intercalate psC}) -> {rtC}"])
         else pure []
       return s!"def self.{n}: {brackets vars}{if vars.isEmpty then "" else " "}({", ".intercalate ps}) -> {rt}" :: core
-    fns := fns ++ [comment (← TypeScript.fnDoc st roots f) ++ sig]
+    fns := fns ++ [comment (← fnDoc st roots f) ++ sig]
   let body := [["Rt: singleton(::Leanto::Rt)"]] ++ decls ++ [fns.flatten]
   let sep (ls : List (List String)) : List String := [""].intercalate (ls.filter (!·.isEmpty))
   let wrapped := (modName.splitOn "::").foldr (fun m b => s!"module {m}" :: indent b ++ ["end"]) (sep body)
@@ -179,7 +179,7 @@ elab "#small_rb " file:str ids:ident+ : command => liftTermElabM <| (withTheRead
   let (text, pub) ← moduleTexts st roots mod
   let sig ← moduleSig st roots mod pub
   proveAll base st false
-  let thms ← TypeScript.proveLang ``rbLang ``rbOK `ruby (TypeScript.cfgOf st) base st all
+  let thms ← proveLang ``rbLang ``rbOK `ruby (cfgOf st) base st all
   if let some d := path.parent then IO.FS.createDirAll d
   IO.FS.writeFile path text
   let sigPath := (path.parent.getD ".") / "sig" / s!"{path.fileStem.getD "generated"}.rbs"

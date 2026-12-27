@@ -1,5 +1,8 @@
 import Leanto.Backend.Go.GoChecks
 import Leanto.Backend.Module
+import Leanto.Backend.TypeParams
+import Leanto.Backend.TypeScript.TSSyntax
+import Leanto.Frontend.TwinRun
 import Leanto.Backend.Go.GoOps
 import Leanto.Backend.Check.World
 import Leanto.Backend.Go.GoRead
@@ -797,9 +800,9 @@ where
     let args ← typeArgs t
     if args.isEmpty then return "" else return s!"[{", ".intercalate (← args.mapM fun a => goType a mirrors)}]"
 
-/-- As `Leanto.Backend.TypeScript.cfgOf`; every option is `nil` or a pointer, and Go has neither `c ? a : b` nor a copy with changes. -/
+/-- As `Leanto.Backend.cfgOf`; every option is `nil` or a pointer, and Go has neither `c ? a : b` nor a copy with changes. -/
 def cfgOf (st : St) (wrapped : List String := []) : Cfg where
-  D := st.types.toList.map fun t => (t.label, ⟨if t.lean.isAppOf ``Option then .nul else TypeScript.shapeOf t, t.ctors⟩)
+  D := st.types.toList.map fun t => (t.label, ⟨if t.lean.isAppOf ``Option then .nul else shapeOf t, t.ctors⟩)
   S := st.fns.toList.map fun f => ((if wrapped.contains f.name then f.name ++ "Core" else f.name), f.sig)
   forms := false
 
@@ -834,7 +837,7 @@ def declType (st : St) (c : Name) (mirrors : List Name := []) : MetaM (String ×
       return (exported name, (align ((fs.zip ts).map fun ((f, _), t) => (exported f, t))).map (s!"\t{·}\n"))
   let struct (n decl : String) (fs : List String) : String :=
     if fs.isEmpty then s!"type {n}{decl} struct\{}\n" else s!"type {n}{decl} struct \{\n{String.join fs}}\n"
-  match TypeScript.shapeOf ti with
+  match shapeOf ti with
   | .enum =>
     let cs := ctors.map fun (c, _) => n ++ c
     let first := cs.head!
@@ -852,13 +855,13 @@ partial def mentionsListGo (st : St) (all : List Ty) (mirrors : List String) (t 
     match t with
     | .arr α => go seen α
     | .data l =>
-      if TypeScript.headOfB l == "List" then
-        match TypeScript.elemTyB st all l 0 with
+      if headOfB l == "List" then
+        match elemTyB st all l 0 with
         | .char => false
         | α => true || go seen α
       else if mirrors.contains l then true
       else
-        (TypeScript.mentionedB st all l).any fun ft => !(seen.contains l) && go (l :: seen) ft
+        (mentionedB st all l).any fun ft => !(seen.contains l) && go (l :: seen) ft
     | _ => false
   go [] t
 
@@ -866,8 +869,8 @@ def needsConvGo (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : Boo
   mentionsListGo st all mirrors t
 
 partial def mirrorLabelsGo (st : St) (all : List Ty) (sigs : List Ty) : List String :=
-  let reach := (TypeScript.walkMentionedB st all [] sigs).filterMap fun t => match t with
-    | .data l => if (TypeScript.headOfB l ∈ ["List", "Option", "Pair", "Map", "Set", "Bool"]) || (l.splitOn "<").length > 1 then none else some l
+  let reach := (walkMentionedB st all [] sigs).filterMap fun t => match t with
+    | .data l => if (headOfB l ∈ ["List", "Option", "Pair", "Map", "Set", "Bool"]) || (l.splitOn "<").length > 1 then none else some l
     | _ => none
   let rec fix (fuel : Nat) (mirrors : List String) : List String :=
     if fuel == 0 then mirrors
@@ -875,7 +878,7 @@ partial def mirrorLabelsGo (st : St) (all : List Ty) (sigs : List Ty) : List Str
       let add := reach.filter fun l =>
         if mirrors.contains l then false
         else
-          (TypeScript.mentionedB st all l).any (mentionsListGo st all mirrors)
+          (mentionedB st all l).any (mentionsListGo st all mirrors)
       if add.isEmpty then mirrors else fix (fuel - 1) (mirrors ++ add)
   fix (reach.length + 1) []
 
@@ -889,7 +892,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let ds ← types.toList.mapM fun c => do
     let (d, ns) ← declType st c mirrorNamesB
     if d.isEmpty then return (d, ns)
-    return (comment (← TypeScript.docOf c) ++ d, ns)
+    return (comment (← docOf c) ++ d, ns)
   let typeNames := ds.flatMap (·.2)
   distinct "types" typeNames
   -- (those of other models' files are written like the file's own at first: no variable is called so either)
@@ -900,7 +903,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let hostFn (f : Fn) : Fn := ((st.twins.lookup f.name).bind fun tw => st.fns.toList.find? (·.name == tw)).getD f
   let hostSig (f : Fn) : List Ty := (hostFn f).sig.1
   let known : Tree.W := ⟨.of (data.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d)), exported, exported, .of [], .of []⟩
-  let checked := Tree.toCheck known (TypeScript.walkTysB st ((st.fns.toList.filter fun f => isRoot f && !st.omitFns.contains f.name).flatMap fun f => hostSig f))
+  let checked := Tree.toCheck known (walkTysB st ((st.fns.toList.filter fun f => isRoot f && !st.omitFns.contains f.name).flatMap fun f => hostSig f))
   let wrappedB : List String := (st.fns.toList.filter fun f => convB.contains f.name ||
     isRoot f && (hostSig f).any fun t => (Tree.ask (checked.map (·, "")) t Tree.vX).isSome).map (·.name)
   let mut fns : List (String × String) := []
@@ -939,7 +942,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     match text.run {} with
     | .ok (t, _) =>
       look world f.name fn (spaced t)
-      if !wrappedB.contains f.name then out := out ++ "\n" ++ comment (← TypeScript.fnDoc st roots f) ++ t
+      if !wrappedB.contains f.name then out := out ++ "\n" ++ comment (← fnDoc st roots f) ++ t
       if wrappedB.contains f.name then
         let coreN := (fns.lookup f.name).get!
         -- a function with a host twin (proved, over slices) is called by way of it
@@ -950,7 +953,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
         let body := Tree.guarded checkers (.ret (.id ret)) (fun p t => s!"{pubN}: {p}: expected {Tree.inWords known goText 4 t}")
           (fn.params.map (fun p => (locals.lookup p).getD p) |>.zip (hostSig f))
         out := out ++ "\n" ++ comment [if body.length > 1 then s!"{coreN} is {pubN}, without the checks of its arguments." else s!"{coreN} is {pubN}, on rt's lists."] ++ t
-        out := out ++ "\n" ++ comment (← TypeScript.fnDoc st roots f) ++ s!"func {pubN}({", ".intercalate psH}) {goText (hostFn f).sig.2} \{\n{Tree.showBody body}}\n"
+        out := out ++ "\n" ++ comment (← fnDoc st roots f) ++ s!"func {pubN}({", ".intercalate psH}) {goText (hostFn f).sig.2} \{\n{Tree.showBody body}}\n"
     | .error e => throwError "{f.name}: {e}"
   for (t, n) in checkers do
     let some b := Tree.checkBody known checkers t | throwError "leanto can't check that something is a {t.key}"
@@ -969,7 +972,7 @@ elab "#small_go " file:str ids:ident+ : command => liftTermElabM <| (withTheRead
   let path : System.FilePath := file.getString
   let (text, _) ← moduleText st roots (path.fileStem.getD "generated")
   proveAll base st false
-  let thms ← TypeScript.proveLang ``goLang ``goOK `golang (cfgOf st) base st all
+  let thms ← proveLang ``goLang ``goOK `golang (cfgOf st) base st all
   if let some d := path.parent then IO.FS.createDirAll d
   IO.FS.writeFile path text
   logInfo m!"proved from Lean to Go, {st.fns.size} functions: {thms}"

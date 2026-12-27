@@ -1,4 +1,6 @@
-import Leanto.Backend.TypeScript.TSPrint
+import Leanto.Backend.Boundary
+import Leanto.Backend.Docs
+import Leanto.Backend.Theorems
 /-!
 # What the module writers begin with
 
@@ -34,14 +36,14 @@ structure Plan where
 def isRoot (st : St) (roots : List Name) (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
 /-- `generic`: whether a type with parameters that this is has a form of its own for the host. -/
 def plan (st : St) (roots : List Name) (lang : String) (cfg : Cfg) (generic : Name → Bool := fun _ => true)
-    (labels : St → List Ty → List Ty → List String := TypeScript.mirrorLabelsB) (converts : St → List Ty → List String → Ty → Bool := TypeScript.needsConvB) : MetaM Plan := do
+    (labels : St → List Ty → List Ty → List String := mirrorLabelsB) (converts : St → List Ty → List String → Ty → Bool := needsConvB) : MetaM Plan := do
   let sigs := (st.fns.toList.filter (isRoot st roots)).flatMap fun f => f.sig.1 ++ [f.sig.2]
-  let tys := TypeScript.walkTysB st sigs
+  let tys := walkTysB st sigs
   let own := labels st tys sigs
-  let bases := (TypeScript.mirrorBaseConstsB st tys own (TypeScript.untwinnedSigTys st (isRoot st roots))).filter generic
+  let bases := (mirrorBaseConstsB st tys own (untwinnedSigTys st (isRoot st roots))).filter generic
   let mirrors := own ++ bases.map (·.toString)
   let names : List Name := mirrors.filterMap fun l =>
-    ((TypeScript.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
+    ((tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
   let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
   let some js := toJS cfg prog |
@@ -50,7 +52,7 @@ def plan (st : St) (roots : List Name) (lang : String) (cfg : Cfg) (generic : Na
     throwError "no {lang} for {bad.map (·.1)}; types {repr badT}"
   let wrapped := (st.fns.toList.filter fun f => isRoot st roots f && (f.sig.1 ++ [f.sig.2]).any (converts st tys mirrors)).map (·.name)
   -- a function whose lists the host has as arrays is given to it by its twin, and gen refuses one that has none
-  if let f :: _ := TypeScript.untwinned st wrapped then throwError "{f}: its lists have no form for the host, which is a bug in leanto"
+  if let f :: _ := untwinned st wrapped then throwError "{f}: its lists have no form for the host, which is a bug in leanto"
   if let c :: _ := names.filter fun c => !(st.twinTypes ++ st.coreTypes).contains c then throwError "{c}: it has no form for the host, which is a bug in leanto"
   return { tys, mirrors, bases, cfg, js
            mirrorNames := names ++ (st.twinTypes ++ st.coreTypes).eraseDups.filter (!names.contains ·)
@@ -61,9 +63,9 @@ def usedTypes (st : St) : MetaM (Array Name) := do
   let mut types := #[]
   for f in st.fns do
     let (ts, r) ← lambdaTelescope f.lean fun xs b => return (← xs.mapM inferType, ← inferType b)
-    for t in ts.push r do types ← TypeScript.userTypes t types
+    for t in ts.push r do types ← userTypes t types
   -- and those that only a body mentions
-  for t in st.types do types ← TypeScript.userTypes t.lean types
+  for t in st.types do types ← userTypes t.lean types
   return types.filter (!st.omitTypes.contains ·)
 
 end Leanto.Backend

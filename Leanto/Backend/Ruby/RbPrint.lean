@@ -253,7 +253,7 @@ def declType (st : St) (modName : String) (data : List (String × Data)) (deep :
   let some ti := st.types.find? (·.lean.isAppOf c) | return ([], [])
   let n := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
   -- inside the module of a type, a constructor hides a type of the same name
-  let hidden := if TypeScript.shapeOf ti == .union then ti.ctors.map (constant ·.1) else []
+  let hidden := if shapeOf ti == .union then ti.ctors.map (constant ·.1) else []
   let data := data.map fun (l, d) => (l, if hidden.contains d.base then { d with base := s!"::{modName}::{d.base}" } else d)
   -- a type with parameters is written once: a field is checked if every use of the type asks the same
   let all := st.types.toList.filter (·.lean.isAppOf c)
@@ -268,7 +268,7 @@ def declType (st : St) (modName : String) (data : List (String × Data)) (deep :
     if fs.isEmpty then return more
     return more ++ [s!"attr_reader {", ".intercalate (fs.map (":" ++ ·))}", ""] ++
       [s!"def initialize({ps})"] ++ inner (fs.zipIdx.map fun (f, i) => s!"@{f} = {checked k i s!"{n}#{f}" f}") ++ ["end"]
-  match TypeScript.shapeOf ti with
+  match shapeOf ti with
   | .enum =>
     let cs := ti.ctors.map (snake ·.1)
     distinct n cs
@@ -312,7 +312,7 @@ end
 /-- The Ruby of a translated program, and the public methods in it: each function that others can call, with the
 name that it has there. `look` sees each method's text, without the checks of what other code passes in. -/
 def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String := "rt") (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (Fn × String)) := do
-  let plan ← plan st roots "Ruby" (TypeScript.cfgOf st)
+  let plan ← plan st roots "Ruby" (cfgOf st)
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
@@ -321,7 +321,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let ds ← types.toList.mapM fun c => do
     let (d, ns) ← declType st modName made (deep c) c mirrorNamesB
     if d.isEmpty then return (d, ns)
-    return (comment (← TypeScript.docOf c) ++ d, ns)
+    return (comment (← docOf c) ++ d, ns)
   distinct "types" ("Rt" :: ds.flatMap (·.2))
   let isRoot := isRoot st roots
   let mut fns : List (String × String) := []
@@ -365,7 +365,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
           return ([whole n [] body, whole pubN ((ps.zip twTs).map fun (p, t) => check data true p p t) [s!"{twN}({", ".intercalate ps})"]], whole n [] body)
         else return ([whole n checks body], whole n [] body)
       | some shownAs => return ([whole n [] body, whole shownAs checks [if ps.isEmpty then n ++ "()" else call n ps]], whole n [] body)
-    let says ← TypeScript.fnDoc st roots f
+    let says ← fnDoc st roots f
     let doc := comment says
     let pubN := ((pubB.lookup f.name) <|> (shared.lookup f.name)).getD ""
     let docUnchecked := comment (says.map fun l => if l == "  " ++ Contract.checksLine then "  " ++ Contract.uncheckedLine pubN else l)

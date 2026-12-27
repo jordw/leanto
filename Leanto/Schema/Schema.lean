@@ -151,7 +151,7 @@ partial def closeTypes (acc : Array Name) : MetaM (Array Name) := do
         let mut a : Array Name := #[]
         for y in ys.toList.drop iv.numParams do
           let yt ← inferType y
-          unless (← isProp yt) do a ← TypeScript.userTypes yt a
+          unless (← isProp yt) do a ← userTypes yt a
         return a
     return perCtor.foldl (· ++ ·) #[]
   let all := (acc ++ found.foldl (· ++ ·) #[]).toList.eraseDups.toArray.filter (!builtin ·)
@@ -222,8 +222,8 @@ def dependenciesJson (mod : Name) (roots : List Name) : MetaM Json := do
       let mut acc : Array Name := #[]
       for x in xs do
         let t ← inferType x
-        unless (← isProp t) || t.isSort do acc ← TypeScript.userTypes t acc
-      return ← TypeScript.userTypes res acc
+        unless (← isProp t) || t.isSort do acc ← userTypes t acc
+      return ← userTypes res acc
     for t in tys do
       match Leanto.declModel env t with
       | some m => if m != own then tyModels := m :: tyModels
@@ -245,8 +245,8 @@ def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List Lea
     let mut acc : Array Name := #[]
     for x in xs do
       let t ← inferType x
-      unless (← isProp t) || t.isSort do acc ← TypeScript.userTypes t acc
-    acc ← TypeScript.userTypes res acc
+      unless (← isProp t) || t.isSort do acc ← userTypes t acc
+    acc ← userTypes res acc
     return acc
   let types := perRoot.foldl (fun acc a => (acc ++ a).toList.eraseDups.toArray) #[]
   let types ← closeTypes (types.filter (!builtin ·))

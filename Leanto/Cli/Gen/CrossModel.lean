@@ -33,8 +33,8 @@ def computeDeps (mod : Name) (roots : List Name) : MetaM (List DepInfo) := do
       let mut acc : Array Name := #[]
       for x in xs do
         let t ← inferType x
-        unless (← isProp t) || t.isSort do acc ← TypeScript.userTypes t acc
-      return ← TypeScript.userTypes res acc
+        unless (← isProp t) || t.isSort do acc ← userTypes t acc
+      return ← userTypes res acc
   let mut tys : List (Name × Name × Name) := []
   for r in roots do
     for ty in ← sigTypes r do

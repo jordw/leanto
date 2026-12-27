@@ -6,7 +6,7 @@ import Leanto.Backend.TypeScript.TextProof
 Text that JavaScript doesn't load, or takes for something else than it looks like, and code whose meaning the model leaves
 open. None of it is anything that gen writes.
 -/
-open Lean Meta Elab Command Leanto.Core Leanto.Frontend Leanto.Backend.TypeScript
+open Lean Meta Elab Command Leanto.Core Leanto.Frontend Leanto.Backend Leanto.Backend.TypeScript
 
 namespace Small.LooseTS
 def reads (body : String) : Bool := (read s!"function f(a: bigint, b: number): bigint \{ {body} }").isOk

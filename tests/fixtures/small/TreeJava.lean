@@ -28,7 +28,7 @@ elab "#tree_java " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv 
   let (st, _) ← HostTwin.translateWith (roots.head! ++ `javaTree) roots true
   let (text, pub) ← moduleText st roots "Sample" (package := "gen")
   let some w ← worldOf st roots "Sample" | throwError "no functions"
-  let cfg := Leanto.Backend.TypeScript.cfgOf st
+  let cfg := Leanto.Backend.cfgOf st
   let some js := Leanto.Verification.ToJS.toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Java"
   let found := lookAt "gen.Sample" text cfg st w js (pub.map fun (f, n, _) => (f, n))
   if found.not.isEmpty then return

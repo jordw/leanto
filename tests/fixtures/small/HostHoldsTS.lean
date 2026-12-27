@@ -6,7 +6,7 @@ As HostHolds.lean, for the assumption of the theorems about a whole TypeScript f
 values. Any `p : Nat → Bool` and `f : Nat → Nat`, as functions of bigints, meet it, and with them the theorem that gen proves of
 `ifOrder` in its file gives a run of that file, and the result that Lean gives.
 -/
-open Lean Meta Elab Command Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Backend.TypeScript
+open Lean Meta Elab Command Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Backend Leanto.Backend.TypeScript
 open Small.Fixtures.CallbacksOrder (ifOrder)
 
 namespace Small.HostHoldsTS

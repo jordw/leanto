@@ -18,7 +18,7 @@ open Lean Meta Elab Command Leanto.Frontend Leanto.Core Leanto.Verification Lean
 elab "#mutants_java " ids:ident+ : command => liftTermElabM do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let (st, _) ← HostTwin.translateWith (roots.head! ++ `javaMutants) roots true
-  let cfg := Leanto.Backend.TypeScript.cfgOf st
+  let cfg := Leanto.Backend.cfgOf st
   let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Java"
   let (text, pub) ← moduleText st roots "M"
   let some w ← worldOf st roots "M" | throwError "no functions"

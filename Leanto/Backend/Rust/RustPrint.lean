@@ -905,7 +905,7 @@ partial def nodeOf (st : St) (mirrors : List Name) (host : Bool) (c : Name) (t :
     if decl && !n.decl then modify fun d => { d with nodes := d.nodes.map fun m => if m.key == key then { m with decl := true } else m }
     return .data key
   let path := (key.splitOn "<").headD key
-  let struct := TypeScript.shapeOf ti matches .struct
+  let struct := shapeOf ti matches .struct
   let n : Free.Node := { key, path, generics := (key.drop path.length).toString, struct, ctors := [], decl, here := !st.omitTypes.contains c }
   modify fun d => { nodes := d.nodes ++ [n], lean := d.lean ++ [(key, c)] }
   let params := t.getAppArgs.extract 0 iv.numParams
@@ -962,7 +962,7 @@ def declType (st : St) (c : Name) (mirrors : List Name := []) : MetaM (List Stri
       return (variantName k, (fs.zip ts).map fun (f, t) => s!"{f}: {t}")
   distinct n (ctors.map (·.1))
   let derive (copy : Bool) := s!"#[derive(Clone, {if copy then "Copy, " else ""}Debug, PartialEq, Eq)]"
-  match TypeScript.shapeOf ti with
+  match shapeOf ti with
   | .enum => return [derive true, s!"pub enum {n} \{"] ++ ctors.map (fun (k, _) => s!"    {k},") ++ ["}"]
   | .struct => return [derive false, s!"pub struct {n}{ps} \{"] ++ ((ctors.map (·.2)).headD []).map (fun f => s!"    pub {f},") ++ ["}"]
   | _ => return [derive false, s!"pub enum {n}{ps} \{"] ++ ctors.flatMap (fun (k, fs) => if fs.isEmpty then [s!"    {k},"] else inner (lines ((fun h as => Read.list (h ++ " ") "{" "}" as " ") k fs ++ ","))) ++ ["}"]
@@ -1019,7 +1019,7 @@ def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ =
   let ds ← types.toList.mapM fun c => do
     let d ← declType st c mirrorNamesB
     if d.isEmpty then return d
-    return comment (← TypeScript.docOf c) ++ d
+    return comment (← docOf c) ++ d
   let isRoot := isRoot st roots
   let mut fns : List (String × String) := []
   for f in st.fns.toList.filter isRoot ++ st.fns.toList.filter (!isRoot ·) do
@@ -1077,7 +1077,7 @@ def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ =
     match go.run {} with
     | .ok (t, _) =>
       look { types := env.go.types, sigs := cfg.S, fns, field := safe, variant := variantName, used := env.pubs } f.name fn ("\n".intercalate t)
-      out := out ++ [comment (← TypeScript.fnDoc st roots f) ++ t]
+      out := out ++ [comment (← fnDoc st roots f) ++ t]
       if wrappedB.contains f.name then
         let pubN := (pubB.lookup f.name).getD ((fns.lookup f.name).get!)
         -- the wrapper calls the host twin: a vector argument moves into an array (a slice is copied), each
@@ -1127,7 +1127,7 @@ elab "#small_rust " file:str ids:ident+ : command => liftTermElabM <| (withTheRe
   let path : System.FilePath := file.getString
   let (text, _) ← moduleText st roots
   proveAll base st false
-  let thms ← TypeScript.proveLang ``rustLang ``rustOK `rust (cfgOf st) base st all
+  let thms ← proveLang ``rustLang ``rustOK `rust (cfgOf st) base st all
   if let some d := path.parent then IO.FS.createDirAll d
   IO.FS.writeFile path text
   logInfo m!"proved from Lean to Rust, {st.fns.size} functions: {thms}"

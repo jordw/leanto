@@ -128,7 +128,7 @@ structure Target where
   lang : Name
   ok : Name
   suffix : Name
-  cfg : St → ToJS.Cfg := TypeScript.cfgOf
+  cfg : St → ToJS.Cfg := cfgOf
   /-- Languages with one `cfg` share its declarations, and the kernel's check that the program translates. -/
   cfgKey : Name := `js
   /-- The files for the module with these parts of its name, the runtime's among them, and each
