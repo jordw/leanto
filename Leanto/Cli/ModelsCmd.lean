@@ -836,8 +836,8 @@ unsafe def runNew (name : String) : IO UInt32 := do
 unsafe def main : List String → IO UInt32
   | ["models"] => runList
   | "models" :: "check" :: rest => runCheckUpdate false rest
-  | "models" :: "update" :: "--without-proofs" :: rest => runCheckUpdate true rest (proofs := false)
-  | "models" :: "update" :: rest => runCheckUpdate true rest
+  | "models" :: "update" :: rest =>
+    runCheckUpdate true (rest.filter (· != "--without-proofs")) (proofs := !rest.contains "--without-proofs")
   | "models" :: "--help" :: _ | "model" :: "--help" :: _ => do IO.println usage; return 0
   | ["model", "new", name] => runNew name
   | _ => do IO.eprintln usage; return 2
