@@ -1,4 +1,5 @@
 import Leanto.Backend.TypeScript.TSPrint
+import Leanto.Backend.Module
 import Leanto.Backend.Go.GoPrint
 import Leanto.Backend.Ruby.RbPrint
 import Leanto.Backend.Python.PyPrint
@@ -236,7 +237,7 @@ def dependenciesJson (mod : Name) (roots : List Name) : MetaM Json := do
 /-- The schema of `mod`: `roots` (its exported functions) in declaration order, the user
 types their signatures mention in declaration order, and `pubs` (per generated language,
 by Lean name) the public names the printers computed. -/
-def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List (String × String × List String)))
+def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List Leanto.Backend.PublicFn))
     (guarantees : List Guarantee := []) : MetaM Json := do
   let codes := pubs.map (·.1)
   let roots ← byDecl roots
@@ -257,7 +258,7 @@ def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List (St
       let mut di : Nat := 0
       -- Rust's passing convention for this function's parameters, as its printer decided it;
       -- the other languages pass by value (see docs/guide.md)
-      let rsPs : List String := ((pubs.lookup "rs").bind (·.lookup r.toString)).map (·.2) |>.getD []
+      let rsPs : List String := ((pubs.lookup "rs").bind (·.find? (·.fn == r.toString))).map (·.passes) |>.getD []
       for x in xs do
         let t ← inferType x
         unless (← isProp t) || t.isSort do
@@ -272,8 +273,8 @@ def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List (St
           di := di + 1
         i := i + 1
       let names ← pubs.mapM fun (code, ps) => do
-        let some (p, _) := ps.lookup r.toString | throwError "{r}: no public {code} name (the printer did not export it?)"
-        return (code, Json.str p)
+        let some p := ps.find? (·.fn == r.toString) | throwError "{r}: no public {code} name (the printer did not export it?)"
+        return (code, Json.str p.name)
       let guar (tested : Bool) : Json :=
         Json.arr ((guarantees.filter fun g => g.fn == r.toString && g.testedOnly == tested).map fun g =>
           Json.mkObj [("name", g.spec), ("doc", g.doc), ("status", g.status)]).toArray
@@ -289,7 +290,7 @@ def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List (St
     ("types", Json.arr tys.toArray)]
 
 /-- The schema as pretty JSON text. -/
-def schemaText (mod : Name) (roots : List Name) (pubs : List (String × List (String × String × List String)))
+def schemaText (mod : Name) (roots : List Name) (pubs : List (String × List Leanto.Backend.PublicFn))
     (guarantees : List Guarantee := []) : MetaM String := do
   return (← schemaJson mod roots pubs guarantees).pretty ++ "\n"
 

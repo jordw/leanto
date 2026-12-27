@@ -8,8 +8,6 @@ open Lean System
 
 /-- A step of gen: what it gives, or the exit code, once it has said why. -/
 abbrev Step := ExceptT UInt32 IO
-/-- Files, by their paths in a directory. -/
-abbrev Files := List (String × String)
 
 /-- Error text for users: no internal names (`Nat.brecOn✝`, `casesOn`,
 matcher internals) -- say the construct in the user's terms instead. -/
@@ -67,7 +65,7 @@ if the file in `--out` is what this run generates for each. -/
 def checkDepCode (targets : List (Target × FilePath)) (mod : Name) (builds : List DepBuild) : Step Unit := do
   for b in builds do
     for ((t, out), r) in targets.zip b.results do
-      let some (path, text) := r.2.1.head? | continue
+      let some (path, text) := r.files.head? | continue
       let f := out / path
       let disk ← readOr (IO.FS.readFile f) ""
       if SameCode.key t.code disk != SameCode.key t.code text then
@@ -81,7 +79,7 @@ the module's own files, by target. -/
 def checkDepFiles (targets : List (Target × FilePath)) (mod : Name) (builds : List DepBuild) (results : List Files) : Step Unit := do
   for b in builds do
     for (((t, out), r), mine) in (targets.zip b.results).zip results do
-      for (path, text) in r.2.1.drop 1 do
+      for (path, text) in r.files.drop 1 do
         if mine.any (·.1 == path) then continue
         let disk ← readOr (IO.FS.readFile (out / path)) "(missing)"
         if SameCode.key t.code disk != SameCode.key t.code text then

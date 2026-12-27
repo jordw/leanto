@@ -89,12 +89,12 @@ the languages' texts can. -/
 def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : String → List (Name × List String) := fun _ => [])
     (twinOf : List (Name × Name) := []) (twinTypes : List (Name × Name) := [])
     (noTwin : List (Name × String) := [])
-    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String × List Name × TypeParams.Ways))) := none) (prove := true) (core := prove) (stage : Option (IO.Ref (Option (Target × Bool))) := none) (kept : Option (IO.Ref Kept) := none) :
-    MetaM (List (Nat × List (String × String) × List (String × String × List String))) := do
+    (names : Option (IO.Ref (List (String × FileNames))) := none) (prove := true) (core := prove) (stage : Option (IO.Ref (Option (Target × Bool))) := none) (kept : Option (IO.Ref Kept) := none) :
+    MetaM (List Output) := do
   let pubRoots := roots
   let roots := roots ++ twinOf.map (·.2)
   let mut cores : List (Bool × St × Name) := []
-  let mut out := []
+  let mut out : List Output := []
   for t in ts do
     if let some r := stage then r.set (some (t, false))
     let (st, base) ← match cores.find? (·.1 == t.forms) with
@@ -160,9 +160,9 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     let contract := notes t.code
     let said := deep.map (fun (r, ls) => (r, ls ++ (match contract.lookup r with | some c => "" :: c | none => []))) ++
       contract.filter fun (r, _) => (deep.lookup r).isNone
-    let st := { st with notes := said, coreTypes := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2.1)).getD []).eraseDups.filter st.omitTypes.contains }
+    let st := { st with notes := said, coreTypes := ((closure o.cross).flatMap fun b => (b.namesIn t.code).twoForms).eraseDups.filter st.omitTypes.contains }
     -- (Go and Rust hold an option of an option as they do any other)
-    let theirs := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2.2)).getD []).eraseDups
+    let theirs := ((closure o.cross).flatMap fun b => (b.namesIn t.code).ways).eraseDups
     let ways ← if ["go", "rs"].contains t.code then pure [] else TypeParams.waysOf (st.types.toList.map (·.lean)) twinTypes theirs st.omitTypes
     TypeParams.use ways (st.types.toList.map (·.lean))
     let t2 ← IO.monoMsNow
@@ -187,25 +187,27 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     let (files, pub) ← if named.isEmpty then pure (files, pub) else t.files o m st pubRoots
     let files := if o.deps.isEmpty then files else transformFiles t o st mod i files
     -- the public names by the Lean function they are the code of (`st.plain`)
-    let pub := pub.filterMap fun (n, p, ps) => (st.plain.toList.find? (·.2 == n)).map fun (l, _) => (l.toString, p, ps)
+    let pub := pub.filterMap fun p => (st.plain.toList.find? (·.2 == p.fn)).map fun (l, _) => { p with fn := l.toString }
     let t3 ← IO.monoMsNow
     smallLog s!"printed {t.name} in {t3 - t2} ms"
     if let some r := names then
-      let (ns, used) ← t.names o m st pubRoots (pub.map (·.2.1))
+      let (ns, used) ← t.names o m st pubRoots (pub.map (·.name))
       let ns := ns.filter fun (f, _) => !st.omitFns.contains f
-      r.modify ((t.code, ns.filterMap fun (f, n) => (st.plain.toList.find? (·.2 == f)).map fun (l, _) => (l, n),
-        ns.filterMap (fun (f, n) => (st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)), used, TypeScript.coreTypes st pubRoots, ways) :: ·)
+      r.modify ((t.code, {
+        fns := ns.filterMap fun (f, n) => (st.plain.toList.find? (·.2 == f)).map fun (l, _) => (l, n)
+        calls := ns.filterMap fun (f, n) => (st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)
+        used, twoForms := TypeScript.coreTypes st pubRoots, ways }) :: ·)
     if !prove then
-      out := out ++ [(st.fns.size, files, pub)]
+      out := out ++ [{ size := st.fns.size, files, pub }]
       continue
     progress s!"proving to {t.name}..."
     -- (before the theorems about the tree: they use that the whole program translates, which this check works out as well)
     let t4 ← IO.monoMsNow
     let some (_, text) := files.head? | throwError "no file"
-    let public_ := pub.filterMap fun (l, n, _) => (st.plain.toList.find? (·.1.toString == l)).map fun (_, f) => (f, n)
+    let public_ := pub.filterMap fun p => (st.plain.toList.find? (·.1.toString == p.fn)).map fun (_, f) => (f, p.name)
     let (thms, not) ← t.prove { text, m, o, cfg := t.cfg st, base, key := t.cfgKey, st, roots, pubRoots, pub := public_, deps := t.deps o i m o.cross }
     smallLog s!"proved {thms.length} of {roots.length} functions to the file's text in {(← IO.monoMsNow) - t4} ms; not covered: {", ".intercalate not}"
-    let not := not ++ (pubRoots.filter fun r => !(pub.any (·.1 == r.toString))).map (s!"{·}, which isn't exported")
+    let not := not ++ (pubRoots.filter fun r => !(pub.any (·.fn == r.toString))).map (s!"{·}, which isn't exported")
     -- a function that isn't as the proofs say is no code to hand out
     unless not.isEmpty && (t.leavesOutTwins || thms.length == roots.length) do
       let why := (oddNames env st).getD "This is a limit or a bug of leanto's, not a mistake in your Lean: a smaller function, or another name for one that is also a variable's or a field's, can get past it. Please report it, with the function"
@@ -215,7 +217,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     smallLog s!"proved to {t.name} in {(← IO.monoMsNow) - t3} ms"
     progress s!"proved to {t.name} in {secs ((← IO.monoMsNow) - t3)}" 
     unless thms.length == roots.length do throwError "{roots.length} functions but {thms.length} theorems"
-    out := out ++ [(st.fns.size, files, pub)]
+    out := out ++ [{ size := st.fns.size, files, pub }]
   if let some k := kept then let env ← getEnv; k.modify ({ · with env := some env })
   return out
 
@@ -450,7 +452,7 @@ def prove (j : Job) (cache : Option System.FilePath) (cached : Option Cached)
 /-- `--emit-schema`: its path and its text, from the public names that the printers recorded and the module's own signatures. -/
 def schemaOf (j : Job) (c : Cached) : Step (Option (String × String)) := do
   let some f := j.o.emitSchema | return none
-  let pubs := (j.targets.map (·.1.code)).zip (c.results.map (·.2.2))
+  let pubs := (j.targets.map (·.1.code)).zip (c.results.map (·.pub))
   -- the schema has no type for a callback
   let callbacks ← callbackRoots j.env j.roots
   unless callbacks.isEmpty do
@@ -505,7 +507,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   let (notes, guarantees) ← ExceptT.mk (contracts j.env mod j.roots o.contract loaded)
   let kept ← IO.mkRef {}
   let c ← prove j cache cached notes guarantees kept
-  let files := c.results.map (·.2.1)
+  let files := c.results.map (·.files)
   checkDepFiles targets mod (closure j.o.cross) files
   let schema ← schemaOf j c
   let mut dirs := #[]
@@ -517,8 +519,8 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   else
     dirs ← byDirectory targets j.o mod files
     let kernel := if ← unchecked then "; NOT checked by Lean's kernel (LEANTO_KERNEL=skip)" else ""
-    proved := (targets.zip c.results).map fun ((t, _), (n, _)) =>
-      s!"leanto: {mod}: {c.roots} of {c.roots} functions proved from Lean to {t.name} ({n} with what they call){kernel}"
+    proved := (targets.zip c.results).map fun ((t, _), r) =>
+      s!"leanto: {mod}: {c.roots} of {c.roots} functions proved from Lean to {t.name} ({r.size} with what they call){kernel}"
   if let some (f, _) := schema then checkSchemaPath mod f dirs
   if o.verify then
     compareFiles mod dirs schema

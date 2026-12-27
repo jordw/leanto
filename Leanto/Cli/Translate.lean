@@ -38,11 +38,18 @@ structure Item where
   /-- The model's folder, with its schema.json. -/
   dir : Option FilePath := none
 
-/-- What gen would write for a module, and each public function's Lean name and name in the language, by language. -/
+/-- What gen would write for a module, in one language. -/
+structure ForTarget where
+  target : Target
+  /-- Into which folder. -/
+  out : FilePath
+  output : Output
+
+/-- What gen would write for a module, by language. -/
 structure Translated where
   item : Item
   job : Job
-  files : List (Target × FilePath × Files × List (String × String))
+  files : List ForTarget
 
 /-- Translates and prints. With `core` it also makes the proof of the translation, which the kernel doesn't check: some of what gen can't
 translate shows only there (a function that calls itself from inside of a `for`). What can't be is said as gen says it. -/
@@ -61,7 +68,7 @@ unsafe def translate (env : Environment) (it : Item) (core := false) : Gen.Step 
   let ts := it.targets.map (·.1)
   let stage ← IO.mkRef none
   match ← Leanto.Frontend.run1 env' (build ts o mod roots (twinOf := twinOf) (twinTypes := twinTypes) (noTwin := noTwin) (prove := false) (core := core) (stage := some stage)) with
-  | .ok rs => return { item := it, job := j, files := (it.targets.zip rs).map fun ((t, out), (_, fs, pub)) => (t, out, fs, pub.map fun (l, n, _) => (l, n)) }
+  | .ok rs => return { item := it, job := j, files := (it.targets.zip rs).map fun ((target, out), output) => { target, out, output } }
   | .error e =>
     if let some (t, inT) ← stage.get then blame j t inT e (prove := false) fun rs => do
       let o := { o with cross := o.cross.map (·.only ((ts.findIdx? (·.code == t.code)).getD 0)) }
@@ -140,7 +147,7 @@ unsafe def lint (args : List String) : IO UInt32 := do
     | .error _ => bad := bad + 1
     | .ok t =>
       IO.println s!"{it.name}: {t.job.roots.length} function(s) translate ({", ".intercalate (it.targets.map (·.1.code))})"
-      let deep := ((t.files.head?.map (·.2.2.1)).getD []).flatMap fun (_, text) => Leanto.Frontend.Deep.said text
+      let deep := ((t.files.head?.map (·.output.files)).getD []).flatMap fun (_, text) => Leanto.Frontend.Deep.said text
       for s in deep.eraseDups do IO.println s!"  note: {s} (limit what a user can pass, or make it a loop)"
   if bad > 0 then
     IO.eprintln s!"leanto lint: {bad} of {its.length} can't be translated (above); nothing was proved or written"; return 1
@@ -217,11 +224,12 @@ unsafe def apiLang (args : List String) : IO UInt32 := do
   let mut stale := false
   for it in its, k in [0:its.length] do
     let .ok tr ← (translate env it).run | bad := true; continue
-    let (t, outDir, files, pub) :: _ := tr.files | continue
+    let { target := t, out := outDir, output } :: _ := tr.files | continue
+    let files := output.files
     let some (file, code) := files.head? | continue
     let lang := t.code
     let text := if lang == "rb" then ((files.find? (·.1.endsWith ".rbs")).map (·.2)).getD "" else code
-    let fns := pub.map (·.2)
+    let fns := output.pub.map (·.name)
     let (types, sigs) := Sheet.sheet lang (Sheet.depthOf lang text fns) text fns
     if let some n := fns.find? fun n => !sigs.any (·.1 == n) then
       IO.eprintln s!"leanto api: {it.name}: {n} is in {file}, but its signature can't be read there, which is a bug in leanto: read the file itself"
@@ -252,11 +260,11 @@ unsafe def apiLang (args : List String) : IO UInt32 := do
     let callbacks ← callbackRoots tr.job.env tr.job.roots
     for (n, ls) in sigs do
       for l in ls do IO.println l
-      for (lean, m) in pub do
-        if m == n then
-          for g in guaranteesOf schema lean do IO.println s!"{c}   {g}"
+      for f in output.pub do
+        if f.name == n then
+          for g in guaranteesOf schema f.fn do IO.println s!"{c}   {g}"
           -- (or it would look like a function without specs)
-          if schema.isSome && callbacks.any (·.toString == lean) then
+          if schema.isSome && callbacks.any (·.toString == f.fn) then
             IO.println s!"{c}   (it takes a function, so schema.json leaves it and its specs out: they are in {it.name}/Spec.lean)"
     stale := stale || schema.isSome
   if stale then

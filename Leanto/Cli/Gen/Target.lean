@@ -1,5 +1,6 @@
 import Leanto.Cli.Main
 import Leanto.Backend.Text
+import Leanto.Backend.Module
 import Leanto.Backend.Idents
 import Leanto.Backend.TypeScript.TSPrint
 
@@ -17,18 +18,54 @@ structure DepInfo where
   types : List Name
   deriving Repr
 
-/-- What a dependency module's generation produced (per target, its files and
-public names), for checking its file on disk and naming its core layer. -/
+/-- Files, by their paths in a directory. -/
+abbrev Files := List (String × String)
+
+/-- What a module's generation gives for one language. -/
+structure Output where
+  /-- How many functions its program has: the exported ones, and what they call. -/
+  size : Nat
+  /-- The module's own file is the first. -/
+  files : Files
+  /-- The exported functions, by their Lean names. -/
+  pub : List PublicFn
+
+/-- The text of the module's own file. -/
+def Output.text (r : Output) : Option String := r.files.head?.map (·.2)
+
+-- (nested pairs: what the gen cache has always held)
+instance : ToJson Output := ⟨fun r => toJson (r.size, r.files, r.pub.map fun p => (p.fn, p.name, p.passes))⟩
+instance : FromJson Output := ⟨fun j => do
+  let (size, files, pub) ← (fromJson? j : Except String (Nat × Files × List (String × String × List String)))
+  return { size, files, pub := pub.map fun (fn, name, passes) => { fn, name, passes } }⟩
+
+/-- What the files that use a module must know of the names in its file, for one language. -/
+structure FileNames where
+  /-- What the file calls each Lean function. -/
+  fns : List (Name × String) := []
+  /-- What each function there calls, by the file's names. -/
+  calls : List (String × List String) := []
+  /-- What no variable is called. -/
+  used : List String := []
+  /-- The types that it has in two forms, for the host and for the core. -/
+  twoForms : List Name := []
+  /-- What its types' parameters stand for. -/
+  ways : TypeParams.Ways := []
+
+/-- What a dependency module's generation produced, for checking its file on disk and naming its core layer. -/
 structure DepBuild where
   module : Name
   /-- The model it is (for refusal messages). -/
   model : Name := .anonymous
-  results : List (Nat × List (String × String) × List (String × String × List String))
-  /-- By target: the names that its file has the Lean functions under, what each function there calls, what no variable is called, the types that it has in two forms,
-  and what its types' parameters stand for. -/
-  names : List (String × List (Name × String) × List (String × List String) × List String × List Name × TypeParams.Ways) := []
+  /-- One for each target, in their order. -/
+  results : List Output
+  /-- By the target's code. -/
+  names : List (String × FileNames) := []
   /-- Its own dependencies' builds: gen compares the whole closure with disk. -/
   subs : List DepBuild := []
+
+/-- The names in its file for the language `code`. -/
+def DepBuild.namesIn (b : DepBuild) (code : String) : FileNames := (b.names.lookup code).getD {}
 
 /-- With the files of the target at place `i` alone. -/
 partial def DepBuild.only (i : Nat) (b : DepBuild) : DepBuild := { b with results := (b.results.drop i).take 1, subs := b.subs.map (·.only i) }
@@ -95,7 +132,7 @@ structure Target where
   cfgKey : Name := `js
   /-- The files for the module with these parts of its name, the runtime's among them, and each
   exported function's public name by its core name (what the printer computed for `--emit-schema`). -/
-  files : Opts → List String → St → List Name → MetaM (List (String × String) × List (String × String × List String))
+  files : Opts → List String → St → List Name → MetaM (Files × List PublicFn)
   /-- Proves the file's text: the functions with a theorem, and what of the file is not as the proofs say. -/
   prove : Printed → MetaM (List Name × List String)
   /-- The file may be without a host twin that the host has no need of, which has no theorem then. -/
@@ -126,7 +163,7 @@ structure Target where
   /-- What a type that has two forms, for the host and for the core, is called in the core's, by its name for the host. -/
   coreType : String → String := (· ++ "Core")
   /-- The files that several modules in one directory share, for all of them. -/
-  shared : Opts → Name → System.FilePath → List (String × String) → IO (Except String (List (String × String))) := fun _ _ _ files => return .ok files
+  shared : Opts → Name → System.FilePath → Files → IO (Except String Files) := fun _ _ _ files => return .ok files
   /-- The language's own options: what the first argument, and those that belong to it, set, and the arguments after them. -/
   option : List String → Opts → Option (Opts × List String) := fun _ _ => none
   usage : String := ""
@@ -156,9 +193,9 @@ def has (text s : String) : Bool := (text.splitOn s).length > 1
 /-- The files that the module `m`'s calls, for the proof about its text: `i` is the language's place in the builds. -/
 partial def Target.deps (t : Target) (o : Opts) (i : Nat) (m : List String) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
   let dm := b.module.components.map toString
-  let (_, text) ← (← b.results[i]?).2.1.head?
-  let (ns, cs, used, _) := (b.names.lookup t.code).getD ([], [], [], [], [])
-  return .mk (t.refer o m dm) text ns cs used (t.deps o i dm b.subs)
+  let text ← (← b.results[i]?).text
+  let names := b.namesIn t.code
+  return .mk (t.refer o m dm) text names.fns names.calls names.used (t.deps o i dm b.subs)
 
 /-- The functions' names in the file that a printer's `world` is of, and what else no variable is called. -/
 def namesOf (world : Option Check.World) (used : Check.World → List String) : List (String × String) × List String :=

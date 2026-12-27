@@ -27,9 +27,9 @@ elab "#imports" : command => do
       pure false
     if ok then throwError "accepted: {what}"
   let edit (was new : String) : CommandElabM DepBuild := do
-    let [(n, (at_, text) :: files, pub)] := b.results | throwError "expected one file"
+    let [{ size, files := (at_, text) :: files, pub }] := b.results | throwError "expected one file"
     unless (text.splitOn was).length == 2 do throwError "not once in B's file: {was}\n{text}"
-    return { b with results := [(n, (at_, text.replace was new) :: files, pub)] }
+    return { b with results := [{ size, files := (at_, text.replace was new) :: files, pub }] }
   refused "B's total starts from 1" (← edit "total_foldl(0n, d.votes)" "total_foldl(1n, d.votes)")
   refused "what B's total calls doesn't add" (← edit "init = init + a.head" "init = init * a.head")
   refused "B doesn't export its total" (← edit "export function totalCore(" "function totalCore(")

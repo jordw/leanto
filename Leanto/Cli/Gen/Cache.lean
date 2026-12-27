@@ -29,7 +29,7 @@ line counts. -/
 structure Cached where
   /-- Per target: the translated functions, the files, and each exported function's public
   name by its Lean name (what `--emit-schema` reads, on a cache hit too). -/
-  results : List (Nat × List (String × String) × List (String × String × List String))
+  results : List Output
   roots : Nat
   /-- The `--proofs` guarantees `--emit-schema` reports (cached with the proof). -/
   guarantees : List Leanto.Schema.Guarantee := []

@@ -944,12 +944,26 @@ structure TyInfo where
   ctors : List (String × List (String × Ty))
   deriving Inhabited
 
+/-- A Lean function at some of its arguments: those that are known (a function, a type), which are no arguments of the code. -/
+structure Copy where
+  f : Name
+  /-- By the place among `f`'s arguments: what is known, or `none` for an argument of the code. -/
+  static : Array (Option Expr)
+  /-- The translated function. -/
+  name : String
+
+/-- A copy that is being translated. -/
+structure Pending extends Copy where
+  /-- The variables around it that the known arguments mention. -/
+  captures : Array Expr
+  dyn : Array Expr
+
 structure St where
   /-- the target has `c ? a : b` (`Leanto.Verification.ToJS.Cfg.forms`) -/
   forms : Bool := true
   fns : Array Fn := #[]
-  /-- being translated: Lean function, static arguments, name, captures, dynamic arguments -/
-  stack : List (Name × Array (Option Expr) × String × Array Expr × Array Expr) := []
+  /-- being translated, the innermost first -/
+  stack : List Pending := []
   recs : NameSet := {}
   /-- the function names taken, and the variable names taken in the function being translated -/
   taken : NameSet := {}
@@ -960,8 +974,8 @@ structure St where
   roots : List Name := []
   /-- the translated function of a Lean function without static arguments -/
   plain : NameMap String := {}
-  /-- the translated functions without captures: Lean function, static arguments, name -/
-  shared : List (Name × Array (Option Expr) × String) := []
+  /-- the translated functions without captures -/
+  shared : List Copy := []
   types : Array TyInfo := #[]
   /-- for the doc comments: what to say of a Lean function beside what its source does -/
   notes : List (Name × List String) := []
@@ -1779,7 +1793,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
   -- across models, only public operations: a caller in one model reaching a
   -- non-public declaration of another is refused, by name and place. Within
   -- a model, and into shared helpers, anything goes.
-  let caller := (← get).stack.head?.map (·.1)
+  let caller := (← get).stack.head?.map (·.f)
   match caller, Leanto.declModel (← getEnv) f with
   | some c, some cm =>
     match Leanto.declModel (← getEnv) c with
@@ -1788,11 +1802,11 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
         throwError "{c} calls {f}, which is not part of {cm}'s public API ({Leanto.modelWhy c cm})"
     | none => pure ()
   | _, _ => pure ()
-  for (f', st', g, _, _) in (← get).stack do
-    if f == f' then
-      if ← sameStatic st st' then
-        modify fun s => { s with recs := s.recs.insert g.toName }
-        return g
+  for p in (← get).stack do
+    if f == p.f then
+      if ← sameStatic st p.static then
+        modify fun s => { s with recs := s.recs.insert p.name.toName }
+        return p.name
   -- Recursion that changes a function argument would specialise `f` afresh at
   -- every call (`shift (fun x => f x + 1) n`, then again on that lambda, …):
   -- no finite set of copies, so refuse here instead of translating forever.
@@ -1806,14 +1820,14 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
   -- smaller than each before it can't go on without end: a loop in a loop is
   -- written inside of the function that the outer loop has. And one that grows once can come back to where it was (lists in lists
   -- of a type: `map`, in it a `map` of a `map`, and in that the first one), so it takes a few copies in a row to say so.
-  let ancestors := (← get).stack.filter (·.1 == f)
+  let ancestors := (← get).stack.filter (·.f == f)
   unless ancestors.isEmpty do
     for i in [0:st.size] do
       match st[i]? with
       | some (some x) =>
         if ← funTy x then
-          let ys ← ancestors.filterMapM fun (_, st', _, _, _) => pure ((st'[i]?).bind fun o => o)
-          let params := ancestors.flatMap fun (_, _, _, caps, dyn) => caps.toList ++ dyn.toList
+          let ys ← ancestors.filterMapM fun p => pure ((p.static[i]?).bind fun o => o)
+          let params := ancestors.flatMap fun p => p.captures.toList ++ p.dyn.toList
           let xN := norm x
           if ys.length ≥ 4 && !(ys.all fun y => xN.sizeWithoutSharing < (norm y).sizeWithoutSharing) && (← ys.allM fun y => do return !(← isDefEq x y)) &&
               (params.any (containsSub · xN) || ys.any fun y => xN != norm y && containsSub (norm y) xN) then
@@ -1851,14 +1865,14 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
   let isPlain := caps.isEmpty && st.all Option.isNone
   let closed := caps.isEmpty && st.all fun a => a.all fun a => !a.hasFVar && !a.hasMVar
   if closed then
-    for (f', st', g) in (← get).shared do
+    for c in (← get).shared do
       -- no definitions unfolded: that two long functions differ can take forever to find out, and a miss costs one more helper
-      if f == f' then if ← withReducibleAndInstances (sameStatic st st') then return g
+      if f == c.f then if ← withReducibleAndInstances (sameStatic st c.static) then return c.name
   -- a library function without a function argument is shared, so it isn't named after its first user
   let noFun ← st.allM fun a => do match a with
     | some a => return !(← whnf (← inferType a)).isForall
     | none => return true
-  let outer := (← get).stack.map (·.2.2.1)
+  let outer := (← get).stack.map (·.name)
   -- Library copies keep the names they have always had (README shows
   -- `subtotal_foldl` verbatim); only a user's own helper is named for the
   -- known function it was specialised to.
@@ -1870,7 +1884,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     | none => return none
   let g ← freshFn f (if closed && noFun then [] else outer) ("_".intercalate funHints)
   smallLog s!"translating {g}"
-  if closed then modify fun s => { s with shared := (f, st, g) :: s.shared }
+  if closed then modify fun s => { s with shared := { f, static := st, name := g } :: s.shared }
   if isPlain then modify fun s => { s with plain := s.plain.insert f g }
   let outerVars := (← get).vars
   modify fun s => { s with vars := {} }
@@ -1899,7 +1913,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     let capNames ← caps.mapM fun c => do fresh (← c.fvarId!.getUserName)
     let yNames ← dynNames.mapM fun n => fresh n
     let old := (← get).stack
-    modify fun s => { s with stack := (f, st, g, caps, ys) :: s.stack }
+    modify fun s => { s with stack := { f, static := st, name := g, captures := caps, dyn := ys } :: s.stack }
     match f with
     | .str of "small_onto" =>
       try checkRepeatedHost f (norm rhs) catch _ =>

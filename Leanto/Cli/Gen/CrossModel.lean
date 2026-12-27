@@ -78,19 +78,16 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
   for dep in o.deps do
     let pfx := t.qualifier o dep
     let depBuild := o.cross.find? (·.module == dep.module)
-    let depText : String := match depBuild.bind fun b => b.results[idx]? with
-      | some r => ((r.2.1.head?).map (·.2)).getD ""
-      | none => ""
-    let depPubs : List (String × String × List String) := match depBuild.bind fun b => b.results[idx]? with
-      | some r => r.2.2
-      | none => []
+    let built := depBuild.bind (·.results[idx]?)
+    let depText := (built.bind (·.text)).getD ""
+    let depPubs := (built.map (·.pub)).getD []
     for op in dep.ops do
       let plain := (st.plain.toList.find? (·.1 == op)).map (·.2)
-      let pub := (depPubs.lookup op.toString).map (·.1)
+      let pub := (depPubs.find? (·.fn == op.toString)).map (·.name)
       match plain, pub with
       | some pl, some pb =>
         -- (as its own gen named it; `f` and `fCore` can both be functions of the user's)
-        let core := (((depBuild.bind (·.names.lookup t.code)).map (·.1)).bind (·.lookup op)).getD (t.coreName pb depText)
+        let core := ((depBuild.bind fun b => (b.namesIn t.code).fns.lookup op)).getD (t.coreName pb depText)
         match (t.callNames pl).find? (fun cand => has mainText (cand ++ "(")) with
         | some cand => reps := reps ++ [(cand, pfx ++ core)]
         | none => pure ()

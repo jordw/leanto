@@ -37,7 +37,7 @@ def rb : Target where
     let p := path (m.map Ruby.snake)
     return ([(p ++ ".rb", text), ("rt.rb", LeantoFiles.Ruby.rt),
       ("sig/" ++ p ++ ".rbs", ← Ruby.moduleSig st roots mod pub), ("sig/rt.rbs", LeantoFiles.Ruby.sig)],
-      pub.map fun (f, n) => (f.name, n, List.replicate f.sig.1.length "value"))
+      pub.map fun (f, name) => { fn := f.name, name, passes := List.replicate f.sig.1.length "value" })
   prove f := Ruby.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (at_ := rbPath f.m)
   names _ _ st roots pub := return namesOf (← Ruby.worldOf st roots) (Ruby.usedIn · (pub.map ("", ·)))
   refer _ _ dm := rbPath dm

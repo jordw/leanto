@@ -8,6 +8,15 @@ form of their own for the host (see TSPrint's boundary section).
 namespace Leanto.Backend
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 
+/-- An exported function, as one language's file has it. -/
+structure PublicFn where
+  /-- In what a printer gives, its name in the core (`Fn.name`); in what `gen` keeps, the Lean function's. -/
+  fn : String
+  /-- What the host calls. -/
+  name : String
+  /-- How each argument is passed: `value`, or in Rust what its printer decided. -/
+  passes : List String
+
 structure Plan where
   /-- the types in the exported functions' signatures, and those inside of them -/
   tys : List Ty
