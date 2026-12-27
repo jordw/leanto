@@ -93,11 +93,8 @@ theorem inits_ok (hE : Env0 W (· ∈ taken M.fns M.classes) M) {σ : Dyn.Env} (
     exact ⟨by simp only [List.map_cons, i1, same_names a], evl_cons this (not_dots this) i2⟩
 omit [JHost] in
 theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.classes) M := by
-  have hn := h.names
   have hc := h.classes
   simp only [classesOk, Bool.and_eq_true, List.all_eq_true] at hc
-  have n1 := no_fn hn
-  have n2 := no_cls hn
   have ok : ∀ {t d f fs}, W.data t = some d → (f, fs) ∈ classesOf W d → ∃ c, M.cls f = some c ∧ c.params = fs.map (W.field ·.1) ∧ initsOk W c.inits fs = true ∧ c.checks = [] ∧
       (∀ n ∈ fs.map (W.field ·.1), n ∉ builtins) ∧ (d.shape = .union → c.kinds = [d.base] ∧ f ≠ d.base) ∧ (d.shape = .struct → fs ≠ [] → c.copies = true) := fun {t d f fs} hd hm => by
     obtain ⟨l, hl⟩ := data_in hd
@@ -113,7 +110,7 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
         simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', Names.same_eq, beq_eq_false_iff_ne] at a5; exact a5
       · rw [ite_eq_left ⟨hs, by cases fs with | nil => exact absurd rfl hne | cons _ _ => rfl⟩] at a6; exact a6
   have E : Env0 W (· ∈ taken M.fns M.classes) M :=
-    ⟨h.types, fun f hf => ⟨List.mem_append_left _ hf, n1 f hf⟩, fun f hf => n2 f (List.mem_append_left _ hf), fun {t d k} hd hs hk => by
+    ⟨h.builtin, fun {t d k} hd hs hk => by
       obtain ⟨⟨k', fs⟩, hm, rfl⟩ := List.mem_map.1 hk
       obtain ⟨c, e, _, _, _, _, hu, _⟩ := ok hd (f := W.ctor d k') (fs := fs) (by simp only [classesOf, hs]; exact List.mem_map_of_mem (f := fun p : String × List (String × Ty) => (W.ctor d p.1, p.2)) hm)
       exact ⟨(hu hs).2, c, e, (hu hs).1⟩⟩
@@ -147,7 +144,7 @@ theorem whole_rb : Whole where
   cons := fun h => by simpa [isData, isDataF, Hold.cons, Model.cons] using h
   pair := fun h => h
 omit [JHost] in
-theorem bad_arg (h : Known' W M.fns M.classes) : BadOk W M (badArg W) (fun σ => Free σ) := fun hq hc hx hv => by
+theorem bad_arg (h : Known' W M.fns M.classes) : BadOk W M (badArg W) Free := fun hq hc hx hv => by
   unfold badArg at hq; split at hq
   · obtain ⟨p, hq⟩ := isChk_eq hq; exact st_run (chk_ok (env_ok h).toEnv0 hq hc hx hv)
   · cases hq

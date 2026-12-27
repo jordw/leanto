@@ -59,8 +59,6 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
   have hn := h.names
   have hc := h.classes
   simp only [classesOk, Bool.and_eq_true, List.all_eq_true] at hc
-  have n1 := no_fn hn
-  have n2 := no_cls hn
   have ok : ∀ {t f fs}, Class W t f fs → ∃ c, M.cls f = some c ∧ c.params = fs.map (W.field ·.1) ∧ c.inits = (fs.map (W.field ·.1)).map (fun f => (f, X.id f)) ∧ c.kinds = [] ∧
       c.checks.all (isCheck (badField W) (((fs.map (W.field ·.1)).map (X.mem (.id "self") ·)).zip (fs.map (·.2)))) = true := fun {t f fs} hcl => by
     obtain ⟨l, d, _, hd, hm⟩ := class_in hcl
@@ -78,7 +76,7 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
     have h2 : c.name = f := by simpa using List.find?_some hf
     rw [← h2]; simpa [Names.has_eq] using h1
   have E : Env0 W (· ∈ taken M.fns M.classes) M :=
-    ⟨h.types, fun f hf => ⟨List.mem_append_left _ hf, n1 f hf⟩, fun f hf => n2 f (List.mem_append_left _ hf), base, fun hcl => by obtain ⟨c, e, _⟩ := ok hcl; rw [e]; rfl, fun {t d k} hd hs hk c hc' => by
+    ⟨h.builtin, base, fun hcl => by obtain ⟨c, e, _⟩ := ok hcl; rw [e]; rfl, fun {t d k} hd hs hk c hc' => by
       obtain ⟨⟨k', fs⟩, hm, rfl⟩ := List.mem_map.1 hk
       obtain ⟨c', e, _, _, hk, _⟩ := ok (.union hd hs (lookup_of_mem (W.fine h.types hd).ctors hm))
       rw [e] at hc'; cases hc'; exact hk⟩
@@ -106,9 +104,9 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
         refine check_if ?_
         rcases hq with ((hq | hq) | hq) | hq
         · exact bad_no E (isBad_eq hq) fr hx h2
-        · exact bad_no E (isBad_eq hq) fr (fn_free E fr (by decide) (evl_cons hx (not_dots hx) evl_nil) rfl) h2
+        · exact bad_no E (isBad_eq hq) fr (E.call fr (by decide) (evl_cons hx (not_dots hx) evl_nil) rfl) h2
         · exact bad_no E (isBad_eq hq) fr hx h2
-        · exact bad_no E (isBad_eq hq) fr (fn_free E fr (by decide) (evl_cons hx (not_dots hx) evl_nil) rfl) h2
+        · exact bad_no E (isBad_eq hq) fr (E.call fr (by decide) (evl_cons hx (not_dots hx) evl_nil) rfl) h2
 
 /-! ## The theorem -/
 
@@ -117,7 +115,7 @@ theorem whole_py : Whole where
   cons := fun h => by simpa [isData, isDataL, Hold.cons] using h
   pair := fun h => h
 omit [JHost] in
-theorem bad_arg (h : Known' W M.fns M.classes) : BadOk W M (badArg W) (fun σ => Free σ) := fun hq hc hx hv => by
+theorem bad_arg (h : Known' W M.fns M.classes) : BadOk W M (badArg W) Free := fun hq hc hx hv => by
   unfold badArg at hq; split at hq <;> try cases hq
   exact check_if (bad_no (env_ok h).toEnv0 (isBad_eq hq) hc hx hv)
 /-- How Python holds values, where names are as `W` says. -/

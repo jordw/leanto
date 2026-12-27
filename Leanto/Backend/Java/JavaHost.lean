@@ -123,13 +123,13 @@ theorem arg_ok {R} (hE : Env0 W R M) {deep e t s} {σ : Dyn.Env} {w v} (h : badA
     · split at h
       · rename_i p b hp; rw [sameX_eq h]
         unfold prim at hp; split at hp <;> cases hp
-        · obtain ⟨_, _, _, rfl⟩ := same_u hv; exact st_run (fn_free hE hc (by decide) args rfl)
-        · obtain ⟨_, _, _, rfl⟩ := same_chr hv; exact st_run (fn_free hE hc (by decide) args rfl)
-        · obtain ⟨_, _, rfl⟩ := same_bool hE.types hv; exact st_run (fn_free hE hc (by decide) args rfl)
+        · obtain ⟨_, _, _, rfl⟩ := same_u hv; exact st_run (hE.call hc (by decide) args rfl)
+        · obtain ⟨_, _, _, rfl⟩ := same_chr hv; exact st_run (hE.call hc (by decide) args rfl)
+        · obtain ⟨_, _, rfl⟩ := same_bool hE.types hv; exact st_run (hE.call hc (by decide) args rfl)
       · cases h
     · split at h
       · rw [sameX_eq h]
-        obtain ⟨_, _, _, rfl, _⟩ := same_arr hv; exact st_run (fn_free hE hc (by decide) args rfl)
+        obtain ⟨_, _, _, rfl, _⟩ := same_arr hv; exact st_run (hE.call hc (by decide) args rfl)
       · cases h
   · cases h
 omit [JHost] in
@@ -148,11 +148,8 @@ theorem classes_again {cs} (h : classesOk W cs = true) (fs) : classesOk (W.names
   unfold classesOk classOk badField at h ⊢; rw [e']; exact h
 omit [JHost] in
 theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.classes) M := by
-  have hn := h.names
   have hc := h.classes
   simp only [classesOk, Bool.and_eq_true, List.all_eq_true] at hc
-  have n1 := no_fn hn
-  have n2 := no_cls hn
   have ok : ∀ {t d f fs}, W.data t = some d → (f, fs) ∈ classesOf W d → ∃ c, M.cls f = some c ∧ c.params = fs.map (W.field ·.1) ∧ c.inits = (fs.map (W.field ·.1)).map (fun f => (f, X.id f)) ∧
       c.checks.all (isCheck (badField W) (((fs.map (W.field ·.1)).map (X.mem (.id "self") ·)).zip (fs.map (·.2)))) = true ∧ (d.shape = .union → c.kinds = [d.base] ∧ f ≠ d.base) := fun {t d f fs} hd hm => by
     obtain ⟨l, hl⟩ := data_in hd
@@ -167,7 +164,7 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
       rw [ite_eq_left hu] at a4
       simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', Names.same_eq, beq_eq_false_iff_ne] at a4; exact a4
   have E : Env0 W (· ∈ taken M.fns M.classes) M :=
-    ⟨h.types, fun f hf => ⟨List.mem_append_left _ hf, n1 f hf⟩, fun f hf => n2 f (List.mem_append_left _ hf), fun {t d k} hd hs hk => by
+    ⟨h.builtin, fun {t d k} hd hs hk => by
       obtain ⟨⟨k', fs⟩, hm, rfl⟩ := List.mem_map.1 hk
       obtain ⟨c, e, _, _, _, hu⟩ := ok hd (f := W.ctor d k') (fs := fs) (by simp only [classesOf, hs]; exact List.mem_map_of_mem (f := fun p : String × List (String × Ty) => (W.ctor d p.1, p.2)) hm)
       exact ⟨(hu hs).2, c, e, (hu hs).1⟩⟩
@@ -205,7 +202,7 @@ theorem whole_java : Whole where
     · simpa [isData, isDataF, isDataL] using h
     · exact h
 omit [JHost] in
-theorem bad_arg (h : Known' W M.fns M.classes) : BadOk W M (badArg W true) (fun σ => Free σ) := fun hq hc hx hv => arg_ok (env_ok h).toEnv0 hq hc hx hv
+theorem bad_arg (h : Known' W M.fns M.classes) : BadOk W M (badArg W true) Free := fun hq hc hx hv => arg_ok (env_ok h).toEnv0 hq hc hx hv
 /-- How Java holds values, where names are as `W` says. -/
 abbrev holds (W : Dyn.W) : Holds Val := Dyn.Tree.holds W
 omit [JHost] in

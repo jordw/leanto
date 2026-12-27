@@ -64,10 +64,10 @@ theorem is_self {c : String} {fs} : isOf M (.data c fs) c = true := by simp [isO
 omit [JHost] in
 /-- A check of a class. -/
 theorem is_ok (hE : Env0 W R M) (hc : Free σ) {c p} (hx : Evals M σ x v) (h : isOf M v c = true) : Evals M σ (rt "is" [x, .cls c, .str p]) v :=
-  fn_free hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons ev_cls nofun (evl_cons ev_str nofun evl_nil))) (pass_ok h)
+  hE.call hc (by decide) (evl_cons hx (not_dots hx) (evl_cons ev_cls nofun (evl_cons ev_str nofun evl_nil))) (pass_ok h)
 omit [JHost] in
 theorem opt_ok (hE : Env0 W R M) (hc : Free σ) {c p} (hx : Evals M σ x v) (h : v = .nil ∨ isOf M v c = true) : Evals M σ (rt "optional" [x, .cls c, .str p]) v :=
-  fn_free hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons ev_cls nofun (evl_cons ev_str nofun evl_nil))) (pass_ok (by
+  hE.call hc (by decide) (evl_cons hx (not_dots hx) (evl_cons ev_cls nofun (evl_cons ev_str nofun evl_nil))) (pass_ok (by
     rcases h with rfl | h
     · rfl
     · rw [h, Bool.or_true]))
@@ -138,12 +138,12 @@ theorem chk_ok (hE : Env0 W R M) : ∀ {p n deep x t q σ w v}, chk W p n deep x
       · cases h; exact is_ok hE hc hx rfl
       · split at h
         · rename_i e; subst e; cases h
-          refine fn_free hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons ev_str nofun evl_nil)) (pass_ok ?_)
+          refine hE.call hc (by decide) (evl_cons hx (not_dots hx) (evl_cons ev_str nofun evl_nil)) (pass_ok ?_)
           exact List.all_eq_true.2 fun v hv => by
             obtain ⟨_, s⟩ := alls_mem sv v hv; obtain ⟨n, rfl, rfl⟩ := same_nat s; exact decide_eq_true (Int.natCast_nonneg n)
         · split at h
           · rename_i b hb; cases h
-            refine fn_free hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons ev_cls nofun (evl_cons ev_str nofun evl_nil))) (pass_ok ?_)
+            refine hE.call hc (by decide) (evl_cons hx (not_dots hx) (evl_cons ev_cls nofun (evl_cons ev_str nofun evl_nil))) (pass_ok ?_)
             unfold classOf? at hb; split at hb
             · rename_i d hd; split at hb <;> cases hb
               rename_i hk
@@ -154,7 +154,7 @@ theorem chk_ok (hE : Env0 W R M) : ∀ {p n deep x t q σ w v}, chk W p n deep x
           · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
             obtain ⟨q, hq, rfl⟩ := h
             refine ev_with hx (us := vs) rfl (maps_all (f := id) fun u hu => ?_) rfl
-            obtain ⟨_, s⟩ := alls_mem sv u hu; exact ih hq (free_v hc) (ev_var look_cons_eq (same_held s)) s
+            obtain ⟨_, s⟩ := alls_mem sv u hu; exact ih hq (hc.add (by decide)) (ev_var look_cons_eq (same_held s)) s
     · split at h
       · exact one_ok hE hc h hx hv
       · rename_i d hd
@@ -173,7 +173,7 @@ theorem chk_ok (hE : Env0 W R M) : ∀ {p n deep x t q σ w v}, chk W p n deep x
               · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
                 obtain ⟨q, hq, rfl⟩ := h
                 refine ev_with hx (us := vs) (items_of vs) (maps_all (f := id) fun u hu => ?_) rfl
-                obtain ⟨_, s⟩ := alls_mem sv u hu; exact ih hq (free_v hc) (ev_var look_cons_eq (same_held s)) s
+                obtain ⟨_, s⟩ := alls_mem sv u hu; exact ih hq (hc.add (by decide)) (ev_var look_cons_eq (same_held s)) s
               · cases h
                 refine opt_ok hE hc hx ?_
                 cases vs with
@@ -202,12 +202,12 @@ theorem chk_ok (hE : Env0 W R M) : ∀ {p n deep x t q σ w v}, chk W p n deep x
             ev_index (ev_var look_cons_eq rfl) int_ev ((p_index _ _).trans hz)
           refine ev_with hx (us := [_]) rfl (maps_all (f := id) fun u hu => ?_) rfl
           cases List.mem_singleton.1 hu
-          have e1 := ih h1 (free_v hc) (at_ [v1, v2] 0 _ rfl) s1
-          have e2 := ih h2 (free_v hc) (at_ [v1, v2] 1 _ rfl) s2
+          have e1 := ih h1 (hc.add (by decide)) (at_ [v1, v2] 0 _ rfl) s1
+          have e2 := ih h2 (hc.add (by decide)) (at_ [v1, v2] 1 _ rfl) s2
           exact ev_arr (evl_cons e1 (not_dots e1) (evl_cons e2 (not_dots e2) evl_nil))
         · rename_i _ _ hsh; cases h
           obtain ⟨s, hs, _, rfl⟩ := same_enum hE.types hv hd hsh
-          refine fn_free hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons (ev_arr (syms_ev _)) nofun (evl_cons ev_str nofun evl_nil))) ?_
+          refine hE.call hc (by decide) (evl_cons hx (not_dots hx) (evl_cons (ev_arr (syms_ev _)) nofun (evl_cons ev_str nofun evl_nil))) ?_
           show (syms? _).bind _ = _
           rw [syms_ok]
           obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hs
@@ -223,7 +223,7 @@ theorem chk_ok (hE : Env0 W R M) : ∀ {p n deep x t q σ w v}, chk W p n deep x
              · rename_i qs _ hqs; cases h
                have hin : ∀ q ∈ (if deep then insideChks W (chk W p n true) d else []), ∃ z, Evals M (("v", v) :: σ) q z := by
                  split
-                 · exact inside_ok hE (free_v hc) (fun h hx hs => ih h (free_v hc) hx hs) (ev_var look_cons_eq (same_held hv)) hv hd hs
+                 · exact inside_ok hE (hc.add (by decide)) (fun h hx hs => ih h (hc.add (by decide)) hx hs) (ev_var look_cons_eq (same_held hv)) hv hd hs
                  · nofun
                obtain ⟨z, hz⟩ := several_ev hin
                exact ev_with is (us := [v]) rfl (maps_all (f := fun _ => z) fun u hu => by cases List.mem_singleton.1 hu; exact hz) rfl)

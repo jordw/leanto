@@ -142,7 +142,7 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n ys deep box x t σ w v}, (∀ y ∈ ys
       split at hq
       · cases List.mem_singleton.1 hq; exact there h
       · cases hq
-    have fn : ∀ {f}, f ∈ builtins → Model.fn f [v] = some (.bool false) → Evals M σ (.call (.id f) [x]) (.bool false) := fun hf h => fn_free hE hc hf args h
+    have fn : ∀ {f}, f ∈ builtins → Model.fn f [v] = some (.bool false) → Evals M σ (.call (.id f) [x]) (.bool false) := fun hf h => hE.call hc hf args h
     -- what is in a list or an array
     have lam : ∀ {f u vs js q}, (if !deep then none else match ys with
         | y :: ys => (orAll (bad W n ys true true (.id y) u)).map fun q => rt f [x, .obj "lambda" [(y, q)]]

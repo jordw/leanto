@@ -1,4 +1,5 @@
 import Leanto.Backend.Dyn.Classes
+import Leanto.Backend.Dyn.Named
 /-!
 # A file of Python, Ruby or Java, and what it says of itself
 
@@ -27,6 +28,8 @@ theorem no_fn (h : (taken builtins M.fns M.classes).Nodup) : ∀ f ∈ builtins,
 /-- And no class, nor that of a function. -/
 theorem no_cls (h : (taken builtins M.fns M.classes).Nodup) : ∀ f ∈ builtins ++ M.fns.map Fun.name, M.cls f = none :=
   absent (name := Cls.name) (by rw [taken, ← List.append_assoc] at h; exact h)
+theorem Known'.builtin {classesOk} (h : Known' builtins classesOk W M.fns M.classes) : Builtin builtins W (· ∈ taken builtins M.fns M.classes) M :=
+  ⟨h.types, fun f hf => ⟨List.mem_append_left _ hf, no_fn h.names f hf⟩, fun f hf => no_cls h.names f (List.mem_append_left _ hf)⟩
 theorem class_names {t f fs} (hW : W.okTypes = true) (h : Class W t f fs) : (fs.map (W.field ·.1)).Nodup := by
   cases h with
   | struct hd _ hc => exact ((W.fine hW hd).names _ _ (by rw [hc]; exact .head _)).2.1
@@ -41,7 +44,7 @@ structure Says (builtins : List String) (classesOk : W → List Cls → Bool) (b
   lang : ∀ [JHost], LangOK
   whole : Whole
   again : ∀ {W cs}, classesOk W cs = true → ∀ fs, classesOk (W.names fs) cs = true
-  checks : ∀ {W} {M : Module}, Known' builtins classesOk W M.fns M.classes → BadOk W M (bad W) (fun σ => ∀ f ∈ builtins, σ.lookup f = none)
+  checks : ∀ {W} {M : Module}, Known' builtins classesOk W M.fns M.classes → BadOk W M (bad W) (FreeOf builtins)
   ready : ∀ [JHost] {W K} {M : Module}, Known' builtins classesOk W M.fns M.classes → CallOk W (· ∈ taken builtins M.fns M.classes) K M → HostOk W M →
     Laws wr W (· ∈ taken builtins M.fns M.classes) K M ∧ HowOk how W (· ∈ taken builtins M.fns M.classes) K M
 

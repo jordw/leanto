@@ -1,3 +1,4 @@
+import Leanto.Backend.Dyn.Named
 import Leanto.Backend.Dyn.WholeProof
 import Leanto.Backend.Python.PyModel
 import Leanto.Backend.Python.PyFile
@@ -16,10 +17,7 @@ open Correctness.Runtime.Python
 attribute [local instance] pyLang pyDy pyHold
 
 /-- What is asked of the files' names: `R`, those that aren't variables. -/
-structure Env0 (W : W) (R : String → Prop) (M : Module) : Prop where
-  types : W.okTypes = true
-  builtin : ∀ f, f ∈ builtins → R f ∧ M.fns.find? (·.name == f) = none
-  noClass : ∀ f, f ∈ builtins → M.cls f = none
+structure Env0 (W : W) (R : String → Prop) (M : Module) : Prop extends Builtin builtins W R M where
   /-- no class has the name of one of Python's that is asked for -/
   named : ∀ f, (M.cls f).isSome = true → ["int", "bool", "str", "tuple"].contains f = false
   there : ∀ {t f fs}, Class W t f fs → (M.cls f).isSome = true
@@ -47,16 +45,10 @@ theorem is_ctor (hE : Env0 W R M) (hd : W.data t = some d) (hsh : d.shape = .uni
 
 section
 omit [JHost]
-theorem fn_ev (hE : Env' W R M) (hc : Clear R σ) (hf : f ∈ builtins) (h : EvalsL M σ xs vs) (hv : Model.fn f vs = some v) : Evals M σ (.call (.id f) xs) v :=
-  ev_fn (withFn_none h) h (hc _ (hE.builtin f hf).1) (hE.builtin f hf).2 (hE.noClass f hf) hv
 end
 
 omit [JHost] in
-/-- `None`, `True` and `False` -/
-theorem word_ev (hE : Env' W R M) (hc : Clear R σ) (hf : f ∈ builtins) (hv : Model.global f = some v) : Evals M σ (.id f) v :=
-  ev_name (hc _ (hE.builtin f hf).1) hv
-omit [JHost] in
-theorem none_ev (hE : Env' W R M) (hc : Clear R σ) : Evals M σ (.id "None") .nil := word_ev hE hc (by decide) rfl
+theorem none_ev (hE : Env' W R M) (hc : Clear R σ) : Evals M σ (.id "None") .nil := hE.word hc (by decide) rfl
 
 /-! ## Operators -/
 
@@ -99,7 +91,7 @@ end
 /-! ## The operations -/
 
 omit [JHost] in
-theorem gets (hE : Env' W R M) (hf : f ∈ builtins) (h : Model.fn f vs = some v) : Gets M R f vs v := ⟨fun hc hx => fn_ev hE hc hf hx h⟩
+theorem gets (hE : Env' W R M) (hf : f ∈ builtins) (h : Model.fn f vs = some v) : Gets M R f vs v := ⟨fun hc hx => hE.call (hE.free hc) hf hx h⟩
 omit [JHost] in
 theorem spelled (hE : Env' W R M) : Spelled words R M where
   natSub a b := gets hE (by decide) (congrArg (fun i => some (Val.int i)) (rt_nat_sub_eq a b))
@@ -118,9 +110,9 @@ theorem spelled (hE : Env' W R M) : Spelled words R M where
   reverseOnto vs v := gets hE (by decide) (by show (Model.items _).map _ = _; rw [items_of]; rfl)
   null hc := none_ev hE hc
   empty _ := ev_tup evl_nil
-  repr hc hx := fn_ev hE hc (by decide) (evl_cons hx (not_dots hx) evl_nil) (ite_eq_left (by omega))
-  size hc hx := fn_ev hE hc (by decide) (evl_cons hx (not_dots hx) evl_nil) rfl
-  push hc hx hy := fn_ev hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons hy (not_dots hy) evl_nil)) rfl
+  repr hc hx := hE.call (hE.free hc) (by decide) (evl_cons hx (not_dots hx) evl_nil) (show Model.fn _ _ = _ from ite_eq_left (by omega))
+  size hc hx := hE.call (hE.free hc) (by decide) (evl_cons hx (not_dots hx) evl_nil) rfl
+  push hc hx hy := hE.call (hE.free hc) (by decide) (evl_cons hx (not_dots hx) (evl_cons hy (not_dots hy) evl_nil)) rfl
   append _ hx hy := ev_op ⟨by decide, by decide⟩ hx hy rfl
   slice _ hx hy hz := ev_slice hx hy hz (p_slice _ _)
   glue _ _ := rfl
@@ -144,13 +136,7 @@ theorem ints : Ints "//" where
 /-! ## What the host gives -/
 
 /-- What isn't a variable: the functions and the values of Python and of rt.py. -/
-def Free (σ : Dyn.Env) : Prop := ∀ f ∈ builtins, σ.lookup f = none
-omit [JHost] in
-theorem free_v (h : Free σ) : Free (("v", v) :: σ) := fun f hf => by
-  rw [look_cons_ne (by rintro rfl; revert hf; decide)]; exact h f hf
-omit [JHost] in
-theorem fn_free (hE : Env0 W R M) (hc : Free σ) (hf : f ∈ builtins) (h : EvalsL M σ xs vs) (hv : Model.fn f vs = some v) : Evals M σ (.call (.id f) xs) v :=
-  ev_fn (withFn_none h) h (hc f hf) (hE.builtin f hf).2 (hE.noClass f hf) hv
+abbrev Free (σ : Dyn.Env) : Prop := FreeOf builtins σ
 omit [JHost] in
 theorem isn_ok {ts : List String} (hx : Evals M σ x v) (h : ts.any (isOf M v) = true) : Evals M σ (.un "!" (.isA x ts none)) (.bool false) :=
   ev_un (ev_is hx) (by rw [h]; rfl)
@@ -162,9 +148,9 @@ theorem one_ok (hE : Env0 W R M) (hc : Free σ) {q : X} (h : badOne x t = some q
   · obtain ⟨n, rfl, rfl⟩ := same_nat hv
     exact or_no (isn_ok hx rfl) (ev_op ⟨by decide, by decide⟩ hx int_ev (by show some (Val.bool _) = _; simp))
   · obtain ⟨n, rfl, rfl⟩ := same_int hv; exact isn_ok hx rfl
-  · obtain ⟨n, rfl, rfl⟩ := same_str hv; exact fn_free hE hc (by decide) (evl_cons hx (not_dots hx) evl_nil) rfl
+  · obtain ⟨n, rfl, rfl⟩ := same_str hv; exact hE.call hc (by decide) (evl_cons hx (not_dots hx) evl_nil) rfl
   · obtain ⟨n, hn, rfl, rfl⟩ := same_chr hv
-    exact fn_free hE hc (by decide) (evl_cons hx (not_dots hx) evl_nil) (by exact congrArg (fun b => some (Val.bool !b)) (decide_eq_true ⟨Int.natCast_nonneg n, hn⟩))
+    exact hE.call hc (by decide) (evl_cons hx (not_dots hx) evl_nil) (by exact congrArg (fun b => some (Val.bool !b)) (decide_eq_true ⟨Int.natCast_nonneg n, hn⟩))
   · rename_i k
     obtain ⟨n, hn, rfl, rfl⟩ := same_u hv
     have e : ((2 ^ k : Nat) : Int) = 2 ^ k := by simp
@@ -175,7 +161,7 @@ omit [JHost] in
 theorem bad_ok (hE : Env' W R M) (hc : Clear R σ) {q : X} {what} (h : badHost t = some (q, what)) (hv : Same W t w v) : Evals M (("v", v) :: σ) q (.bool false) := by
   obtain ⟨q, h', e⟩ := Option.map_eq_some_iff.1 h
   cases e
-  exact one_ok hE.toEnv0 (free_v fun f hf => hc f (hE.builtin f hf).1) h' (ev_var look_cons_eq (same_held hv)) hv
+  exact one_ok hE.toEnv0 ((hE.free hc).add (by decide)) h' (ev_var look_cons_eq (same_held hv)) hv
 omit [JHost] in
 theorem host_does (hE : Env' W R M) (hc : Clear R σ) {y k} (hy : σ.lookup y = some (.fn k)) (hx : EvalsL M σ xs vs) (h : M.host k vs = some v) (hv : Same W t w v) :
     Evals M σ (wr.host t (.id y) xs) v := by
@@ -211,8 +197,8 @@ theorem part_field (h : c.w = W) (hk : d.kind ≠ .list) : part c d x f = .mem x
 theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr W R K M where
   nat _ := rfl
   int _ := rfl
-  yes hc := word_ev hE hc (by decide) rfl
-  no hc := word_ev hE hc (by decide) rfl
+  yes hc := hE.word hc (by decide) rfl
+  no hc := hE.word hc (by decide) rfl
   null hc := none_ev hE hc
   big _ := by
     show Evals M _ (int _) _; unfold int; split
@@ -299,7 +285,7 @@ theorem among_does (hE : Env' W R M) (L : Laws wr W R K M) (hr : Good W R K M r)
     obtain ⟨p, hp, ys, hy, rfl⟩ := h
     obtain ⟨_, v, hv, sv⟩ := on_does hr hs hp hw
     obtain ⟨vs, i1, x, xs, rfl, i2, i3⟩ := names_does L hs sv hy
-    refine fn_ev hE hs.clear (by decide) (evl_cons hv (not_dots hv) i1.list) ?_
+    refine hE.call (hE.free hs.clear) (by decide) (evl_cons hv (not_dots hv) i1.list) ?_
     show (strs? _).map _ = _
     rw [i2, ← i3]; rfl
 theorem switch_ok (hE : Env' W R M) (L : Laws wr W R K M) : SwitchOk how.switch W R K M := by

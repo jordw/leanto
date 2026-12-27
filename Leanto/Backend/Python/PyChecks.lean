@@ -130,20 +130,20 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n deep x t q σ w v}, bad W n deep x t =
       cases h
       have : ∃ k, v = .fn k := by cases hv <;> first | exact ⟨_, rfl⟩ | (simp_all [Dyn.W.nullable, Dyn.W.data]; done)
       obtain ⟨k, rfl⟩ := this
-      exact ev_un (v := .bool true) (fn_free hE hc (by decide) args rfl) rfl
+      exact ev_un (v := .bool true) (hE.call hc (by decide) args rfl) rfl
     · -- a tuple
       obtain ⟨js, vs, rfl, rfl, sv⟩ := same_arr hv
       split at h
       · cases h; exact isn_ok hx rfl
       · split at h
         · rename_i e; subst e; cases h
-          refine fn_free hE hc (by decide) args ?_
+          refine hE.call hc (by decide) args ?_
           have : vs.all isNat = true := List.all_eq_true.2 fun v hv => by
             obtain ⟨_, s⟩ := alls_mem sv v hv; obtain ⟨n, rfl, rfl⟩ := same_nat s; exact decide_eq_true (Int.natCast_nonneg n)
           exact congrArg (fun b => some (Val.bool !b)) this
         · split at h
           · rename_i b hb; cases h
-            refine fn_free hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons ev_str nofun evl_nil)) ?_
+            refine hE.call hc (by decide) (evl_cons hx (not_dots hx) (evl_cons ev_str nofun evl_nil)) ?_
             have : vs.all (typeIs · b) = true := by
               unfold classOf? at hb; split at hb
               · rename_i d hd; split at hb <;> cases hb
@@ -158,7 +158,7 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n deep x t q σ w v}, bad W n deep x t =
           · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
             obtain ⟨q, hq, rfl⟩ := h
             refine ev_with hx (us := vs) rfl (maps_all (f := fun _ => .bool false) fun u hu => ?_) ?_
-            · obtain ⟨_, s⟩ := alls_mem sv u hu; exact ih hq (free_v hc) (ev_var look_cons_eq (same_held s)) s
+            · obtain ⟨_, s⟩ := alls_mem sv u hu; exact ih hq (hc.add (by decide)) (ev_var look_cons_eq (same_held s)) s
             · show (bools? _).bind _ = _
               rw [no_any, Option.bind_some]; simp only [no_any', Bool.or_false]; rfl
     · split at h
@@ -186,7 +186,7 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n deep x t q σ w v}, bad W n deep x t =
               · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
                 obtain ⟨q, hq, rfl⟩ := h
                 refine ev_with hx (us := vs) (by show some (heads _).1 = _; rw [heads_of]) (maps_all (f := fun _ => .bool false) fun u hu => ?_) ?_
-                · obtain ⟨_, s⟩ := alls_mem sv u hu; exact ih hq (free_v hc) (ev_var look_cons_eq (same_held s)) s
+                · obtain ⟨_, s⟩ := alls_mem sv u hu; exact ih hq (hc.add (by decide)) (ev_var look_cons_eq (same_held s)) s
                 · show (bools? _).bind _ = _
                   rw [no_any, Option.bind_some]; simp only [no_any', heads_of]; rfl
               · cases h
@@ -213,14 +213,14 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n deep x t q σ w v}, bad W n deep x t =
           have hl := SameL.length sf
           refine ors_no (isn_ok hx rfl) fun q hq => ?_
           rcases List.mem_cons.1 hq with rfl | hq
-          · refine ev_op ⟨by decide, by decide⟩ (fn_free hE hc (by decide) args rfl) int_ev ?_
+          · refine ev_op ⟨by decide, by decide⟩ (hE.call hc (by decide) args rfl) int_ev ?_
             show some (Val.bool _) = _
             have := hl.1.trans hl.2; simp at this
             simp [← this]
           · exact parts_no (ts := [f1, f2]) hx (fun hq he hv => ih hq hc he hv) sf (fun k v h => by simpa using h) q hq
         · rename_i _ _ hsh; cases h
           obtain ⟨s, hs, _, rfl⟩ := same_enum hE.types hv hd hsh
-          refine ev_un (v := .bool true) (fn_free hE hc (by decide) (evl_cons hx (not_dots hx) (strs_ev _)) ?_) rfl
+          refine ev_un (v := .bool true) (hE.call hc (by decide) (evl_cons hx (not_dots hx) (strs_ev _)) ?_) rfl
           show (strs? _).map _ = _
           rw [strs_ok]
           obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hs
