@@ -3,7 +3,7 @@
 # large module peaks near 6 GB) once one of a few slots is free, so the lanes,
 # which run side by side, do not run out of memory together. The slots are
 # directories in $LEANTO_SCRATCH/slots (bin/test's scratch, shared by all its
-# lanes) or $TMPDIR; their number is LEANTO_SLOTS, or one per 6 GB of memory.
+# lanes) or $TMPDIR; their number is LEANTO_SLOTS, or one per 7 GB of memory.
 set -u
 d="${LEANTO_SCRATCH:-${TMPDIR:-/tmp}}/slots"
 n="${LEANTO_SLOTS:-}"
@@ -21,10 +21,10 @@ if [ -z "$n" ]; then
     case "$v" in ''|*[!0-9]*) ;; *) [ "$v" -lt 1125899906842624 ] && cap_bytes=$v ;; esac
   fi
   if [ -n "$cap_bytes" ]; then
-    n=$(( cap_bytes / 6000000000 ))
+    n=$(( cap_bytes / 7000000000 ))
   else
     kb=$(awk '/^MemTotal/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
-    n=$(( ${kb:-0} / 6000000 ))
+    n=$(( ${kb:-0} / 7000000 ))
   fi
   [ "$n" -ge 1 ] || n=1
 fi
