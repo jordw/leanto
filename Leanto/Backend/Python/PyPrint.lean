@@ -208,9 +208,10 @@ def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := 
 def tupled (xs : List String) : String := match xs with | [x] => s!"({x},)" | xs => s!"({", ".intercalate xs})"
 
 /-- A condition that is true if `x` is not a `t`, how tightly it binds, and what a `t` is, in words. `deep`:
-what is in a list or a tuple is checked too, and those fields of an object that no constructor has checked (Dyn/Inside.lean). -/
-partial def check (types : List (String × Data)) (deep : Bool) (x : String) (t : Ty) : Option (Text × String) := do
-  let fn (t : Ty) : Option (String × String) := (check (Dyn.Tree.inArray types) deep "v" t).map fun (b, w) => (s!"lambda v: {b.1}", w)
+what is in a list or a tuple is checked too, and those fields of an object that no constructor has checked (Dyn/Inside.lean).
+`un`: `x` is in a tuple's element, of which a type checker knows no more than what is asked here. -/
+partial def check (types : List (String × Data)) (deep : Bool) (x : String) (t : Ty) (un : Bool := false) : Option (Text × String) := do
+  let fn (t : Ty) (un : Bool) : Option (String × String) := (check (Dyn.Tree.inArray types) deep "v" t un).map fun (b, w) => (s!"lambda v: {b.1}", w)
   match t with
   | .fn .. => some ((s!"not callable({x})", 3), "a function")
   | .nat => some ((s!"type({x}) is not int or {x} < 0", 1), "an int, not negative")
@@ -225,30 +226,32 @@ partial def check (types : List (String × Data)) (deep : Bool) (x : String) (t 
       | _ => none
     if t == .nat then some ((s!"rt.bad_nats({x})", 12), "a tuple of ints, not negative")
     else if let some b := simple then some ((s!"rt.bad_types({x}, {b})", 12), s!"a tuple of {b}")
-    else let (f, w) ← fn t; some ((s!"rt.bad_array({x}, {f})", 12), s!"a tuple of: {w}")
+    else let (f, w) ← fn t true; some ((s!"rt.bad_array({x}, {f})", 12), s!"a tuple of: {w}")
   | .data l =>
     if l == "Bool" then some ((s!"type({x}) is not bool", 4), "a bool") else
     let d ← types.lookup l
     match d.kind, d.shape, d.ctors with
     | .list, _, [_, (_, (_, t) :: _)] =>
-      if deep then let (f, w) ← fn t; some ((s!"rt.bad_list({x}, {f})", 12), s!"a list of: {w}")
+      if deep then let (f, w) ← fn t un; some ((s!"rt.bad_list({x}, {f})", 12), s!"a list of: {w}")
       else some ((s!"{x} is not None and type({x}) is not tuple", 2), "a list")
-    | _, .opt, [_, (_, [(_, t)])] => let (b, w) ← check types deep x t; some ((s!"{x} is not None and {paren 3 b}", 2), s!"{w}, or None")
+    | _, .opt, [_, (_, [(_, t)])] => let (b, w) ← check types deep x t un; some ((s!"{x} is not None and {paren 3 b}", 2), s!"{w}, or None")
     | _, .nul, _ => some ((s!"{x} is not None and type({x}) is not {d.base}", 2), s!"{d.base}, or None")
     | _, .pair, [(_, fs)] =>
-      let parts := fs.zipIdx.filterMap fun ((_, t), i) => check types deep s!"{x}[{i}]" t
+      let parts := fs.zipIdx.filterMap fun ((_, t), i) => check types deep s!"{x}[{i}]" t un
       some ((" or ".intercalate (s!"type({x}) is not tuple or len({x}) != {fs.length}" :: parts.map fun p => paren 2 p.1), 1),
         s!"a tuple of: {"; ".intercalate (parts.map (·.2))}")
     | _, .enum, cs => some ((s!"{x} not in {tupled (cs.map (quote ·.1))}", 4), s!"one of {", ".intercalate (cs.map (·.1))}")
     | _, shape, cs =>
       let (b, w) : Text × String := if shape == .union then ((s!"not isinstance({x}, {tupled (cs.map (classOf d ·.1))})", 3), Leanto.withArticle d.base) else ((s!"type({x}) is not {d.base}", 4), d.base)
+      -- (a type checker would take it for a `Box` of who knows what, and complain of its fields)
+      let y := if un && !d.args.isEmpty then s!"rt.untyped({x})" else x
       let fields (fs : List (String × Ty)) : List (String × (Text × String)) := if !deep then [] else
-        (fs.filter (d.inside.contains ·.1)).filterMap fun (f, t) => (check types deep s!"{x}.{safe f}" t).map (f, ·)
+        (fs.filter (d.inside.contains ·.1)).filterMap fun (f, t) => (check types deep s!"{y}.{safe f}" t un).map (f, ·)
       let parts := cs.map fun (k, fs) => (k, fields fs)
       let qs := parts.flatMap fun (k, ps) => if shape != .union then ps.map (paren 2 ·.2.1) else
         if ps.isEmpty then [] else
           let all := " or ".intercalate (ps.map (paren 2 ·.2.1))
-          [s!"type({x}) is {classOf d k} and {if ps.length > 1 then s!"({all})" else paren 3 ((ps.map (·.2.1)).headD ("", 0))}"]
+          [s!"type({y}) is {classOf d k} and {if ps.length > 1 then s!"({all})" else paren 3 ((ps.map (·.2.1)).headD ("", 0))}"]
       if qs.isEmpty then some (b, w) else
         some ((" or ".intercalate (paren 2 b :: qs), 1), s!"{w}; {"; ".intercalate ((parts.flatMap (·.2)).map fun (f, _, w) => s!"{safe f}: {w}")}")
 

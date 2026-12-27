@@ -17,12 +17,13 @@ langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
 dev_build tests.fixtures.small.Fixtures.RecursiveElements tests.fixtures.small.Fixtures.RecursiveElementsCheck.Answers
 dev_build tests.fixtures.small.Fixtures.RecursiveTwoTypes tests.fixtures.small.Fixtures.RecursiveTwoTypesCheck.Answers
+dev_build tests.fixtures.small.Fixtures.TypeParameters tests.fixtures.small.Fixtures.TypeParametersCheck.Answers tests.fixtures.small.Fixtures.Models.HeldUsed.Api tests.fixtures.small.Fixtures.Models.HeldUsedAnswers
 # each gen does all six languages at once (the shared proofs once); the chain
 # into one directory per language keeps its order, Names runs beside it
 # Negative then Pricing then Negative again into one directory (a
 # module's gen keeps the other's files); every other fixture into its own,
 # side by side (bin/slot bounds how many gens run at once)
-solo="RecursiveTwoTypes ForRecursion OptionLists GenericFields OddNames Builtins Trial Lists NatRecursion TypeArguments Foldr Unions LocalFns NestedOption OptionalFields SetAndList HostTwins HigherOrder Callbacks CallbacksOrder CallbacksDead CallbacksRepr LongLines RecursiveTypes RecursiveShapes RecursiveShapesReport NestedTypes NestedShapes ForLoops ListMaking CountsUp DeepFree CheckedFields SameFields BranchingLoops OptionalParameter"
+solo="TypeParameters RecursiveTwoTypes ForRecursion OptionLists GenericFields OddNames Builtins Trial Lists NatRecursion TypeArguments Foldr Unions LocalFns NestedOption OptionalFields SetAndList HostTwins HigherOrder Callbacks CallbacksOrder CallbacksDead CallbacksRepr LongLines RecursiveTypes RecursiveShapes RecursiveShapesReport NestedTypes NestedShapes ForLoops ListMaking CountsUp DeepFree CheckedFields SameFields BranchingLoops OptionalParameter"
 pids=""
 ( for m in Negative Pricing Negative; do gen tests.fixtures.small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
 gen tests.fixtures.small.Fixtures.Names $(to names_) & pids="$pids $!"
@@ -37,6 +38,8 @@ for m in MachineCounter MachineBuggy; do gen tests.fixtures.machine.$m $(to "${m
 ( gen tests.fixtures.small.Fixtures.Models.B.Api $(to models_) && gen tests.fixtures.small.Fixtures.Models.A.Api $(to models_) ) & pids="$pids $!"
 # Rules, whose types have fields of their own type, beside Uses, which uses them
 ( gen tests.fixtures.small.Fixtures.Models.Rules.Api $(to uses_) && gen tests.fixtures.small.Fixtures.Models.Uses.Api $(to uses_) && gen tests.fixtures.small.Fixtures.Models.Uses.Report $(to uses_) ) & pids="$pids $!"
+# Held, whose types' parameters stand for more than one thing there, beside HeldUsed, which has no such use of them itself
+( gen tests.fixtures.small.Fixtures.Models.Held.Api $(to held_) && gen tests.fixtures.small.Fixtures.Models.HeldUsed.Api $(to held_) ) & pids="$pids $!"
 st=0; for p in $pids; do wait $p || st=1; done
 [ $st = 0 ] || { echo "fixtures: a gen failed (its output above)"; exit 1; }
 for l in $langs; do
@@ -70,7 +73,7 @@ check() {
 # can OOM the container silently (exit 1, no diagnostics)
 # each directory's compilers side by side; a failure names its directory
 pids=""
-for p in "" names_ models_ uses_ MachineCounter_ MachineBuggy_ $(for m in $solo; do printf '%s_ ' "$m"; done); do
+for p in "" names_ models_ uses_ held_ MachineCounter_ MachineBuggy_ $(for m in $solo; do printf '%s_ ' "$m"; done); do
   (check "$p" > "$out/check-${p:-main}.log" 2>&1 || { echo "fixtures: ${p:-main} failed:"; cat "$out/check-${p:-main}.log"; exit 1; }) & pids="$pids $!"
 done
 st=0; for p in $pids; do wait $p || st=1; done
@@ -111,6 +114,8 @@ characters and numbers of fixed width in fields, compared | bash tests/fixtures/
 names in «», of fields and functions: Lean's answers | bash tests/fixtures/small/Fixtures/report-run.sh odd_names tests.fixtures.small.Fixtures.OddNames tests.fixtures.small.Fixtures.OddNamesCheck.Answers "$out/gen" OddNames_
 loops that go round with one of several constructors | bash tests/fixtures/small/Fixtures/report-run.sh branching_loops tests.fixtures.small.Fixtures.BranchingLoops tests.fixtures.small.Fixtures.BranchingLoopsCheck.Answers "$out/gen" BranchingLoops_
 a field that is an option of a type's parameter | bash tests/fixtures/small/Fixtures/report-run.sh optional_parameter tests.fixtures.small.Fixtures.OptionalParameter tests.fixtures.small.Fixtures.OptionalParameterCheck.Answers "$out/gen" OptionalParameter_
+type parameters: odd names, and options of them at types with null: Lean's answers, and Ruby's signatures | set -e; bash tests/fixtures/small/Fixtures/report-run.sh type_parameters tests.fixtures.small.Fixtures.TypeParameters tests.fixtures.small.Fixtures.TypeParametersCheck.Answers "$out/gen" TypeParameters_; cd "$out/gen/TypeParameters_rb"; rbs -I sig validate
+models: another model's types, whose parameters stand for more than one thing there: Lean's answers | bash tests/fixtures/small/Fixtures/report-run.sh held tests.fixtures.small.Fixtures.Models.HeldUsed.Api tests.fixtures.small.Fixtures.Models.HeldUsedAnswers "$out/gen" held_
 types of their own type in more shapes: Lean's answers | bash tests/fixtures/small/Fixtures/report-run.sh recursive_shapes tests.fixtures.small.Fixtures.RecursiveShapesReport tests.fixtures.small.Fixtures.RecursiveShapesCheck.Answers "$out/gen" RecursiveShapesReport_
 models: another model's recursive types: Lean's answers | bash tests/fixtures/small/Fixtures/report-run.sh uses tests.fixtures.small.Fixtures.Models.Uses.Report tests.fixtures.small.Fixtures.Models.UsesAnswers "$out/gen" uses_
 generic types as arguments and results of exported functions | bash tests/fixtures/small/Fixtures/host-run.sh host_twins tests.fixtures.small.Fixtures.HostTwinsCheck.Answers "$root/tests/fixtures/small/Fixtures/HostTwinsCheck/host" "$out/gen" HostTwins_
