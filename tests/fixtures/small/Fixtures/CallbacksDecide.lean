@@ -1,6 +1,6 @@
 import Leanto
 /-! A host function's result compared inside of `decide`: Lean's term has the comparison twice, as what is decided and in what
-decides it, and the call is made once. Refused before 0.12.6 as a call that can run more than once. -/
+decides it, and the call is made once. Once refused as a call that can run more than once. -/
 namespace Small.Fixtures.CallbacksDecide
 
 @[leanto] def atLeast (score : Nat → Nat) (limit m : Nat) : Bool := decide (limit ≤ score m)
