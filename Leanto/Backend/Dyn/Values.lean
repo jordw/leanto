@@ -177,4 +177,11 @@ theorem same_strs (hW : W.okTypes = true) {a b v v'} (h : Same W t (.str a) v) (
     obtain ⟨_, hm', e, rfl⟩ := same_enum hW h' hd hs; cases e
     exact .inr ⟨_, rfl, rfl, enum_inj hW hd hs hm hm'⟩
   all_goals intros; contradiction
+/-- Where such a constructor is held as a symbol. -/
+theorem strs_are (he : ∀ n s, Hold.enum n s = .sym s) (hW : W.okTypes = true) {a b : String} {v u} (h : Same W t (.str a) v) (h' : Same W t (.str b) u) :
+    ∃ x y : String, (v = .str x ∧ u = .str y ∨ v = .sym x ∧ u = .sym y) ∧ (x = y ↔ a = b) := by
+  rcases same_strs hW h h' with ⟨rfl, rfl⟩ | ⟨_, rfl, rfl, i⟩ <;> try simp only [he]
+  · exact ⟨_, _, .inl ⟨rfl, rfl⟩, .rfl⟩
+  · exact ⟨_, _, .inr ⟨rfl, rfl⟩, i, congrArg _⟩
+
 end Leanto.Backend.Dyn.Tree

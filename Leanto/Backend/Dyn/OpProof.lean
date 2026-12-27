@@ -116,8 +116,6 @@ theorem any_is {α} {f : String → α} {p : α → Bool} {k : String} : ∀ {ns
   | [], _ => rfl
   | n :: ns, h => by
     rw [List.map_cons, List.any_cons, h n (.head _), any_is fun n hn => h n (.tail _ hn), List.contains_cons, Bool.beq_eq_decide_eq]
-omit [Verification.Lang] [JHost] [Hold] in
-theorem isOf_self {t : String} {fs} (_h : (M.cls t).isSome = true) : isOf M (.data t fs) t = true := by simp [isOf]
 omit [Lang] [JHost] [Dy] [Hold] in
 theorem mapM_length {α β} {f : α → Option β} : ∀ {xs : List α} {ys}, xs.mapM f = some ys → xs.length = ys.length
   | [], _, h => by cases h; rfl

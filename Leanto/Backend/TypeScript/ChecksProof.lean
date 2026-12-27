@@ -138,12 +138,6 @@ theorem asks_ctors {e : X} : ∀ {cs : List (String × List (String × Ty))} {qs
     cases k with
     | zero => cases hk; exact ⟨as, ha, rfl⟩
     | succ k => exact ih hr hk
-omit [JHost] in
-theorem ctors_length {e : X} : ∀ {cs : List (String × List (String × Ty))} {qs}, askCtors T e cs = some qs → qs.length = cs.length := by
-  intro cs
-  induction cs with
-  | nil => intro _ h; cases h; rfl
-  | cons c cs ih => intro qs h; simp only [askCtors] at h; split at h <;> cases h; rename_i _ hr; simp [ih hr]
 
 omit [JHost] in
 theorem zip_look {gs : List String} {us : List Val} (hn : gs.Nodup) : ∀ p ∈ gs.zip us, (gs.zip us).lookup p.1 = some p.2 := by

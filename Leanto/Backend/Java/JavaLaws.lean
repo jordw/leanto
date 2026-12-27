@@ -97,7 +97,6 @@ theorem nat_same {i : Int} (h : 0 ≤ i) : Same W .nat (.big i) (.int i) := by
   have : i = ((i.toNat : Nat) : Int) := by omega
   rw [this]; exact .nat
 theorem u_same {k n m : Nat} (h : n < 2 ^ k) (e : m = n) : Same W (.u k) (.num n) (.fix 64 m) := by subst e; exact .u h
-theorem ofItems_eq (vs : List Val) (r) : Model.ofItems vs r = Dyn.Tree.ofItems vs r := rfl
 theorem items_of : ∀ vs : List Val, Model.items (Dyn.Tree.ofItems vs) = some vs
   | [] => rfl
   | v :: vs => by show Model.items (Model.cons v (Dyn.Tree.ofItems vs)) = _; rw [Model.cons, Model.items, items_of vs]; rfl
@@ -110,14 +109,6 @@ end
 
 /-! ## The operations -/
 
-theorem pos_ev {e : JE} {j} (h : positive e = true) (hw : DEv K ρ e j) : ∃ i, j = .big i ∧ 0 < i := by
-  unfold positive at h; split at h
-  · rename_i i nat
-    simp only [decide_eq_true_eq] at h
-    cases hw; cases nat
-    · exact ⟨i, rfl, h⟩
-    · exact ⟨i, congrArg J.big (show ((i.toNat : Nat) : Int) = i by omega), h⟩
-  · cases h
 theorem ofNat_does (hr : Good W R K M r) (hs : State W R c ρ σ) {k : Nat} (hk : ToJS.width k = true) {e : JE} {j} (h : exOfNat r c k e = some x) (hw : DEv K ρ e j) (ho : javaop (.uOfNat k) [j] = some w) :
     ∃ n : Nat, n < 2 ^ k ∧ w = .num n ∧ Evals M σ x (.fix 64 n) := by
   have lt : ∀ n : Nat, n % 2 ^ k < 2 ^ k := fun n => Nat.mod_lt _ (Nat.two_pow_pos k)
@@ -514,17 +505,8 @@ theorem host_does (hE : Env' W R M) (hc : Clear R σ) {y k} (hy : σ.lookup y = 
 /-! ## All of it -/
 
 omit [JHost] in
-/-- Two of one type are held as strings, or as symbols, which are one where they are. -/
-theorem strs_are (hW : W.okTypes = true) {a b : String} {v u} (h : Same W t (.str a) v) (h' : Same W t (.str b) u) :
-    ∃ x y : String, (v = .str x ∧ u = .str y ∨ v = .sym x ∧ u = .sym y) ∧ (x = y ↔ a = b) := by
-  rcases same_strs hW h h' with ⟨rfl, rfl⟩ | ⟨_, rfl, rfl, i⟩
-  · exact ⟨_, _, .inl ⟨rfl, rfl⟩, .rfl⟩
-  · exact ⟨_, _, .inr ⟨rfl, rfl⟩, i, congrArg _⟩
-omit [JHost] in
 theorem made_ok (hE : Env' W R M) {fs js} (h : Class W t f fs) (hx : EvalsL M σ xs vs) (hv : SameL W (fs.map (·.2)) js vs) :
     Evals M σ (.new f xs) (.data f ((fs.map (W.field ·.1)).zip vs)) := ev_new hx (hE.classes h hv)
-omit [JHost] in
-theorem dot_field {f : String} (hx : Evals M σ x (.data cl fs)) (hl : fs.lookup f = some v) (hf : f ≠ "with") : Evals M σ (dot x f) v := dot_ev hf hx nofun hl
 omit [JHost] in
 theorem cast_cls {u : String} {fs} : Model.cast u (.data u fs) = some (.data u fs) := by
   unfold Model.cast; split <;> simp_all
@@ -679,7 +661,7 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
       · simpa [orNot] using this
       · simpa [orNot] using (ev_un (o := "!") this rfl)
     · rename_i ne
-      obtain ⟨a', b', h, e⟩ := strs_are hE.types sa sb
+      obtain ⟨a', b', h, e⟩ := strs_are (fun _ _ => rfl) hE.types sa sb
       rw [← decide_eq_decide.2 e]
       rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · obtain ⟨d, hd, he⟩ := ht.resolve_left ne
@@ -831,10 +813,10 @@ theorem switch_ok (_hE : Env' W R M) (L : Laws wr W R K M) : SwitchOk how.switch
     rw [hs.data] at hd
     obtain ⟨_, v, hv, sv⟩ := on_does hr hs hp hk
     have nn : Model.cast "there" v = some v := by
-      rcases strs_are hs.ok sv sv with ⟨_, _, ⟨rfl, _⟩ | ⟨rfl, _⟩, _⟩ <;> rfl
+      rcases strs_are (fun _ _ => rfl) hs.ok sv sv with ⟨_, _, ⟨rfl, _⟩ | ⟨rfl, _⟩, _⟩ <;> rfl
     refine ss_one (st_switch (ev_cast hv nn) (case_ok (fun n y hy => ?_) hc) hx)
     obtain ⟨u, h1, su⟩ := label_ok hs hd hy
-    obtain ⟨a, b, h2, e⟩ := strs_are hs.ok sv su
+    obtain ⟨a, b, h2, e⟩ := strs_are (fun _ _ => rfl) hs.ok sv su
     rw [← decide_eq_decide.2 e]
     simp only [isCase, h1]
     rcases h2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl

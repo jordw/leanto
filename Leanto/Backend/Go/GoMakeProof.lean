@@ -82,8 +82,6 @@ theorem listy (hW : W.ok = true) (hd : W.data t = some d) (hk : d.kind = .list �
     · cases e
     · cases e; exact ⟨_, _, rfl, _, h⟩
 omit [JHost] in
-theorem part_obj {f o} : part f (.obj o) = o.lookup f := rfl
-omit [JHost] in
 theorem rebuilt_eq {es p} (h : rebuilt es = some p) : ∃ y q k, es = [.mem p "head", y] ∧ key p = some k ∧ key q = some k ∧
     (y = .mem q "tail" ∨ ∃ ys, y = .obj ["head", "tail"] ys ∧ rebuilt ys = some (.mem q "tail")) := by
   have inner : ∀ {e z}, rebuiltE e = some z → ∃ ys, e = .obj ["head", "tail"] ys ∧ rebuilt ys = some z := fun {e z} h => by

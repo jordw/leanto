@@ -50,15 +50,6 @@ theorem nat_same {i : Int} (h : 0 ≤ i) : Same W .nat (.big i) (.int i) := by
 theorem int_ev (L : Ints div) {n : Nat} : Evals M σ (.int n) (.int n) := ev_int (L.int n)
 theorem low_ev (L : Ints div) {i : Int} (h : Evals M σ x (.int i)) (w) : Evals M σ (low w x) (.int (i % 2 ^ w)) := ev_bin ⟨by decide, by decide⟩ h (int_ev L) (L.mask w i)
 end
-omit [Dy] [Hold] in
-theorem pos_ev {e : JE} {j} (h : positive e = true) (hw : DEv K ρ e j) : ∃ i, j = .big i ∧ 0 < i := by
-  unfold positive at h; split at h
-  · rename_i i nat
-    simp only [decide_eq_true_eq] at h
-    cases hw; cases nat
-    · exact ⟨i, rfl, h⟩
-    · exact ⟨i, congrArg J.big (show ((i.toNat : Nat) : Int) = i by omega), h⟩
-  · cases h
 theorem ofNat_does (L : Ints div) (hr : Good W R K M r) (hs : State W R c ρ σ) {k : Nat} {e : JE} {j} (h : exOfNat r c k e = some x) (hw : DEv K ρ e j) (ho : Plain.plainOp (.uOfNat k) [j] = some w) :
     ∃ n : Nat, n < 2 ^ k ∧ w = .num n ∧ Evals M σ x (.int n) := by
   have lt : ∀ n : Nat, n % 2 ^ k < 2 ^ k := fun n => Nat.mod_lt _ (Nat.two_pow_pos k)

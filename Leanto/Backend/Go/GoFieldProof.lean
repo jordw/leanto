@@ -424,10 +424,6 @@ inductive Side (l : Bool) (n : Nat) : Bool → Ty → Val → Prop where
 omit [JHost] in
 theorem like_u' {k n m : Nat} (h : n < 2 ^ k) : like (.u k m) (.lit n) = some (.u k n) := like_u h
 omit [JHost] in
-theorem like_same {k n m : Nat} : like (.u k m) (.u k n) = some (.u k n) := rfl
-omit [JHost] in
-theorem like_lit {k n m : Nat} : like (.lit m) (.u k n) = some (.u k n) := rfl
-omit [JHost] in
 theorem side_bin {l l' m n wide t v v'} (o : Cmp) (no : Bool) (hl : l = false ∨ l' = false) (h : Side l m wide t v) (h' : Side l' n wide t v') :
     binop (sign o no) v v' = some (.bool (o.run m n != no)) := by
   have u : ∀ k, binop (sign o no) (.u k m) (.u k n) = some (.bool (o.run m n != no)) := by

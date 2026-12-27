@@ -203,8 +203,6 @@ theorem u_does (hr : Good W K M r) (hs : State W c ρ σ) {k e x} (h : r c (.u k
   obtain ⟨v, hv, hw⟩ := hr _ _ _ _ _ _ hs h _ he
   obtain ⟨n, hn, rfl, rfl⟩ := same_u hw
   exact ⟨n, hn, rfl, hv⟩
-omit [JHost] in
-theorem width_is {k} (h : ToJS.width k = true) : k = 8 ∨ k = 16 ∨ k = 32 ∨ k = 64 := by simp [ToJS.width] at h; omega
 theorem lit_num {k i nat} (hk : ToJS.width k = true) (h : DEv K ρ (.prim (.uOfNat k) [.big i nat]) w) : w = .num (i.toNat % 2 ^ k) := by
   obtain ⟨_, hd, ho⟩ := prim_inv h
   obtain ⟨_, rfl, h1⟩ := des1 hd
@@ -256,13 +254,6 @@ theorem uXor_does (hr : Good W K M r) (hs : State W c ρ σ) {k a b x}
   obtain ⟨j, hj, rfl, e2⟩ := u_does hr hs h2 d2
   cases hop
   exact ⟨_, ev_bin (by simp) e1 e2 (by simp [binop, like]), .u (Nat.xor_lt_two_pow hi hj)⟩
-omit [JHost] in
-theorem mask {k n : Nat} (hk : ToJS.width k = true) : n &&& (k - 1) = n % k := by
-  rcases width_is hk with rfl | rfl | rfl | rfl
-  · exact Nat.and_two_pow_sub_one_eq_mod n 3
-  · exact Nat.and_two_pow_sub_one_eq_mod n 4
-  · exact Nat.and_two_pow_sub_one_eq_mod n 5
-  · exact Nat.and_two_pow_sub_one_eq_mod n 6
 omit [JHost] in
 theorem small_width {k n : Nat} (hk : ToJS.width k = true) (h : n < k) : n < 2 ^ 64 ∧ n < 2 ^ k := by
   rcases width_is hk with rfl | rfl | rfl | rfl <;> omega

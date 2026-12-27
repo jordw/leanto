@@ -45,7 +45,6 @@ theorem iof_big_is (b : Int) : call (n + 30) (rtMod al) "Int::of_big" [bigZ b] =
 theorem ito_big_is (a : Z) : call (n + 30) (rtMod al) "Int::to_big" [intV a] = .some (bigZ a.toBig) := by
   start_ "Int::to_big"
   cases a <;> ints0 [Z.toBig]
-def optI (r : Option Int) : V := match r with | .some k => .some (.i "i64" k) | Option.none => .none
 theorem m_ito_big (a : Z) : meth (n + 31) (rtMod al) (intV a) "to_big" "" [] = .some (bigZ a.toBig) := by
   rw [meth_own (f := rust_rt_function "Int::to_big") (by decide) (by rw [typeOf_int]; rfl)]; exact ito_big_is a
 theorem m_int_clone (a : Z) : meth (n + 1) (rtMod al) (intV a) "clone" "" [] = .some (intV a) := by cases a <;> exact meth_clone rfl (by decide)
@@ -216,9 +215,6 @@ theorem to_nat_is (a : Z) (ha : a.Ok) : call (n + 70) (rtMod al) "Int::to_nat" [
       ints [Z.toNat, HostRust.bigToBigUint, h, bigZ]
     · ints [Z.toNat, HostRust.bigToBigUint, h, bigZ]
       simp [natV]
-theorem nat_abs_is (a : Z) : call (n + 70) (rtMod al) "Int::nat_abs" [intV a] = .some (natV a.natAbs) := by
-  start_ "Int::nat_abs"
-  cases a <;> ints [Z.natAbs, HostRust.i64UnsignedAbs, HostRust.bigMagnitude, s_from, bigZ]
 theorem from_nat_is (a : N) : call (n + 70) (rtMod al) "From<Nat> for Int::from" [natV a] = .some (intV (.ofNat a)) := by
   start_ "From<Nat> for Int::from"
   cases a with

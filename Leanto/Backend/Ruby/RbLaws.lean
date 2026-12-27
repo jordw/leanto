@@ -13,6 +13,7 @@ open Leanto.Backend.Go (Data Kind)
 open Check.Read hiding Lang
 open Leanto.Backend.Tree Leanto.Backend.Dyn Leanto.Backend.Dyn.Tree Leanto.Backend.Ruby.Model
 open Correctness.Runtime.Ruby
+open Correctness.Runtime.Floor (isMask mask_ok)
 attribute [local instance] rbLang rbDy rbHold
 
 /-- What is asked of the files' names: `R`, those that aren't variables. -/
@@ -58,12 +59,6 @@ theorem b_shr {a b : Int} : Model.binop ">>" (.int a) (.int b) = if 0 ≤ a ∧ 
 theorem b_div {a b : Int} (h : b ≠ 0) : Model.binop "/" (.int a) (.int b) = some (.int (HostRbFloorDiv a b)) := ite_eq_right h
 theorem b_mod {a b : Int} (h : b ≠ 0) : Model.binop "%" (.int a) (.int b) = some (.int (HostRbFloorMod a b)) := ite_eq_right h
 theorem p_index (vs : List Val) (n : Nat) : Model.index (.tup vs) (.int n) = vs[n]? := ite_eq_left (by omega)
-theorem mask_ok (w : Nat) : isMask ((2 ^ w - 1 : Nat) : Int) = true := by
-  have h : 0 < 2 ^ w := Nat.two_pow_pos w
-  simp only [isMask, decide_eq_true_eq]
-  rw [show (((2 ^ w - 1 : Nat) : Int) + 1).toNat = 2 ^ w by omega, Nat.log2_two_pow]
-  have : ((2 ^ w : Nat) : Int) = 2 ^ w := by simp
-  omega
 theorem mask_and (w : Nat) (i : Int) : HostRbBitAnd i ((2 ^ w - 1 : Nat) : Int) = i % 2 ^ w := by
   have h : 0 < 2 ^ w := Nat.two_pow_pos w
   have : ((2 ^ w : Nat) : Int) = 2 ^ w := by simp
@@ -203,13 +198,6 @@ theorem renewed_ok {nv nw fs0} : ∀ {ts : List (String × Ty)} {js vs}, SameL W
 omit [JHost] in
 theorem num_int {n} (h : Same W t (.num n) v) : v = .int n := by rcases same_num h rfl with rfl | ⟨_, rfl⟩ <;> rfl
 omit [JHost] in
-/-- Two of one type are held as strings, or as symbols, which are one where they are. -/
-theorem strs_are (hW : W.okTypes = true) {a b : String} {v u} (h : Same W t (.str a) v) (h' : Same W t (.str b) u) :
-    ∃ x y : String, (v = .str x ∧ u = .str y ∨ v = .sym x ∧ u = .sym y) ∧ (x = y ↔ a = b) := by
-  rcases same_strs hW h h' with ⟨rfl, rfl⟩ | ⟨_, rfl, rfl, i⟩
-  · exact ⟨_, _, .inl ⟨rfl, rfl⟩, .rfl⟩
-  · exact ⟨_, _, .inr ⟨rfl, rfl⟩, i, congrArg _⟩
-omit [JHost] in
 theorem made_ok (hE : Env' W R M) {fs js} (h : Class W t f fs) (hx : EvalsL M σ xs vs) (hv : SameL W (fs.map (·.2)) js vs) :
     Evals M σ (.new f xs) (.data f ((fs.map (W.field ·.1)).zip vs)) := ev_new hx (hE.classes h hv)
 omit [JHost] in
@@ -283,7 +271,7 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
     cases o <;> cases no <;> refine congrArg (fun b => some (Val.bool b)) ?_ <;>
       simp only [Cmp.run, e1, e2, Bool.xor_false, Bool.xor_true, Int.ofNat_lt, Int.ofNat_le, Int.ofNat_inj]
   same {_ no _ _ _ _ _ _ _} _ _ hx sa hy sb := by
-    obtain ⟨_, _, h, e⟩ := strs_are hE.types sa sb
+    obtain ⟨_, _, h, e⟩ := strs_are (fun _ _ => rfl) hE.types sa sb
     rw [← decide_eq_decide.2 e]
     rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases no <;> exact ev_op ⟨by decide, by decide⟩ hx hy (by simp; rfl)
   not _ := rfl
@@ -346,7 +334,7 @@ theorem subject_ok (L : Laws wr W R K M) (hr : Good W R K M r) (hs : State W R c
     obtain ⟨_, v, hv, sv⟩ := on_does hr hs hp hw
     refine ⟨v, hv, fun n y hy => ?_⟩
     obtain ⟨u, h1, su⟩ := label_ok hs hy
-    obtain ⟨a, b, h2, e⟩ := strs_are hs.ok sv su
+    obtain ⟨a, b, h2, e⟩ := strs_are (fun _ _ => rfl) hs.ok sv su
     rw [← decide_eq_decide.2 e]
     simp only [isCase, h1]
     rcases h2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩

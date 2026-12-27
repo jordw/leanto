@@ -86,4 +86,13 @@ theorem char_of_nat_eq (n : Nat) : char_of_nat n = (Char.ofNat n).toNat := by
     simp only [h, ↓reduceIte, hv, ↓reduceDIte]
     rfl
 
+/-- `2 ^ k - 1` is one: `&` with it gives the remainder. -/
+def isMask (m : Int) : Bool := decide (m = 2 ^ (Nat.log2 (m + 1).toNat) - 1)
+theorem mask_ok (w : Nat) : isMask ((2 ^ w - 1 : Nat) : Int) = true := by
+  have h : 0 < 2 ^ w := Nat.two_pow_pos w
+  simp only [isMask, decide_eq_true_eq]
+  rw [show (((2 ^ w - 1 : Nat) : Int) + 1).toNat = 2 ^ w by omega, Nat.log2_two_pow]
+  have : ((2 ^ w : Nat) : Int) = 2 ^ w := by simp
+  omega
+
 end Correctness.Runtime.Floor

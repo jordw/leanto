@@ -14,6 +14,7 @@ open Leanto.Backend.Go (Data Kind)
 open Check.Read hiding Lang
 open Leanto.Backend.Tree Leanto.Backend.Dyn Leanto.Backend.Dyn.Tree Leanto.Backend.Python.Model
 open Correctness.Runtime.Python
+open Correctness.Runtime.Floor (isMask mask_ok)
 attribute [local instance] pyLang pyDy pyHold
 
 /-- What is asked of the files' names: `R`, those that aren't variables. -/
@@ -61,12 +62,6 @@ theorem b_div {a b : Int} (h : b ≠ 0) : Model.binop "//" (.int a) (.int b) = s
 theorem b_mod {a b : Int} (h : b ≠ 0) : Model.binop "%" (.int a) (.int b) = some (.int (HostPyFloorMod a b)) := ite_eq_right h
 theorem p_index (vs : List Val) (n : Nat) : Model.index (.tup vs) (.int n) = vs[n]? := ite_eq_left (by omega)
 theorem p_slice (n m : Nat) : Model.slice (.tup vs) (.int n) (.int m) = some (.tup ((vs.drop n).take (m - n))) := ite_eq_left ⟨by omega, by omega⟩
-theorem mask_ok (w : Nat) : isMask ((2 ^ w - 1 : Nat) : Int) = true := by
-  have h : 0 < 2 ^ w := Nat.two_pow_pos w
-  simp only [isMask, decide_eq_true_eq]
-  rw [show (((2 ^ w - 1 : Nat) : Int) + 1).toNat = 2 ^ w by omega, Nat.log2_two_pow]
-  have : ((2 ^ w : Nat) : Int) = 2 ^ w := by simp
-  omega
 theorem mask_and (w : Nat) (i : Int) : HostPyBitAnd i ((2 ^ w - 1 : Nat) : Int) = i % 2 ^ w := by
   have h : 0 < 2 ^ w := Nat.two_pow_pos w
   have : ((2 ^ w : Nat) : Int) = 2 ^ w := by simp

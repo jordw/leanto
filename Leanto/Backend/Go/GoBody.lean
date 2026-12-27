@@ -18,7 +18,6 @@ variable {M : Module} {σ σ' σ1 σ2 τ : Model.Env} {y : String} {v : Val} {r 
 
 theorem news_cons {s : S} : news (s :: ss) = news ss ++ news [s] := by
   unfold news; rw [List.filterMap_cons, List.filterMap_cons]; split <;> simp
-theorem news_app : news (a ++ b) = news b ++ news a := by unfold news; rw [List.filterMap_append, List.reverse_append]
 theorem pop_names {A : List String} (h : σ1.map (·.1) = A ++ σ.map (·.1)) : (Model.pop σ σ1).map (·.1) = σ.map (·.1) := by
   have hl := congrArg List.length h
   simp only [List.length_append, List.length_map] at hl

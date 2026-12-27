@@ -651,4 +651,12 @@ theorem learn'_named {b p t k n} (h : (p, t, k, some n) ∈ (c.learn' b e).facts
   · exact h
 end
 
+theorem width_is {k} (h : ToJS.width k = true) : k = 8 ∨ k = 16 ∨ k = 32 ∨ k = 64 := by simp [ToJS.width] at h; omega
+theorem mask {k n : Nat} (hk : ToJS.width k = true) : n &&& (k - 1) = n % k := by
+  rcases width_is hk with rfl | rfl | rfl | rfl
+  · exact Nat.and_two_pow_sub_one_eq_mod n 3
+  · exact Nat.and_two_pow_sub_one_eq_mod n 4
+  · exact Nat.and_two_pow_sub_one_eq_mod n 5
+  · exact Nat.and_two_pow_sub_one_eq_mod n 6
+
 end Leanto.Backend.Tree

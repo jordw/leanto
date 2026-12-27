@@ -43,6 +43,15 @@ structure Spelled (S : Words) (R : String → Prop) (M : Module) : Prop where
   slice : ∀ {σ x y z vs} {n m : Nat}, Clear R σ → Evals M σ x (.tup vs) → Evals M σ y (.int n) → Evals M σ z (.int m) → Evals M σ (S.slice x y z) (.tup ((vs.drop n).take (m - n)))
   glue : ∀ a b : String, Dy.binop "+" (.str a) (.str b) = some (.str (a ++ b))
 
+omit [Dy] [Hold] in
+theorem pos_ev {e : JE} {j} (h : positive e = true) (hw : DEv K ρ e j) : ∃ i, j = .big i ∧ 0 < i := by
+  unfold positive at h; split at h
+  · rename_i i nat
+    simp only [decide_eq_true_eq] at h
+    cases hw; cases nat
+    · exact ⟨i, rfl, h⟩
+    · exact ⟨i, congrArg J.big (show ((i.toNat : Nat) : Int) = i by omega), h⟩
+  · cases h
 theorem fnOf_does (hr : Good W R K M r) (hs : State W R c ρ σ) {ts : List Ty} {es : List JE} {ws} (h : fnOf r c f ts es = some x) (hw : DEvs K ρ es ws) :
     ∃ vs, SameL W ts ws vs ∧ ∀ v, Gets M R f vs v → Evals M σ x v := by
   simp only [fnOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h

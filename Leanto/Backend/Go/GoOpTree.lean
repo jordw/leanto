@@ -59,8 +59,6 @@ theorem is_append : BinIs "+" .strAppend .str .str := by
 omit [JHost] in
 theorem mod_lt' {a k : Nat} : a % 2 ^ k < 2 ^ k := Nat.mod_lt _ (Nat.two_pow_pos _)
 omit [JHost] in
-theorem width_is {k} (h : ToJS.width k = true) : k = 8 ∨ k = 16 ∨ k = 32 ∨ k = 64 := by simp [ToJS.width] at h; omega
-omit [JHost] in
 theorem width_name {k} (h : ToJS.width k = true) : Model.width (uint k) = some k ∧ uint k ∈ ["uint8", "uint16", "uint32", "uint64", "rune"] := by
   rcases width_is h with rfl | rfl | rfl | rfl <;> decide
 theorem has_same (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) (hM : World W K M) {k n x b} (h : Has M s σ x (.u k n)) :
@@ -84,13 +82,6 @@ theorem sub_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (
     (hw : DEv K ρ (.prim (.uSub k) [a, b]) w) : Gets M (exWrap r c sure k "-" a b) s σ (Same W (.u k) w) :=
   wrap_does (f := fun i j => (((i : Int) - j) % 2 ^ k).toNat) hM hr hs hl (by simp)
     (fun i j _ hj => ⟨rfl, by rw [sub_mod hj, Int.toNat_natCast]; exact mod_lt', by simp [binop, like]⟩) hw
-omit [JHost] in
-theorem mask {k n : Nat} (hk : ToJS.width k = true) : n &&& (k - 1) = n % k := by
-  rcases width_is hk with rfl | rfl | rfl | rfl
-  · exact Nat.and_two_pow_sub_one_eq_mod n 3
-  · exact Nat.and_two_pow_sub_one_eq_mod n 4
-  · exact Nat.and_two_pow_sub_one_eq_mod n 5
-  · exact Nat.and_two_pow_sub_one_eq_mod n 6
 omit [JHost] in
 theorem small_width {k n : Nat} (hk : ToJS.width k = true) (h : n < k) : n < 2 ^ k := by
   rcases width_is hk with rfl | rfl | rfl | rfl <;> omega

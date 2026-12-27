@@ -14,6 +14,7 @@ proves this of its text, and RbReal.lean puts what was read from it in the place
 -/
 namespace Leanto.Backend.Ruby.Model
 open Leanto.Verification Correctness.Runtime.Ruby
+open Correctness.Runtime.Floor (isMask)
 open Check.Read hiding Lang
 open Leanto.Backend.Dyn
 
@@ -38,8 +39,6 @@ def global : String → Option Val
   | "true" => some (.bool true) | "false" => some (.bool false) | "nil" => some .nil | _ => none
 def unop : String → Val → Option Val
   | "!", .bool b => some (.bool !b) | "-", .int i => some (.int (-i)) | _, _ => none
-/-- `2 ^ k - 1` is one: `&` with it gives the remainder. -/
-def isMask (m : Int) : Bool := decide (m = 2 ^ (Nat.log2 (m + 1).toNat) - 1)
 def binop (o : String) (a b : Val) : Option Val := match a, b with
   | .int a, .int b => match o with
     | "+" => some (.int (a + b)) | "-" => some (.int (a - b)) | "*" => some (.int (a * b))

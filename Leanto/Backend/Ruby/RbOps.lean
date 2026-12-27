@@ -29,7 +29,6 @@ def bytesLt : List Nat → List Nat → Bool
   | [], _ :: _ => true
   | a :: as, b :: bs => if a = b then bytesLt as bs else decide (a < b)
 
-abbrev rbop := Leanto.Verification.Plain.plainOp
 abbrev rbLang := Leanto.Verification.Plain.plainLang
 abbrev rbOK := @Leanto.Verification.Plain.plainOK
 /-! ## Strings in the order of their bytes are in the order of their characters -/

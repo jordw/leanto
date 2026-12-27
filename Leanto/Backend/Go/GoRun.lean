@@ -17,18 +17,6 @@ abbrev Code := List S
 
 variable {W : W} {M : Module} {c : Cx} {σ σ' σ1 : Model.Env} {t : Ty} {d : Data} {w : J} {v u : Val} {y k : String} {r r' : Ctl} {ss a : List S}
 
-theorem set_look {z} : ∀ {σ : Model.Env}, (Model.set σ y v).lookup z = if z = y then (σ.lookup y).map (fun _ => v) else σ.lookup z
-  | [] => by simp [Model.set]
-  | (a, b) :: σ => by
-    have ih := set_look (z := z) (σ := σ)
-    unfold Model.set; by_cases e : a = y
-    · subst e; rw [ite_eq_left rfl]; by_cases hz : z = a
-      · subst hz; simp [List.lookup]
-      · rw [look_cons_ne hz, look_cons_ne hz, ite_eq_right hz]
-    · rw [ite_eq_right e]
-      by_cases hz : z = a
-      · subst hz; rw [look_cons_eq, look_cons_eq, ite_eq_right e]
-      · rw [look_cons_ne hz, look_cons_ne hz, look_cons_ne (Ne.symm e), ih]
 theorem set_names : ∀ {σ : Model.Env}, (Model.set σ y v).map (·.1) = σ.map (·.1)
   | [] => rfl
   | (a, b) :: σ => by unfold Model.set; split; · rename_i e; subst e; rfl

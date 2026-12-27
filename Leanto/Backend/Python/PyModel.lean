@@ -12,6 +12,7 @@ this of its text, and PyReal.lean puts what was read from it in the place of thi
 -/
 namespace Leanto.Backend.Python.Model
 open Leanto.Verification Correctness.Runtime.Python
+open Correctness.Runtime.Floor (isMask)
 open Check.Read hiding Lang
 open Leanto.Backend.Dyn
 
@@ -42,8 +43,6 @@ def global : String → Option Val
   | "True" => some (.bool true) | "False" => some (.bool false) | "None" => some .nil | _ => none
 def unop : String → Val → Option Val
   | "!", .bool b => some (.bool !b) | "-", .int i => some (.int (-i)) | _, _ => none
-/-- `2 ^ k - 1` is one: `&` with it gives the remainder. -/
-def isMask (m : Int) : Bool := decide (m = 2 ^ (Nat.log2 (m + 1).toNat) - 1)
 def binop (o : String) (a b : Val) : Option Val := match a, b with
   | .int a, .int b => match o with
     | "+" => some (.int (a + b)) | "-" => some (.int (a - b)) | "*" => some (.int (a * b))

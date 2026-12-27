@@ -181,9 +181,6 @@ variable {t : Ty} {d : Data} {w : J} {v : Val}
 omit [Hold] in
 theorem nullable_iff (hd : W.data t = some d) : W.nullable t = true ↔ d.shape = .nul ∨ d.shape = .opt := by
   simp [Dyn.W.nullable, hd]
-omit [Hold] in
-theorem not_nullable (hd : W.data t = some d) (h : d.shape ≠ .nul) (h' : d.shape ≠ .opt) : W.nullable t = false := by
-  cases e : W.nullable t with | false => rfl | true => rcases (nullable_iff hd).1 e with e | e <;> contradiction
 /-- `null` alone is held as nothing, and of a type that has it. -/
 theorem same_nil_iff (h : Same W t w v) : (v = .nil ↔ w = .null) ∧ (w = .null → W.nullable t = true) := by
   refine Same.rec (motive_1 := fun t w v _ => (v = .nil ↔ w = .null) ∧ (w = .null → W.nullable t = true)) (motive_2 := fun _ _ _ _ => True)

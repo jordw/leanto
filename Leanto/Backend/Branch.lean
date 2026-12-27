@@ -102,25 +102,6 @@ theorem giving_tail {s : JS} (h : giving x (s :: ss) = true) : ss = [] ∧ givin
 section
 omit [Lang] [JHost]
 variable {β : Type} {c : Cx β}
-theorem past_has {s : JS} (h : c.has x = true) : (c.past s).has x = true := by
-  unfold Cx.has at h ⊢
-  cases hx : (c.vars.lookup x).isSome with
-  | true => rw [show (c.past s).vars = c.vars from rfl, hx]; rfl
-  | false =>
-    rw [hx, Bool.false_or] at h
-    rw [show (c.past s).unset.contains x = true from List.contains_iff_mem.2 (List.mem_filter.2 ⟨List.contains_iff_mem.1 h, by simp [hx]⟩), Bool.or_true]
-theorem past_other {s : JS} {k : List String} (h : (!(sets1 s).any fun x => k.getLast? == some x) = true) {x} (hx : k.getLast? = some x) : x ∉ sets1 s := by
-  intro hm
-  simp only [Bool.not_eq_true', List.any_eq_false] at h
-  exact h x hm (by simp [hx])
-theorem past_unset {s : JS} (hx : (c.vars.lookup x).isSome) (h : c.unset.contains x = false ∨ giving1 x s = true) : (c.past s).unset.contains x = false := by
-  cases hc : (c.past s).unset.contains x with
-  | false => rfl
-  | true =>
-    have := List.mem_filter.1 (List.contains_iff_mem.1 hc)
-    rcases h with h | h
-    · rw [List.contains_iff_mem.2 this.1] at h; cases h
-    · simp [h, hx] at this
 end
 def isSub : JS → Prop | .block _ | .ifS .. | .switch .. => True | _ => False
 /-- How `s` and `rest` end, where the statements that `s` chooses end so. -/
