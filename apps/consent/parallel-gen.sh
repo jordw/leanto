@@ -24,7 +24,7 @@ bin="$root/.lake/build/bin/leanto"
 rm -rf apps/consent/gen
 g() { (cd dev && ../bin/slot env -u LEAN_PATH -u LEAN_SYSROOT "$bin" gen Examples.Consent "$@" > /dev/null); }
 o=../apps/consent/gen
-g --to ts --out $o/ts --to rb --out $o/rb --to py --out $o/py --to java --out $o/java & a=$!
+g --to ts --out $o/ts --to rb --out $o/rb --to py --out $o/py/logic --to java --out $o/java & a=$!
 g --to go --out $o/go & b=$!
 g --to rs --out $o/rs & c=$!
 st=0; wait $a || st=1; wait $b || st=1; wait $c || st=1

@@ -40,4 +40,28 @@ echo "== consent: TypeScript (tsc strict; conformance and the host)"
 tsc -p apps/consent/tsconfig.json
 node --test apps/consent/check/*.test.ts apps/consent/host/ts/*.test.ts
 
+# The other five have no host here: only the conformance checks (check/).
+cd apps/consent
+echo "== consent: Ruby (ruby -wc; conformance)"
+for f in $(find gen/rb -name "*.rb" | sort); do
+  out="$(ruby -wc "$f" 2>&1 >/dev/null)"; if [ -n "$out" ]; then echo "$out"; exit 1; fi
+done
+ruby -w check/conformance_test.rb
+
+echo "== consent: Python (pyright strict; conformance)"
+pyright -p pyrightconfig.json > /dev/null
+python -W error -m pytest -q -p no:cacheprovider
+
+echo "== consent: Java (javac -Xlint:all -Werror; conformance)"
+rm -rf .lake/consent-java
+javac --release 21 -Xlint:all -Werror -encoding UTF-8 -d .lake/consent-java $(find gen/java check/java -name "*.java" | sort)
+java -cp .lake/consent-java Conformance
+
+echo "== consent: Go (gofmt, go vet; conformance)"
+(cd check/go && test -z "$(gofmt -l .)" && go vet ./... && go test -count=1 ./...)
+
+echo "== consent: Rust (cargo clippy -D warnings; conformance)"
+(cd check/rs && CARGO_TARGET_DIR="$PWD/../../.lake/consent-rs-target" cargo clippy -q --locked --all-targets -- -D warnings \
+  && CARGO_TARGET_DIR="$PWD/../../.lake/consent-rs-target" cargo test -q --locked)
+
 echo "consent: all checks passed"
