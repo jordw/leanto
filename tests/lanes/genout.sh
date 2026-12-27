@@ -19,6 +19,7 @@ gen says why it refuses (tests/genout/messages.sh) | bash tests/genout/messages.
 gen --require-spec=all says what to do about a spec that says nothing (tests/genout/vacuous.sh) | bash tests/genout/vacuous.sh "$S"
 gen refuses types made of themselves and exported functions that take a proof (tests/genout/refusals.sh) | bash tests/genout/refusals.sh "$S"
 gen says which functions are not loops, and what to limit (tests/genout/deep.sh) | bash tests/genout/deep.sh "$S"
+api says what to import where the code is outside of the Lean project; lint, how a recursion is reached (tests/genout/api-paths.sh) | bash tests/genout/api-paths.sh "$S"
 gen of a model that uses another proves its own file alone (tests/genout/dependency.sh) | bash tests/genout/dependency.sh "$S"
 what is not of the type of an argument is refused (tests/genout/refuses.sh) | bash tests/genout/refuses.sh "$S"
 an argument a million levels deep is checked (tests/genout/deep-values.sh) | bash tests/genout/deep-values.sh "$S"

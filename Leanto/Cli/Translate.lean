@@ -139,15 +139,39 @@ unsafe def lint (args : List String) : IO UInt32 := do
 
 /-! ## `leanto api --lang` -/
 
-/-- `p` from the folder that the user is in, if it is below it. -/
-def fromHere (p : FilePath) : IO String := do
-  let here := (← IO.currentDir).normalize.toString ++ "/"
-  let here' ← IO.currentDir
-  let p := (if p.isAbsolute then p else here' / p).normalize.toString
+/-- The names in `p`, from the root, without `.` and `..`. -/
+def partsOf (p : FilePath) : IO (List String) := do
+  let here ← IO.currentDir
+  let p := (if p.isAbsolute then p else here / p).normalize.toString
   -- (`out = "../src/gen"` is beside the Lean project)
-  let parts := (p.splitOn "/").foldl (fun acc c => if c == ".." && !acc.isEmpty then acc.dropLast else if c == "." then acc else acc ++ [c]) []
-  let p := "/".intercalate parts
-  return if p.startsWith here then (p.drop here.length).toString else p
+  return (p.splitOn "/").foldl (fun acc c => if c == ".." then acc.dropLast else if c == "." || c.isEmpty then acc else acc ++ [c]) []
+
+/-- `p` from the folder that the user is in: `../web/src/gen` too, and from the root only if the two have nothing in common. -/
+def fromHere (p : FilePath) : IO String := do
+  let rec from_ : List String → List String → List String
+    | a :: as, b :: bs => if a == b then from_ as bs else (a :: as).map (fun _ => "..") ++ b :: bs
+    | as, bs => as.map (fun _ => "..") ++ bs
+  let (here, p) := (← partsOf (← IO.currentDir), ← partsOf p)
+  return if here.head? == p.head? then "/".intercalate (from_ here p) else "/" ++ "/".intercalate p
+
+/-- The package that the Python in `out` is: from the folder of the project that it is in (`pyproject.toml`), or else from where the user
+is, and below `src` if that is where it is. -/
+def pyPackage (out : FilePath) : IO String := do
+  let parts ← partsOf out
+  let mut top := none
+  for n in [0:parts.length + 1] do
+    let dir := FilePath.mk ("/" ++ "/".intercalate (parts.take n))
+    for f in ["pyproject.toml", "setup.py", "setup.cfg"] do
+      if ← (dir / f).pathExists then top := some n
+  let below ← match top with
+    | some n => pure (parts.drop n)
+    | none => return ".".intercalate (afterSrc ((((← fromHere out).splitOn "/").filter fun c => c != ".." && !c.isEmpty)))
+  return ".".intercalate (afterSrc below)
+where
+  afterSrc (l : List String) : List String := if l.contains "src" then (l.dropWhile (· != "src")).drop 1 else l
+
+/-- A path as a module of JavaScript is imported from: a name without `.` in front is a package. -/
+def tsPath (p : String) : String := if p.startsWith "/" || p.startsWith "../" then p else "./" ++ p
 
 /-- The Ruby module that an `.rbs` file's functions are in. -/
 def rbModuleOf (text : String) : String :=
@@ -155,16 +179,15 @@ def rbModuleOf (text : String) : String :=
     let l := l.trimAsciiStart.toString; if l.startsWith "module " then some (l.drop 7).toString else none
 
 /-- How the host's code imports a module's file, which is at `file`. -/
-def importOf (t : Target) (o : Opts) (m : List String) (out : String) (file text : String) (crate : String) (names types : List String) : List String :=
+def importOf (t : Target) (o : Opts) (m : List String) (out package file text crate : String) (names types : List String) : List String :=
   match t.code with
   | "ts" =>
     let p := s!"{out}/{file}"
     let p := if o.tsImports == "ts" then p else (p.dropEnd 3).toString ++ (if o.tsImports == "js" then ".js" else "")
-    [s!"import \{ {", ".intercalate (names ++ types.map ("type " ++ ·))} } from \"{if p.startsWith "/" then "" else "./"}{p}\";"]
+    [s!"import \{ {", ".intercalate (names ++ types.map ("type " ++ ·))} } from \"{tsPath p}\";"]
   | "py" =>
-    let pkg := ((if out.startsWith "src/" then (out.drop 4).toString else out).replace "/" ".")
     let file := ((file.dropEnd 3).toString).replace "/" "."
-    [s!"from {if out.startsWith "/" then "" else pkg ++ "."}{file} import {", ".intercalate (types ++ names)}"]
+    [s!"from {if package.isEmpty then "" else package ++ "."}{file} import {", ".intercalate (types ++ names)}"]
   | "rb" =>
     -- (the module that the file's functions are in)
     [s!"require_relative \"{out}/{file.dropEnd 3}\"", s!"# in {rbModuleOf text}, whose name is left out below"]
@@ -174,11 +197,11 @@ def importOf (t : Target) (o : Opts) (m : List String) (out : String) (file text
   | _ => []
 
 /-- How the host's code imports the runtime, for a signature that names something of it. -/
-def runtimeImport (lang : String) (o : Opts) (out crate : String) (used : List String) : List String :=
+def runtimeImport (lang : String) (o : Opts) (out package crate : String) (used : List String) : List String :=
   let named (n : String) := used.contains n
   match lang with
-  | "ts" => if named "rt" then [s!"import type * as rt from \"{if out.startsWith "/" then "" else "./"}{out}/rt{if o.tsImports == "bare" then "" else "." ++ o.tsImports}\";"] else []
-  | "py" => if named "rt" then [s!"from {((if out.startsWith "src/" then (out.drop 4).toString else out).replace "/" ".")} import rt"] else []
+  | "ts" => if named "rt" then [s!"import type * as rt from \"{tsPath out}/rt{if o.tsImports == "bare" then "" else "." ++ o.tsImports}\";"] else []
+  | "py" => if named "rt" then [if package.isEmpty then "import rt" else s!"from {package} import rt"] else []
   | "go" => if named "rt" then [s!"import \"{o.goModule}/rt\""] else []
   | "java" => if named "Rt" then ["import leanto.Rt;"] else []
   | "rs" =>
@@ -221,14 +244,15 @@ unsafe def apiLang (args : List String) : IO UInt32 := do
     let (types, sigs) := (types.map short, sigs.map fun (n, ls) => (n, short ls))
     let c := if lang == "py" || lang == "rb" then "#" else "//"
     let out ← fromHere outDir
+    let package ← if lang == "py" then pyPackage outDir else pure ""
     let crate := ((((files.find? (·.1 == "Cargo.toml")).map (·.2)).getD "").splitOn "\n").findSome? fun l =>
       if l.startsWith "name = \"" then some ((l.drop 8).takeWhile (· != '"')).toString else none
     let typeNames := (types.filterMap fun ls => (Sheet.declared (Sheet.marks lang) (ls.headD "")).map (·.1)).eraseDups
     if k > 0 then IO.println ""
     IO.println s!"{c} {it.name}, from Lean: {out}/{file}"
-    for l in importOf t it.o (it.mod.components.map (·.toString)) out file text (crate.getD "crate") (sigs.map (·.1)) typeNames do IO.println l
+    for l in importOf t it.o (it.mod.components.map (·.toString)) out package file text (crate.getD "crate") (sigs.map (·.1)) typeNames do IO.println l
     let used := ((types ++ sigs.map (·.2)).flatten.flatMap Sheet.words).eraseDups
-    for l in runtimeImport lang it.o out (crate.getD "crate") used do IO.println l
+    for l in runtimeImport lang it.o out package (crate.getD "crate") used do IO.println l
     for d in tr.job.o.deps do
       let q := t.qualifier it.o d
       if (types ++ sigs.map (·.2)).any (·.any fun l => (l.splitOn q).length > 1) then
