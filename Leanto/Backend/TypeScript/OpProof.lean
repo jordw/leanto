@@ -1,3 +1,4 @@
+import Leanto.Backend.Rows
 import Leanto.Backend.TypeScript.TSTree
 import Leanto.Backend.TypeScript.RuntimeProof
 /-!
@@ -62,39 +63,26 @@ theorem SameF.zip {ws vs} (h : SameAll ws vs) : ∀ fs : List String, SameF (fs.
   induction ws generalizing vs with
   | nil => cases h; intro fs; simp; exact .nil
   | cons w ws ih => cases h with | cons s h => intro fs; cases fs with | nil => exact .nil | cons f fs => exact .cons s (ih h fs)
-theorem SameAll.length {ws vs} (h : SameAll ws vs) : ws.length = vs.length := by
-  induction ws generalizing vs with
-  | nil => cases h; rfl
-  | cons p ρ ih => cases h with | cons _ h => simp [ih h]
-theorem SameAll.get {xs ys} (h : SameAll xs ys) : ∀ {i : Nat} {w}, xs[i]? = some w → ∃ v, ys[i]? = some v ∧ Same w v := by
-  induction xs generalizing ys with
-  | nil => intro i w hi; simp at hi
-  | cons x xs ih =>
-    cases h with | cons s h =>
-    intro i w hi
-    cases i with
-    | zero => simp at hi; subst hi; exact ⟨_, rfl, s⟩
-    | succ i => simpa using ih h (by simpa using hi)
-theorem SameAll.append {xs ys xs' ys'} (h : SameAll xs ys) (h' : SameAll xs' ys') : SameAll (xs ++ xs') (ys ++ ys') := by
-  induction xs generalizing ys with
-  | nil => cases h; exact h'
-  | cons x xs ih => cases h with | cons s h => exact .cons s (ih h)
-theorem SameAll.reverse {xs ys} (h : SameAll xs ys) : SameAll xs.reverse ys.reverse := by
-  induction xs generalizing ys with
-  | nil => cases h; exact .nil
-  | cons x xs ih => cases h with | cons s h => simp only [List.reverse_cons]; exact (ih h).append (.cons s .nil)
-theorem SameAll.drop {xs ys} (h : SameAll xs ys) : ∀ n, SameAll (xs.drop n) (ys.drop n) := by
-  induction xs generalizing ys with
-  | nil => cases h; intro n; simp; exact .nil
-  | cons x xs ih => cases h with | cons s h => intro n; cases n with | zero => exact .cons s h | succ n => exact ih h n
-theorem SameAll.take {xs ys} (h : SameAll xs ys) : ∀ n, SameAll (xs.take n) (ys.take n) := by
-  induction xs generalizing ys with
-  | nil => cases h; intro n; simp; exact .nil
-  | cons x xs ih => cases h with | cons s h => intro n; cases n with | zero => exact .nil | succ n => exact .cons s (ih h n)
-theorem SameAll.set {xs ys w v} (h : SameAll xs ys) (s : Same w v) : ∀ n, SameAll (xs.set n w) (ys.set n v) := by
-  induction xs generalizing ys with
-  | nil => cases h; intro n; simp; exact .nil
-  | cons x xs ih => cases h with | cons s' h => intro n; cases n with | zero => exact .cons s h | succ n => exact .cons s' (ih h n)
+/-- (What Rows.lean says of lists with types: here the types say nothing.) -/
+def Typed (ts : List Ty) (ws : List J) (vs : List Val) : Prop := ts.length = ws.length ∧ SameAll ws vs
+instance : Backend.Tree.Rows (fun _ => Same) Typed where
+  nil := ⟨rfl, .nil⟩
+  cons s h := ⟨congrArg (· + 1) h.1, .cons s h.2⟩
+  inv {ts _ _} h := by
+    obtain ⟨e, h⟩ := h
+    cases h <;> cases ts <;> first | trivial | cases e | exact ⟨‹_›, Nat.succ.inj e, ‹_›⟩
+section
+open Backend.Tree
+variable {ws ws' : List J} {vs vs' : List Val}
+theorem SameAll.row (h : SameAll ws vs) : Alls Typed .nat ws vs := ⟨List.length_replicate, h⟩
+theorem SameAll.length (h : SameAll ws vs) : ws.length = vs.length := h.row.length
+theorem SameAll.get (h : SameAll ws vs) {i : Nat} {w} (hi : ws[i]? = some w) : ∃ v, vs[i]? = some v ∧ Same w v := h.row.get hi
+theorem SameAll.append (h : SameAll ws vs) (h' : SameAll ws' vs') : SameAll (ws ++ ws') (vs ++ vs') := (h.row.append h'.row).2
+theorem SameAll.reverse (h : SameAll ws vs) : SameAll ws.reverse vs.reverse := h.row.reverse.2
+theorem SameAll.drop (h : SameAll ws vs) (n) : SameAll (ws.drop n) (vs.drop n) := (h.row.drop n).2
+theorem SameAll.take (h : SameAll ws vs) (n) : SameAll (ws.take n) (vs.take n) := (h.row.take n).2
+theorem SameAll.set {w v} (h : SameAll ws vs) (s : Same w v) (n) : SameAll (ws.set n w) (vs.set n v) := (Alls.set s n h.row).2
+end
 
 /-! ## Lists, numbers and strings -/
 
