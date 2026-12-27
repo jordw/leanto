@@ -62,6 +62,22 @@ partial def hostCallsOnPath (fn : Name) (e : Expr) (once : Bool := true) : MetaM
   let seqs (es : List (List Expr)) : MetaM (List Expr) := es.foldlM seq []
   -- one of several alternatives runs: a call in two of them runs once
   let alts (es : List (List Expr)) : List Expr := es.foldl (fun acc l => acc ++ l.filter (!acc.contains ·)) []
+  -- the arguments of `f`. A proof isn't computed; and `decide p` is given both `p` and what decides it, which has the calls of `p`
+  -- again: it runs them, and `p` doesn't
+  let given (f : Expr) (args : Array Expr) : MetaM (List Expr) := do
+    -- each parameter that decides another one, and which
+    let decides ← forallBoundedTelescope (← inferType f) args.size fun xs _ => xs.mapM fun x => do
+      let t ← inferType x
+      return if t.isAppOfArity ``Decidable 1 then xs.findIdx? (· == t.appArg!) else none
+    let mut out := []
+    for a in args, i in [0:args.size] do
+      if !hasHostCall a || decides.contains (some i) || (← isProof a) then continue
+      let cs ← hostCallsOnPath fn a false
+      let p ← match decides[i]?.join with
+        | some k => hostCallsOnPath fn args[k]! false
+        | none => pure []
+      out ← seq out (alts [cs, p])
+    return out
   match e with
   | .lam n t b bi =>
     withLocalDecl n bi t fun x => do
@@ -108,7 +124,7 @@ partial def hostCallsOnPath (fn : Name) (e : Expr) (once : Bool := true) : MetaM
       if isCasesOnRecursor (← getEnv) c || ((← getEnv).find? c).any (fun i => i matches .recInfo _) then
         if hasHostCall e then
           throwError "{fn}: a host function is called inside `{c}`, which leanto cannot check for calls that Lean may merge: bind the call's result with `let` first"
-      seqs (← args.toList.mapM (hostCallsOnPath fn · false))
+      given f args
     | none, _ => seqs ((← hostCallsOnPath fn f false) :: (← args.toList.mapM (hostCallsOnPath fn · false)))
   | _ => return []
 
