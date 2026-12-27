@@ -1,6 +1,9 @@
 package rt
 
-import "unicode/utf8"
+import (
+	"errors"
+	"unicode/utf8"
+)
 
 // Chars is a list of characters: those of s, and then those of next. s is
 // empty in the empty list alone. A string is such a list as it is, and a
@@ -12,6 +15,18 @@ type Chars struct {
 
 // ascii is the one-byte strings.
 const ascii = "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f"
+
+// MarshalText writes l as text: in JSON, a string.
+func (l Chars) MarshalText() ([]byte, error) { return []byte(StrOfChars(l)), nil }
+
+// UnmarshalText reads the characters of a text.
+func (l *Chars) UnmarshalText(text []byte) error {
+	if !utf8.Valid(text) {
+		return errors.New("rt.Chars: the text is not UTF-8")
+	}
+	*l = StrChars(string(text))
+	return nil
+}
 
 // IsEmpty reports whether l has no elements.
 func (l Chars) IsEmpty() bool { return l.s == "" }
