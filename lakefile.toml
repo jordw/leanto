@@ -21,6 +21,30 @@ preferReleaseBuild = true
 [[lean_lib]]
 name = "Leanto"
 
+# The runtimes and the templates, as text in Lean. Lake doesn't see what
+# `include_str` reads, so the files are named here: a change to one of them
+# alone builds again what uses it.
+[[lean_lib]]
+name = "LeantoFiles"
+globs = ["LeantoFiles.+"]
+needs = ["backendFiles", "templateFiles", "skillFiles"]
+
+[[input_dir]]
+name = "backendFiles"
+path = "Leanto/Backend"
+text = true
+filter = { extension = ["ts", "rs", "go", "py", "rb", "rbs", "java"] }
+
+[[input_dir]]
+name = "templateFiles"
+path = "templates"
+text = true
+
+[[input_dir]]
+name = "skillFiles"
+path = "skills"
+text = true
+
 [[lean_exe]]
 name = "leanto"
 root = "Main"

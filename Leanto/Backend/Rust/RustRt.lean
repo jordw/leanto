@@ -1,3 +1,4 @@
+import LeantoFiles.Rust
 import Leanto.Backend.Check.Quote
 import Leanto.Backend.Check.Read
 import Leanto.Backend.Rust.RustArray
@@ -801,7 +802,7 @@ end
 deriving instance ToExpr for P
 deriving instance ToExpr for E
 deriving instance ToExpr for Func
-def rtText : String := (include_str "num.rs") ++ (include_str "rt.rs")
+def rtText : String := LeantoFiles.Rust.num ++ LeantoFiles.Rust.rt
 def readRt : List Func × List (String × E) × List String := functions rtText
 elab "rust_rt_functions" : term => return toExpr readRt.1
 elab "rust_rt_constants" : term => return toExpr readRt.2.1

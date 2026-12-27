@@ -1,3 +1,4 @@
+import LeantoFiles.Go
 import Leanto.Cli.Gen.Target
 import Leanto.Backend.Go.GoText
 import Leanto.Backend.Ruby.RbText
@@ -23,8 +24,8 @@ def go : Target where
       let ls := text.splitOn "\n"
       let idx := (ls.findIdx? fun l => l.startsWith "package ").getD 0
       "\n".intercalate (ls.take (idx + 1) ++ [""] ++ depImports ++ ls.drop (idx + 1))
-    return ([(path (m ++ [p]) ++ ".go", text), ("rt/rt.go", include_str "../../Backend/Go/rt/rt.go"),
-      ("rt/num.go", include_str "../../Backend/Go/rt/num.go"), ("rt/chars.go", include_str "../../Backend/Go/rt/chars.go")] ++
+    return ([(path (m ++ [p]) ++ ".go", text), ("rt/rt.go", LeantoFiles.Go.rt),
+      ("rt/num.go", LeantoFiles.Go.num), ("rt/chars.go", LeantoFiles.Go.chars)] ++
       if o.noGoMod then [] else [("go.mod", s!"module {o.goModule}\n\ngo 1.24\n")], pub)
   prove f := Go.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (runtime := f.o.goModule ++ "/rt")
   leavesOutTwins := true

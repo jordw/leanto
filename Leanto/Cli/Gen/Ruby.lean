@@ -1,3 +1,4 @@
+import LeantoFiles.Ruby
 import Leanto.Cli.Gen.Target
 import Leanto.Backend.Ruby.RbText
 import Leanto.Backend.Ruby.RbSig
@@ -34,8 +35,8 @@ def rb : Target where
     let text := if depImports.isEmpty then text else
       "\n".intercalate ((text.splitOn "\n").take 1 ++ depImports ++ (text.splitOn "\n").drop 1)
     let p := path (m.map Ruby.snake)
-    return ([(p ++ ".rb", text), ("rt.rb", include_str "../../Backend/Ruby/rt.rb"),
-      ("sig/" ++ p ++ ".rbs", ← Ruby.moduleSig st roots mod pub), ("sig/rt.rbs", include_str "../../Backend/Ruby/rt.rbs")],
+    return ([(p ++ ".rb", text), ("rt.rb", LeantoFiles.Ruby.rt),
+      ("sig/" ++ p ++ ".rbs", ← Ruby.moduleSig st roots mod pub), ("sig/rt.rbs", LeantoFiles.Ruby.sig)],
       pub.map fun (f, n) => (f.name, n, List.replicate f.sig.1.length "value"))
   prove f := Ruby.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (at_ := rbPath f.m)
   names _ _ st roots pub := return namesOf (← Ruby.worldOf st roots) (Ruby.usedIn · (pub.map ("", ·)))

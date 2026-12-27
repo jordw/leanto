@@ -1,3 +1,4 @@
+import LeantoFiles.Go
 import Leanto.Backend.Check.Quote
 import Leanto.Backend.Go.GoRead
 import Leanto.Verification.Digits
@@ -617,7 +618,7 @@ end
 
 deriving instance ToExpr for G
 deriving instance ToExpr for Func
-def rtText : List String := [include_str "rt/num.go", include_str "rt/rt.go", include_str "rt/chars.go"]
+def rtText : List String := [LeantoFiles.Go.num, LeantoFiles.Go.rt, LeantoFiles.Go.chars]
 def readRt : List Func × List String := let rs := rtText.map functions; (rs.flatMap (·.1), rs.flatMap (·.2))
 elab "go_rt_functions" : term => return toExpr readRt.1
 elab "go_rt_constants" : term => return toExpr (rtText.flatMap constants)

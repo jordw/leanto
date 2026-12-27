@@ -1,3 +1,4 @@
+import LeantoFiles.Ruby
 import Leanto.Backend.Dyn.Rt
 import Leanto.Backend.Ruby.RbRuntime
 import Leanto.Backend.Ruby.RbRead
@@ -19,7 +20,7 @@ open Leanto.Backend.Dyn (Val Env clsVal)
 open Leanto.Backend.Dyn.Rt
 
 /-- The runtime, as gen writes it. -/
-def rtText : String := include_str "rt.rb"
+def rtText : String := LeantoFiles.Ruby.rt
 
 /-! ## Reading -/
 
