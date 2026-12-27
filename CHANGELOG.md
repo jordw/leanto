@@ -16,7 +16,7 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - Regenerate your code whenever you change the leanto version, and review the
   diff: it is the change in your generated code.
 
-## Unreleased
+## [0.12.6] - 2026-12-27
 
 Fixes six bugs that people met in projects of their own, and adds commands for coding agents and
 people in a hurry: is this rule translatable, what do I call, what does Lean say. Generated code is
