@@ -43,9 +43,14 @@ def lineComment (code : String) (n : Nat) (l : String) : Bool :=
     | "rb" => starts "#" && 2 ≤ n && !["frozen_string_literal", "frozen-string-literal", "shareable_constant_value", "warn_indent"].any (fun w => (l.toLower.splitOn w).length > 1)
     | _ => false
 
-/-- The code of a file: its lines without comments. A comment of more than a line, and a docstring, leaves a mark, since it is a
-statement to Python, and gen has one in the same places with and without `--proofs`; no line is that mark. -/
-partial def lines (code : String) (n : Nat) (ls : List String) : List String := match ls with
+/-- A line that ends what is before the body of a Python function, as gen writes it: `def f(x: int) -> int:`, or `) -> int:` where
+the parameters are on lines of their own. -/
+def pyHead (l : String) : Bool := (l.startsWith "def " || l.startsWith ") -> ") && l.endsWith ":"
+
+/-- The code of a file: its lines without comments. gen writes a comment for a function without a docstring only with `--proofs`, so a
+comment leaves nothing. To Python a docstring is a statement, and between brackets a string joins the one after it: it leaves nothing
+only as the first in a function's body, and a mark elsewhere, which no line is. `before`: the line before these. -/
+partial def lines (code : String) (n : Nat) (ls : List String) (before : String := "") : List String := match ls with
   | [] => []
   | l :: ls =>
     let t := (l.dropWhile (· == ' ')).toString
@@ -54,8 +59,10 @@ partial def lines (code : String) (n : Nat) (ls : List String) : List String := 
       else if code == "py" && t.startsWith "\"\"\"" then skip afterDoc (fun _ => true) body ls
       else none
     match rest with
-    | some rest => "/*\n*/" :: lines code (n + 1 + ls.length - rest.length) rest
-    | none => if lineComment code n l then lines code (n + 1) ls else l :: lines code (n + 1) ls
+    | some rest =>
+      let after := lines code (n + 1 + ls.length - rest.length) rest
+      if code != "py" || (pyHead before && l.startsWith "    \"\"\"") then after else "/*\n*/" :: after
+    | none => if lineComment code n l then lines code (n + 1) ls else l :: lines code (n + 1) ls l
 def key (code text : String) : String := "\n".intercalate (lines code 0 (text.splitOn "\n"))
 
 end Leanto.Cli.SameCode
