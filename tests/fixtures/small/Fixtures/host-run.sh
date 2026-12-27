@@ -14,6 +14,9 @@ trap 'rm -rf "$work"' EXIT
 fail() { echo "$name-host FAIL: $*" >&2; [ -f "$work/$1.log" ] && cat "$work/$1.log" >&2; exit 1; }
 # (a command that hangs says which it is, and doesn't take the lane's whole time)
 within() { local st=0; timeout 600 "$@" || st=$?; [ $st != 124 ] || echo "$name-host: stopped after 600s: $*" >&2; return $st; }
+# tsc hung twice on 2026-12-27, before any generated code ran, and not in 600 tries to make it: stopped, it gets a second try. What it
+# refuses, it refuses once.
+again() { local st=0; timeout 120 "$@" || st=$?; [ $st = 124 ] || return $st; echo "$name-host: stopped after 120s, and tried again: $*" >&2; within "$@"; }
 (cd "$root/dev" && within lake build -q "$answers") || fail answers
 file="../$(echo "${answers//./\/}").lean"
 (cd "$root/dev" && within lake env lean --run "$file") > "$work/expected" || fail answers
@@ -27,7 +30,7 @@ check() { # <lang> <output file>
   echo "$name-host: $1 agrees with Lean"
 }
 cp "$host/main.ts" "$gen/${pre}ts/${name}_host.ts"
-(cd "$gen/${pre}ts" && within tsc "${name}_host.ts" --outDir "$work/ts-out" --module nodenext --target es2022 --moduleResolution nodenext --rewriteRelativeImportExtensions --strict --skipLibCheck) > "$work/ts.log" 2>&1 || fail ts
+(cd "$gen/${pre}ts" && again tsc "${name}_host.ts" --outDir "$work/ts-out" --module nodenext --target es2022 --moduleResolution nodenext --rewriteRelativeImportExtensions --strict --skipLibCheck) > "$work/ts.log" 2>&1 || fail ts
 within node "$work/ts-out/${name}_host.js" > "$work/ts.out" 2>> "$work/ts.log" || fail ts
 check ts "$work/ts.out"
 mkdir -p "$work/pyhost"
