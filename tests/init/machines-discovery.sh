@@ -113,7 +113,7 @@ tail -n 1 "$t/gen.out" | grep -q 'machines present but NOT run here' \
   || { tail -n 3 "$t/gen.out"; fail "bin/logic gen: final line does not say the machines were not run"; }
 (cd "$h" && bin/logic gen-dev) > "$t/gen-dev.out" 2>&1 \
   || { cat "$t/gen-dev.out"; fail "bin/logic gen-dev"; }
-tail -n 1 "$t/gen-dev.out" | grep -q 'no --proofs was given, so no specs/proofs were checked' \
+tail -n 1 "$t/gen-dev.out" | grep -q 'no spec or proof was checked' \
   || { tail -n 3 "$t/gen-dev.out"; fail "bin/logic gen-dev: final line does not say no proofs were checked"; }
 (cd "$h" && bin/logic gen) > /dev/null 2>&1 || fail "bin/logic gen after gen-dev"
 

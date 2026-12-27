@@ -14,7 +14,7 @@ mirrors it). Read it before changing a rule or a spec.
   `{{check}}` (`leanto models check`) verifies the same to a scratch
   folder and fails if a proof is broken, a schema or the generated code
   is stale, or an export is outside its model's namespace; it does not
-  run machines — `leanto machines check` in `{{dir}}/` does (routine
+  run machines — `{{machines}}` does (`leanto machines check`, routine
   tier by default). While a proof
   is being repaired, `{{gen_dev}}` regenerates from the rules only so
   host work can continue — finish with `{{gen}}`.
@@ -23,11 +23,11 @@ mirrors it). Read it before changing a rule or a spec.
   `<Model>/Spec.lean`, each proved in `<Model>/Proof.lean`. Lowering a
   model's require-spec in `leanto.toml` needs a reason.
 - A new model: `leanto model new <Name>` from `{{dir}}/` (writes the
-  three files, its lakefile entry, and generates it).
+  four files, its lakefile entry, and generates it).
 - Expected values in host tests come from Lean, not from you:
   `{{eval}} '<expr>' [<arg.json>...]` prints the value of `<expr>`
   (`{{name}}`'s namespace open), applied to arguments read from JSON
-  files, as JSON.
+  files, as JSON. For another model, put `LEANTO_MODEL=<Model>` before it.
 - `{{dir}}/lean-toolchain` pins the Lean version leanto supports; do not
   change it, or leanto's version in `{{dir}}/lakefile.toml`, unless asked.
   The commands above provision that toolchain themselves through

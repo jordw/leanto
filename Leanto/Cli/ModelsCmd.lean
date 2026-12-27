@@ -24,7 +24,9 @@ def usage : String :=
   "usage: leanto models                        each model, its dependencies, targets and require-spec level\n" ++
   "       leanto models check [Model...]      build, check proofs, generate to scratch and compare\n" ++
   "       leanto models update [Model...]     the same, writing code to [out] and schema.json per model\n" ++
-  "       leanto model new <Name>             write <Name>/{Api,Spec,Proof}.lean and its lakefile entry, then update it"
+  "       leanto models update --without-proofs [Model...]\n" ++
+  "                                           write the code from the rules alone, while a proof is broken: don't commit it\n" ++
+  "       leanto model new <Name>             write <Name>/{Api,Spec,Proof,Machine}.lean and its lakefile entry, then update it"
 
 def langCodes : List String := ["ts", "rb", "py", "go", "rs", "java"]
 
@@ -554,16 +556,18 @@ def readText? (p : FilePath) : IO (Option String) := do
 
 /-! ## `models check` / `models update` -/
 
-def buildModel (root : FilePath) (libs : List LakeLib) (m : ModelInfo) (step : String) :
+/-- Builds a model: its libraries, or with `proofs` false its rules alone, whose proofs may be broken. -/
+def buildModel (root : FilePath) (libs : List LakeLib) (m : ModelInfo) (step : String) (proofs : Bool := true) :
     IO (Except String Unit) := do
-  let ls := libsFor libs m.modules
+  let ls := if proofs then libsFor libs m.modules else [m.name ++ ".Api"]
   if ls.isEmpty then return .ok ()
   let (code, out, err) ← runCmd (["lake", "build"] ++ ls) root
   if code == 0 then return .ok ()
   showRun out err
   return .error s!"model {m.name}: step {step} failed: lake build {", ".intercalate ls} exited {code}"
 
-unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := do
+/-- `models check`, or `models update`: with `proofs` false, the code alone, from the rules alone. -/
+unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool := true) : IO UInt32 := do
   let root ← match ← rootAbs with
     | .error e => IO.eprintln e; return 2
     | .ok r => pure r
@@ -586,7 +590,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := d
     | none => pure ()
   let byName (n : String) : ModelInfo := (found.find? (·.name == n)).get!
   for n in selected do
-    match ← buildModel root libs (byName n) "build" with
+    match ← buildModel root libs (byName n) "build" proofs with
     | .error e => IO.eprintln e; return 1
     | .ok () => pure ()
   let (depsOps, nsBad) ← match ← loadDeps root cfg (found.filter (fun m => selected.contains m.name)) with
@@ -610,7 +614,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := d
         match ← layoutProblem root libs m with
         | some e => IO.eprintln (failStep m.name "check" e); return 1
         | none => pure ()
-        match ← buildModel root libs m "build" with
+        match ← buildModel root libs m "build" proofs with
         | .error e => IO.eprintln e; return 1
         | .ok () => pure ()
       wanted := wanted ++ extra
@@ -624,8 +628,9 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := d
   for (m, viol) in allBad do
     unless wanted.contains m do continue
     for (decl, ns) in viol do
-      IO.eprintln s!"error: model {m}: step namespace failed: export {decl} is outside its namespace {ns}: move it into namespace {ns}"
-    return 1
+      let what := s!"export {decl} is outside its namespace {ns}: move it into namespace {ns}"
+      IO.eprintln (if proofs then s!"error: model {m}: step namespace failed: {what}" else s!"warning: model {m}: {what}, or `models update` refuses it")
+    if proofs then return 1
   -- the scratch folder (shared by all models: cross-model imports need the
   -- dependencies' files beside the dependents')
   let pid ← IO.Process.getPID
@@ -649,29 +654,32 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := d
     let targets := cfg.targetsOf mname
     let level := cfg.levelOf mname
     let reason := if levelRank level < levelRank "all" then cfg.reasonOf mname else ""
-    match ← buildModel root libs m "build" with
+    match ← buildModel root libs m "build" proofs with
     | .error e => IO.eprintln e; cleanup; return 1
     | .ok () => pure ()
-    let (cc, co, ce) ← runCmd [exe, "--root", root.toString, "check",
-      mname ++ ".Spec", mname ++ ".Proof"] root
-    if cc != 0 then
-      showRun co ce
-      IO.eprintln (failStep mname "check" s!"leanto check {mname}.Spec {mname}.Proof exited {cc}")
-      cleanup; return 1
+    if proofs then
+      let (cc, co, ce) ← runCmd [exe, "--root", root.toString, "check",
+        mname ++ ".Spec", mname ++ ".Proof"] root
+      if cc != 0 then
+        showRun co ce
+        IO.eprintln (failStep mname "check" s!"leanto check {mname}.Spec {mname}.Proof exited {cc}")
+        cleanup; return 1
     let schemaTmp := scratch / s!"schema-{mname}.json"
     let outs := targets.map fun l =>
       if update then outAbs root ((cfg.outOf l).getD "") else scratch / l
     let genArgs := [exe, "--root", root.toString, "gen", mname ++ ".Api"] ++
       (targets.zip outs).flatMap (fun (l, o) => ["--to", l, "--out", o.toString]) ++
-      ["--proofs", mname ++ ".Spec", mname ++ ".Proof"] ++
-      (if level == "none" then [] else [s!"--require-spec={level}"]) ++
-      ["--emit-schema", schemaTmp.toString] ++ genOpts cfg targets ++
+      (if !proofs then [] else ["--proofs", mname ++ ".Spec", mname ++ ".Proof"] ++
+        (if level == "none" then [] else [s!"--require-spec={level}"]) ++ ["--emit-schema", schemaTmp.toString]) ++ genOpts cfg targets ++
       (match crate with | some n => if targets.contains "rs" then ["--crate-name", n] else [] | none => [])
     let (gc, go, ge) ← runCmd genArgs root
     if gc != 0 then
       showRun go ge
       IO.eprintln (failStep mname "gen" s!"leanto gen {mname}.Api exited {gc}")
       cleanup; return 1
+    unless proofs do
+      IO.println s!"model {mname}: build, gen ok ({", ".intercalate targets}; proofs not checked)"
+      continue
     let some schemaText ← readText? schemaTmp
       | IO.eprintln (failStep mname "gen" "no schema was emitted"); cleanup; return 1
     let injected ← match injectSchema schemaText level reason with
@@ -682,6 +690,9 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := d
     else
       schemas := schemas ++ [(mname, injected)]
     IO.println s!"model {mname}: build, check, gen ok ({", ".intercalate targets}; require-spec {level})"
+  unless proofs do
+    IO.println s!"leanto models update --without-proofs: wrote the code of {order.length} model(s) from the rules alone; no spec or proof was checked and no schema.json written. Don't commit it: finish with `leanto models update`"
+    cleanup; return 0
   if update then
     IO.println s!"leanto models update: {order.length} model(s) updated"
     let machines ← machineModulesOnDisk root found
@@ -774,6 +785,18 @@ unsafe def runList : IO UInt32 := do
       IO.println s!"  depends on: {d} ({", ".intercalate ops})"
   return 0
 
+/-- The lakefile with the library `name` among its default targets, if it has them on one line, and whether it is one. -/
+def addDefaultTarget (text name : String) : String × Bool := Id.run do
+  let lines := text.splitOn "\n"
+  -- (the package's keys are before the first table)
+  let some i := (lines.takeWhile fun l => !l.startsWith "[").findIdx? (·.startsWith "defaultTargets") | return (text, false)
+  let l := lines[i]!
+  if (l.splitOn s!"\"{name}\"").length > 1 then return (text, true)
+  let [pre, post] := l.splitOn "]" | return (text, false)
+  let pre := pre.trimAsciiEnd.toString
+  let sep := if pre.endsWith "[" then "" else if pre.endsWith "," then " " else ", "
+  return ("\n".intercalate (lines.set i s!"{pre}{sep}\"{name}\"]{post}"), true)
+
 unsafe def runNew (name : String) : IO UInt32 := do
   let root ← match ← rootAbs with
     | .error e => IO.eprintln e; return 2
@@ -801,15 +824,19 @@ unsafe def runNew (name : String) : IO UInt32 := do
   IO.FS.writeFile (dir / "Proof.lean") (Leanto.ModelFiles.proofText name ns)
   IO.FS.writeFile (dir / "Machine.lean") (Leanto.ModelFiles.machineText ns)
   let old ← IO.FS.readFile lf
+  let (old, isDefault) := addDefaultTarget old name
   let sep := if old.endsWith "\n\n" then "" else if old.endsWith "\n" then "\n" else "\n\n"
   IO.FS.writeFile lf (old ++ sep ++
     Leanto.ModelFiles.lakeStanza name [name ++ ".Api", name ++ ".Proof", name ++ ".Spec", name ++ ".Machine"])
   IO.println s!"model {name}: wrote {name}/Api.lean, {name}/Spec.lean, {name}/Proof.lean, {name}/Machine.lean and its lakefile entry"
+  unless isDefault do
+    IO.println s!"model {name}: lakefile.toml has no `defaultTargets` on one line to add it to: a plain `lake build` leaves it out unless you do"
   return ← runCheckUpdate true [name]
 
 unsafe def main : List String → IO UInt32
   | ["models"] => runList
   | "models" :: "check" :: rest => runCheckUpdate false rest
+  | "models" :: "update" :: "--without-proofs" :: rest => runCheckUpdate true rest (proofs := false)
   | "models" :: "update" :: rest => runCheckUpdate true rest
   | "models" :: "--help" :: _ | "model" :: "--help" :: _ => do IO.println usage; return 0
   | ["model", "new", name] => runNew name

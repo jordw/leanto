@@ -256,6 +256,8 @@ def Config.genDev (c : Config) : String :=
   if c.lang == "ts" then "npm run logic:gen-dev" else "bin/logic gen-dev"
 def Config.check (c : Config) : String :=
   if c.lang == "ts" then "npm run logic:check" else "bin/logic check"
+def Config.machines (c : Config) : String :=
+  if c.lang == "ts" then "npm run logic:machines" else "bin/logic machines"
 def Config.eval (c : Config) : String :=
   if c.lang == "ts" then "npm run -s logic:eval --" else "bin/logic eval"
 
@@ -288,7 +290,7 @@ contract blocks. Never the committed output. -/
 def Config.genDevScript (c : Config) : String :=
   let b := c.boot c.genDev
   if c.convention then
-    s!"{b} lake -d {shQuote c.dir} build {c.name}.Api && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name}.Api --to {c.lang} --out {shQuote c.out}{c.genOpts}"
+    s!"{b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} models update --without-proofs"
   else
     s!"{b} lake -d {shQuote c.dir} build {c.name} && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name} --to {c.lang} --out {shQuote c.out}{c.genOpts}"
 def Config.checkScript (c : Config) : String :=
@@ -301,16 +303,17 @@ def Config.checkScript (c : Config) : String :=
 `check` (models check) does not run machines, so CI would otherwise
 never run a machine a project added. -/
 def Config.machinesScript (c : Config) : String :=
-  let b := c.boot c.check
+  let b := c.boot c.machines
   s!"{b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} machines check"
 /-- `npm run -s logic:eval -- '<expr>' [<file.json>...]`: from the host's
 root (no `cd`, so file names are relative to it; the bootstrap pins the
 toolchain by environment). Its build output goes to stderr, so stdout
-stays the JSON value. -/
+stays the JSON value. With models, `LEANTO_MODEL` names another than the first. -/
 def Config.evalScript (c : Config) : String :=
   let b := c.boot c.eval
-  let mod := if c.convention then c.name ++ ".Api" else c.name
-  s!"{b} lake -d {shQuote c.dir} build -q {c.name} >&2 && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} eval {mod}"
+  let lib := if c.convention then "${LEANTO_MODEL:-" ++ c.name ++ "}" else c.name
+  let mod := if c.convention then lib ++ ".Api" else c.name
+  s!"{b} lake -d {shQuote c.dir} build -q {lib} >&2 && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} eval {mod}"
 def natType : String → String
   | "ts" => "`bigint`" | "rb" => "`Integer`" | "py" => "`int`"
   | "java" => "`BigInteger`" | "go" => "`rt.Nat`" | "rs" => "`Nat` (its runtime's big integer)"
@@ -360,7 +363,7 @@ def Config.vars (c : Config) (srcLayout : Bool) : List (String × String) :=
    ("lang_name", langName c.lang), ("gen", c.gen), ("gen_dev", c.genDev), ("check", c.check), ("eval", c.eval),
    ("out_from_dir", c.outFromDir), ("gen_opts", c.genOpts),
    ("specs_lib", c.specsLib), ("proofs_lib", c.proofsLib), ("specs_dir", c.specsDir), ("proofs_dir", c.proofsDir),
-   ("machines_check", c.machinesScript),
+   ("machines", c.machines), ("machines_check", c.machinesScript),
    ("nat_type", natType c.lang), ("nat53_type", nat53Type c.lang), ("toml_opts", c.tomlOpts),
    ("lang_notes", c.notes srcLayout)]
 
@@ -591,7 +594,8 @@ def packageJson (c : Config) : M Unit := do
   let p := c.host / rel
   let there ← readIfExists p
   let text := there.getD "{\n  \"private\": true,\n  \"type\": \"module\"\n}\n"
-  let wanted := [("logic:gen", c.genScript), ("logic:gen-dev", c.genDevScript), ("logic:check", c.checkScript), ("logic:eval", c.evalScript)]
+  let wanted := [("logic:gen", c.genScript), ("logic:gen-dev", c.genDevScript), ("logic:check", c.checkScript), ("logic:eval", c.evalScript)] ++
+    (if c.convention then [("logic:machines", c.machinesScript)] else [])
   let .ok json := Json.parse text | keep rel "it is not valid JSON"; return
   let scripts := (json.getObjVal? "scripts").toOption
   let current k := scripts.bind fun s => (s.getObjValAs? String k).toOption
@@ -1388,15 +1392,16 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
     | _ =>
       let cls := (if c.javaPackage.isEmpty then "" else c.javaPackage ++ ".") ++
         (if c.convention then (snakeCase c.name) ++ ".Api" else c.name)
+      let short := (cls.splitOn ".").getLastD cls
       some ("Main.java", "java",
         s!"import {cls};\n" ++
         "import java.math.BigInteger;\n" ++
-        "import leanto.Rt;\n\n" ++
+        "import java.util.List;\n\n" ++
         "public class Main {\n" ++
         "  public static void main(String[] args) {\n" ++
-        s!"    var items = Rt.Array.of(new {cls}.LineItem(\"a\", BigInteger.valueOf(250), BigInteger.valueOf(3)),\n" ++
-        s!"        new {cls}.LineItem(\"b\", BigInteger.valueOf(99), BigInteger.valueOf(1)));\n" ++
-        s!"    System.out.println({cls}.discounted({cls}.subtotal(items), BigInteger.valueOf(10)));\n" ++
+        s!"    var items = List.of(new {short}.LineItem(\"a\", BigInteger.valueOf(250), BigInteger.valueOf(3)),\n" ++
+        s!"        new {short}.LineItem(\"b\", BigInteger.valueOf(99), BigInteger.valueOf(1)));\n" ++
+        s!"    System.out.println({short}.discounted({short}.subtotal(items), BigInteger.valueOf(10)));\n" ++
         "  }\n" ++
         "}")
   let indented (code : String) : String :=
@@ -1447,9 +1452,12 @@ def main (args : List String) : IO UInt32 := do
     let existing ← do pure ((← anyLean ".") || (← anyLean "Specs") || (← anyLean "Proofs"))
     if c.convention then
       place c s!"{d}/leanto.toml" (← c.render tLeantoToml)
+      -- (with a new model only: a project may do without machines)
+      let isNew := (← readIfExists (c.host / d / c.name / "Api.lean")).isNone
       placeSource c s!"{d}/{c.name}/Api.lean" (← c.render tModelApi)
       placeSource c s!"{d}/{c.name}/Spec.lean" (← c.render tModelSpec)
       placeSource c s!"{d}/{c.name}/Proof.lean" (← c.render tModelProof)
+      if isNew then placeSource c s!"{d}/{c.name}/Machine.lean" (Leanto.ModelFiles.machineText c.name)
     else if existing then
       if (← readIfExists (c.host / d / s!"{c.name}.lean")).isSome then
         placeSource c s!"{d}/{c.name}.lean" (← c.render tRoot)

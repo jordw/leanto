@@ -6,6 +6,7 @@ side_by_side <<'STEPS'
 models: the convention, leanto.toml and models check/update (tests/models/convention.sh): update, check, list | bash tests/models/convention.sh "$S" update
 models: schema model/dependencies/guarantees/targets (tests/models/schema.sh) | bash tests/models/schema.sh "$S"
 models: schema diff (tests/models/diff.sh) | bash tests/models/diff.sh "$S"
+models: a function without a docstring, used by another model; update --without-proofs (tests/models/two-models.sh) | bash tests/models/two-models.sh "$S"
 models: leanto api (tests/models/api.sh) | bash tests/models/api.sh "$S"
 STEPS
 # each case on a copy of what `update` left

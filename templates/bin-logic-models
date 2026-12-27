@@ -4,17 +4,20 @@
 #   bin/logic gen     `leanto models update`: builds every model, checks its
 #                     proofs, and regenerates {{out}}/ and each model's
 #                     schema.json (commit the result)
-#   bin/logic gen-dev regenerates from the rules only, without proofs, so a
+#   bin/logic gen-dev regenerates every model from the rules only, without
+#                     proofs (`leanto models update --without-proofs`), so a
 #                     proof you are still fixing does not block host work;
 #                     do not commit its output as final — finish with gen
 #   bin/logic check   `leanto models check`: the same checks to a scratch
 #                     folder; fails if a proof is broken or a schema or the
-#                     generated code is stale. It does not run machines:
-#                     `leanto machines check` in {{dir}}/ does that
+#                     generated code is stale. It does not run machines
+#   bin/logic machines [--tier extended]...
+#                     `leanto machines check`: runs the models' machines
 #   bin/logic eval '<expr>' [<arg.json>|-]...
 #                     prints the Lean value of <expr> (applied to the
 #                     arguments, read from JSON files; - is stdin) as JSON:
-#                     expected values for your tests
+#                     expected values for your tests. LEANTO_MODEL=<Model>
+#                     before it: of that model, not {{name}}
 # Every command goes through {{dir}}/bootstrap.sh, which finds (or, with
 # your consent, installs) the pinned Lean toolchain from
 # {{dir}}/lean-toolchain into $ELAN_HOME -- a fresh clone needs no setup
@@ -25,14 +28,16 @@ boot="$dir/bootstrap.sh"
 run() { c=$1; shift; LEANTO_HOST_COMMAND="bin/logic $c" sh "$boot" lake -d "$dir" "$@"; }
 case "${1:-gen}" in
   gen) run gen exe {{exe}} --root "$dir" models update ;;
-  gen-dev) run gen-dev build {{name}}.Api && run gen-dev exe {{exe}} --root "$dir" gen {{name}}.Api --to {{lang}} --out {{out}}{{gen_opts}} ;;
+  gen-dev) run gen-dev exe {{exe}} --root "$dir" models update --without-proofs ;;
   check) run check exe {{exe}} --root "$dir" models check ;;
+  machines) shift; run machines exe {{exe}} --root "$dir" machines check "$@" ;;
   eval)
     shift
-    [ $# -ge 1 ] || { echo "usage: bin/logic eval '<expr>' [<arg.json>|-]..." >&2; exit 2; }
+    model="${LEANTO_MODEL:-{{name}}}"
+    [ $# -ge 1 ] || { echo "usage: [LEANTO_MODEL=<Model>] bin/logic eval '<expr>' [<arg.json>|-]..." >&2; exit 2; }
     # file names stay relative to where you are: bootstrap runs the
     # command here (no cd), with the toolchain pinned by environment
-    run eval build -q {{name}} >&2
-    LEANTO_HOST_COMMAND="bin/logic eval" exec sh "$boot" lake -d "$dir" exe {{exe}} --root "$dir" eval {{name}}.Api "$@" ;;
-  *) echo "usage: bin/logic [gen|gen-dev|check|eval '<expr>' [<arg.json>|-]...]" >&2; exit 2 ;;
+    run eval build -q "$model" >&2
+    LEANTO_HOST_COMMAND="bin/logic eval" exec sh "$boot" lake -d "$dir" exe {{exe}} --root "$dir" eval "$model.Api" "$@" ;;
+  *) echo "usage: bin/logic [gen|gen-dev|check|machines|eval '<expr>' [<arg.json>|-]...]" >&2; exit 2 ;;
 esac

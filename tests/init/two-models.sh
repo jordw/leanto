@@ -1,0 +1,35 @@
+#!/bin/sh
+# What `leanto init` wrote, once there is a second model (`leanto model new`): the host commands take both, and each model has the same
+# files. Run in the dev container, after `lake build leanto`:
+#   sh tests/init/two-models.sh [<scratch dir>]
+set -eu
+root=$(pwd)
+leanto="$root/.lake/build/bin/leanto"
+t="${1:-${TMPDIR:-/tmp}/leanto-init-two-models-test}"
+rm -rf "$t" && mkdir -p "$t"
+fail() { echo "tests/init/two-models: $1" >&2; [ -z "${2:-}" ] || cat "$2" >&2; exit 1; }
+[ -x "$leanto" ] || fail "leanto was not built"
+h="$t/rb"; mkdir -p "$h"
+printf 'source "https://rubygems.org"\n' > "$h/Gemfile"
+(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --build --leanto-path "$root") > "$t/init.out" 2>&1 || fail "init" "$t/init.out"
+(cd "$h/logic" && lake exe leanto model new Rates) > "$t/new.out" 2>&1 || fail "model new" "$t/new.out"
+[ "$(cd "$h/logic/Logic" && ls)" = "$(cd "$h/logic/Rates" && ls)" ] || { ls "$h/logic/Logic" "$h/logic/Rates" >&2; fail "the two models have other files"; }
+grep -qxF 'defaultTargets = ["Logic", "Rates"]' "$h/logic/lakefile.toml" || fail "the new model is not a default target" "$h/logic/lakefile.toml"
+# machines: both models' run
+(cd "$h" && bin/logic machines) > "$t/machines.out" 2>&1 || fail "bin/logic machines" "$t/machines.out"
+grep -q '^Logic.counter: OK' "$t/machines.out" && grep -q '^Rates.counter: OK' "$t/machines.out" || fail "a machine was not run" "$t/machines.out"
+# eval: of the first model, and of the one that is named
+[ "$(cd "$h" && bin/logic eval 'discounted 849 15' 2> "$t/eval.err")" = '"722"' ] || fail "eval" "$t/eval.err"
+[ "$(cd "$h" && LEANTO_MODEL=Rates bin/logic eval 'doubled 21' 2> "$t/eval.err")" = '"42"' ] || fail "eval of the second model" "$t/eval.err"
+if (cd "$h" && bin/logic eval 'doubled 21') > /dev/null 2>&1; then fail "eval found the second model's function in the first"; fi
+# gen-dev: every model
+echo 'theorem Rates.wrong : (1 : Nat) = 2 := rfl' >> "$h/logic/Rates/Proof.lean"
+rm "$h/lib/logic/rates/api.rb" "$h/lib/logic/logic/api.rb"
+(cd "$h" && bin/logic gen-dev) > "$t/gen-dev.out" 2>&1 || fail "gen-dev" "$t/gen-dev.out"
+[ -f "$h/lib/logic/rates/api.rb" ] && [ -f "$h/lib/logic/logic/api.rb" ] || fail "gen-dev left out a model" "$t/gen-dev.out"
+# init again adds nothing: neither a machine that was taken out, nor its own list of default targets
+rm "$h/logic/Logic/Machine.lean"; before=$(cksum < "$h/logic/lakefile.toml")
+(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --no-build --leanto-path "$root") > "$t/again.out" 2>&1 || fail "init again" "$t/again.out"
+[ ! -e "$h/logic/Logic/Machine.lean" ] || fail "init again wrote a machine that was deleted"
+[ "$before" = "$(cksum < "$h/logic/lakefile.toml")" ] || fail "init again changed the lakefile" "$h/logic/lakefile.toml"
+echo "two-models: the same files, defaultTargets, machines, eval by LEANTO_MODEL, gen-dev of every model ok"
