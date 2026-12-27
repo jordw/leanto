@@ -1,0 +1,11 @@
+# The Rust host of the refund workflow, on the generated Rust (written by
+# run.sh; see apps/refund/run.sh). Not part of any workspace: run.sh runs it alone.
+[package]
+name = "refund-host"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+refund = { package = "workflow", path = "../../gen/rs" }

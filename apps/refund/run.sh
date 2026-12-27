@@ -13,9 +13,9 @@ update=false
 echo "== refund: lake build (workflow, specs, proofs)"
 lake build -q
 if [ "$mode" != "--gen" ]; then
-echo "== refund: leanto check Specs Proofs"
+echo "== refund: leanto check Specs proposals Proofs"
 # (not `| tail`: sh has no pipefail, so the pipe would hide a failure)
-if out="$(lake exe leanto check Specs Proofs)"; then echo "$out" | tail -n 1
+if out="$(lake exe leanto check Specs proposals Proofs)"; then echo "$out" | tail -n 1
 else echo "$out"; exit 1; fi
 fi
 
@@ -49,17 +49,19 @@ echo "== refund: Python (pyright strict; conformance and the host)"
 pyright -p pyrightconfig.json > /dev/null
 python -W error -m pytest -q -p no:cacheprovider
 
-# Java, Go and Rust have no host here: only the conformance checks (check/java, check/go, check/rs).
-echo "== refund: Java (javac -Xlint:all -Werror; conformance)"
+echo "== refund: Java (javac -Xlint:all -Werror; conformance and the host)"
 rm -rf .lake/refund-java
-javac --release 21 -Xlint:all -Werror -encoding UTF-8 -d .lake/refund-java $(find gen/java check/java -name "*.java" | sort)
+javac --release 21 -Xlint:all -Werror -encoding UTF-8 -d .lake/refund-java $(find gen/java check/java host/java -name "*.java" | sort)
 java -cp .lake/refund-java Conformance
+java -cp .lake/refund-java RefundsTest
 
-echo "== refund: Go (gofmt, go vet; conformance)"
-(cd check/go && test -z "$(gofmt -l .)" && go vet ./... && go test -count=1 ./...)
+echo "== refund: Go (gofmt, go vet; conformance and the host)"
+for d in check/go host/go; do (cd $d && test -z "$(gofmt -l .)" && go vet ./... && go test -count=1 ./...); done
 
-echo "== refund: Rust (cargo clippy -D warnings; conformance)"
-(cd check/rs && CARGO_TARGET_DIR="$PWD/../../.lake/refund-rs-target" cargo clippy -q --locked --all-targets -- -D warnings \
-  && CARGO_TARGET_DIR="$PWD/../../.lake/refund-rs-target" cargo test -q --locked)
+echo "== refund: Rust (cargo clippy -D warnings; conformance and the host)"
+for d in check/rs host/rs; do
+  (cd $d && CARGO_TARGET_DIR="$PWD/../../.lake/refund-rs-target" cargo clippy -q --locked --all-targets -- -D warnings \
+    && CARGO_TARGET_DIR="$PWD/../../.lake/refund-rs-target" cargo test -q --locked)
+done
 
 echo "refund: all checks passed"

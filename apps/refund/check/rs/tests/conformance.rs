@@ -25,12 +25,17 @@ fn vector_traces() -> Vec<String> {
 
 fn check_steps(i: usize, line: &str) {
     let input = field(line, "input");
-    let mut step = w::start(w::RefundRequest {
+    let request = w::RefundRequest {
         refund_id: text(input, "refundId"),
         payment_id: text(input, "paymentId"),
         amount_cents: nat(input, "amountCents"),
         reason: text(input, "reason"),
-    });
+    };
+    let mut step = match text(line, "workflow").as_str() {
+        "Refund.workflow" => w::start(request),
+        "Refund.reconciliation" => w::reconcile(request),
+        other => panic!("vector {i}: workflow {other}"),
+    };
     let steps = elements(field(line, "steps"));
     for (k, e) in steps.iter().enumerate() {
         assert_eq!(step_json(&step), field(e, "step"), "vector {i}, step {k}");
@@ -46,7 +51,11 @@ fn check_steps(i: usize, line: &str) {
 
 #[test]
 fn steps_are_leans() {
-    for (i, line) in vector_traces().iter().enumerate() {
+    let traces = vector_traces();
+    for w in ["Refund.workflow", "Refund.reconciliation"] {
+        assert!(traces.iter().any(|t| text(t, "workflow") == w), "no run of {w}");
+    }
+    for (i, line) in traces.iter().enumerate() {
         check_steps(i, line);
     }
 }
@@ -86,6 +95,8 @@ fn state_json(s: &w::State) -> String {
         w::Waiting::Provider { attempt } => object(&[("tag", quoted("provider")), ("attempt", quoted(attempt))]),
         w::Waiting::Backoff { attempt } => object(&[("tag", quoted("backoff")), ("attempt", quoted(attempt))]),
         w::Waiting::Record { provider_ref } => object(&[("tag", quoted("record")), ("providerRef", quoted(provider_ref))]),
+        w::Waiting::Reconcile => object(&[("tag", quoted("reconcile"))]),
+        w::Waiting::Lookup => object(&[("tag", quoted("lookup"))]),
         w::Waiting::Notify { outcome } => object(&[("tag", quoted("notify")), ("outcome", outcome_json(outcome))]),
     };
     object(&[("request", request), ("customer", quoted(&s.customer)), ("waiting", waiting)])
@@ -108,6 +119,9 @@ fn request_json(r: &w::Request) -> String {
             ("amountCents", quoted(amount_cents)),
             ("providerRef", quoted(provider_ref)),
         ]),
+        w::Request::FindRefund { idempotency_key } => {
+            object(&[("tag", quoted("findRefund")), ("idempotencyKey", quoted(idempotency_key))])
+        }
         w::Request::Notify { customer, message } => {
             object(&[("tag", quoted("notify")), ("customer", quoted(customer)), ("message", quoted(message))])
         }
@@ -119,6 +133,7 @@ fn outcome_json(o: &w::Outcome) -> String {
         w::Outcome::Refunded { provider_ref } => object(&[("tag", quoted("refunded")), ("providerRef", quoted(provider_ref))]),
         w::Outcome::Rejected { reason } => object(&[("tag", quoted("rejected")), ("reason", quoted(reason))]),
         w::Outcome::Failed { reason } => object(&[("tag", quoted("failed")), ("reason", quoted(reason))]),
+        w::Outcome::Unsettled { reason } => object(&[("tag", quoted("unsettled")), ("reason", quoted(reason))]),
     }
 }
 
@@ -150,6 +165,7 @@ fn response(r: &str) -> w::Response {
         "provider" => w::Response::Provider { result: provider_result(field(r, "result")) },
         "timerFired" => w::Response::TimerFired,
         "recorded" => w::Response::Recorded,
+        "lookup" => w::Response::Lookup { result: lookup(field(r, "result")) },
         "notified" => w::Response::Notified,
         other => panic!("response {other}"),
     }
@@ -161,6 +177,15 @@ fn provider_result(r: &str) -> w::ProviderResult {
         "declined" => w::ProviderResult::Declined { reason: text(r, "reason") },
         "unavailable" => w::ProviderResult::Unavailable,
         other => panic!("result {other}"),
+    }
+}
+
+fn lookup(r: &str) -> w::Lookup {
+    match text(r, "tag").as_str() {
+        "found" => w::Lookup::Found { ref_: text(r, "ref") },
+        "absent" => w::Lookup::Absent,
+        "unavailable" => w::Lookup::Unavailable,
+        other => panic!("lookup {other}"),
     }
 }
 

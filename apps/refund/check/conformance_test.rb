@@ -39,12 +39,22 @@ class ConformanceTest < Minitest::Test
     end
   end
 
+  def lookup(j)
+    case j.fetch("tag")
+    when "found" then W::Lookup::Found.new(j.fetch("ref"))
+    when "absent" then W::Lookup::Absent.new
+    when "unavailable" then W::Lookup::Unavailable.new
+    else flunk "lookup #{j}"
+    end
+  end
+
   def response(j)
     case j.fetch("tag")
     when "payment" then W::Response::Payment.new(payment(j.fetch("payment")))
     when "provider" then W::Response::Provider.new(result(j.fetch("result")))
     when "timerFired" then W::Response::TimerFired.new
     when "recorded" then W::Response::Recorded.new
+    when "lookup" then W::Response::Lookup.new(lookup(j.fetch("result")))
     when "notified" then W::Response::Notified.new
     else flunk "response #{j}"
     end
@@ -52,8 +62,10 @@ class ConformanceTest < Minitest::Test
 
   def test_vectors
     assert_operator VECTORS.length, :>, 40
+    assert_equal %w[Refund.reconciliation Refund.workflow], VECTORS.map { |v| v.fetch("workflow") }.uniq.sort
     VECTORS.each_with_index do |v, i|
-      step = W.start(request(v.fetch("input")))
+      input = request(v.fetch("input"))
+      step = { "Refund.workflow" => -> { W.start(input) }, "Refund.reconciliation" => -> { W.reconcile(input) } }.fetch(v.fetch("workflow")).call
       steps = v.fetch("steps")
       steps.each_with_index do |e, k|
         assert_equal e.fetch("step"), json(step), "vector #{i}, step #{k}"

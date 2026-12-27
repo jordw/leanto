@@ -15,13 +15,20 @@ public final class Conformance {
   public static void main(String[] args) throws Exception {
     List<String> traces = vectorTraces(Path.of("vectors/refund.json"));
     if (traces.size() <= 40) throw new AssertionError(traces.size() + " vectors, expected more than 40");
+    for (String w : List.of("Refund.workflow", "Refund.reconciliation"))
+      if (traces.stream().noneMatch(t -> text(t, "workflow").equals(w))) throw new AssertionError("no run of " + w);
     for (int i = 0; i < traces.size(); i++) checkSteps("vector " + i, traces.get(i));
     System.out.println("conformance: the steps of " + traces.size() + " runs are Lean's");
   }
 
   static void checkSteps(String where, String line) throws ReflectiveOperationException {
     String input = field(line, "input");
-    var step = Workflow.start(new Workflow.RefundRequest(text(input, "refundId"), text(input, "paymentId"), nat(input, "amountCents"), text(input, "reason")));
+    var request = new Workflow.RefundRequest(text(input, "refundId"), text(input, "paymentId"), nat(input, "amountCents"), text(input, "reason"));
+    var step = switch (text(line, "workflow")) {
+      case "Refund.workflow" -> Workflow.start(request);
+      case "Refund.reconciliation" -> Workflow.reconcile(request);
+      default -> throw new AssertionError(where + ": workflow " + text(line, "workflow"));
+    };
     var steps = elements(field(line, "steps"));
     for (int k = 0; k < steps.size(); k++) {
       String want = field(steps.get(k), "step");
@@ -86,6 +93,7 @@ public final class Conformance {
       case "provider" -> new Workflow.Response.Provider(result(field(r, "result")));
       case "timerFired" -> new Workflow.Response.TimerFired();
       case "recorded" -> new Workflow.Response.Recorded();
+      case "lookup" -> new Workflow.Response.Lookup(lookup(field(r, "result")));
       case "notified" -> new Workflow.Response.Notified();
       default -> throw new AssertionError("response " + r);
     };
@@ -97,6 +105,15 @@ public final class Conformance {
       case "declined" -> new Workflow.ProviderResult.Declined(text(r, "reason"));
       case "unavailable" -> new Workflow.ProviderResult.Unavailable();
       default -> throw new AssertionError("result " + r);
+    };
+  }
+
+  static Workflow.Lookup lookup(String r) {
+    return switch (text(r, "tag")) {
+      case "found" -> new Workflow.Lookup.Found(text(r, "ref"));
+      case "absent" -> new Workflow.Lookup.Absent();
+      case "unavailable" -> new Workflow.Lookup.Unavailable();
+      default -> throw new AssertionError("lookup " + r);
     };
   }
 

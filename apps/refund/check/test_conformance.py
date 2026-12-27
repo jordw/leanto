@@ -53,6 +53,18 @@ def result(j: Any) -> w.ProviderResult:
             raise AssertionError(j)
 
 
+def lookup(j: Any) -> w.Lookup:
+    match j["tag"]:
+        case "found":
+            return w.LookupFound(ref=j["ref"])
+        case "absent":
+            return w.LookupAbsent()
+        case "unavailable":
+            return w.LookupUnavailable()
+        case _:
+            raise AssertionError(j)
+
+
 def response(j: Any) -> w.Response:
     match j["tag"]:
         case "payment":
@@ -63,6 +75,8 @@ def response(j: Any) -> w.Response:
             return w.ResponseTimerFired()
         case "recorded":
             return w.ResponseRecorded()
+        case "lookup":
+            return w.ResponseLookup(result=lookup(j["result"]))
         case "notified":
             return w.ResponseNotified()
         case _:
@@ -71,9 +85,11 @@ def response(j: Any) -> w.Response:
 
 def test_vectors() -> None:
     assert len(VECTORS) > 40
+    assert {v["workflow"] for v in VECTORS} == {"Refund.workflow", "Refund.reconciliation"}
     for i, v in enumerate(VECTORS):
         q = v["input"]
-        step = w.start(
+        begin = {"Refund.workflow": w.start, "Refund.reconciliation": w.reconcile}[v["workflow"]]
+        step = begin(
             w.RefundRequest(refund_id=q["refundId"], payment_id=q["paymentId"], amount_cents=int(q["amountCents"]), reason=q["reason"])
         )
         for k, e in enumerate(v["steps"]):

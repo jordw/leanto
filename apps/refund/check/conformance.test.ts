@@ -4,9 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { type RefundRequest, type Response, resume, start } from "../gen/ts/Refund/Workflow.ts";
+import { type RefundRequest, type Response, reconcile, resume, start } from "../gen/ts/Refund/Workflow.ts";
 
 interface Vector {
+  readonly workflow: "Refund.workflow" | "Refund.reconciliation";
   readonly input: RefundRequest;
   readonly steps: readonly { readonly step: unknown; readonly response: Response | null }[];
 }
@@ -17,9 +18,10 @@ const vectors = JSON.parse(readFileSync(new URL("../vectors/refund.json", import
   ["amountCents", "refundedCents", "attempt", "ms"].includes(key) ? BigInt(v as string) : v) as Vector[];
 
 test("the generated workflow takes Lean's steps", () => {
+  for (const w of ["Refund.workflow", "Refund.reconciliation"]) assert.ok(vectors.some((v) => v.workflow === w), w);
   assert.ok(vectors.length > 40);
   for (const [i, v] of vectors.entries()) {
-    let step = start(v.input);
+    let step = v.workflow === "Refund.workflow" ? start(v.input) : reconcile(v.input);
     for (const [k, e] of v.steps.entries()) {
       assert.deepEqual(step, e.step, `vector ${i}, step ${k}`);
       if (e.response === null) {

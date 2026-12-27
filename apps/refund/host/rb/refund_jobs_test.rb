@@ -10,28 +10,37 @@ class RefundJobsTest < Minitest::Test
   class Payments
     attr_reader :rows
 
-    def initialize = @rows = { "pay_1" => W::Payment.new("pay_1", "cus_1", 5000, 1000) }
+    def initialize
+      @recorded = []
+      @rows = { "pay_1" => W::Payment.new("pay_1", "cus_1", 5000, 1000) }
+    end
+
     def find(id) = @rows[id]
 
     def record_refund(refund_id:, payment_id:, amount_cents:, provider_ref:)
+      return if @recorded.include?(refund_id)
       raise "no #{payment_id} for #{refund_id}/#{provider_ref}" unless @rows.key?(payment_id)
+      @recorded << refund_id
       @rows[payment_id] = @rows[payment_id].with(refunded_cents: @rows[payment_id].refunded_cents + amount_cents)
     end
   end
 
   # answers from a script, then accepted; remembers the keys it was called with
   class Provider
-    attr_reader :keys
+    attr_reader :keys, :made
 
     def initialize(*script)
       @script = script
       @keys = []
+      @made = {}
     end
 
     def refund(_payment_id, _amount_cents, key)
       @keys << key
-      @script.shift || PR::Accepted.new("pr_#{key}")
+      @script.shift || PR::Accepted.new(@made[key] = "pr_#{key}")
     end
+
+    def find(key) = @made.key?(key) ? W::Lookup::Found.new(@made[key]) : W::Lookup::Absent.new
   end
 
   class Timers
@@ -69,6 +78,24 @@ class RefundJobsTest < Minitest::Test
     assert_equal ["cus_1: We refunded 2500 cents of payment pay_1."], @mail
     assert_nil @store["job_1"]["state"]
     assert_equal W::Outcome::Refunded.new("pr_re_1"), Marshal.load(@store["job_1"]["outcome"])
+  end
+
+  def test_settled_later
+    @provider = Provider.new(*Array.new(3) { PR::Unavailable.new })
+    mail = @mail
+    mailer = Object.new.tap { |m| m.define_singleton_method(:deliver) { |c, t| mail << "#{c}: #{t}" } }
+    @jobs = RefundJobs.new(store: @store, payments: @payments, provider: @provider, mailer:, timers: @timers)
+    r = request("re_1", 2500)
+    @jobs.submit("job_1", r)
+    @jobs.fire("job_1")
+    assert_equal W::Outcome::Unsettled.new("the provider was unavailable 3 times"), @jobs.fire("job_1")
+    assert_equal W::Outcome::Failed.new("the provider has no such refund"), @jobs.settle("job_1", r)
+    # the provider had made it, and only its answers were lost
+    @provider.made["re_1"] = "pr_1"
+    2.times do
+      assert_equal W::Outcome::Refunded.new("pr_1"), @jobs.settle("job_1", r)
+      assert_equal 3500, @payments.rows["pay_1"].refunded_cents
+    end
   end
 
   def test_rejects_more_than_is_left

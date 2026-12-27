@@ -14,8 +14,9 @@ class RefundJobs
 
   # store: id → row (a Hash: "state", "outcome", each nil or marshalled);
   # payments: #find(id) → Payment or nil, #record_refund(refund_id:,
-  # payment_id:, amount_cents:, provider_ref:); provider: #refund(payment_id,
-  # amount_cents, idempotency_key) → ProviderResult; mailer:
+  # payment_id:, amount_cents:, provider_ref:), once per refund_id; provider: #refund(payment_id,
+  # amount_cents, idempotency_key) → ProviderResult, #find(idempotency_key)
+  # → Lookup; mailer:
   # #deliver(customer, message); timers: #schedule(id, ms)
   def initialize(store:, payments:, provider:, mailer:, timers:)
     @store = store
@@ -25,9 +26,16 @@ class RefundJobs
     @timers = timers
   end
 
-  # Start a refund; its outcome, or nil while a timer is pending.
+  # Start a refund; its outcome, or nil while a timer is pending. After an
+  # `Unsettled` one, hold other refunds of the payment, and #settle it later.
   def submit(id, request)
     drive(id, W.start(request))
+  end
+
+  # Settle a refund that was unsettled, once no call for it can still be under
+  # way. It may be unsettled again: try later.
+  def settle(id, request)
+    drive(id, W.reconcile(request))
   end
 
   # A timer of job `id` fired (the scheduler calls this): resume from the
@@ -64,6 +72,8 @@ class RefundJobs
     in W::Request::RecordRefund[refund_id:, payment_id:, amount_cents:, provider_ref:]
       @payments.record_refund(refund_id:, payment_id:, amount_cents:, provider_ref:)
       W::Response::Recorded.new
+    in W::Request::FindRefund[idempotency_key:]
+      W::Response::Lookup.new(@provider.find(idempotency_key))
     in W::Request::Notify[customer:, message:]
       @mailer.deliver(customer, message)
       W::Response::Notified.new

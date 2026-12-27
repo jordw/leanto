@@ -20,8 +20,9 @@ type await = workflow.StepAwait[workflow.State, workflow.Request, workflow.Outco
 // The parts of Lean's JSON that the workflow is given: a number is a string
 // of digits, a constructor its name as the "tag" beside its fields.
 type vector struct {
-	Input struct{ RefundId, PaymentId, AmountCents, Reason string }
-	Steps []struct {
+	Workflow string
+	Input    struct{ RefundId, PaymentId, AmountCents, Reason string }
+	Steps    []struct {
 		Step     any
 		Response *response
 	}
@@ -55,6 +56,15 @@ func (r response) value(t *testing.T) workflow.Response {
 		return workflow.ResponseTimerFired{}
 	case "recorded":
 		return workflow.ResponseRecorded{}
+	case "lookup":
+		switch r.Result.Tag {
+		case "found":
+			return workflow.ResponseLookup{Result: workflow.LookupFound{Ref: r.Result.Ref}}
+		case "absent":
+			return workflow.ResponseLookup{Result: workflow.LookupAbsent{}}
+		case "unavailable":
+			return workflow.ResponseLookup{Result: workflow.LookupUnavailable{}}
+		}
 	case "notified":
 		return workflow.ResponseNotified{}
 	}
@@ -100,8 +110,15 @@ func TestStepsAreLeans(t *testing.T) {
 	if len(vectors) <= 40 {
 		t.Fatalf("%d vectors, expected more than 40", len(vectors))
 	}
+	began := map[string]int{}
 	for i, v := range vectors {
-		var s step = workflow.Start(workflow.RefundRequest{RefundId: v.Input.RefundId, PaymentId: v.Input.PaymentId,
+		begin := map[string]func(workflow.RefundRequest) step{
+			"Refund.workflow": workflow.Start, "Refund.reconciliation": workflow.Reconcile}[v.Workflow]
+		if begin == nil {
+			t.Fatalf("vector %d: workflow %q", i, v.Workflow)
+		}
+		began[v.Workflow]++
+		s := begin(workflow.RefundRequest{RefundId: v.Input.RefundId, PaymentId: v.Input.PaymentId,
 			AmountCents: rt.NatFromString(v.Input.AmountCents), Reason: v.Input.Reason})
 		for k, e := range v.Steps {
 			if got := toJSON(reflect.ValueOf(&s).Elem()); !reflect.DeepEqual(got, e.Step) {
@@ -119,5 +136,8 @@ func TestStepsAreLeans(t *testing.T) {
 			}
 			s = workflow.Resume(a.State, e.Response.value(t))
 		}
+	}
+	if len(began) != 2 {
+		t.Fatalf("runs of %v, expected both workflows", began)
 	}
 }

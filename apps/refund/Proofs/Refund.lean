@@ -37,7 +37,7 @@ theorem resume_forInput (input : RefundRequest) (st : State) (q : Request) (r : 
   obtain ⟨hreq, -⟩ := h
   unfold resume
   split <;> (try split) <;> (try split) <;>
-    simp_all [ForInput, callProvider, finish]
+    simp_all [ForInput, callProvider, finish, record]
 
 theorem provider_calls_idempotent (input : RefundRequest) (responses : List Response) :
     ∀ p a k, .providerRefund p a k ∈ workflow.requests input responses →
@@ -79,10 +79,10 @@ theorem resume_inv (st : State) (q : Request) (r : Response) (h : Inv (.await st
   case provider n =>
     obtain ⟨hn, hq⟩ := h
     have hb : 1 ≤ 3 - n := by omega
-    cases r <;> simp only [resume, callProvider, finish] <;> (repeat' split) <;>
+    cases r <;> simp only [resume, callProvider, finish, record] <;> (repeat' split) <;>
       simp_all [Inv, budget, callsProvider, Request.isProviderCall, maxAttempts] <;> omega
   all_goals
-    cases r <;> simp only [resume, callProvider, finish] <;> (repeat' split) <;>
+    cases r <;> simp only [resume, callProvider, finish, record] <;> (repeat' split) <;>
       simp_all [Inv, budget, callsProvider, Request.isProviderCall, maxAttempts] <;> omega
 
 theorem provider_calls_le (input : RefundRequest) (responses : List Response) :

@@ -371,12 +371,22 @@ services answer and in whatever order:
 - every call to the provider has the same payment, amount and idempotency key;
 - there are at most three calls.
 
+If no answer arrives, the refund may have been made all the same. The outcome
+is then `unsettled`, not "failed", and a second workflow, `reconcile`, asks the
+provider later what became of it. [A proposed
+specification](apps/refund/proposals/Settled.lean), proved too, says that the
+customer is told "not refunded" only if the provider declined every call, or
+answered later that it has no such refund.
+
 That the customer is refunded only once also depends on the provider, which has
 to honor the key, and on your application, which has to carry out the requests
-as given and take refunds of the same payment one at a time. The code that does
-this is [about 70 lines of TypeScript](apps/refund/host/ts/refunds.ts), with
-versions in [Python](apps/refund/host/py/refunds.py) and
-[Ruby](apps/refund/host/rb/refund_jobs.rb).
+as given, take refunds of the same payment one at a time, and reconcile only
+when no call can still be under way. The code that does this is [about 100 lines
+of TypeScript](apps/refund/host/ts/refunds.ts), with versions in
+[Python](apps/refund/host/py/refunds.py),
+[Ruby](apps/refund/host/rb/refund_jobs.rb), [Go](apps/refund/host/go/refunds.go),
+[Java](apps/refund/host/java/Refunds.java) and
+[Rust](apps/refund/host/rs/src/lib.rs).
 
 ## How it works
 
