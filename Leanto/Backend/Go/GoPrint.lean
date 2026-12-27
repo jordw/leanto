@@ -790,7 +790,7 @@ partial def goType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   | some ``Set => return s!"rt.Set[{← goType args[0]! mirrors}]"
   | some c => return exported c.getString! ++ (if mirrors.contains c then "Core" else "") ++ (← targs t mirrors)
   | none =>
-    if let .fvar x := t then return ← TypeParams.name false x
+    if let .fvar x := t then return ← TypeParams.name .unused x
     throwError "no Go type for{indentExpr t}"
 where
   targs (t : Expr) (mirrors : List Name := []) : MetaM String := do
@@ -822,7 +822,7 @@ def distinct (what : String) (xs : List String) : MetaM Unit := do
 def declType (st : St) (c : Name) (mirrors : List Name := []) : MetaM (String × List String) := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return ("", [])
-  let params ← TypeParams.params false c iv
+  let params ← TypeParams.params .unused c iv
   let ps := ", ".intercalate params
   let n := exported c.getString! ++ (if mirrors.contains c then "Core" else "")
   let decl := if params.isEmpty then "" else s!"[{ps} any]"

@@ -68,6 +68,30 @@ structure Page (α : Type) where
 @[leanto] def pageList (p : Page (List Nat)) : Nat := p.first.length + match p.next with | none => 0 | some l => l.length + 10
 @[leanto] def pageMake (n : Nat) : Page (List Nat) := ⟨[n], if n = 0 then none else some [n, n]⟩
 
+/-- Names that Ruby's signatures don't have, of a parameter with two meanings, and in another type's arguments. -/
+structure Lower (α₁ B : Type) where
+  first : α₁
+  second : Option α₁
+  third : Option B
+structure Upper (α₁ B : Type) where
+  low : Lower α₁ B
+  list : Array (Lower B α₁)
+@[leanto] def upper (u : Upper (Option Nat) Nat) : Nat := u.low.first.getD 1 + (u.low.second.getD (some 2)).getD 3 + u.low.third.getD 4 + u.list.size
+@[leanto] def upperMake (n : Nat) : Upper (Option Nat) Nat := ⟨⟨some n, some none, some n⟩, #[⟨n, none, some none⟩]⟩
+
+/-- Types that are called as a parameter would be. -/
+structure AHeld where
+  k : Nat
+structure N where
+  k : Nat
+structure Hides (α ν : Type) where
+  least : α
+  most : Option α
+  held : AHeld
+  n : N
+  v : ν
+@[leanto] def hides (h : Hides (Option Nat) Nat) : Nat := h.least.getD 1 + h.held.k + h.n.k + h.v + (match h.most with | none => 0 | some _ => 1)
+
 /-! ## Records with a parameter, in arrays -/
 
 structure Box (α : Type) where
@@ -89,7 +113,7 @@ def nums (ns : List Nat) : String := ",".intercalate (ns.map toString)
   nums [outer ⟨⟨some n⟩, #[], (none, 1)⟩, outerOpt (outerMake 0), outerOpt (outerMake n), outerOpt ⟨⟨none⟩, #[], (some (some n), 2)⟩] ++ ";" ++
   nums [chain (.more none (.more (some n) .done)), chainOpt (.more none (.more (some none) (.more (some (some n)) .done)))] ++ ";" ++
   nums [deep ⟨some none⟩, deep ⟨some (some n)⟩, deepOpt ⟨some (some none)⟩, deepOpt ⟨some (some (some n))⟩, deepOpt ⟨some none⟩] ++ ";" ++
-  nums [page ⟨n, none⟩, page ⟨n, some 4⟩, pageList (pageMake 0), pageList (pageMake n), pageList ⟨[], some []⟩] ++ ";" ++
+  nums [page ⟨n, none⟩, page ⟨n, some 4⟩, pageList (pageMake 0), pageList (pageMake n), pageList ⟨[], some []⟩, upper (upperMake n), upper ⟨⟨none, none, none⟩, #[]⟩, hides ⟨some n, some none, ⟨n⟩, ⟨2⟩, 3⟩] ++ ";" ++
   nums [sum #[⟨n⟩, ⟨2⟩], (join #[⟨"a"⟩, ⟨"bc"⟩]).length, pairs #[(⟨n⟩, 3)], lefts #[.left n, .right 2 none, .right 3 (some n)], leftTexts #[.left "ab", .right n (some "c")], inLists [⟨n⟩]]
 
 end Small.Fixtures.TypeParameters

@@ -306,17 +306,17 @@ partial def javaType (m : Names) (box : Bool) (t : Expr) (mirrors : List Name :=
   | some ``Bool => return if box then "Boolean" else "boolean"
   | some ``List => of "Rt.List" #[args[0]!]
   | some ``Array => of "Rt.Array" #[args[0]!]
-  | some ``Option => if ← nullable args[0]! then of "Rt.Some" #[args[0]!] else TypeParams.content false (javaType m true · mirrors) boxOf args[0]!
+  | some ``Option => if ← nullable args[0]! then of "Rt.Some" #[args[0]!] else TypeParams.content .plain (javaType m true · mirrors) boxOf args[0]!
   | some ``Prod => of "Rt.Pair" #[args[0]!, args[1]!]
   | some ``Map => of "Rt.Map" #[args[0]!, args[1]!]
   | some ``Set => of "Rt.Set" #[args[0]!]
   | some c =>
     let nb := typeName c.getString!
     let n := (if m.hidden.contains nb then s!"{m.outer}.{nb}" else nb) ++ (if mirrors.contains c then "Core" else "")
-    let args ← TypeParams.args false (javaType m true · mirrors) boxOf t
+    let args ← TypeParams.args .plain (javaType m true · mirrors) boxOf t
     if args.isEmpty then return n else return s!"{n}<{", ".intercalate args}>"
   | none =>
-    if let .fvar x := t then return ← TypeParams.name false x
+    if let .fvar x := t then return ← TypeParams.name .plain x
     throwError "no Java type for{indentExpr t}"
 
 def dataOf (m : Names) (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
@@ -402,22 +402,22 @@ partial def javaHostType (m : Names) (box : Bool) (mirrors : List Name) (t : Exp
   | some ``Bool => return if box then "Boolean" else "boolean"
   | some ``List => of "List" #[args[0]!]
   | some ``Array => of "List" #[args[0]!]
-  | some ``Option => TypeParams.content false (javaHostType m true mirrors) (fun t => t) args[0]!
+  | some ``Option => TypeParams.content .plain (javaHostType m true mirrors) (fun t => t) args[0]!
   | some ``Prod => of "Rt.Pair" #[args[0]!, args[1]!]
   | some ``Map | some ``Set => javaType m box t mirrors
   | some c =>
     let n := typeName c.getString!
-    let targs ← TypeParams.args false (javaHostType m true mirrors) boxOf t TypeParams.hostNull
+    let targs ← TypeParams.args .plain (javaHostType m true mirrors) boxOf t TypeParams.hostNull
     if targs.isEmpty then return n else return s!"{n}<{", ".intercalate targs}>"
   | none =>
-    if let .fvar x := t then return ← TypeParams.name false x
+    if let .fvar x := t then return ← TypeParams.name .plain x
     return ← javaType m box t mirrors
 
 /-- The Java declaration of a user's type. -/
 def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (mirrors : List Name := []) : MetaM (List String) := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
-  let params ← TypeParams.params false c iv
+  let params ← TypeParams.params .plain c iv
   let n := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
   let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"
   -- a type with parameters is written once: a field is checked if every use of the type asks the same

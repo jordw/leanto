@@ -304,7 +304,8 @@ unsafe def proofsEnv (s : ImportState) (mod : Name) (o : ContractOptions) : IO (
   let proofMods ← o.proofs.toArray.flatMapM (expandModule (root?.getD "."))
   let want := #[mod] ++ proofMods
   if let some (ms, env) ← proofsEnvCache.get then if ms == want then return (proofMods, env)
-  let (env, _) ← importMore s want
+  -- (what is loaded has leanto's own modules too: proofs with a name of theirs are loaded by themselves)
+  let (env, _) ← try importMore s want catch _ => importMore default want
   proofsEnvCache.set (some (want, env))
   return (proofMods, env)
 

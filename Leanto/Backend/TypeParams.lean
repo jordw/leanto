@@ -1,4 +1,5 @@
 import Leanto.Frontend.Translate
+import Leanto.Backend.Data
 /-!
 # The type parameters of users' types, as the languages have them
 
@@ -9,7 +10,7 @@ terms of `α` can't say both. Where a file uses a type at both kinds, its parame
 That is only for type checkers and compilers; no value is another.
 -/
 namespace Leanto.Backend.TypeParams
-open Lean Meta Leanto.Frontend
+open Lean Meta Leanto.Frontend Leanto.Backend.Go
 
 /-! ## What a parameter stands for -/
 
@@ -21,8 +22,15 @@ structure Way where
 /-- By type, the parameters (of those that are types) of the ones that have another way than most. -/
 abbrev Ways := List (Name × List Way)
 
-/-- `Ways`, for the printers, and those of the type that is being declared. -/
-initialize ways : EnvExtension (Ways × List Way) ← registerEnvExtension (pure ([], []))
+/-- What the printers go by: `Ways`; the names of the file's types, which no new name of a parameter may hide; and of the type that is
+being declared, what its parameters stand for, and which of them no field mentions. -/
+structure Now where
+  ways : Ways := []
+  types : List String := []
+  here : List Way := []
+  idle : List Bool := []
+  deriving Inhabited
+initialize now : EnvExtension Now ← registerEnvExtension (pure {})
 
 /-- A field's type, as far as it matters here. -/
 inductive Sh where
@@ -56,9 +64,11 @@ partial def Sh.has (of : Name → Nat → Way) (held : Bool) (i : Nat) (inside :
   | .user c as => as.zipIdx.any fun (a, j) => ((of c j).whole && a.has of held i) || ((of c j).held && a.has of held i true)
 
 /-- The `Ways` of a file that uses the types `types`. `twins`: types with their forms for the host, which print under one name and so have
-the same. `theirs`: of the types that other models' files declare. -/
+the same. `theirs`: what the files of the models that it uses have, which counts for the types that those declare, `others`, and not
+for one that is in no model, which each file declares for itself. -/
 partial def waysOf (types : List Expr) (twins : List (Name × Name)) (theirs : Ways) (others : List Name) : MetaM Ways := do
   let first (c : Name) : Name := ((twins.find? (·.2 == c)).map (·.1)).getD c
+  let theirs := theirs.filter fun (c, _) => others.contains (first c)
   let uses ← types.filterMapM fun t => do
     let .some c := t.getAppFn.constName? | return none
     let as ← typeArgs t
@@ -81,10 +91,22 @@ partial def waysOf (types : List Expr) (twins : List (Name × Name)) (theirs : W
   let mine := mine.filter (·.2.any (·.held))
   return theirs ++ mine ++ twins.filterMap fun (c, tw) => (mine.lookup c).map (tw, ·)
 
-/-- What the printers go by from here on. -/
-def use (w : Ways) : MetaM Unit := modifyEnv fun e => ways.setState e (w, [])
-/-- The declaration of `c` comes. -/
-def declare (c : Name) : MetaM Unit := modifyEnv fun e => let (w, _) := ways.getState e; ways.setState e (w, (w.lookup c).getD [])
+/-- What the printers go by from here on, in a file with these types. -/
+def use (w : Ways) (types : List Expr) : MetaM Unit := do
+  let env ← getEnv
+  let names := (types.filterMap (·.getAppFn.constName?)).eraseDups.flatMap fun c =>
+    let n := exported c.getString!
+    let ctors := match env.find? c with | some (.inductInfo iv) => iv.ctors.map fun k => exported k.getString! | _ => []
+    [n, n ++ "Core"] ++ ctors ++ ctors.map (n ++ ·)
+  modifyEnv (now.setState · { ways := w, types := names })
+partial def Sh.mentions (i : Nat) : Sh → Bool
+  | .par j => i == j
+  | .opt t => t.mentions i
+  | .some ts | .user _ ts => ts.any (·.mentions i)
+/-- The declaration of `c` comes, which has `n` parameters, and `one` constructor or not (Go's union has a method that mentions them all). -/
+def declare (c : Name) (n : Nat) (one : Bool) : MetaM Unit := do
+  let fs ← fieldsOf c
+  modifyEnv (now.modifyState · fun s => { s with here := (s.ways.lookup c).getD [], idle := (List.range n).map fun i => one && !fs.any (·.mentions i) })
 
 /-! ## Names -/
 
@@ -93,16 +115,22 @@ def letters : List (String × String) :=
 /-- Letters that were `_` before they had a name here; where a language takes that for a name, one alone is still. -/
 def more : List (String × String) :=
   [("ζ", "Z"), ("η", "H"), ("θ", "Q"), ("μ", "M"), ("ν", "N"), ("ξ", "X"), ("ο", "O"), ("υ", "U"), ("φ", "F"), ("χ", "J"), ("ψ", "Y"), ("ω", "W")]
-/-- The names of a type's parameters, no two the same; a Greek letter gets a Latin one. `blank`: `_` is a name. -/
-def names (blank : Bool) (ps : List Name) : List String := ps.foldl (init := []) fun out p =>
-  let s := p.eraseMacroScopes.toString
-  let n := (letters.lookup s).getD (clean p)
-  let n := if n == "_" && !(blank && !out.contains n) then (more.lookup s).getD "T" else n
+/-- What a language has for a type parameter's name: `_` too, once (TypeScript, Python); `_` where nothing mentions it (Go); neither (Java,
+Rust); only what starts with a capital (Ruby's signatures). -/
+inductive Style where | blank | unused | plain | capital
+  deriving BEq
+/-- The names of a type's parameters, no two the same; a Greek letter gets a Latin one. `idle`: which of them no field mentions. -/
+def names (style : Style) (s : Now) (ps : List Name) : List String := ps.zipIdx.foldl (init := []) fun out (p, i) =>
+  let l := p.eraseMacroScopes.toString
+  let n := (letters.lookup l).getD (clean p)
+  if n == "_" && style == .unused && s.idle[i]?.getD false then out ++ [n] else
+  let n := if n == "_" && !(style == .blank && !out.contains n) then free (fun x => s.types.contains x.toString) ((more.lookup l).getD "T") else n
+  let n := if style != .capital then n else if n.startsWith "_" then "T" ++ n else n.capitalize
   out ++ [free (fun x => out.contains x.toString) n]
 /-- The parameters of the declaration that `declare` said: of `names`, and what an option of them holds. -/
-def withHeld (ns : List String) (w : List Way) : List (Option String × Option String) := ns.zipIdx.map fun (n, i) =>
-  match w[i]?.getD {} with
-  | ⟨true, true⟩ => (some n, some (free (fun x => ns.contains x.toString) (n ++ "Held")))
+def withHeld (ns : List String) (s : Now) : List (Option String × Option String) := ns.zipIdx.map fun (n, i) =>
+  match s.here[i]?.getD {} with
+  | ⟨true, true⟩ => (some n, some (free (fun x => (ns ++ s.types).contains x.toString) (n ++ "Held")))
   | ⟨false, true⟩ => (none, some n)
   | _ => (some n, none)
 
@@ -113,31 +141,33 @@ def inScope : MetaM (List (FVarId × Name)) := do
     if !d.isImplementationDetail && (← instantiateMVars d.type).isSort then out := out ++ [(d.fvarId, d.userName)]
   return out
 /-- The name of the parameter `x`; with `held`, of what an option of it holds. -/
-def name (blank : Bool) (x : FVarId) (held : Bool := false) : MetaM String := do
+def name (style : Style) (x : FVarId) (held : Bool := false) : MetaM String := do
   let ps ← inScope
-  let all := withHeld (names blank (ps.map (·.2))) (ways.getState (← getEnv)).2
+  let s := now.getState (← getEnv)
+  let all := withHeld (names style s (ps.map (·.2))) s
   let (whole, inside) := (all[(ps.map (·.1)).idxOf x]?).getD (none, none)
   return ((if held then inside.or whole else whole.or inside)).getD (clean (← x.getUserName))
 /-- The parameters of the type `c`, as its declaration has them. -/
-def params (blank : Bool) (c : Name) (iv : InductiveVal) : MetaM (List String) := do
-  declare c
+def params (style : Style) (c : Name) (iv : InductiveVal) : MetaM (List String) := do
   forallBoundedTelescope iv.type iv.numParams fun xs _ => do
     let ps ← (← xs.toList.filterM fun x => return (← inferType x).isSort).mapM fun x => x.fvarId!.getUserName
-    return (withHeld (names blank ps) (ways.getState (← getEnv)).2).flatMap fun (a, b) => a.toList ++ b.toList
+    declare c ps.length (iv.ctors.length == 1)
+    let s := now.getState (← getEnv)
+    return (withHeld (names style s ps) s).flatMap fun (a, b) => a.toList ++ b.toList
 
 /-- What an option of `t` holds: `ty` prints a type, `box` says one in a box, `null` is whether a type has null itself. -/
-def content (blank : Bool) (ty : Expr → MetaM String) (box : String → String) (t : Expr) (null : Expr → MetaM Bool := nullable) : MetaM String := do
-  if let .fvar x ← whnfR (noId t) then return ← name blank x (held := true)
+def content (style : Style) (ty : Expr → MetaM String) (box : String → String) (t : Expr) (null : Expr → MetaM Bool := nullable) : MetaM String := do
+  if let .fvar x ← whnfR (noId t) then return ← name style x (held := true)
   let s ← ty t
   return if ← null t then box s else s
 /-- The arguments of a user's type `t`, for the parameters that its declaration has. -/
-def args (blank : Bool) (ty : Expr → MetaM String) (box : String → String) (t : Expr) (null : Expr → MetaM Bool := nullable) : MetaM (List String) := do
-  let w := ((ways.getState (← getEnv)).1.lookup (t.getAppFn.constName?.getD .anonymous)).getD []
+def args (style : Style) (ty : Expr → MetaM String) (box : String → String) (t : Expr) (null : Expr → MetaM Bool := nullable) : MetaM (List String) := do
+  let w := ((now.getState (← getEnv)).ways.lookup (t.getAppFn.constName?.getD .anonymous)).getD []
   return (← (← typeArgs t).zipIdx.mapM fun (a, i) => do
     let w := w[i]?.getD {}
     let mut out := []
     if w.whole then out := out ++ [← ty a]
-    if w.held then out := out ++ [← content blank ty box a null]
+    if w.held then out := out ++ [← content style ty box a null]
     return out).flatten
 /-- Whether the host, for whom a list is an array, has null as a value of the type `t`. -/
 def hostNull (t : Expr) : MetaM Bool := do let t ← whnf t; return t.isAppOf ``Option || t.isAppOf ``Map

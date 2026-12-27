@@ -161,7 +161,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     -- (Go and Rust hold an option of an option as they do any other)
     let theirs := ((closure o.cross).flatMap fun b => ((b.names.lookup t.code).map (·.2.2.2.2)).getD []).eraseDups
     let ways ← if ["go", "rs"].contains t.code then pure [] else TypeParams.waysOf (st.types.toList.map (·.lean)) twinTypes theirs st.omitTypes
-    TypeParams.use ways
+    TypeParams.use ways (st.types.toList.map (·.lean))
     let t2 ← IO.monoMsNow
     if let f :: _ := TypeScript.untwinned st (TypeScript.converted st pubRoots) then
       if let some (_, why) := noTwin.find? fun (r, _) => st.plain.find? r == some f then
