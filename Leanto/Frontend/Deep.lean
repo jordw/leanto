@@ -157,7 +157,9 @@ def notes (on : Stack) (found : List (Name × List Found)) : List (Name × List 
 def summary (found : List (Name × List Found)) : List String :=
   let all := found.flatMap (·.2)
   (all.map (·.says)).eraseDups.map fun s =>
-    let ways := (all.filter fun f => f.says == s && f.calls.length > 1).map fun f => " → ".intercalate (f.calls.map (s!"`{·}`"))
+    -- (`A.insert` that calls `B.insert` has one name here)
+    let ways := (all.filter (·.says == s)).map fun f => f.calls.foldr (init := ([] : List String)) fun c r => if r.head? == some c then r else c :: r
+    let ways := (ways.filter (·.length > 1)).map fun w => " → ".intercalate (w.map (s!"`{·}`"))
     let ways := ways.eraseDups
     let more := if ways.length > 3 then s!", and {ways.length - 3} more" else ""
     s ++ "." ++ (if ways.isEmpty then "" else s!" Called by way of {", ".intercalate (ways.take 3)}{more}.")
