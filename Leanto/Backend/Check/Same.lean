@@ -32,6 +32,18 @@ def sameF : List (String × X) → List (String × X) → Bool
   | (f, a) :: as, (g, b) :: bs => f == g && sameX a b && sameF as bs
   | _, _ => false
 end
+mutual
+theorem sameX_refl : ∀ a : X, sameX a a = true
+  | .id _ | .str _ | .sym _ | .cls _ | .int .. | .chr _ => by simp [sameX]
+  | .un _ a | .kw _ a | .cast _ a | .mem a _ | .dots a | .isNull a | .isA a _ _ => by simp [sameX, sameX_refl a]
+  | .bin _ a b | .idx a b => by simp [sameX, sameX_refl a, sameX_refl b]
+  | .cond a b c | .slice a b c => by simp [sameX, sameX_refl a, sameX_refl b, sameX_refl c]
+  | .call f as => by simp [sameX, sameX_refl f, sameL_refl as]
+  | .tup as | .arr as | .new _ as => by simp [sameX, sameL_refl as]
+  | .obj _ fs => by simp [sameX, sameF_refl fs]
+theorem sameL_refl : ∀ as : List X, sameL as as = true | [] => rfl | a :: as => by simp [sameL, sameX_refl a, sameL_refl as]
+theorem sameF_refl : ∀ fs : List (String × X), sameF fs fs = true | [] => rfl | (_, a) :: as => by simp [sameF, sameX_refl a, sameF_refl as]
+end
 def sameO : Option X → Option X → Bool | none, none => true | some a, some b => sameX a b | _, _ => false
 
 mutual
@@ -84,7 +96,9 @@ def oneS : S → S → Bool
   | .set x e, .set y f => x == y && sameX e f
   | .setF x f e, .setF y g e' => x == y && f == g && sameX e e'
   | .ret e, .ret f | .run e, .run f => sameX e f
-  | .cont, .cont => true
+  | .cont, .cont | .brk, .brk => true
+  | .whileS p a, .whileS q b => sameX p q && oneSs a b
+  | .setAt x i e, .setAt y j f => x == y && sameX i j && sameX e f
   | .block a, .block b | .loop a, .loop b => oneSs a b
   | .ifS p a b, .ifS q a' b' => sameX p q && oneSs a a' && oneSs b b'
   | .switch e cs none, .switch f cs' none => sameX e f && oneCs cs cs'
@@ -111,7 +125,13 @@ theorem oneS_eq : ∀ {a b : S}, oneS a b = true → a = b
     cases b <;> simp only [oneS, Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at h
     rw [h.1.1, h.1.2, sameX_eq h.2]
   | .ret _, b, h | .run _, b, h => by cases b <;> simp only [oneS, Bool.false_eq_true] at h; rw [sameX_eq h]
-  | .cont, b, h => by cases b <;> simp only [oneS, Bool.false_eq_true] at h; rfl
+  | .cont, b, h | .brk, b, h => by cases b <;> simp only [oneS, Bool.false_eq_true] at h; rfl
+  | .whileS .., b, h => by
+    cases b <;> simp only [oneS, Bool.and_eq_true, Bool.false_eq_true] at h
+    rw [sameX_eq h.1, oneSs_eq h.2]
+  | .setAt .., b, h => by
+    cases b <;> simp only [oneS, Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at h
+    rw [h.1.1, sameX_eq h.1.2, sameX_eq h.2]
   | .block _, b, h | .loop _, b, h => by cases b <;> simp only [oneS, Bool.false_eq_true] at h; rw [oneSs_eq h]
   | .ifS .., b, h => by
     cases b <;> simp only [oneS, Bool.and_eq_true, Bool.false_eq_true] at h

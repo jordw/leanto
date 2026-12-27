@@ -127,7 +127,7 @@ partial def declareFile (C P : Expr) (kb : Name) (tails : Array Expr) (t : Tree)
     all := mkAppN (mkConst ``LinkedAll.cons) #[C, P, mkStrLit g, f, n, fs, Ns, pf, all]
     fs := mkApp3 (mkConst ``List.cons [0]) tFiles (mkApp4 (mkConst ``Prod.mk [0, 0]) (mkConst ``String) (mkConst ``File) (mkStrLit g) f) fs
     Ns := mkApp3 (mkConst ``List.cons [0]) tNamed (mkApp4 (mkConst ``Prod.mk [0, 0]) (mkConst ``String) tNames (mkStrLit g) n) Ns
-  let args := #[X.quote.list (mkConst ``Func) (own.map Func.quote), toExpr exports, fs]
+  let args := #[toExpr own, toExpr exports, fs]
   let decl (n : Name) (type value : Expr) := addDecl <| .defnDecl { name := kb ++ n, levelParams := [], type, value, hints := .abbrev, safety := .safe }
   decl `functions tFuncs args[0]!
   let F := mkAppN (mkConst ``File.mk) (args.set! 0 (mkConst (kb ++ `functions)))

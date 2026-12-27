@@ -24,7 +24,7 @@ def text : String := written_text
 elab "written_functions" : term => do
   let (fs, no) := readFunctions (← unsafe evalExpr String (mkConst ``String) (mkConst ``text))
   unless no.isEmpty do throwError "not read: {no}"
-  return X.quote.list (mkConst ``Func) (fs.map Func.quote)
+  return toExpr fs
 /-- The generated file's functions, … -/
 def own : List Func := written_functions
 def file : File := .mk own ["shareCore", "share", "owesCore", "owes"] []

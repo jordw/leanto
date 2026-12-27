@@ -12,6 +12,7 @@ a gen fails if the text doesn't read as that tree. Types are only for `tsc`: Jav
 -/
 namespace Leanto.Backend.TypeScript
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
+open Check.Read (X S)
 
 /-- A function's text, read back: `head` is its text up to the body. It is an error if it doesn't read as `f`. -/
 def funcText (head : String) (f : Func) : Except String String := do
@@ -473,7 +474,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
     let ⟨psC, retC, psH, retH⟩ := sig
     let some g := funcOf namesB (proved namesB several) reservedB ((cfg.S.lookup f.name).map (·.1) |>.getD []) f.name fn |
       throwError "{f.name}: leanto can't write this function in TypeScript in a way that its proofs cover"
-    let g := { g with body := S.clearL g.body }
+    let g := { g with body := g.body.map (Check.Read.mapS clear) }
     let exp := if isExp f then "export " else ""
     if wrappedB.contains f.name then
       let text ← ofExcept (funcText s!"{exp}function {coreNameOf f.name}({psC}): {retC}" g)
@@ -486,7 +487,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
           let q := match t, q with
             | .data l, .call (.id c) [_] => if grows st [] t then .call (.mem (.id "rt") "asked") [.str (markOf env st l), .id p, .id c] else q
             | _, _ => q
-          return S.ifS (.not q) [.ret (.call (.mem (.id "rt") "refused") [.str s!"{f.name}: {p}", .str (inWords st 4 t), .id p])] none
+          return S.ifS (.un "!" q) [.ret (.call (.mem (.id "rt") "refused") [.str s!"{f.name}: {p}", .str (inWords st 4 t), .id p])] []
         let result : X := .call (.id target) (fn.params.map .id)
         let made := match st.fns.toList.find? (·.name == target) <|> st.fns.toList.find? (·.name == f.name) with
           | some g => madeOf st (wrappersB.flatMap fun (w : String × List Ty × String) => w.2.1) [] g.sig.2

@@ -9,16 +9,17 @@ not an answer: that is for the host's sake, and nothing here needs it.)
 -/
 namespace Leanto.Backend.TypeScript
 open Correctness.Runtime Leanto.Verification
+open Check.Read (X S)
 attribute [local instance] jsLang
 variable {h : Nat → List Val → Option Val}
 
 /-- `typeof x === "number"` -/
 theorem type_is {M ρ e v} {t : String} (hx : Evals M ρ e v) (ht : v.type = t) (h : t.toList.map (·.toNat) = TSString.enc t.toList) :
-    Evals M ρ (.bin "===" (.typeof e) (.str t)) (.bool true) :=
+    Evals M ρ (.bin "===" (.un "typeof" e) (.str t)) (.bool true) :=
   ev_op (ev_typeof hx) ev_str (by rw [ht, h]; simp [binop, strictEq, Res.bind]) (by decide) (by decide)
 theorem is_type {M ρ x v} {t : String} (hx : List.lookup x ρ = some v) (ht : v.type = t) (h : t.toList.map (·.toNat) = TSString.enc t.toList) :
-    Evals M ρ (.bin "===" (.typeof (.id x)) (.str t)) (.bool true) := type_is (ev_id hx) ht h
-theorem is_num {M ρ x} {n : Nat} (hx : List.lookup x ρ = some (.num n)) : Evals M ρ (.bin "===" (.typeof (.id x)) (.str "number")) (.bool true) :=
+    Evals M ρ (.bin "===" (.un "typeof" (.id x)) (.str t)) (.bool true) := type_is (ev_id hx) ht h
+theorem is_num {M ρ x} {n : Nat} (hx : List.lookup x ρ = some (.num n)) : Evals M ρ (.bin "===" (.un "typeof" (.id x)) (.str "number")) (.bool true) :=
   is_type hx rfl (by decide)
 theorem big_ge (n : Nat) : binop ">=" (.big n) (.big (0 : Nat)) = .ok (.bool true) := by simp [binop]
 theorem isNat_rt (n : Nat) : Calls (rtModule h) "isNat" [.big n] (.bool true) := by
@@ -76,7 +77,7 @@ theorem isStr_rt (l : List Char) : Calls (rtModule h) "isStr" [.str (TSString.en
   | nil =>
     intro a e
     rw [List.append_nil] at e; subst e
-    exact runs_done (ev_op (ev_id rfl) (ev_len rfl) (by rw [num_lt, decide_eq_false (Nat.lt_irrefl _)]) (by decide) (by decide)) (runs_ret ev_bool)
+    exact runs_done (ev_op (ev_id rfl) (ev_len rfl) (by rw [num_lt, decide_eq_false (Nat.lt_irrefl _)]) (by decide) (by decide)) (runs_ret ev_true)
   | cons c b ih =>
     intro a e
     have hu : TSString.enc l = TSString.enc a ++ (TSString.encCP c.val.toNat ++ TSString.enc b) := by rw [e, enc_append, TSString.enc_cons]
@@ -88,7 +89,7 @@ theorem isStr_rt (l : List Char) : Calls (rtModule h) "isStr" [.str (TSString.en
     have hv : c.val.toNat < 55296 ∨ 57343 < c.val.toNat ∧ c.val.toNat < 1114112 := c.valid
     refine runs_while (ev_op (ev_id rfl) (ev_len rfl) (by rw [num_lt, decide_eq_true hi]) (by decide) (by decide))
       (r := .next [("c", .num c.val.toNat), ("i", .num ((TSString.enc a).length + (if 0xFFFF < c.val.toNat then 2 else 1) : Nat)), ("v", .str (TSString.enc l))]) ?_ (.next ?_)
-    · refine runs_const (w := .num c.val.toNat) (by have := ev_point (M := rtModule h) (x := "v") (i := "i") (ρ := [("i", .num (TSString.enc a).length), ("v", .str (TSString.enc l))]) rfl rfl (fun _ => rfl) hi; rw [hp] at this; exact this) (runs_ifF ?_ (runs_set (ev_step rfl rfl (by omega)) runs_nil))
+    · refine runs_let (w := .num c.val.toNat) (by have := ev_point (M := rtModule h) (x := "v") (i := "i") (ρ := [("i", .num (TSString.enc a).length), ("v", .str (TSString.enc l))]) rfl rfl (fun _ => rfl) hi; rw [hp] at this; exact this) (runs_ifF ?_ (runs_set (ev_step rfl rfl (by omega)) runs_nil))
       by_cases h1 : 55296 ≤ c.val.toNat
       · exact ev_andT (ev_op (ev_id rfl) (ev_num rfl) (by rw [num_ge, decide_eq_true h1]) (by decide) (by decide))
           (ev_op (ev_id rfl) (ev_num rfl) (by rw [num_le, decide_eq_false (by omega)]) (by decide) (by decide))

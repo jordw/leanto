@@ -9,6 +9,7 @@ import Leanto.Backend.TypeScript.RuntimeProof
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification Correctness.Runtime
+open Check.Read (X)
 
 mutual
 inductive Same : J → Val → Prop where
@@ -252,7 +253,7 @@ macro "opposite" : tactic => `(tactic| first
 /-- What an operation gives, as it is written, and that `negate` gives the opposite. -/
 def Gives1 (M : Module) (ρ : Env) (o : Op) (es : List JE) (xs : List X) (w : J) : Prop :=
   ∃ v, Same w v ∧ Evals M ρ (opX o xs) v ∧ ∀ b, w = .bool b → Evals M ρ (negate (.prim o es) (opX o xs)) (.bool !b)
-theorem Gives1.plain {o es xs w v} (hn : ∀ x, negate (.prim o es) x = .not x) (s : Same w v) (h : Evals M ρ (opX o xs) v) : Gives1 M ρ o es xs w :=
+theorem Gives1.plain {o es xs w v} (hn : ∀ x, negate (.prim o es) x = .un "!" x) (s : Same w v) (h : Evals M ρ (opX o xs) v) : Gives1 M ρ o es xs w :=
   ⟨v, s, h, fun b hb => by subst hb; cases s; rw [hn]; exact ev_not h⟩
 /-- What the arguments of an operation are, from its having a value. -/
 macro "args " hw:ident : tactic => `(tactic| (unfold jop at $hw:ident; split at $hw:ident <;>
@@ -374,7 +375,7 @@ theorem op_same {o xs ws w es} (hM : Rt M) (hp : Plain ρ) (ho : okOp o = true) 
     cases s2
     simp only [jop, Option.ite_none_right_eq_some] at hw; obtain ⟨h0, hw⟩ := hw
     obtain ⟨v, hv, s⟩ := s1.get hw
-    exact .plain (fun _ => by simp only [negate]) s (ev_bang (ev_idx hx (ev_number hM hp hy h0) (element_big h0 hv)))
+    exact .plain (fun _ => by simp only [negate]) s (ev_cast (ev_idx hx (ev_number hM hp hy h0) (element_big h0 hv)))
   case arrSet =>
     obtain ⟨a, b, c, rfl⟩ : ∃ a b c, ws = [.arr a, .big b, c] := by args hw
     obtain ⟨x, y, z, _, _, _, rfl, s1, s2, s3, hx, hy, hz⟩ := ha.three

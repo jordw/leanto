@@ -35,6 +35,7 @@ partial def sj (s : S) : Json :=
   | .switch e cs d => .arr #["switch", xj e, .arr (cs.map fun (ls, _, b) => .arr #[.arr (ls.map xj).toArray, l b]).toArray, match d with | some d => l d | none => .null]
   | .loop b => .arr #["loop", l b]
   | .run e => .arr #["run", xj e]
+  | _ => .arr #["other"]
 def fj (f : Fun) : Json := .arr #[f.name, .arr (f.params.map fun (x, t) => .arr #[.str x, .str t]).toArray, .arr (f.body.map sj).toArray]
 
 /-! ## Functions at random -/

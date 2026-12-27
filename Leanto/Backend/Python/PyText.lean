@@ -14,7 +14,7 @@ open Leanto.Backend.Go (Data freeName)
 open Leanto.Backend.Tree Leanto.Backend.Text
 open Leanto.Backend.Dyn (Cls)
 open Leanto.Backend.Dyn.Text (Found)
-open Check.Read (X S Fun Tok Word)
+open Check.Read (X S Fun Tok Word mapX mapS)
 
 /-! ## What the text of a file is made of -/
 

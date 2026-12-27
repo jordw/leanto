@@ -124,7 +124,7 @@ theorem up : ∀ n, Up M n
       · exact (ih.ev _ _).bind fun _ => (Le.refl _).bind fun _ => ih.sts _ _
       · exact (ih.lp _ _).map
       · exact (ih.ev _ _).map
-      · exact .refl _
+      all_goals exact .refl _
     · intro σ b
       rw [loop.eq_def, loop.eq_def (n + 1 + 1)]; dsimp only
       refine Le.ctl (f := fun r => match r with | some (.ret v) => some v | some (.next ρ) | some (.cont ρ) => loop n M ρ b | none => none)

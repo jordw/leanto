@@ -306,7 +306,7 @@ def stmt : Nat → Module → Env → S → Option Ctl
       | .bool true => (stmts n M ρ a).map (Ctl.leave ρ) | .bool false => (stmts n M ρ b).map (Ctl.leave ρ) | _ => none
     | .switch e cs d => (eval n M ρ e).bind fun v => (caseOf v cs d).bind fun b => (stmts n M ρ b).map (Ctl.leave ρ)
     | .loop b => (loop n M ρ b).map .ret
-    | .run _ => none
+    | .run _ | .brk | .whileS .. | .setAt .. => none
 /-- `for { … }`, which only a `return` ends. -/
 def loop : Nat → Module → Env → List S → Option Val
   | 0, _, _, _ => none

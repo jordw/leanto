@@ -26,14 +26,14 @@ structure Sees (R : List String) (c : Ctx) (ρ : JEnv) (σ : Env) : Prop where
 
 /-- The fields' expressions, and what they give. -/
 theorem Args.fields {σ xs ws} (h : Args M σ xs ws) : ∃ vs, SameAll ws vs ∧
-    ∀ (fs : List String) (acc : List (String × Val)), EvalsF M σ acc (fs.zipWith (fun f x => (some f, x)) xs) ((fs.zip vs).foldl (fun a p => put a p.1 p.2) acc) := by
+    ∀ (fs : List String) (acc : List (String × Val)), EvalsF M σ acc (fs.zip xs) ((fs.zip vs).foldl (fun a p => put a p.1 p.2) acc) := by
   induction h with
-  | nil => exact ⟨[], .nil, fun fs acc => by simp only [List.zipWith_nil_right, List.zip_nil_right, List.foldl_nil]; exact evf_nil⟩
+  | nil => exact ⟨[], .nil, fun fs acc => by simp only [List.zip_nil_right, List.foldl_nil]; exact evf_nil⟩
   | cons s h _ ih =>
     obtain ⟨vs, h1, h2⟩ := ih
     exact ⟨_, .cons s h1, fun fs acc => match fs with
-      | [] => by simp only [List.zipWith_nil_left, List.zip_nil_left, List.foldl_nil]; exact evf_nil
-      | f :: fs => by simp only [List.zipWith_cons_cons, List.zip_cons_cons, List.foldl_cons]; exact evf_field h (h2 fs _)⟩
+      | [] => by simp only [List.zip_nil_left, List.foldl_nil]; exact evf_nil
+      | f :: fs => by simp only [List.zip_cons_cons, List.foldl_cons]; exact evf_field h (h2 fs _)⟩
 theorem zip_names {α} : ∀ {fs : List String} {ws : List α}, ((fs.zip ws).map (·.1)).Sublist fs := by
   intro fs
   induction fs with
@@ -137,22 +137,22 @@ theorem id_value {σ x v} (h : Evals M σ (.id x) v) : σ.lookup x = some v := b
 def Expr1 (C : Cx) (M : Module) (ρ : Env) (e : JE) (w : J) : Prop :=
   ∃ v, Same w v ∧ Evals M ρ (expr C e) v ∧ (∀ b, w = .bool b → Evals M ρ (negate e (expr C e)) (.bool !b)) ∧ Evals M ρ (named C e) v
 omit [JHost] in
-theorem Expr1.plain {ρ e w v} (s : Same w v) (h : Evals M ρ (expr C e) v) (hn : negate e (expr C e) = .not (expr C e))
+theorem Expr1.plain {ρ e w v} (s : Same w v) (h : Evals M ρ (expr C e) v) (hn : negate e (expr C e) = .un "!" (expr C e))
     (hm : named C e = expr C e) : Expr1 C M ρ e w :=
   ⟨v, s, h, fun b hb => by subst hb; cases s; rw [hn]; exact ev_not h, by rw [hm]; exact h⟩
 omit [JHost] in
-theorem Expr1.lit {ρ e w v} (s : Same w v) (h : Evals M ρ (expr C e) v) (hn : negate e (expr C e) = .not (expr C e))
-    (hm : named C e = if needsConst e then .as (expr C e) "const" else expr C e) : Expr1 C M ρ e w :=
-  ⟨v, s, h, fun b hb => by subst hb; cases s; rw [hn]; exact ev_not h, by rw [hm]; split; exact ev_as h; exact h⟩
+theorem Expr1.lit {ρ e w v} (s : Same w v) (h : Evals M ρ (expr C e) v) (hn : negate e (expr C e) = .un "!" (expr C e))
+    (hm : named C e = if needsConst e then .cast "const" (expr C e) else expr C e) : Expr1 C M ρ e w :=
+  ⟨v, s, h, fun b hb => by subst hb; cases s; rw [hn]; exact ev_not h, by rw [hm]; split; exact ev_cast h; exact h⟩
 omit [JHost] in
 theorem Expr1.value {ρ e w} (h : Expr1 C M ρ e w) (T t) : ∃ v, Same w v ∧ Evals M ρ (value C T t e) v := by
   obtain ⟨v, s, h, _, hn⟩ := h
   refine ⟨v, s, ?_⟩
   unfold TypeScript.value; split
-  · split; exact ev_as h; exact h
+  · split; exact ev_cast h; exact h
   · exact hn
 omit [JHost] in
-theorem ev_isNull {ρ e w v} (s : Same w v) (h : Evals M ρ e v) : Evals M ρ (.bin "===" e .null) (.bool w.isNull) ∧ Evals M ρ (.bin "!==" e .null) (.bool !w.isNull) :=
+theorem ev_isNull {ρ e w v} (s : Same w v) (h : Evals M ρ e v) : Evals M ρ (.bin "===" e (.sym "null")) (.bool w.isNull) ∧ Evals M ρ (.bin "!==" e (.sym "null")) (.bool !w.isNull) :=
   ⟨ev_op h ev_null (by cases s <;> rfl) (by decide) (by decide), ev_op h ev_null (by cases s <;> rfl) (by decide) (by decide)⟩
 
 omit [JHost] in
@@ -195,7 +195,7 @@ theorem expr_same (W : World N K M R) {C : Cx} (hN : C.names = N) {ρ e w} : DEv
     · have := ev_big (M := M) (ρ := σ) (k := i.natAbs); rwa [show ((i.natAbs : Nat) : Int) = i by omega] at this
   | .num, ok, _, _ => by
     simp only [okE, decide_eq_true_eq] at ok
-    exact .plain (.num ok) (by simp only [expr]; exact ev_num (by safely)) (by simp only [expr, negate]) (by simp only [named])
+    exact .plain (.num ok) (by simp only [expr]; split <;> first | exact ev_chr (by safely) | exact ev_num (by safely)) (by simp only [expr, negate]) (by simp only [named])
   | .str, _, _, _ => .plain .str (by simp only [expr]; exact ev_str) (by simp only [expr, negate]) (by simp only [named])
   | .bool, _, _, _ => .plain .bool (by simp only [expr]; exact ev_bool) (by simp only [expr, negate]) (by simp only [named])
   | .null, _, _, _ => .plain .null (by simp only [expr]; exact ev_null) (by simp only [expr, negate]) (by simp only [named])
@@ -330,7 +330,7 @@ theorem proved_good (W : World N K M R) {C : Cx} (hN : C.names = N) (T) : Body.G
     obtain ⟨v, s, h1, _, h2⟩ := h
     refine ⟨nofun, v, h1, ?_, s⟩
     unfold written1 value; dsimp only; split
-    · split; exact ev_as h1; exact h1
+    · split; exact ev_cast h1; exact h1
     · exact h2
   · cases h
 omit [JHost] in

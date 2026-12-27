@@ -145,7 +145,7 @@ theorem over (hf : ∀ f vs, Le (D.fn (@isOf D M) f vs) (fn' (@isOf D M) f vs)) 
       · exact (ih.ev _ _).bind fun _ => (Le.refl _).bind fun _ => ih.sts _ _
       · exact (ih.lp _ _).map
       · exact (ih.ev _ _).map
-      · exact .refl _
+      all_goals exact .refl _
     · intro σ b
       rw [@loop.eq_def D, @loop.eq_def (D.over fn' whole')]; dsimp only
       refine Le.ctl (f := fun r => match r with | some (.ret v) => some v | some (.next ρ) | some (.cont ρ) => @loop D n M ρ b | none => none)

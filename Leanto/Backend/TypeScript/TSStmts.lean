@@ -11,6 +11,7 @@ namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification
 open Leanto.Backend.Tree (key freeFrom)
 open ToJS (boolTy)
+open Check.Read (X S)
 attribute [local instance high] Names.dec
 
 /-- What is known where a statement is. Of the text at a path, `(n, true)` says that it is `n`, and `(n, false)` that it isn't. -/
@@ -63,21 +64,19 @@ def learn (c : Ctx) (q : JE) (is : Bool) : Ctx := match q with | .eqs k n => kno
 
 /-! ## `if` and `switch` -/
 
-/-- An `else`, if there is anything in it. -/
-def orElse (b : List S) : Option (List S) := if b.isEmpty then none else some b
 section
 variable (r : Rec) (c : Ctx)
 def tellQ : JE → Option Bool | .eqs k n => told c k n | _ => none
 def branch (q : JE) (yes no : To) (more : List S) : Option (List S) :=
   match tellQ c q with
   | some t => do some (inBraces (← (if t then yes else no) c) ++ more)
-  | none => do some (.ifS (← r c boolTy q).1 (← yes (learn c q true)) (orElse (← no (learn c q false))) :: more)
+  | none => do some (.ifS (← r c boolTy q).1 (← yes (learn c q true)) (← no (learn c q false)) :: more)
 /-- (What a test isn't written for comes after what leaves, as before.) -/
 def ifLeaves (q : JE) (yes no : To) : Option (List S) :=
   match tellQ c q with
   | some true => do some (inBraces (← yes c) ++ (← no c))
   | some false => no c
-  | none => do some (.ifS (← r c boolTy q).1 (← yes (learn c q true)) none :: (← no c))
+  | none => do some (.ifS (← r c boolTy q).1 (← yes (learn c q true)) [] :: (← no c))
 /-- `ld`, `lv`: whether the default's statements, or those for this string, leave. -/
 def switch (lv : String → Bool) (ld : Bool) (k : JE) (cs : List (String × To)) (no : To) (more : List S) : Option (List S) := do
   let x ← r c .str k
@@ -92,8 +91,8 @@ end
   X := X × X
   empty := []
   inner := false
-  letE _ y x b := .const y x.2 :: b
-  letN _ y b := .decl y :: b
+  letE _ y x b := .decl y "const" (some x.2) :: b
+  letN _ y b := .decl y "let" none :: b
   assign y x b := .set y x.2 :: b
   ret x := [.ret x.1]
   cont := [.cont]

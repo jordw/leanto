@@ -71,7 +71,7 @@ def unitsOf (P : Prog) (st : St) (deps : List Dep) (fns : List (String × String
 
 /-! A file calls another file's function `f` as `alias.f`: that is one word here, the file's path, `.` and `f`. -/
 
-open Check.Read (X S Tok Word)
+open Check.Read (X S Tok Word mapX mapS)
 /-- The name that `s` begins with. -/
 def nameOf (s : String) : String := String.ofList (s.toList.takeWhile fun c => c.isAlphanum || c == '_')
 def pathed (path x : String) : String := if path.isEmpty then x else path ++ "." ++ x
@@ -84,25 +84,9 @@ def join (aliases : List (String × String)) (prev : Word) : List Tok → List T
     | _, _, _ => a :: join aliases a.w (d :: b :: ts)
   | ts => ts
 termination_by ts => ts.length
-/-- `f` of every part of an expression, the inner ones first. -/
-partial def mapX (f : X → X) (e : X) : X :=
-  let m := mapX f
-  f <| match e with
-  | .un o e => .un o (m e) | .bin o a b => .bin o (m a) (m b) | .cond q a b => .cond (m q) (m a) (m b)
-  | .call f es => .call (m f) (es.map m) | .mem e f => .mem (m e) f | .idx e i => .idx (m e) (m i) | .slice e i j => .slice (m e) (m i) (m j)
-  | .tup es => .tup (es.map m) | .arr es => .arr (es.map m) | .dots e => .dots (m e) | .kw f e => .kw f (m e) | .new c es => .new c (es.map m)
-  | .obj c fs => .obj c (fs.map fun (f, e) => (f, m e)) | .isA e cs y => .isA (m e) cs y | .cast t e => .cast t (m e) | .isNull e => .isNull (m e)
-  | .id _ | .int .. | .chr _ | .str _ | .sym _ | .cls _ => e
 /-- `g` of the names of functions and types. -/
 def renameX (g : String → String) : X → X := mapX fun
   | .id x => .id (g x) | .new c es => .new (g c) es | .obj c fs => .obj (g c) fs | .isA e cs y => .isA e (cs.map g) y | .cast t e => .cast (g t) e | .cls c => .cls (g c) | e => e
-/-- `f` of every expression. -/
-partial def mapS (f : X → X) : S → S
-  | .decl x t e => .decl x t (e.map f) | .set x e => .set x (f e) | .setF x g e => .setF x g (f e)
-  | .ret e => .ret (f e) | .cont => .cont | .run e => .run (f e)
-  | .block b => .block (b.map (mapS f)) | .loop b => .loop (b.map (mapS f))
-  | .ifS q a b => .ifS (f q) (a.map (mapS f)) (b.map (mapS f))
-  | .switch e cs d => .switch (f e) (cs.map fun (ls, y, b) => (ls.map f, y, b.map (mapS f))) (d.map (·.map (mapS f)))
 /-- The variables that statements declare, or give a value. -/
 partial def declaredIn (ss : List S) : List String := ss.flatMap fun
   | .decl x _ _ | .set x _ => [x] | .block b | .loop b => declaredIn b

@@ -12,6 +12,7 @@ open Leanto.Core Leanto.Verification Correctness.Runtime
 open Flow.Body (Ctl Left Then)
 open Leanto.Backend.Tree (Is key_look look key)
 open Tree (Cx.data)
+open Check.Read (S)
 attribute [local instance] jsLang
 
 variable {M : Module} {σ τ : Env} {a b : List S} {e : End} {P Q : Ctl Val → Prop}
@@ -106,7 +107,7 @@ def tsSide (R : List String) (M : Module) : Body.Side Val Bool where
   run_empty := .nil
   run_letE _ _ h hb := by
     obtain ⟨v, _, h, p⟩ := h
-    exact (hb v [] p rfl).step (a := [_]) (runs_const h)
+    exact (hb v [] p rfl).step (a := [_]) (runs_let h)
   run_letN _ _ h := h.step (a := [_]) runs_decl
   run_assign _ _ h _ hb := by
     obtain ⟨v, _, h, p⟩ := h
@@ -239,7 +240,7 @@ theorem splits_ok : Body.SplitsOk (tsSide R M) K (Body.Good (tsSide R M) K) spli
       cases hv
       have hl := learn_ok hg hq
       obtain ⟨e, d, p⟩ : BRuns M σ (if t then b1 else b2) _ := by cases t; exact does D h3 hl; exact does D h2 hl
-      exact BRuns.app (a := [_]) ⟨_, d.ifS hx (by cases b2 <;> rfl), p.pop⟩
+      exact BRuns.app (a := [_]) ⟨_, d.ifS hx, p.pop⟩
   guard {r c q yes no b ρ σ γ t Q} hr h _ _ hg hf hq h1 h2 := by
     obtain rfl : γ = [] := List.map_eq_nil_iff.1 hf
     change ifLeaves r c q yes no = some b at h
@@ -268,7 +269,7 @@ theorem splits_ok : Body.SplitsOk (tsSide R M) K (Body.Good (tsSide R M) K) spli
       | false => exact (does (h2 rfl) h5 (.refl hg)).step (a := [_]) (runs_ifF hx)
       | true =>
         obtain ⟨e, d, p⟩ := does (h1 rfl) h4 (learn_ok hg hq)
-        refine BRuns.leaves (a := [_]) ⟨_, d.ifS (B := none) (b := []) hx rfl, ?_⟩
+        refine BRuns.leaves (a := [_]) ⟨_, d.ifS (b := []) hx, ?_⟩
         cases e with
         | ret => exact ⟨nofun, p.2⟩
         | cont => exact ⟨nofun, p.2 _ Left.pop⟩

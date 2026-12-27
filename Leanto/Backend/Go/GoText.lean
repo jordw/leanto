@@ -13,7 +13,7 @@ rt/ (GoReal.lean).
 namespace Leanto.Backend.Go
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree Leanto.Backend.Text
-open Check.Read (X S Fun Tok Word)
+open Check.Read (X S Fun Tok Word mapX mapS)
 
 /-! ## What the text of a file is made of -/
 

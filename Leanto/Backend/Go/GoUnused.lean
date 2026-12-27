@@ -182,6 +182,7 @@ theorem without : ∀ n, Without y m M n
         | none => exact .none
         | some v => exact .ret
       | cont => exact .cont h
+      | brk | whileS | setAt => exact .none
       | block b => simp only [uses1, puts1] at hu hp; exact body hu hp
       | ifS q a b =>
         simp only [uses1, puts1, Bool.or_eq_false_iff] at hu hp

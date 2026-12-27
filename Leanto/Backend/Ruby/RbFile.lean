@@ -13,7 +13,7 @@ namespace Leanto.Backend.Ruby
 open Leanto.Backend.Text
 open Leanto.Backend.Dyn (Cls)
 open Leanto.Backend.Dyn.Layout (lines)
-open Check.Read (X S Fun)
+open Check.Read (X S Fun mapX mapS)
 namespace File
 
 /-! ## The parts of a file -/

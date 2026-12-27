@@ -2,8 +2,8 @@ import Leanto.Core.Core
 /-!
 # Reading generated code
 
-The syntax that function bodies are written in, for the languages that read alike (all but Rust and TypeScript, which have
-readers of their own): one tree, words, and expressions grouped as a language's table of operators says. Each language's
+The syntax that function bodies are written in, for the languages that read alike (all but Rust, which has a tree of its own, and
+TypeScript, which has this one and a reader of its own): one tree, words, and expressions grouped as a language's table of operators says. Each language's
 `*Read.lean` adds its own forms. A reader accepts only what it knows; anything else is an error, and never a guess.
 -/
 namespace Leanto.Backend.Check.Read
@@ -15,7 +15,7 @@ inductive X where
   | int (n : Nat) (suffix : String := "")
   | chr (n : Nat)
   | str (s : String)
-  /-- `:name` -/
+  /-- `:name`; of TypeScript, `true`, `false` or `null` -/
   | sym (s : String)
   /-- `!` `-` `*` `&` -/
   | un (o : String) (e : X)
@@ -56,6 +56,11 @@ inductive S where
   | loop (b : List S)
   /-- a value that nothing keeps -/
   | run (e : X)
+  -- (only in TypeScript:)
+  | brk
+  | whileS (q : X) (b : List S)
+  /-- `x[i] = e` -/
+  | setAt (x : String) (i e : X)
   deriving Repr, Inhabited
 structure Fun where
   name : String
@@ -63,6 +68,22 @@ structure Fun where
   body : List S
   deriving Inhabited
 
+/-- `f` of every part of an expression, the inner ones first. -/
+partial def mapX (f : X → X) (e : X) : X :=
+  let m := mapX f
+  f <| match e with
+  | .un o e => .un o (m e) | .bin o a b => .bin o (m a) (m b) | .cond q a b => .cond (m q) (m a) (m b)
+  | .call f es => .call (m f) (es.map m) | .mem e f => .mem (m e) f | .idx e i => .idx (m e) (m i) | .slice e i j => .slice (m e) (m i) (m j)
+  | .tup es => .tup (es.map m) | .arr es => .arr (es.map m) | .dots e => .dots (m e) | .kw f e => .kw f (m e) | .new c es => .new c (es.map m)
+  | .obj c fs => .obj c (fs.map fun (f, e) => (f, m e)) | .isA e cs y => .isA (m e) cs y | .cast t e => .cast t (m e) | .isNull e => .isNull (m e)
+  | .id _ | .int .. | .chr _ | .str _ | .sym _ | .cls _ => e
+/-- `f` of every expression. -/
+partial def mapS (f : X → X) : S → S
+  | .decl x t e => .decl x t (e.map f) | .set x e => .set x (f e) | .setF x g e => .setF x g (f e)
+  | .ret e => .ret (f e) | .cont => .cont | .brk => .brk | .run e => .run (f e) | .setAt x i e => .setAt x (f i) (f e)
+  | .block b => .block (b.map (mapS f)) | .loop b => .loop (b.map (mapS f)) | .whileS q b => .whileS (f q) (b.map (mapS f))
+  | .ifS q a b => .ifS (f q) (a.map (mapS f)) (b.map (mapS f))
+  | .switch e cs d => .switch (f e) (cs.map fun (ls, y, b) => (ls.map f, y, b.map (mapS f))) (d.map (·.map (mapS f)))
 /-- `a.b.c` -/
 partial def X.path? : X → Option String
   | .id x => some x | .mem e f => (path? e).map (s!"{·}.{f}") | _ => none

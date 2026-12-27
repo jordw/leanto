@@ -307,7 +307,7 @@ theorem over {M : Module} : ∀ n, Over M n
         split; exact (ih.sts _ _).map; exact (ih.sts _ _).map; exact .refl _
       · exact (ih.ev _ _).bind fun _ => (Le.refl _).bind fun _ => (ih.sts _ _).map
       · exact (ih.lp _ _).map
-      · exact .refl _
+      all_goals exact .refl _
     · intro σ b
       rw [@loop.eq_def model, @loop.eq_def real]; dsimp only
       intro r e

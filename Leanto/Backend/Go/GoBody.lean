@@ -64,7 +64,7 @@ theorem run_names : ∀ n, (∀ {σ σ' : Model.Env} {s}, stmt n M σ s = some (
         · split at h <;> cases h; exact set_names
         · cases h
       | ret e => obtain ⟨v, _, h⟩ := Option.map_eq_some_iff.1 h; cases h
-      | cont => cases h
+      | cont | brk | whileS | setAt => cases h
       | block b => exact inner ⟨[], rfl⟩ h
       | ifS q a b =>
         have plain : ((eval n M σ q).bind fun v => match v with

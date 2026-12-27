@@ -9,6 +9,7 @@ shows that a value which holds one of Lean's is let through.
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification
+open Check.Read (X S sameX)
 attribute [local instance high] Names.dec
 
 def Ty.same : Ty → Ty → Bool
@@ -41,11 +42,11 @@ def ask (T : Checkers) (t : Ty) (e : X) : Option X :=
   match rtCheck t with
   | some c => some (.call (.mem (.id "rt") c) [e])
   | none => match t with
-    | .fn .. => some (.bin "===" (.typeof e) (.str "function"))
+    | .fn .. => some (.bin "===" (.un "typeof" e) (.str "function"))
     | t => (T.find? fun p => Ty.same p.1 t).map fun p => .call (.id p.2) [e]
 def ands (a : X) (xs : List X) : X := xs.foldl (.bin "&&") a
 def ors : List X → X
-  | [] => .bool false
+  | [] => X.bool false
   | a :: xs => xs.foldl (.bin "||") a
 def asks (T : Checkers) (v : X) : List (String × Ty) → Option (List X)
   | [] => some []
@@ -55,49 +56,49 @@ def askCtors (T : Checkers) (v : X) : List (String × List (String × Ty)) → O
   | [] => some []
   | (c, fs) :: cs => match asks T v fs, askCtors T v cs with | some as, some r => some (ands (.bin "===" (.mem v "tag") (.str c)) as :: r) | _, _ => none
 def vX : X := .id "_v"
-def isObj : X := .bin "===" (.typeof vX) (.str "object")
+def isObj : X := .bin "===" (.un "typeof" vX) (.str "object")
 def isArr : X := .call (.mem (.id "Array") "isArray") [vX]
-def notNull : X := .bin "!==" vX .null
-def eqNull : X := .bin "===" vX .null
+def notNull : X := .bin "!==" vX (.sym "null")
+def eqNull : X := .bin "===" vX (.sym "null")
 /-- `[l]`: a list's rest is of the list's type. -/
 def isRest (l : String) : Ty → Bool | .data m => Names.same m l | _ => false
 /-- The fields that are of the type `l` itself, and the others. -/
 def selfs (l : String) (fs : List (String × Ty)) : List (String × Ty) := fs.filter fun p => isRest l p.2
 def others (l : String) (fs : List (String × Ty)) : List (String × Ty) := fs.filter fun p => !isRest l p.2
 /-- Those that are of the type itself are asked about later. -/
-def pushes (l : String) (fs : List (String × Ty)) : List S := (selfs l fs).map fun p => .push "_todo" (.mem vX p.1)
+def pushes (l : String) (fs : List (String × Ty)) : List S := (selfs l fs).map fun p => pushS "_todo" (.mem vX p.1)
 def pushesOf (l : String) : List (String × List (String × Ty)) → List S
   | [] => []
-  | (c, fs) :: cs => (if (selfs l fs).isEmpty then [] else [.ifS (.bin "===" (.mem vX "tag") (.str c)) (pushes l fs) none]) ++ pushesOf l cs
+  | (c, fs) :: cs => (if (selfs l fs).isEmpty then [] else [.ifS (.bin "===" (.mem vX "tag") (.str c)) (pushes l fs) []]) ++ pushesOf l cs
 /-- `turn`, for `_v` and for everything that it puts into `_todo`. -/
 def goes (turn : List S) : List S :=
-  [.const "_todo" (.arr [vX]), .letE "_i" (.num 0 false),
+  [.decl "_todo" "const" (some (.arr [vX])), .decl "_i" "let" (some (.int 0)),
     .whileS (.bin "<" (.id "_i") (.mem (.id "_todo") "length"))
-      (.set "_v" (.idx (.id "_todo") (.id "_i")) :: .set "_i" (.bin "+" (.id "_i") (.num 1 false)) :: turn), .ret (.bool true)]
+      (.set "_v" (.idx (.id "_todo") (.id "_i")) :: .set "_i" (.bin "+" (.id "_i") (.int 1)) :: turn), .ret (X.bool true)]
 /-- The code that asks whether `v` is a `t`. Of a list it goes round a loop, for a call for each element would be too deep; and so of what
 has parts of its own type. -/
 def checkBody (D : Types) (T : Checkers) (t : Ty) : Option (List S) :=
-  let no : S := .ret (.bool false)
+  let no : S := .ret (X.bool false)
   match t with
   | .arr a => (ask T a (.idx vX (.id "_i"))).map fun q =>
-    [.ifS (.not isArr) [no] none, .letE "_i" (.num 0 false),
-      .whileS (.bin "<" (.id "_i") (.mem vX "length")) [.ifS (.not q) [no] none, .set "_i" (.bin "+" (.id "_i") (.num 1 false))], .ret (.bool true)]
+    [.ifS (.un "!" isArr) [no] [], .decl "_i" "let" (some (.int 0)),
+      .whileS (.bin "<" (.id "_i") (.mem vX "length")) [.ifS (.un "!" q) [no] [], .set "_i" (.bin "+" (.id "_i") (.int 1))], .ret (X.bool true)]
   | .data l => match Names.look l D with
     | some ⟨.enum, cs⟩ => some [.ret (ors (cs.map fun (c, _) => .bin "===" vX (.str c)))]
     | some ⟨.opt, [_, (_, [(_, a)])]⟩ => (ask T a vX).map fun q => [.ret (.bin "||" eqNull q)]
-    | some ⟨.pair, [(_, [(_, a), (_, b)])]⟩ => match ask T a (.idx vX (.num 0 false)), ask T b (.idx vX (.num 1 false)) with
-      | some p, some q => some [.ret (ands isArr [.bin "===" (.mem vX "length") (.num 2 false), p, q])]
+    | some ⟨.pair, [(_, [(_, a), (_, b)])]⟩ => match ask T a (.idx vX (.int 0)), ask T b (.idx vX (.int 1)) with
+      | some p, some q => some [.ret (ands isArr [.bin "===" (.mem vX "length") (.int 2), p, q])]
       | _, _ => none
     | some ⟨.struct, [(_, fs)]⟩ => (asks T vX fs).map fun qs => [.ret (ands isObj (notNull :: qs))]
     | some ⟨.union, cs⟩ => if cs.all fun c => (selfs l c.2).isEmpty then (askCtors T vX cs).map fun qs => [.ret (ands isObj [notNull, ors qs])]
       else (askCtors T vX (cs.map fun c => (c.1, others l c.2))).map fun qs =>
-        goes (.ifS (.not (ands isObj [notNull, ors qs])) [no] none :: pushesOf l cs)
+        goes (.ifS (.un "!" (ands isObj [notNull, ors qs])) [no] [] :: pushesOf l cs)
     | some ⟨.nul, [_, (_, fs)]⟩ =>
       let plain := if (selfs l fs).isEmpty then (asks T vX fs).map fun qs => [.ret (.bin "||" eqNull (ands isObj qs))]
-        else (asks T vX (others l fs)).map fun qs => goes (.ifS eqNull [.cont] none :: .ifS (.not (ands isObj qs)) [no] none :: pushes l fs)
+        else (asks T vX (others l fs)).map fun qs => goes (.ifS eqNull [.cont] [] :: .ifS (.un "!" (ands isObj qs)) [no] [] :: pushes l fs)
       match fs with
       | [(h, a), (r, b)] => if isRest l b && !isRest l a then
-          (ask T a (.mem vX h)).map fun q => [.whileS notNull [.ifS (.not (.bin "&&" isObj q)) [no] none, .set "_v" (.mem vX r)], .ret (.bool true)]
+          (ask T a (.mem vX h)).map fun q => [.whileS notNull [.ifS (.un "!" (.bin "&&" isObj q)) [no] [], .set "_v" (.mem vX r)], .ret (X.bool true)]
         else plain
       | _ => plain
     | _ => none
@@ -110,7 +111,7 @@ def isAsked (T : Checkers) (t : Ty) (x : String) : X → Bool
 def guarded (T : Checkers) (last : S → Bool) : List (String × Ty) → List S → Bool
   | [], b => match b with | [s] => last s | _ => false
   | (x, t) :: ps, b => match b with
-    | .ifS (.not q) [.ret _] none :: ss => (isAsked T t x q || match ask T t (.id x) with | some p => X.same p q | none => false) && guarded T last ps ss
+    | .ifS (.un "!" q) [.ret _] [] :: ss => (isAsked T t x q || match ask T t (.id x) with | some p => sameX p q | none => false) && guarded T last ps ss
     | _ => false
 
 end Leanto.Backend.TypeScript

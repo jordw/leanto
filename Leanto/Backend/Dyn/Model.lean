@@ -203,7 +203,7 @@ def stmt : Nat → Module → Env → S → Option Ctl
     | .switch e cs d => (eval n M ρ e).bind fun v => (caseOf M v cs d).bind fun (y, b) => stmts n M (named y v ρ) b
     | .loop b => (loop n M ρ b).map .ret
     | .run e => (eval n M ρ e).map fun _ => .next ρ
-    | .setF .. => none
+    | .setF .. | .brk | .whileS .. | .setAt .. => none
 /-- `while true`, which only a `return` ends. -/
 def loop : Nat → Module → Env → List S → Option Val
   | 0, _, _, _ => none

@@ -7,6 +7,7 @@ Functions made at random, that call rt.ts, with what the model says that a call 
 writes them as a module that fails, when it is run beside rt.ts, if one gives anything else.
 -/
 open Leanto.Backend.TypeScript
+open Leanto.Backend.Check.Read (X S mapS)
 
 cover_model "../../../Leanto/Backend/TypeScript/Model.lean" as CoveredTS dots X.keeps 1, X.isNew 1, Func.ok 1, Val.type 0
 
@@ -35,29 +36,29 @@ def rtc (f : String) (es : List X) : X := .call (.mem (.id "rt") f) es
 partial def expr (vars : List (String × T)) (d : Nat) (t : T) : G X := do
   let e := expr vars (d - 1)
   let here := (vars.filter (·.2 == t)).map (X.id ·.1)
-  let small : G X := return .num (← upto 4) false
+  let small : G X := return .int (← upto 4)
   -- a name that may be of another type, or of nothing here
   if (← upto 200) == 0 then return .id s!"x{← upto 10}"
   if d == 0 || (← upto 6) == 0 then
     if (← upto 3) != 0 && !here.isEmpty then return ← pick here
     match t with
-    | .big => return .big (← pick bigs)
-    | .num => return .num (← pick nums) false
-    | .bool => return .bool ((← upto 2) == 0)
+    | .big => return .int (← pick bigs) "n"
+    | .num => let n ← pick nums; return if (← upto 4) == 0 then .chr n else .int n
+    | .bool => return X.bool ((← upto 2) == 0)
     | .str => return .str (← pick strs)
     | .arr => return .arr (← few 3 small)
-    | .obj => return .obj [(some "a", .big 1), (some "s", .str "s")]
-    | .list => return .null
+    | .obj => return .obj "" [("a", .int 1 "n"), ("s", .str "s")]
+    | .list => return .sym "null"
   if (← upto 6) == 0 then return .cond (← e .bool) (← e t) (← e t)
   match t with
   | .big => match ← upto 14 with
-    | 0 => return .neg (← e t)
+    | 0 => return .un "-" (← e t)
     | 1 => return .bin (← pick ["/", "%"]) (← e t) (← e t)
     | 2 | 3 | 4 => return rtc (← pick ["natSub", "natDiv", "natMod", "intDiv", "intMod", "uAdd64", "uSub64", "uMul64", "uXor64", "uShr64"]) [← e t, ← e t]
     | 5 => return rtc (← pick ["intToNat", "uOfNat64"]) [← e t]
     | 6 => return .bin (← pick ["^", "&"]) (← e t) (← e t)
     | 7 => return .call (.id "BigInt") [← e .num]
-    | 8 => return .call (.mem (.id "BigInt") "asUintN") [.num (← pick [0, 8, 32, 64]) false, ← e t]
+    | 8 => return .call (.mem (.id "BigInt") "asUintN") [.int (← pick [0, 8, 32, 64]), ← e t]
     | 9 => return .mem (← e .obj) "a"
     | _ => return .bin (← pick ["+", "-", "*"]) (← e t) (← e t)
   | .num => match ← upto 12 with
@@ -71,11 +72,11 @@ partial def expr (vars : List (String × T)) (d : Nat) (t : T) : G X := do
     | 8 => return rtc (← pick ["charOfNat", "uOfNat8", "uOfNat16", "uOfNat32"]) [← e .big]
     | _ => return .bin (← pick ["+", "-", "*"]) (← e t) (← e t)
   | .bool => match ← upto 8 with
-    | 0 => return .not (← e t)
+    | 0 => return .un "!" (← e t)
     | 1 | 2 => return .bin (← pick ["&&", "||", "===", "!=="]) (← e t) (← e t)
     | 3 => return rtc "strLt" [← e .str, ← e .str]
-    | 4 => return .bin (← pick ["===", "!=="]) (← e (← pick types)) .null
-    | 5 => return .bin "===" (.typeof (← e (← pick (.list :: types)))) (.str (← pick ["bigint", "number", "string", "object"]))
+    | 4 => return .bin (← pick ["===", "!=="]) (← e (← pick types)) (.sym "null")
+    | 5 => return .bin "===" (.un "typeof" (← e (← pick (.list :: types)))) (.str (← pick ["bigint", "number", "string", "object"]))
     | _ => do let s ← pick [T.big, .num, .num, .str]; return .bin (← pick (if s == .str then ["===", "!=="] else ["<", "<=", ">", ">=", "===", "!=="])) (← e s) (← e s)
   | .str => match ← upto 7 with
     | 4 => return .idx (.call (.mem (.id "Array") "from") [← e t]) (← small)
@@ -85,18 +86,18 @@ partial def expr (vars : List (String × T)) (d : Nat) (t : T) : G X := do
     | 3 => return .mem (← e .obj) "s"
     | _ => return .bin "+" (← e t) (← e t)
   | .arr => match ← upto 6 with
-    | 0 => return .call (.mem (← e t) "slice") (← pick [[], [← small, ← small], [.num 1 false, .call (.id "Number") [← e .big]]])
-    | 1 => return rtc "arrSet" [← e t, .big (← upto 4), ← e .num]
+    | 0 => return .call (.mem (← e t) "slice") (← pick [[], [← small, ← small], [.int 1, .call (.id "Number") [← e .big]]])
+    | 1 => return rtc "arrSet" [← e t, .int (← upto 4) "n", ← e .num]
     | 2 => return rtc "arrOfList" [← e .list]
     | _ => return .arr (← few 4 do if (← upto 3) == 0 then return .dots (← e t) else e .num)
   | .obj => match ← upto 3 with
-    | 0 => return .obj [(none, ← e t), (some "a", ← e .big)]
-    | 1 => return .obj [(none, ← e t), (some "s", ← e .str), (none, ← e t)]
-    | _ => return .obj [(some "a", ← e .big), (some "s", ← e .str)]
+    | 0 => return .obj "" [("", .dots (← e t)), ("a", ← e .big)]
+    | 1 => return .obj "" [("", .dots (← e t)), ("s", ← e .str), ("", .dots (← e t))]
+    | _ => return .obj "" [("a", ← e .big), ("s", ← e .str)]
   | .list => match ← upto 3 with
     | 0 => return rtc "listRevAppend" [← e t, ← e t]
     | 1 => return rtc "arrToList" [← e .arr]
-    | _ => return .obj [(some "head", ← e .num), (some "tail", ← e t)]
+    | _ => return .obj "" [("head", ← e .num), ("tail", ← e t)]
 
 /-- Statements that may return a `t`. Names are declared again, and constants assigned. `inside`: a loop. -/
 partial def stmts (vars : List (String × T)) (d : Nat) (t : T) (inside : Bool := false) : G (List S) := do
@@ -110,31 +111,31 @@ partial def stmts (vars : List (String × T)) (d : Nat) (t : T) (inside : Bool :
   match ← upto 12 with
   | 0 | 1 | 2 => do
     let s ← pick types; let x := s!"x{← upto 10}"
-    return (if (← upto 2) == 0 then S.const x else S.letE x) (← expr vars 2 s) :: (← more ((x, s) :: vars.filter (·.1 != x)))
+    return .decl x (if (← upto 2) == 0 then "const" else "let") (some (← expr vars 2 s)) :: (← more ((x, s) :: vars.filter (·.1 != x)))
   | 3 | 4 => do
     let vs := if (← upto 10) == 0 then vars else vars.filter (!·.1.startsWith "x")
     let (x, s) ← pick vs
     return .set x (← expr vars 2 s) :: (← more vars)
   | 5 =>
     -- the cases always leave, or end with `break`
-    let case (n : String) : G (List String × List S) := do return ([n], (← more vars) ++ [.brk])
-    return .switch (← expr vars 2 .str) [← case "a", ← case "", (["b", "ab"], [.ret (← expr vars 2 t)])] (← more vars) :: (← more vars)
+    let case (n : String) : G (List X × Option String × List S) := do return ([.str n], none, (← more vars) ++ [.brk])
+    return .switch (← expr vars 2 .str) [← case "a", ← case "", ([.str "b", .str "ab"], none, [.ret (← expr vars 2 t)])] (some (← more vars)) :: (← more vars)
   | 6 =>
     if inside then return ← more vars
-    let turn := S.set "c" (.bin "+" (.id "c") (.num 1 false))
-    let loop ← if (← upto 2) == 0 then pure (S.whileS (.bin "<" (.id "c") (.num 5 false)) (turn :: (← more vars true)))
-      else pure (S.loop (turn :: .ifS (.bin ">" (.id "c") (.num 5 false)) [.brk] none :: (← more vars true)))
-    return .set "c" (.num 0 false) :: loop :: (← more vars)
+    let turn := S.set "c" (.bin "+" (.id "c") (.int 1))
+    let loop ← if (← upto 2) == 0 then pure (S.whileS (.bin "<" (.id "c") (.int 5)) (turn :: (← more vars true)))
+      else pure (S.loop (turn :: .ifS (.bin ">" (.id "c") (.int 5)) [.brk] [] :: (← more vars true)))
+    return .set "c" (.int 0) :: loop :: (← more vars)
   | 7 =>
     let x := s!"x{← upto 10}"
     let vs := (x, T.arr) :: vars.filter (·.1 != x)
-    let push : G S := return .push x (← expr vars 2 .num)
+    let push : G S := return pushS x (← expr vars 2 .num)
     let rest ← if t == .arr then pure [S.ret (.id x)] else more vs
-    return .const x (.arr [.num 5 false]) :: (← push) :: (← push) :: .setAt x (.num (← upto 4) false) (← expr vars 2 .num) ::
+    return .decl x "const" (some (.arr [.int 5])) :: (← push) :: (← push) :: .setAt x (.int (← upto 4)) (← expr vars 2 .num) ::
       rest
   | 8 => return .block (← more vars) :: (← more vars)
   | _ =>
-    let other ← if (← upto 2) == 0 then pure none else some <$> more vars
+    let other ← if (← upto 2) == 0 then pure [] else more vars
     return .ifS (← expr vars 2 .bool) (← more vars) other :: (← more vars)
 
 def params : List (String × T) := [("a", .big), ("b", .big), ("c", .num), ("d", .bool), ("s", .str), ("xs", .arr), ("o", .obj)]
@@ -203,7 +204,7 @@ def main (args : List String) : IO UInt32 := do
     let make : G (Func × List (List Val)) := do
       let t ← pick types
       let b ← stmts params 3 t
-      return (⟨s!"f{i}", params.map (·.1), S.clearL b⟩, ← (List.range 4).mapM fun _ => params.mapM (value ·.2))
+      return (⟨s!"f{i}", params.map (·.1), b.map (mapS clear)⟩, ← (List.range 4).mapM fun _ => params.mapM (value ·.2))
     let ((f, argss), g') := make.run g
     g := g'
     let text := s!"function {f.name}({", ".intercalate f.params}) \{\n{"\n".intercalate (f.body.flatMap S.lines)}\n}"

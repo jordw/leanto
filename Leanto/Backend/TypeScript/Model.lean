@@ -17,6 +17,7 @@ before anything else can see it (`Func.ok`).
 -/
 namespace Leanto.Backend.TypeScript
 open Correctness.Runtime (TSString.Units)
+open Check.Read (X S)
 open Correctness.Runtime
 
 inductive Val where
@@ -86,6 +87,16 @@ def binop (o : String) (a b : Val) : Res Val :=
     else if o = ">>>" then .ok (.num (toU32 a >>> (toU32 b % 32) : Nat)) else .none
   | .str a, .str b => if o = "+" then .ok (.str (a ++ b)) else .none
   | _, _ => .none
+
+/-- What stands before a value. -/
+def unop (o : String) (v : Val) : Res Val :=
+  if o = "typeof" then .ok (.str (v.type.toList.map (·.toNat))) else match v with
+  | .big i => if o = "-" then .ok (.big (-i)) else .none
+  | .bool b => if o = "!" then .ok (.bool !b) else .none
+  | _ => .none
+/-- The names that are values. -/
+def constant (s : String) : Res Val :=
+  if s = "true" then .ok (.bool true) else if s = "false" then .ok (.bool false) else if s = "null" then .ok .null else .none
 
 def digits (n : Nat) : List Nat := (Nat.toDigits 10 n).map (·.toNat)
 
@@ -181,25 +192,26 @@ can be in reach before its `const` has run, or be a `const`'s, and to use it so 
 def inScope (seen vars : List String) (ss : List S) : Bool :=
   match ss with
   | [] => true
-  | .const x _ :: ss => !seen.contains x && inScope (x :: seen) vars ss
-  | .decl x :: ss | .letE x _ :: ss => !seen.contains x && inScope (x :: seen) (x :: vars) ss
+  | .decl x t _ :: ss => !seen.contains x && inScope (x :: seen) (if t = "let" then x :: vars else vars) ss
   | s :: ss => inScopeS seen vars s && inScope seen vars ss
 def inScopeS (seen vars : List String) (s : S) : Bool :=
   match s with
   | .set x _ => vars.contains x
-  | .block b | .loop b | .whileS _ b | .ifS _ b none => inScope seen vars b
-  | .ifS _ a (some b) => inScope seen vars a && inScope seen vars b
-  | .switch _ cs d => inScopeC seen vars cs && inScope seen vars d
+  | .block b | .loop b | .whileS _ b => inScope seen vars b
+  | .ifS _ a b => inScope seen vars a && inScope seen vars b
+  | .switch _ cs (some d) => inScopeC seen vars cs && inScope seen vars d
   | _ => true
-def inScopeC (seen vars : List String) (cs : List (List String × List S)) : Bool :=
+def inScopeC (seen vars : List String) (cs : List (List X × Option String × List S)) : Bool :=
   match cs with
   | [] => true
-  | (_, b) :: cs => inScope seen vars b && inScopeC seen vars cs
+  | (_, _, b) :: cs => inScope seen vars b && inScopeC seen vars cs
 end
 def distinct : List String → Bool
   | [] => true
   | x :: xs => !xs.contains x && distinct xs
 
+/-- `x.push(e)`: `x` and `e`. No other call is a statement here. -/
+def pushed : X → Option (String × X) | .call (.mem (.id x) f) [e] => if f = "push" then some (x, e) else none | _ => none
 mutual
 /-- The arrays that some statements change. -/
 def changes (ss : List S) : List String :=
@@ -208,15 +220,16 @@ def changes (ss : List S) : List String :=
   | s :: ss => changesS s ++ changes ss
 def changesS (s : S) : List String :=
   match s with
-  | .push x _ | .setAt x _ _ => [x]
-  | .block b | .loop b | .whileS _ b | .ifS _ b none => changes b
-  | .ifS _ a (some b) => changes a ++ changes b
-  | .switch _ cs d => changesC cs ++ changes d
+  | .run e => (pushed e).toList.map (·.1)
+  | .setAt x _ _ => [x]
+  | .block b | .loop b | .whileS _ b => changes b
+  | .ifS _ a b => changes a ++ changes b
+  | .switch _ cs (some d) => changesC cs ++ changes d
   | _ => []
-def changesC (cs : List (List String × List S)) : List String :=
+def changesC (cs : List (List X × Option String × List S)) : List String :=
   match cs with
   | [] => []
-  | (_, b) :: cs => changes b ++ changesC cs
+  | (_, _, b) :: cs => changes b ++ changesC cs
 end
 mutual
 /-- That `e` uses none of `ms` but for its length and its elements. -/
@@ -224,24 +237,25 @@ def X.keeps (ms : List String) (e : X) : Bool :=
   match e with
   | .id x => !ms.contains x
   | .mem (.id x) f => f == "length" || !ms.contains x
-  | .idx (.id _) i => i.keeps ms
-  | .mem e _ | .neg e | .not e | .typeof e | .as e _ | .bang e | .dots e => e.keeps ms
-  | .idx a b | .bin _ a b => a.keeps ms && b.keeps ms
-  | .cond c a b => c.keeps ms && a.keeps ms && b.keeps ms
-  | .call f es => f.keeps ms && X.keepsL ms es
+  | .idx (.id _) i => X.keeps ms i
+  | .mem e _ | .un _ e | .cast _ e | .dots e => X.keeps ms e
+  | .idx a b | .bin _ a b => X.keeps ms a && X.keeps ms b
+  | .cond c a b => X.keeps ms c && X.keeps ms a && X.keeps ms b
+  | .call f es => X.keeps ms f && X.keepsL ms es
   | .arr es => X.keepsL ms es
-  | .obj fs => X.keepsF ms fs
-  | .big _ | .num _ _ | .str _ | .bool _ | .null => true
-def X.keepsL (ms : List String) (es : List X) : Bool := match es with | [] => true | e :: es => e.keeps ms && X.keepsL ms es
-def X.keepsF (ms : List String) (fs : List (Option String × X)) : Bool :=
-  match fs with | [] => true | (_, e) :: fs => e.keeps ms && X.keepsF ms fs
+  | .obj _ fs => X.keepsF ms fs
+  -- (literals; and what isn't TypeScript has no meaning, whatever this says)
+  | _ => true
+def X.keepsL (ms : List String) (es : List X) : Bool := match es with | [] => true | e :: es => X.keeps ms e && X.keepsL ms es
+def X.keepsF (ms : List String) (fs : List (String × X)) : Bool :=
+  match fs with | [] => true | (_, e) :: fs => X.keeps ms e && X.keepsF ms fs
 end
 /-- An array that nothing else has: a literal, or what an array's `slice` gives (not the function `slice` of one of `gs`, the files). -/
 def X.isNew (gs : List String) : X → Bool
   | .arr _ => true
   | .call (.mem (.id g) f) _ => f == "slice" && !gs.contains g
   | .call (.mem _ f) _ => f == "slice"
-  | .as e _ => e.isNew gs
+  | .cast _ e => X.isNew gs e
   | _ => false
 mutual
 /-- That what some statements change is theirs until they return it: it starts new, and has no other name. -/
@@ -251,21 +265,23 @@ def ownsAll (gs ms : List String) (ss : List S) : Bool :=
   | s :: ss => owns gs ms s && ownsAll gs ms ss
 def owns (gs ms : List String) (s : S) : Bool :=
   match s with
-  | .const x e | .letE x e => e.keeps ms && (!ms.contains x || e.isNew gs)
-  | .decl x => !ms.contains x
-  | .set x e => !ms.contains x && e.keeps ms
+  | .decl x _ (some e) => X.keeps ms e && (!ms.contains x || X.isNew gs e)
+  | .decl x _ none => !ms.contains x
+  | .set x e => !ms.contains x && X.keeps ms e
   | .ret (.id _) => true
-  | .ret e | .push _ e => e.keeps ms
-  | .setAt _ i e => i.keeps ms && e.keeps ms
+  | .ret e => X.keeps ms e
+  | .run e => (pushed e).all fun p => X.keeps ms p.2
+  | .setAt _ i e => X.keeps ms i && X.keeps ms e
   | .block b | .loop b => ownsAll gs ms b
-  | .whileS c b | .ifS c b none => c.keeps ms && ownsAll gs ms b
-  | .ifS c a (some b) => c.keeps ms && ownsAll gs ms a && ownsAll gs ms b
-  | .switch k cs d => k.keeps ms && ownsC gs ms cs && ownsAll gs ms d
-  | .cont | .brk => true
-def ownsC (gs ms : List String) (cs : List (List String × List S)) : Bool :=
+  | .whileS c b => X.keeps ms c && ownsAll gs ms b
+  | .ifS c a b => X.keeps ms c && ownsAll gs ms a && ownsAll gs ms b
+  | .switch k cs (some d) => X.keeps ms k && ownsC gs ms cs && ownsAll gs ms d
+  -- (`continue` and `break`; and what isn't TypeScript has no meaning, whatever this says)
+  | _ => true
+def ownsC (gs ms : List String) (cs : List (List X × Option String × List S)) : Bool :=
   match cs with
   | [] => true
-  | (_, b) :: cs => ownsAll gs ms b && ownsC gs ms cs
+  | (_, _, b) :: cs => ownsAll gs ms b && ownsC gs ms cs
 end
 
 mutual
@@ -278,15 +294,15 @@ def placedS (loop sw : Bool) (s : S) : Bool :=
   match s with
   | .brk => loop || sw
   | .cont => loop
-  | .block b | .ifS _ b none => placed loop sw b
-  | .ifS _ a (some b) => placed loop sw a && placed loop sw b
+  | .block b => placed loop sw b
+  | .ifS _ a b => placed loop sw a && placed loop sw b
   | .loop b | .whileS _ b => placed true sw b
-  | .switch _ cs d => placedC loop cs && placed loop true d
+  | .switch _ cs (some d) => placedC loop cs && placed loop true d
   | _ => true
-def placedC (loop : Bool) (cs : List (List String × List S)) : Bool :=
+def placedC (loop : Bool) (cs : List (List X × Option String × List S)) : Bool :=
   match cs with
   | [] => true
-  | (_, b) :: cs => placed loop true b && placedC loop cs
+  | (_, _, b) :: cs => placed loop true b && placedC loop cs
 end
 
 /-- `g` declares each name once, and none that is `rt`, a function's, a file's or the language's; it changes no array but its own; and
@@ -310,11 +326,14 @@ def Val.bool? : Val → Res Bool | .bool b => .ok b | _ => .none
 def Val.arr? : Val → Res (List Val) | .arr xs => .ok xs | _ => .none
 def Val.obj? : Val → Res (List (String × Val)) | .obj fs => .ok fs | _ => .none
 def Val.str? : Val → Res (List Nat) | .str u => .ok u | _ => .none
+/-- The string that a `case` is for. -/
+def label : X → Option (List Nat) | .str n => some (TSString.enc n.toList) | _ => none
+def isLabel (u : List Nat) (x : X) : Bool := decide (label x = some u)
 /-- The statements that a `switch` runs, and whether they are the default's. -/
-def pickCase (u : List Nat) (cs : List (List String × List S)) (d : List S) : List S × Bool :=
+def pickCase (u : List Nat) (cs : List (List X × Option String × List S)) (d : List S) : List S × Bool :=
   match cs with
   | [] => (d, true)
-  | (ns, b) :: cs => if ns.any fun n => decide (TSString.enc n.toList = u) then (b, false) else pickCase u cs d
+  | (ns, _, b) :: cs => if ns.any (isLabel u) then (b, false) else pickCase u cs d
 
 /-- What `f`, called, is: `g.f` of the language, of `rt` or of another file, a method, a function of the module, or one that a variable holds. -/
 inductive Callee where
@@ -342,26 +361,22 @@ def eval (n : Nat) (M : Module) (ρ : Env) (e : X) : Res Val :=
   | 0 => .none
   | n + 1 => match e with
     | .id x => .of (ρ.lookup x)
-    | .big k => .ok (.big k)
-    | .num k _ => number k
+    | .int k s => if s = "n" then .ok (.big k) else if s = "" then number k else .none
+    | .chr k => number k
     | .str s => .ok (.str (TSString.enc s.toList))
-    | .bool b => .ok (.bool b)
-    | .null => .ok .null
-    | .neg e => (eval n M ρ e).bind fun | .big i => .ok (.big (-i)) | _ => .none
-    | .not e => (eval n M ρ e).bind fun v => v.bool?.bind fun b => .ok (.bool !b)
+    | .sym s => constant s
+    | .un o e => (eval n M ρ e).bind (unop o)
     | .bin o a b =>
       (eval n M ρ a).bind fun v =>
       if o = "&&" then v.bool?.bind fun t => if t then eval n M ρ b else .ok (.bool false)
       else if o = "||" then v.bool?.bind fun t => if t then .ok (.bool true) else eval n M ρ b
       else (eval n M ρ b).bind fun w => binop o v w
     | .cond c a b => (eval n M ρ c).bind fun v => v.bool?.bind fun t => eval n M ρ (if t then a else b)
-    | .as e _ | .bang e => eval n M ρ e
-    | .typeof e => (eval n M ρ e).bind fun v => .ok (.str (v.type.toList.map (·.toNat)))
-    | .obj fs => (evalF n M ρ [] fs).bind fun fs => .ok (.obj fs)
+    | .cast _ e => eval n M ρ e
+    | .obj _ fs => (evalF n M ρ [] fs).bind fun fs => .ok (.obj fs)
     | .arr es => (evals n M ρ es).bind fun vs => .ok (.arr vs)
     | .mem e f => (eval n M ρ e).bind fun v => member v f
     | .idx e i => (eval n M ρ e).bind fun v => (eval n M ρ i).bind fun w => element v w
-    | .dots _ => .none
     | .call f es => match callee M ρ f with
       | .rt f => if (find M.rt f).isSome then (evals n M ρ es).bind fun vs => call n { M with own := M.rt, rt := [], files := [] } f vs
         -- `rt.made(v, …)` gives `v`
@@ -379,6 +394,8 @@ def eval (n : Nat) (M : Module) (ρ : Env) (e : X) : Res Val :=
       | .method e f => (eval n M ρ e).bind fun v => (evals n M ρ es).bind fun vs => method v f vs
       | .host k => (evals n M ρ es).bind fun vs => .of (M.host k vs)
       | .bad => .none
+    -- (`...e` is no value, and the others aren't TypeScript's)
+    | _ => .none
 /-- Some values, in order: of `...e`, the array's. -/
 def evals (n : Nat) (M : Module) (ρ : Env) (es : List X) : Res (List Val) :=
   match n with
@@ -388,13 +405,13 @@ def evals (n : Nat) (M : Module) (ρ : Env) (es : List X) : Res (List Val) :=
     | .dots e :: es => (eval n M ρ e).bind fun v => v.arr?.bind fun xs => (evals n M ρ es).bind fun vs => .ok (xs ++ vs)
     | e :: es => (eval n M ρ e).bind fun v => (evals n M ρ es).bind fun vs => .ok (v :: vs)
 /-- An object that has the fields `acc`, and then these. -/
-def evalF (n : Nat) (M : Module) (ρ : Env) (acc : List (String × Val)) (fs : List (Option String × X)) : Res (List (String × Val)) :=
+def evalF (n : Nat) (M : Module) (ρ : Env) (acc : List (String × Val)) (fs : List (String × X)) : Res (List (String × Val)) :=
   match n with
   | 0 => .none
   | n + 1 => match fs with
     | [] => .ok acc
-    | (some f, e) :: fs => (eval n M ρ e).bind fun v => evalF n M ρ (put acc f v) fs
-    | (none, e) :: fs => (eval n M ρ e).bind fun v => v.obj?.bind fun new => evalF n M ρ (puts acc new) fs
+    | (_, .dots e) :: fs => (eval n M ρ e).bind fun v => v.obj?.bind fun new => evalF n M ρ (puts acc new) fs
+    | (f, e) :: fs => (eval n M ρ e).bind fun v => evalF n M ρ (put acc f v) fs
 /-- The module's function `f` at some arguments. -/
 def call (n : Nat) (M : Module) (f : String) (vs : List Val) : Res Val :=
   match n with
@@ -410,11 +427,13 @@ def run (n : Nat) (M : Module) (ρ : Env) (ss : List S) : Res End :=
   | 0 => .none
   | n + 1 => match ss with
     | [] => .ok (.next ρ)
-    | .const x e :: ss | .letE x e :: ss => (eval n M ρ e).bind fun v => run n M ((x, v) :: ρ) ss
-    | .decl x :: ss => run n M ((x, .undef) :: ρ) ss
+    | .decl x _ (some e) :: ss => (eval n M ρ e).bind fun v => run n M ((x, v) :: ρ) ss
+    | .decl x _ none :: ss => run n M ((x, .undef) :: ρ) ss
     | .set x e :: ss => (eval n M ρ e).bind fun v => run n M (ρ.set x v) ss
-    | .push x e :: ss => (Res.of (ρ.lookup x)).bind fun v => v.arr?.bind fun xs => (eval n M ρ e).bind fun w =>
-      run n M (ρ.set x (.arr (xs ++ [w]))) ss
+    | .run e :: ss => match pushed e with
+      | some (x, e) => (Res.of (ρ.lookup x)).bind fun v => v.arr?.bind fun xs => (eval n M ρ e).bind fun w =>
+        run n M (ρ.set x (.arr (xs ++ [w]))) ss
+      | none => .none
     | .setAt x i e :: ss => (Res.of (ρ.lookup x)).bind fun v => v.arr?.bind fun xs => (eval n M ρ i).bind fun j =>
       (eval n M ρ e).bind fun w => (element (.arr xs) j).bind fun _ =>
       match j with
@@ -425,8 +444,8 @@ def run (n : Nat) (M : Module) (ρ : Env) (ss : List S) : Res End :=
     | .brk :: _ => .ok (.brk ρ)
     | .block b :: ss => (run n M ρ b).bind fun r => andThen n M (r.pop ρ) ss
     | .ifS c a b :: ss => (eval n M ρ c).bind fun v => v.bool?.bind fun t =>
-      (run n M ρ (if t then a else b.getD [])).bind fun r => andThen n M (r.pop ρ) ss
-    | .switch k cs d :: ss => (eval n M ρ k).bind fun v => v.str?.bind fun u =>
+      (run n M ρ (if t then a else b)).bind fun r => andThen n M (r.pop ρ) ss
+    | .switch k cs (some d) :: ss => (eval n M ρ k).bind fun v => v.str?.bind fun u =>
       let (b, last) := pickCase u cs d
       (run n M ρ b).bind fun r => match r.pop ρ with
         | .brk ρ' => run n M ρ' ss
@@ -436,6 +455,8 @@ def run (n : Nat) (M : Module) (ρ : Env) (ss : List S) : Res End :=
     | .loop b :: ss => (run n M ρ b).bind fun r => again n M (r.pop ρ) (.loop b) ss
     | .whileS c b :: ss => (eval n M ρ c).bind fun v => v.bool?.bind fun t =>
       if t then (run n M ρ b).bind fun r => again n M (r.pop ρ) (.whileS c b) ss else run n M ρ ss
+    -- (they aren't TypeScript's; and a `switch` always says what else there is)
+    | .setF .. :: _ | .switch _ _ none :: _ => .none
 /-- `ss`, after something that ended so. -/
 def andThen (n : Nat) (M : Module) (r : End) (ss : List S) : Res End :=
   match n with
@@ -462,7 +483,7 @@ def Res.Gives {α} (r : Res α) (a : α) : Prop := r = .ok a ∨ r = .long
 
 def Evals (M : Module) (ρ : Env) (e : X) (v : Val) : Prop := Soon fun n => (eval n M ρ e).Gives v
 def EvalsAll (M : Module) (ρ : Env) (es : List X) (vs : List Val) : Prop := Soon fun n => (evals n M ρ es).Gives vs
-def EvalsF (M : Module) (ρ : Env) (acc : List (String × Val)) (fs : List (Option String × X)) (r : List (String × Val)) : Prop :=
+def EvalsF (M : Module) (ρ : Env) (acc : List (String × Val)) (fs : List (String × X)) (r : List (String × Val)) : Prop :=
   Soon fun n => (evalF n M ρ acc fs).Gives r
 /-- A call of the module's function `f` gives `w`. -/
 def Calls (M : Module) (f : String) (vs : List Val) (w : Val) : Prop := Soon fun n => (call n M f vs).Gives w

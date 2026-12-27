@@ -30,8 +30,10 @@ mutual
 def uses1 (x : String) : S → Bool
   | .decl _ _ (some e) | .set _ e | .ret e | .run e => uses x e
   | .setF y _ e => y == x || uses x e
-  | .decl _ _ none | .cont => false
+  | .decl _ _ none | .cont | .brk => false
+  | .setAt y i e => y == x || uses x i || uses x e
   | .block b | .loop b => usesS x b
+  | .whileS q b => uses x q || usesS x b
   | .ifS q a b => uses x q || usesS x a || usesS x b
   | .switch e cs none => uses x e || usesC x cs
   | .switch e cs (some d) => uses x e || usesC x cs || usesS x d

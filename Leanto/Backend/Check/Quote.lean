@@ -53,6 +53,9 @@ partial def S.quote : S → Expr
     mkApp3 (mkConst ``S.switch) e.quote (list (pairT (mkApp (mkConst ``List [0]) xT) (pairT named blockT)) (cs.map one)) (opt blockT (d.map body))
   | .loop b => mkApp (mkConst ``S.loop) (body b)
   | .run e => mkApp (mkConst ``S.run) e.quote
+  | .brk => mkConst ``S.brk
+  | .whileS q b => mkApp2 (mkConst ``S.whileS) q.quote (body b)
+  | .setAt x i e => mkApp3 (mkConst ``S.setAt) (toExpr x) i.quote e.quote
 where body (b : List S) : Expr := list (mkConst ``S) (b.map S.quote)
 def Fun.quote (f : Fun) : Expr := mkApp3 (mkConst ``Fun.mk) (toExpr f.name) (toExpr f.params) (S.quote.body f.body)
 instance : ToExpr X := ⟨X.quote, xT⟩

@@ -306,7 +306,7 @@ def main (args : List String) : IO UInt32 := do
     for t in texts do
       match Read.readFn t with
       -- (a class that is asked for by its name is that name: PyText.lean)
-      | .ok f => fns := fns ++ [{ f with body := f.body.map (Leanto.Backend.Text.mapS (Leanto.Backend.Text.mapX fun | .call (.id "rt.bad_types") [x, .id c] => .call (.id "rt.bad_types") [x, .str c] | e => e)) }]
+      | .ok f => fns := fns ++ [{ f with body := f.body.map (Leanto.Backend.Check.Read.mapS (Leanto.Backend.Check.Read.mapX fun | .call (.id "rt.bad_types") [x, .id c] => .call (.id "rt.bad_types") [x, .str c] | e => e)) }]
       | .error e => IO.eprintln s!"not read: {e}\n{t}"; return 1
       IO.println (t ++ "\n")
     for (vs, ks) in argss do

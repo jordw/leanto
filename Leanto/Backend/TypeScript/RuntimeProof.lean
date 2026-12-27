@@ -43,7 +43,7 @@ syntax "evs" : tactic
 macro_rules | `(tactic| ev) => `(tactic| first
   | exact ev_id rfl | exact ev_big | exact ev_num rfl | exact ev_str | exact ev_bool | exact ev_null | assumption
   | exact ev_len rfl | exact ev_size rfl
-  | (apply ev_bang; ev)
+  | (apply ev_cast; ev)
   | (refine ev_condT ?_ ?_; (· ev); (· ev))
   | (refine ev_condF ?_ ?_; (· ev); (· ev))
   | (apply ev_neg; ev)
@@ -64,7 +64,7 @@ macro_rules | `(tactic| steps) => `(tactic| first
   | (apply runs_ret; ev)
   | (refine runs_ifT ?_ ?_; (· ev); (· steps))
   | (refine runs_ifF ?_ ?_; (· ev); (· steps))
-  | (apply runs_const; (· ev); (· steps)))
+  | (apply runs_let; (· ev); (· steps)))
 /-- Into a call of a function of rt.ts. -/
 macro "enter" : tactic => `(tactic| (refine calls rfl rfl rfl ?_; dsimp only [List.zip, List.zipWith]))
 macro "run_rt" : tactic => `(tactic| (enter; steps))
@@ -205,9 +205,9 @@ theorem charOfNat_rt (a : Nat) : Calls (rtModule h) "charOfNat" [.big a]
 
 /-- A list, as rt.ts holds it. -/
 def vlist (vs : List Val) : Val := vs.foldr (fun v t => .obj [("head", v), ("tail", t)]) .null
-theorem isNull_cons {M ρ x v vs} (hx : List.lookup x ρ = some (vlist (v :: vs))) : Evals M ρ (.bin "!==" (.id x) .null) (.bool true) :=
+theorem isNull_cons {M ρ x v vs} (hx : List.lookup x ρ = some (vlist (v :: vs))) : Evals M ρ (.bin "!==" (.id x) (.sym "null")) (.bool true) :=
   ev_op (ev_id hx) ev_null rfl (by decide) (by decide)
-theorem isNull_nil {M ρ x} (hx : List.lookup x ρ = some (vlist [])) : Evals M ρ (.bin "!==" (.id x) .null) (.bool false) :=
+theorem isNull_nil {M ρ x} (hx : List.lookup x ρ = some (vlist [])) : Evals M ρ (.bin "!==" (.id x) (.sym "null")) (.bool false) :=
   ev_op (ev_id hx) ev_null rfl (by decide) (by decide)
 
 theorem listRevAppend_rt (xs ys : List Val) : Calls (rtModule h) "listRevAppend" [vlist xs, vlist ys] (vlist (xs.reverse ++ ys)) := by
@@ -223,7 +223,7 @@ theorem listRevAppend_rt (xs ys : List Val) : Calls (rtModule h) "listRevAppend"
 
 theorem arrOfList_rt (xs : List Val) : Calls (rtModule h) "arrOfList" [vlist xs] (.arr xs) := by
   enter
-  refine runs_const (ev_arr evs_nil) ?_
+  refine runs_let (ev_arr evs_nil) ?_
   suffices ∀ ys, Runs (rtModule h) [("r", .arr ys), ("l", vlist xs)] _ (.ret (.arr (ys ++ xs))) from this []
   induction xs with
   | nil => intro ys; rw [List.append_nil]; exact runs_done (isNull_nil rfl) (runs_ret (ev_id rfl))
@@ -270,7 +270,7 @@ theorem arrToList_rt (xs : List Val) : Calls (rtModule h) "arrToList" [.arr xs] 
 theorem arrSet_rt (xs : List Val) (i : Nat) (x : Val) (hi : i < xs.length) :
     Calls (rtModule h) "arrSet" [.arr xs, .big i, x] (.arr (xs.set i x)) := by
   enter
-  refine runs_const (w := .arr xs) (ev_method rfl (ev_id rfl) evs_nil (gives_eq rfl)) ?_
+  refine runs_let (w := .arr xs) (ev_method rfl (ev_id rfl) evs_nil (gives_eq rfl)) ?_
   by_cases hs : safe i = true
   · exact runs_setAt rfl (ev_global rfl (evs_cons (ev_id rfl) evs_nil) (gives_eq (ite_eq_left hs))) hi (ev_id rfl) (runs_ret (ev_id rfl))
   · refine runs_setAt_long rfl (j := .far) (ev_global rfl (evs_cons (ev_id rfl) evs_nil) (gives_eq ?_)) (ev_id rfl) ?_
@@ -288,7 +288,7 @@ theorem at0 (c : Char) : method (.str (TSString.encCP c.val.toNat)) "codePointAt
 
 theorem strChars_rt (l : List Char) : Calls (rtModule h) "strChars" [.str (TSString.enc l)] (vlist (l.map fun c => .num c.val.toNat)) := by
   enter
-  refine runs_let (w := .null) ev_null (runs_const (w := .arr (l.map fun c => .str (TSString.encCP c.val.toNat)))
+  refine runs_let (w := .null) ev_null (runs_let (w := .arr (l.map fun c => .str (TSString.encCP c.val.toNat)))
     (ev_static rfl (evs_cons (ev_id rfl) evs_nil) (gives_eq ?_)) ?_)
   · simp [static, units_chars]
   generalize hcs : (l.map fun c => Val.str (TSString.encCP c.val.toNat)) = cs
@@ -341,7 +341,7 @@ theorem ev_point {M ρ x i u} {k : Nat} (hx : List.lookup x ρ = some (.str u)) 
     (hk : k < u.length) : Evals M ρ (.call (.mem (.id x) "codePointAt") [.id i]) (.num (TSString.codePointAt u k)) :=
   ev_method (hc hx) (ev_id hx) (evs_cons (ev_id hi) evs_nil) (gives_eq (by simp [method, hk]))
 theorem ev_step {M ρ i x} {k n : Nat} (hi : List.lookup i ρ = some (.num k)) (hx : List.lookup x ρ = some (.num n)) (hk : k ≤ maxLen) :
-    Evals M ρ (.bin "+" (.id i) (.cond (.bin ">" (.id x) (.num 65535 false)) (.num 2 false) (.num 1 false))) (.num (k + (if 0xFFFF < n then 2 else 1) : Nat)) := by
+    Evals M ρ (.bin "+" (.id i) (.cond (.bin ">" (.id x) (.int 65535)) (.int 2) (.int 1))) (.num (k + (if 0xFFFF < n then 2 else 1) : Nat)) := by
   refine ev_op (ev_id hi) (w := .num (if 0xFFFF < n then 2 else 1 : Nat))
     (ev_cond (ev_op (ev_id hx) (ev_num rfl) (num_gt _ _) (by decide) (by decide)) ?_) (num_add (by split <;> omega)) (by decide) (by decide)
   by_cases h : 65535 < n <;> simp only [h, decide_true, decide_false, ite_true, ite_false, Bool.false_eq_true] <;> exact ev_num rfl
@@ -391,13 +391,13 @@ theorem strLt_rt (a b : List Nat) : Calls (rtModule h) "strLt" [.str a, .str b] 
       refine runs_while c2 (r := .next [("y", .num (TSString.codePointAt b j)), ("x", .num (TSString.codePointAt a i)),
         ("j", .num (j + (if 0xFFFF < TSString.codePointAt b j then 2 else 1) : Nat)), ("i", .num (i + (if 0xFFFF < TSString.codePointAt a i then 2 else 1) : Nat)),
         ("a", .str a), ("b", .str b)]) ?_ (.next ?_)
-      · refine runs_const (ev_point rfl rfl (fun _ => rfl) hi) (runs_const (ev_point rfl rfl (fun _ => rfl) hj) (runs_ifF
+      · refine runs_let (ev_point rfl rfl (fun _ => rfl) hi) (runs_let (ev_point rfl rfl (fun _ => rfl) hj) (runs_ifF
           (ev_op (ev_id rfl) (ev_id rfl) (by rw [num_ne, decide_eq_true hx]; rfl) (by decide) (by decide)) ?_))
         exact runs_set (ev_step rfl rfl (by omega)) (runs_set (ev_step rfl rfl (by omega)) runs_nil)
       · exact ih _ _ (by split <;> split <;> omega)
     · rw [ite_eq_left (by simpa using hx)]
       refine runs_while c2 (r := .ret _) ?_ .ret
-      refine runs_const (ev_point rfl rfl (fun _ => rfl) hi) (runs_const (ev_point rfl rfl (fun _ => rfl) hj) (runs_ifT
+      refine runs_let (ev_point rfl rfl (fun _ => rfl) hi) (runs_let (ev_point rfl rfl (fun _ => rfl) hj) (runs_ifT
           (ev_op (ev_id rfl) (ev_id rfl) (by rw [num_ne, decide_eq_false hx]; rfl) (by decide) (by decide)) (runs_ret ?_)))
       exact ev_op (ev_id rfl) (ev_id rfl) (num_lt _ _) (by decide) (by decide)
 

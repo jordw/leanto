@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import Leanto.Backend.Check.Same
 /-!
 # TypeScript syntax: a function as a tree, written as text and read back
 
@@ -10,84 +11,18 @@ does not read as the tree it was written from.
 `read` accepts only what it knows, and never guesses: anything else is an error.
 -/
 namespace Leanto.Backend.TypeScript
+open Leanto.Backend.Check.Read (X S mapX mapS)
 
-/-- An expression. `as`, `!` after a value and the comment of a character are for people and `tsc`: `X.erase`. -/
-inductive X where
-  | id (x : String)
-  | big (n : Nat)
-  /-- `char`: with a comment that shows the character -/
-  | num (n : Nat) (char : Bool)
-  | str (s : String)
-  | bool (b : Bool)
-  | null
-  /-- The fields; one without a name is `...e`. -/
-  | obj (fs : List (Option String × X))
-  | arr (es : List X)
-  /-- `...e`, in an array -/
-  | dots (e : X)
-  | mem (e : X) (f : String)
-  | idx (e i : X)
-  | call (f : X) (es : List X)
-  | neg (e : X)
-  | not (e : X)
-  | bin (o : String) (a b : X)
-  | cond (c a b : X)
-  | as (e : X) (ty : String)
-  | bang (e : X)
-  /-- (only in rt.ts) -/
-  | typeof (e : X)
-  deriving BEq, Repr, Inhabited
+/-- An expression is the tree that the other languages have (Check/Read.lean). Of TypeScript, `123n` is `.int 123 "n"`; a number that
+stands for a character, which a comment shows, is a `.chr`; `true`, `false` and `null` are `.sym`; `e as T` is `.cast "T" e`, and `e!`,
+which is for `tsc` too, `.cast "" e`. In an object, `...e` is a field without a name whose value is `.dots e`. -/
+def X.bool (b : Bool) : X := .sym (if b then "true" else "false")
 
-/-- A statement. -/
-inductive S where
-  | const (x : String) (e : X)
-  | decl (x : String)
-  | set (x : String) (e : X)
-  | ret (e : X)
-  | cont
-  | brk
-  | block (b : List S)
-  | ifS (c : X) (a : List S) (b : Option (List S))
-  /-- Cases, each with the names that lead to it, and the default. -/
-  | switch (k : X) (cs : List (List String × List S)) (d : List S)
-  /-- `while (true)` -/
-  | loop (b : List S)
-  -- (only in rt.ts:) `let x = e;`, `while (c)`, `x.push(e);`, `x[i] = e;`
-  | letE (x : String) (e : X)
-  | whileS (c : X) (b : List S)
-  | push (x : String) (e : X)
-  | setAt (x : String) (i e : X)
-  deriving BEq, Repr, Inhabited
+/-- `x.push(e);` A statement is the others' too: a `decl` says whether it is a `const` or a `let`. -/
+def pushS (x : String) (e : X) : S := .run (.call (.mem (.id x) "push") [e])
 
 /-- What the engine sees: no types and no comments. -/
-partial def X.erase : X → X
-  | .num n _ => .num n false
-  | .obj fs => .obj (fs.map fun (f, e) => (f, e.erase))
-  | .arr es => .arr (es.map X.erase)
-  | .dots e => .dots e.erase
-  | .mem e f => .mem e.erase f
-  | .idx e i => .idx e.erase i.erase
-  | .call f es => .call f.erase (es.map X.erase)
-  | .neg e => .neg e.erase
-  | .not e => .not e.erase
-  | .typeof e => .typeof e.erase
-  | .bin o a b => .bin o a.erase b.erase
-  | .cond c a b => .cond c.erase a.erase b.erase
-  | .as e _ | .bang e => e.erase
-  | e => e
-partial def S.erase : S → S
-  | .const x e => .const x e.erase
-  | .set x e => .set x e.erase
-  | .ret e => .ret e.erase
-  | .block b => .block (b.map S.erase)
-  | .ifS c a b => .ifS c.erase (a.map S.erase) (b.map (·.map S.erase))
-  | .switch k cs d => .switch k.erase (cs.map fun (ns, b) => (ns, b.map S.erase)) (d.map S.erase)
-  | .loop b => .loop (b.map S.erase)
-  | .letE x e => .letE x e.erase
-  | .whileS c b => .whileS c.erase (b.map S.erase)
-  | .push x e => .push x e.erase
-  | .setAt x i e => .setAt x i.erase e.erase
-  | s => s
+def erase : X → X := mapX fun | .chr n => .int n | .cast _ e => e | e => e
 
 /-! ## Writing -/
 
@@ -99,54 +34,58 @@ def prec : String → Option Nat
   | "||" => some 1 | "&&" => some 2 | "^" => some 3 | "&" => some 4 | "===" | "!==" => some 5
   | "<" | "<=" | ">" | ">=" => some 6 | ">>" | ">>>" => some 7 | "+" | "-" => some 8 | "*" | "/" | "%" => some 9 | _ => none
 
-/-- The text, and how tightly it binds: 0 `?:`, then `prec`, 10 `!` and `-`, 11 anything closed. -/
-partial def X.text : X → String × Nat
-  | .id x => (x, 11)
-  | .big n => (s!"{n}n", 11)
-  | .num n char => (if char && 32 ≤ n && n < 127 then s!"{n} /* '{Char.ofNat n}' */" else toString n, 11)
+/-- The text, and how tightly it binds: 0 `?:`, then `prec`, 10 `!` and `-`, 11 anything closed. (A form that TypeScript hasn't is no
+text that can be read.) -/
+partial def X.text (e : X) : String × Nat :=
+  let on (p : Nat) (e : X) : String := paren p (X.text e)
+  let args (es : List X) : String := ", ".intercalate (es.map fun e => (X.text e).1)
+  match e with
+  | .id x | .sym x => (x, 11)
+  | .int n s => (s!"{n}{s}", 11)
+  | .chr n => (if 32 ≤ n && n < 127 then s!"{n} /* '{Char.ofNat n}' */" else toString n, 11)
   | .str s => (quote s, 11)
-  | .bool b => (toString b, 11)
-  | .null => ("null", 11)
-  | .obj fs =>
-    let field : Option String × X → String
-      | (none, e) => s!"...{paren 11 e.text}"
-      | (some f, e) => let v := e.text.1; if f == v then f else s!"{f}: {v}"
+  | .obj _ fs =>
+    let field : String × X → String
+      | (_, .dots e) => s!"...{on 11 e}"
+      | (f, e) => let v := (X.text e).1; if f == v then f else s!"{f}: {v}"
     (if fs.isEmpty then "{}" else s!"\{ {", ".intercalate (fs.map field)} }", 11)
-  | .arr es => (s!"[{", ".intercalate (es.map (·.text.1))}]", 11)
-  | .dots e => (s!"...{e.text.1}", 0)
-  | .mem e f => (s!"{paren 11 e.text}.{f}", 11)
-  | .idx e i => (s!"{paren 11 e.text}[{i.text.1}]", 11)
-  | .call f es => (s!"{paren 11 f.text}({", ".intercalate (es.map (·.text.1))})", 11)
-  | .neg e => (s!"-{paren 11 e.text}", 10)
-  | .not e => (s!"!{paren 10 e.text}", 10)
-  | .typeof e => (s!"typeof {paren 10 e.text}", 10)
-  | .bin o a b => let p := (prec o).getD 0; (s!"{paren p a.text} {o} {paren (p + 1) b.text}", p)
-  | .cond c a b => (s!"{paren 1 c.text} ? {a.text.1} : {b.text.1}", 0)
-  | .as e ty => (s!"{paren 6 e.text} as {ty}", 6)
-  | .bang e => (s!"{paren 11 e.text}!", 11)
+  | .arr es => (s!"[{args es}]", 11)
+  | .dots e => (s!"...{(X.text e).1}", 0)
+  | .mem e f => (s!"{on 11 e}.{f}", 11)
+  | .idx e i => (s!"{on 11 e}[{(X.text i).1}]", 11)
+  | .call f es => (s!"{on 11 f}({args es})", 11)
+  | .un "typeof" e => (s!"typeof {on 10 e}", 10)
+  | .un "!" e => (s!"!{on 10 e}", 10)
+  | .un o e => (s!"{o}{on 11 e}", 10)
+  | .bin o a b => let p := (prec o).getD 0; (s!"{on p a} {o} {on (p + 1) b}", p)
+  | .cond c a b => (s!"{on 1 c} ? {(X.text a).1} : {(X.text b).1}", 0)
+  | .cast "" e => (s!"{on 11 e}!", 11)
+  | .cast ty e => (s!"{on 6 e} as {ty}", 6)
+  | _ => ("?", 11)
 
 partial def S.lines (s : S) : List String :=
   let inner (b : List S) : List String := (b.flatMap S.lines).map ("  " ++ ·)
+  let x (e : X) : String := (X.text e).1
   match s with
-  | .const x e => [s!"const {x} = {e.text.1};"]
-  | .decl x => [s!"let {x};"]
-  | .set x e => [s!"{x} = {e.text.1};"]
-  | .ret e => [s!"return {e.text.1};"]
+  | .decl y t none => [s!"{t} {y};"]
+  | .decl y t (some e) => [s!"{t} {y} = {x e};"]
+  | .set y e => [s!"{y} = {x e};"]
+  | .setAt y i e => [s!"{y}[{x i}] = {x e};"]
+  | .run e => [s!"{x e};"]
+  | .ret e => [s!"return {x e};"]
   | .cont => ["continue;"]
   | .brk => ["break;"]
   | .block b => ["{"] ++ inner b ++ ["}"]
-  | .ifS c a b =>
-    [s!"if ({c.text.1}) \{"] ++ inner a ++ (match b with | none => [] | some b => ["} else {"] ++ inner b) ++ ["}"]
+  | .ifS c a b => [s!"if ({x c}) \{"] ++ inner a ++ (if b.isEmpty then [] else ["} else {"] ++ inner b) ++ ["}"]
   | .switch k cs d =>
-    [s!"switch ({k.text.1}) \{"] ++
-    (cs.flatMap fun (ns, b) =>
-      (ns.dropLast.map fun n => s!"  case {quote n}:") ++ [s!"  case {quote (ns.getLastD "")}: \{"] ++ (inner b).map ("  " ++ ·) ++ ["  }"]) ++
-    ["  default: {"] ++ (inner d).map ("  " ++ ·) ++ ["  }", "}"]
+    [s!"switch ({x k}) \{"] ++
+    (cs.flatMap fun (ns, _, b) =>
+      (ns.dropLast.map fun n => s!"  case {x n}:") ++ [s!"  case {x (ns.getLastD (.str ""))}: \{"] ++ (inner b).map ("  " ++ ·) ++ ["  }"]) ++
+    ["  default: {"] ++ (inner (d.getD [])).map ("  " ++ ·) ++ ["  }", "}"]
   | .loop b => ["while (true) {"] ++ inner b ++ ["}"]
-  | .letE x e => [s!"let {x} = {e.text.1};"]
-  | .whileS c b => [s!"while ({c.text.1}) \{"] ++ inner b ++ ["}"]
-  | .push x e => [s!"{x}.push({e.text.1});"]
-  | .setAt x i e => [s!"{x}[{i.text.1}] = {e.text.1};"]
+  | .whileS c b => [s!"while ({x c}) \{"] ++ inner b ++ ["}"]
+  -- (no text that can be read)
+  | .setF .. => ["?"]
 
 /-! ## Reading: words -/
 
@@ -373,12 +312,12 @@ partial def rest (p : Nat) (a : X) : R X := do
     -- `as T & b` is a type, and to take `as T` from `a + b as T * c` changes what `*` is of
     if let .sym o ← peek then if o == "&" || (prec o).any (6 < ·) then fail "an operator after a type"
     let s ← get
-    rest p (.as a (String.join ((s.toks.toList.take s.at_).drop i |>.map fun | .word w | .sym w => w | _ => "?")))
+    rest p (.cast (String.join ((s.toks.toList.take s.at_).drop i |>.map fun | .word w | .sym w => w | _ => "?")) a)
   | _ => return a
 partial def unary : R X := do
-  if ← isSym "!" then discard next; return .not (← unary)
-  if ← isSym "-" then discard next; return .neg (← unary)
-  if ← isWord "typeof" then discard next; return .typeof (← unary)
+  if ← isSym "!" then discard next; return .un "!" (← unary)
+  if ← isSym "-" then discard next; return .un "-" (← unary)
+  if ← isWord "typeof" then discard next; return .un "typeof" (← unary)
   suffixes (← primary)
 partial def suffixes (e : X) : R X := do
   match ← peek with
@@ -389,27 +328,27 @@ partial def suffixes (e : X) : R X := do
   | _ => return e
 partial def primary : R X := do
   match ← peek with
-  | .num n => discard next; return .num n false
-  | .big n => discard next; return .big n
+  | .num n => discard next; return .int n
+  | .big n => discard next; return .int n "n"
   | .str s => discard next; return .str s
-  | .word "true" => discard next; return .bool true
-  | .word "false" => discard next; return .bool false
-  | .word "null" => discard next; return .null
+  | .word "true" => discard next; return .sym "true"
+  | .word "false" => discard next; return .sym "false"
+  | .word "null" => discard next; return .sym "null"
   | .word _ => return .id (← varName)
   | .sym "(" => discard next; let e ← cond; eat ")"; return e
   | .sym "[" => discard next; return .arr (← between (do if ← isSym "..." then discard next; return .dots (← cond) else cond) "]")
   | .sym "{" =>
     discard next
-    return .obj (← between (do
-      if ← isSym "..." then discard next; return (none, ← cond)
+    return .obj "" (← between (do
+      if ← isSym "..." then discard next; return ("", .dots (← cond))
       if ← isSym ":" 1 then
         let f ← fieldName
         -- `{ __proto__: e }` sets the prototype, and no field
         if f == "__proto__" then throw "the field __proto__"
         discard next
-        return (some f, ← cond)
+        return (f, ← cond)
       let x ← varName
-      return (some x, .id x)) "}")
+      return (x, .id x)) "}")
   | _ => fail "expected an expression"
 end
 
@@ -425,47 +364,47 @@ partial def body : R (List S) := do eat "{"; many stmt "}"
 partial def stmt : R S := do
   match ← peek with
   | .sym "{" => return .block (← body)
-  | .word "const" => discard next; let x ← varName; typed; eat "="; let e ← cond; eat ";"; return .const x e
+  | .word "const" => discard next; let x ← varName; typed; eat "="; let e ← cond; eat ";"; return .decl x "const" (some e)
   | .word "let" =>
     discard next; let x ← varName; typed
-    if ← isSym "=" then discard next; let e ← cond; eat ";"; return .letE x e
-    eat ";"; return .decl x
+    if ← isSym "=" then discard next; let e ← cond; eat ";"; return .decl x "let" (some e)
+    eat ";"; return .decl x "let" none
   | .word "return" => discard next; let e ← cond; eat ";"; return .ret e
   | .word "continue" => discard next; eat ";"; return .cont
   | .word "break" => discard next; eat ";"; return .brk
   | .word "if" =>
     discard next; eat "("; let c ← cond; eat ")"
     -- (rt.ts leaves the braces out where it returns early)
-    if ← isWord "return" then return .ifS c [← stmt] none
+    if ← isWord "return" then return .ifS c [← stmt] []
     let a ← body
-    if ← isWord "else" then discard next; return .ifS c a (some (← body))
-    return .ifS c a none
+    if ← isWord "else" then discard next; return .ifS c a (← body)
+    return .ifS c a []
   | .word "while" =>
     discard next; eat "("; let c ← cond; eat ")"
     let b ← body
-    return if c == .bool true then .loop b else .whileS c b
+    return if c == .sym "true" then .loop b else .whileS c b
   | .word "switch" =>
     discard next; eat "("; let k ← cond; eat ")"; eat "{"
     let cs ← cases
     eatWord "default"; eat ":"
     let d ← body
     eat "}"
-    return .switch k cs d
+    return .switch k cs (some d)
   | .word _ =>
     let x ← varName
     if ← isSym "." then
-      discard next; eatWord "push"; eat "("; let e ← cond; eat ")"; eat ";"; return .push x e
+      discard next; eatWord "push"; eat "("; let e ← cond; eat ")"; eat ";"; return pushS x e
     if ← isSym "[" then
       discard next; let i ← cond; eat "]"; eat "="; let e ← cond; eat ";"; return .setAt x i e
     eat "="; let e ← cond; eat ";"; return .set x e
   | _ => fail "expected a statement"
-partial def cases (names : List String := []) : R (List (List String × List S)) := do
+partial def cases (names : List X := []) : R (List (List X × Option String × List S)) := do
   if ← isWord "case" then
     discard next
     let .str n ← next | throw "a case that isn't a name"
     eat ":"
-    let names := names ++ [n]
-    if ← isWord "case" then cases names else return (names, ← body) :: (← cases)
+    let names := names ++ [.str n]
+    if ← isWord "case" then cases names else return (names, none, ← body) :: (← cases)
   else if names.isEmpty then return [] else fail "expected a case's statements"
 end
 
@@ -474,7 +413,7 @@ structure Func where
   name : String
   params : List String
   body : List S
-  deriving BEq, Repr, Inhabited
+  deriving Repr, Inhabited
 
 def func : R Func := do
   if ← isWord "export" then discard next
@@ -507,60 +446,21 @@ def isType (text : String) : Bool :=
 
 /-- Whether what `x` starts with could end types, if `<` came before it. -/
 def endsLikeTypes (x : X) : Bool :=
-  match words #[] (paren 7 x.text).toList with | .ok ts => endsTypes (ts[0]?.getD .eof) | .error _ => false
-mutual
+  match words #[] (paren 7 (X.text x)).toList with | .ok ts => endsTypes (ts[0]?.getD .eof) | .error _ => false
 /-- `a > b` as `!(a <= b)`, where `b` starts with what could end types. -/
-def X.noTypes (e : X) : X :=
-  match e with
-  | .obj fs => .obj (X.noTypesF fs)
-  | .arr es => .arr (X.noTypesL es)
-  | .dots e => .dots e.noTypes
-  | .mem e f => .mem e.noTypes f
-  | .idx e i => .idx e.noTypes i.noTypes
-  | .call f es => .call f.noTypes (X.noTypesL es)
-  | .neg e => .neg e.noTypes
-  | .not e => .not e.noTypes
-  | .bin o a b => if o == ">" && endsLikeTypes b.noTypes then .not (.bin "<=" a.noTypes b.noTypes) else .bin o a.noTypes b.noTypes
-  | .cond c a b => .cond c.noTypes a.noTypes b.noTypes
-  | .as e ty => .as e.noTypes ty
-  | .bang e => .bang e.noTypes
-  | .typeof e => .typeof e.noTypes
-  | .id x => .id x | .big n => .big n | .num n c => .num n c | .str s => .str s | .bool b => .bool b | .null => .null
-def X.noTypesL : List X → List X | [] => [] | e :: es => e.noTypes :: X.noTypesL es
-def X.noTypesF : List (Option String × X) → List (Option String × X) | [] => [] | (f, e) :: fs => (f, e.noTypes) :: X.noTypesF fs
-end
+def spelt : X → X := mapX fun | .bin ">" a b => if endsLikeTypes b then .un "!" (.bin "<=" a b) else .bin ">" a b | e => e
 def readX (text : String) : Except String X := do (cond.run' { toks := ← words #[] text.toList })
 /-- `e`, written so that TypeScript finds no types where it compares; most expressions are already. -/
-def X.clear (e : X) : X :=
-  match readX e.text.1 with
+def clear (e : X) : X :=
+  match readX (X.text e).1 with
   | .ok _ => e
-  | .error _ => e.noTypes
-mutual
-def S.clear (s : S) : S :=
-  match s with
-  | .const x e => .const x e.clear
-  | .set x e => .set x e.clear
-  | .ret e => .ret e.clear
-  | .block b => .block (S.clearL b)
-  | .ifS c a none => .ifS c.clear (S.clearL a) none
-  | .ifS c a (some b) => .ifS c.clear (S.clearL a) (some (S.clearL b))
-  | .switch k cs d => .switch k.clear (S.clearC cs) (S.clearL d)
-  | .loop b => .loop (S.clearL b)
-  | .letE x e => .letE x e.clear
-  | .whileS c b => .whileS c.clear (S.clearL b)
-  | .push x e => .push x e.clear
-  | .setAt x i e => .setAt x i.clear e.clear
-  | .decl x => .decl x | .cont => .cont | .brk => .brk
-def S.clearL : List S → List S | [] => [] | s :: ss => s.clear :: S.clearL ss
-def S.clearC : List (List String × List S) → List (List String × List S) | [] => [] | (ns, b) :: cs => (ns, S.clearL b) :: S.clearC cs
-end
-
+  | .error _ => spelt e
 /-- `text` is the function `f`, or an error. -/
 def readBack (f : Func) (text : String) : Except String Unit := do
   let g ← read text
-  let (f, g) := ({ f with body := f.body.map S.erase }, { g with body := g.body.map S.erase })
-  unless g == f do
-    let at_ := (f.body.zip g.body).find? fun (a, b) => a != b
+  let (f, g) := ({ f with body := f.body.map (mapS erase) }, { g with body := g.body.map (mapS erase) })
+  unless g.name == f.name && g.params == f.params && Check.Read.oneSs g.body f.body do
+    let at_ := (f.body.zip g.body).find? fun (a, b) => !Check.Read.oneS a b
     throw s!"reads as another function{match at_ with | some (a, b) => s!"\nwritten: {repr a}\nread: {repr b}" | none => ""}"
 
 end Leanto.Backend.TypeScript

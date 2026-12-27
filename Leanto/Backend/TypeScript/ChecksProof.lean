@@ -10,6 +10,7 @@ what the one that it calls gives. (That other values are refused is for the test
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification Correctness.Runtime
+open Check.Read (X S)
 attribute [local instance] jsLang
 attribute [local instance high] Names.dec
 
@@ -181,8 +182,8 @@ theorem size_arr {v : V} {vs : List V} (h : v ∈ vs) : sizeOf v < sizeOf (V.arr
 /-- An array. -/
 theorem array_passes (H : Checked D T M) {a xs js us q} (B : Below D T M (sizeOf (V.arr xs))) (hr : RepL D (List.replicate xs.length a) xs js) (hs : SameAll js us)
     (hq : ask T a (.idx vX (.id "_i")) = some q) :
-    Runs M [("_v", .arr us)] [.ifS (.not isArr) [.ret (.bool false)] none, .letE "_i" (.num 0 false),
-      .whileS (.bin "<" (.id "_i") (.mem vX "length")) [.ifS (.not q) [.ret (.bool false)] none, .set "_i" (.bin "+" (.id "_i") (.num 1 false))], .ret (.bool true)]
+    Runs M [("_v", .arr us)] [.ifS (.un "!" isArr) [.ret (X.bool false)] [], .decl "_i" "let" (some (.int 0)),
+      .whileS (.bin "<" (.id "_i") (.mem vX "length")) [.ifS (.un "!" q) [.ret (X.bool false)] [], .set "_i" (.bin "+" (.id "_i") (.int 1))], .ret (X.bool true)]
       (.ret (.bool true)) := by
   refine runs_ifF (ev_not (b := true) (ev_isArr H rfl rfl)) (runs_let (ev_num rfl) ?_)
   by_cases hl : us.length ≤ maxLen
@@ -212,7 +213,7 @@ theorem array_passes (H : Checked D T M) {a xs js us q} (B : Below D T M (sizeOf
 theorem list_passes (H : Checked D T M) {l h r a d q n} (hd : D.get l = some d) (hc : ∃ z y, d.shape = .nul ∧ d.ctors = [(z, []), (y, [(h, a), (r, .data l)])]) (hne : h ≠ r)
     (hq : ask T a (.mem vX h) = some q) (B : Below D T M n) :
     ∀ (v : V) {w u}, sizeOf v ≤ n → Rep D (.data l) v w → Same w u →
-      Runs M [("_v", u)] [.whileS notNull [.ifS (.not (.bin "&&" isObj q)) [.ret (.bool false)] none, .set "_v" (.mem vX r)], .ret (.bool true)] (.ret (.bool true)) := by
+      Runs M [("_v", u)] [.whileS notNull [.ifS (.un "!" (.bin "&&" isObj q)) [.ret (X.bool false)] [], .set "_v" (.mem vX r)], .ret (X.bool true)] (.ret (.bool true)) := by
   obtain ⟨z, y, hsh, hct⟩ := hc
   intro v
   induction hm : sizeOf v using Nat.strongRecOn generalizing v with
@@ -272,7 +273,7 @@ def Turns (D : Types) (M : Module) (l : String) (N : Nat) (turn : List S) : Prop
     (r = .next (Going i (xs ++ us) u) ∨ r = .cont (Going i (xs ++ us) u))
 theorem goes_passes {l turn v w u} (h : Turns D M l (sizeOf v) turn) (hr : Rep D (.data l) v w) (hs : Same w u) :
     Runs M [("_v", u)] (goes turn) (.ret (.bool true)) := by
-  refine runs_const (ev_arr (evs_cons (ev_id rfl) evs_nil)) (runs_let (ev_num rfl) ?_)
+  refine runs_let (ev_arr (evs_cons (ev_id rfl) evs_nil)) (runs_let (ev_num rfl) ?_)
   suffices ∀ m us, Waits D l m us → m ≤ sizeOf v → ∀ xs x, Runs M (Going xs.length (xs ++ us) x) _ (.ret (.bool true)) from
     this _ [u] (.cons hr hs .nil) (Nat.le_refl _) [] u
   intro m
@@ -581,7 +582,7 @@ theorem body_passes (H : Checked D T M) {t b v w u} (hb : checkBody D T t = some
           exact runs_ret (ev_orF (ev_eqNull rfl nofun) (ev_ands (ev_isObj rfl rfl) (fields_pass B (hA _) (ev_id rfl) hl su small hq (zip_look hf.1))))
         | k + 2, hk => simp at hk
       have many : ∀ {qs}, asks T vX (others l fs') = some qs →
-          Runs M [("_v", u)] (goes (.ifS eqNull [.cont] none :: .ifS (.not (ands isObj qs)) [.ret (.bool false)] none :: pushes l fs')) (.ret (.bool true)) := by
+          Runs M [("_v", u)] (goes (.ifS eqNull [.cont] [] :: .ifS (.un "!" (ands isObj qs)) [.ret (X.bool false)] [] :: pushes l fs')) (.ret (.bool true)) := by
         intro qs hq
         refine goes_passes (v := V.con k vs) ?_ (.data hd hk hl) hs
         intro v w u hn hr hs i xs
@@ -609,7 +610,7 @@ theorem body_passes (H : Checked D T M) {t b v w u} (hb : checkBody D T t = some
           · have := hp xs [] _ runs_nil; rwa [List.append_nil] at this
         | k + 2, hk => simp at hk
       have either : ∀ {b}, (if (selfs l fs').isEmpty then (asks T vX fs').map fun qs => [S.ret (.bin "||" eqNull (ands isObj qs))]
-          else (asks T vX (others l fs')).map fun qs => goes (.ifS eqNull [.cont] none :: .ifS (.not (ands isObj qs)) [.ret (.bool false)] none :: pushes l fs')) = some b →
+          else (asks T vX (others l fs')).map fun qs => goes (.ifS eqNull [.cont] [] :: .ifS (.un "!" (ands isObj qs)) [.ret (X.bool false)] [] :: pushes l fs')) = some b →
           Runs M [("_v", u)] b (.ret (.bool true)) := by
         intro b hb
         split at hb
@@ -696,7 +697,7 @@ theorem runs_guarded (H : Checked D T M) {ρ r} (hρ : Apart T ρ) {last : S →
       · exact runs_ifF (ev_not (b := true) (H.asked r1 s1 h1 hρ (hp (x, _) (.head _)))) (ih h2 hr hs fun p hp' => hp p (.tail _ hp'))
       split at h1
       · rename_i p hq
-        rw [X.same_eq _ _ h1] at hq
+        rw [Check.Read.sameX_eq h1] at hq
         exact runs_ifF (ev_not (b := true) (H.passes r1 s1 hq hρ (ev_id (hp (x, _) (.head _))))) (ih h2 hr hs fun p hp' => hp p (.tail _ hp'))
       · cases h1
     · cases h

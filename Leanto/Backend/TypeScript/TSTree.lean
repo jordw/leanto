@@ -9,6 +9,7 @@ function, so that what it writes can be proved to mean what the tree of Leanto/V
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Frontend Leanto.Verification Leanto.Core
+open Check.Read (X S oneSs)
 attribute [local instance high] Names.dec
 
 /-- A function's own name, or `g.f` for the function `f` of the file `g`. -/
@@ -37,7 +38,7 @@ def opX (o : Op) (as : List X) : X :=
   | .natRepr => .call (.mem a "toString") []
   | .arrEmpty _ => .arr []
   | .arrSize => global "BigInt" (.mem a "length")
-  | .arrGet => .bang (.idx a (global "Number" b))
+  | .arrGet => .cast "" (.idx a (global "Number" b))
   | .arrAppend => .arr [.dots a, .dots b]
   | .arrSlice => .call (.mem a "slice") [global "Number" b, global "Number" (as[2]?.getD (.id ""))]
   | .arrPush => .arr [.dots a, b]
@@ -57,7 +58,7 @@ def negate (e : JE) (x : X) : X :=
   -- of BigInts and whole numbers, `<` and `>=` are each other's opposite
   | .ncmp .lt _ _, .bin _ a b | .prim .natLt [_, _], .bin _ a b | .prim .intLt [_, _], .bin _ a b => .bin ">=" a b
   | .ncmp .le _ _, .bin _ a b | .prim .natLe [_, _], .bin _ a b | .prim .intLe [_, _], .bin _ a b => .bin ">" a b
-  | _, x => .not x
+  | _, x => .un "!" x
 
 /-- What a function's code is written in: the names that the module's functions are given, where they aren't their own. -/
 structure Cx where
@@ -74,18 +75,18 @@ mutual
 def expr (C : Cx) (e : JE) : X :=
   match e with
   | .var x => .id x
-  | .big i _ => if i < 0 then .neg (.big i.natAbs) else .big i.natAbs
-  | .num n char => .num n char
+  | .big i _ => if i < 0 then .un "-" (.int i.natAbs "n") else .int i.natAbs "n"
+  | .num n char => if char then .chr n else .int n
   | .ncmp o a b => .bin (match o with | .lt => "<" | .le => "<=" | .eq => "===") (expr C a) (expr C b)
   | .str s => .str s
-  | .bool b => .bool b
-  | .null => .null
-  | .obj fs es => .obj (fs.zipWith (fun f x => (some f, x)) (exprs C es))
+  | .bool b => X.bool b
+  | .null => .sym "null"
+  | .obj fs es => .obj "" (fs.zip (exprs C es))
   | .arr es => .arr (exprs C es)
-  | .spread b fs es => .obj ((none, expr C b) :: fs.zipWith (fun f x => (some f, x)) (exprs C es))
+  | .spread b fs es => .obj "" (("", .dots (expr C b)) :: fs.zip (exprs C es))
   | .mem e f => .mem (expr C e) f
-  | .idx e i => .idx (expr C e) (.num i false)
-  | .isNull e => .bin "===" (expr C e) .null
+  | .idx e i => .idx (expr C e) (.int i)
+  | .isNull e => .bin "===" (expr C e) (.sym "null")
   | .eqs e s => .bin "===" (expr C e) (.str s)
   | .not e => negate e (expr C e)
   | .and a b => .bin "&&" (expr C a) (expr C b)
@@ -119,7 +120,7 @@ end
 /-- An expression that is given a name: the types of its parts are kept as they are written. -/
 def named (C : Cx) (e : JE) : X :=
   match e with
-  | .obj .. | .arr _ | .spread .. => if needsConst e then .as (expr C e) "const" else expr C e
+  | .obj .. | .arr _ | .spread .. => if needsConst e then .cast "const" (expr C e) else expr C e
   | .cond c a b => .cond (expr C c) (named C a) (named C b)
   | e => expr C e
 
@@ -131,84 +132,29 @@ def written : JE → Bool
 /-- `e`, given a name. `T`: the text of a type that has several constructors somewhere, if it does. -/
 def value (C : Cx) (T : Ty → Option String) (t : Option Ty) (e : JE) : X :=
   match t.bind T with
-  | some ty => if written e then .as (expr C e) ty else expr C e
+  | some ty => if written e then .cast ty (expr C e) else expr C e
   | none => named C e
-
-/-! ## Equality of trees -/
-
-mutual
-def X.same (a b : X) : Bool :=
-  match a, b with
-  | .id x, .id y | .str x, .str y => decide (x = y)
-  | .big m, .big n => decide (m = n)
-  | .num m c, .num n d => decide (m = n) && c == d
-  | .bool a, .bool b => a == b
-  | .null, .null => true
-  | .obj fs, .obj gs => X.sameF fs gs
-  | .arr es, .arr es' => X.sameL es es'
-  | .dots a, .dots b | .neg a, .neg b | .not a, .not b | .bang a, .bang b | .typeof a, .typeof b => X.same a b
-  | .mem a f, .mem b g | .as a f, .as b g => X.same a b && decide (f = g)
-  | .idx a i, .idx b j => X.same a b && X.same i j
-  | .call f es, .call g es' => X.same f g && X.sameL es es'
-  | .bin o a b, .bin o' a' b' => decide (o = o') && X.same a a' && X.same b b'
-  | .cond c a b, .cond c' a' b' => X.same c c' && X.same a a' && X.same b b'
-  | _, _ => false
-def X.sameL (a b : List X) : Bool :=
-  match a, b with
-  | [], [] => true
-  | x :: a, y :: b => X.same x y && X.sameL a b
-  | _, _ => false
-def X.sameF (a b : List (Option String × X)) : Bool :=
-  match a, b with
-  | [], [] => true
-  | (f, x) :: a, (g, y) :: b => decide (f = g) && X.same x y && X.sameF a b
-  | _, _ => false
-end
-mutual
-def S.same (a b : S) : Bool :=
-  match a, b with
-  | .const x e, .const y e' | .set x e, .set y e' | .letE x e, .letE y e' | .push x e, .push y e' => decide (x = y) && X.same e e'
-  | .decl x, .decl y => decide (x = y)
-  | .ret e, .ret e' => X.same e e'
-  | .cont, .cont | .brk, .brk => true
-  | .block b, .block b' | .loop b, .loop b' => S.sameL b b'
-  | .whileS c b, .whileS c' b' | .ifS c b none, .ifS c' b' none => X.same c c' && S.sameL b b'
-  | .ifS c a (some b), .ifS c' a' (some b') => X.same c c' && S.sameL a a' && S.sameL b b'
-  | .switch k cs d, .switch k' cs' d' => X.same k k' && S.sameC cs cs' && S.sameL d d'
-  | .setAt x i e, .setAt y j e' => decide (x = y) && X.same i j && X.same e e'
-  | _, _ => false
-def S.sameL (a b : List S) : Bool :=
-  match a, b with
-  | [], [] => true
-  | x :: a, y :: b => S.same x y && S.sameL a b
-  | _, _ => false
-def S.sameC (a b : List (List String × List S)) : Bool :=
-  match a, b with
-  | [], [] => true
-  | (ns, x) :: a, (ms, y) :: b => decide (ns = ms) && S.sameL x y && S.sameC a b
-  | _, _ => false
-end
 
 /-! ## Statements -/
 
-def S.names : S → Bool | .const .. | .decl .. => true | _ => false
+def S.names : S → Bool | .decl .. => true | _ => false
 /-- `ss`, among other statements: in braces if they name anything. -/
 def inBraces (ss : List S) : List S := if ss.any S.names then [.block ss] else ss
 /-- `b`, the case `n`, with the cases before it: those that do the same are written together. -/
-def addCase (n : String) (b : List S) (gs : List (List String × List S)) : List (List String × List S) :=
+def addCase (n : String) (b : List S) (gs : List (List X × Option String × List S)) : List (List X × Option String × List S) :=
   match gs with
-  | [] => [([n], b)]
-  | (ns, c) :: gs => if S.sameL c b then (ns ++ [n], c) :: gs else (ns, c) :: addCase n b gs
+  | [] => [([.str n], none, b)]
+  | (ns, y, c) :: gs => if oneSs c b then (ns ++ [.str n], y, c) :: gs else (ns, y, c) :: addCase n b gs
 /-- A `switch` on `k`: `dl` are the default's statements, and `cs` the cases that are left, each with whether it always
 leaves, as `out` says of the default. -/
 def switchS (k : X) (cs : List (String × List S × Bool)) (dl : List S) (out : Bool) : List S :=
-  let after := if out && cs.all (fun c => !S.sameL c.2.1 dl || c.2.2) then dl else inBraces dl
+  let after := if out && cs.all (fun c => !oneSs c.2.1 dl || c.2.2) then dl else inBraces dl
   -- cases that do what the default does are the default
-  match cs.filter (fun c => !S.sameL c.2.1 dl) with
+  match cs.filter (fun c => !oneSs c.2.1 dl) with
   | [] => after
   | [(n, b, out)] =>
     let c := X.bin "===" k (.str n)
-    if out then .ifS c b none :: after else [.ifS c b (some dl)]
-  | cs => [.switch k (cs.foldl (init := []) fun gs (n, b, out) => addCase n (if out then b else b ++ [.brk]) gs) dl]
+    if out then .ifS c b [] :: after else [.ifS c b dl]
+  | cs => [.switch k (cs.foldl (init := []) fun gs (n, b, out) => addCase n (if out then b else b ++ [.brk]) gs) (some dl)]
 
 end Leanto.Backend.TypeScript

@@ -53,6 +53,7 @@ theorem same_runs : ∀ n, (∀ a b, sameSs a b = true → Same2 n M a b) ∧ (�
       | ret e => cases b <;> simp only [sameS, Bool.false_eq_true] at h; rw [sameX_eq h]
       | run e => cases b <;> simp only [sameS, Bool.false_eq_true] at h; rw [sameX_eq h]
       | cont => cases b <;> simp only [sameS, Bool.false_eq_true] at h; rfl
+      | brk | whileS | setAt => simp only [sameS, Bool.false_eq_true] at h
       | block a => cases b <;> simp only [sameS, Bool.false_eq_true] at h; simp only [stmt, h1 _ _ h σ]
       | loop a => cases b <;> simp only [sameS, Bool.false_eq_true] at h; simp only [stmt, h3 _ _ h σ]
       | ifS p a a' =>

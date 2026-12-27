@@ -8,6 +8,7 @@ functions at a time. `text_ok` is what then holds of the file: a call of a funct
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification Correctness.Runtime
+open Check.Read (S)
 attribute [local instance] jsLang
 
 /-! ## What a value of Lean is in TypeScript -/
@@ -253,16 +254,16 @@ function that the proofs are about, `<f>Core`; or, of a function that takes or g
 
 /-- `return t(…)`, or `return rt.made(t(…), ["…", "…"], …)`, which gives the same. -/
 def isLast (t : String) (xs : List String) : S → Bool
-  | .ret (.call (.mem (.id r) m) (c :: ps)) => Names.same r "rt" && Names.same m "made" && S.sameL [.ret c] [.ret (.call (.id t) (xs.map .id))] &&
+  | .ret (.call (.mem (.id r) m) (c :: ps)) => Names.same r "rt" && Names.same m "made" && Check.Read.oneSs [.ret c] [.ret (.call (.id t) (xs.map .id))] &&
       ps.all fun | .arr [.str _, .str _] => true | _ => false
-  | s => S.sameL [s] [.ret (.call (.id t) (xs.map .id))]
+  | s => Check.Read.oneSs [s] [.ret (.call (.id t) (xs.map .id))]
 theorem last_runs {M : Module} {ρ t xs s u} (h : isLast t xs s = true) (hM : M.rt = rt) (hρ : ρ.lookup "rt" = none) (hc : Evals M ρ (.call (.id t) (xs.map .id)) u) :
     Runs M ρ [s] (.ret u) := by
   unfold isLast at h
   split at h
   · simp only [Bool.and_eq_true, Names.same_eq, beq_iff_eq] at h
     obtain ⟨⟨⟨rfl, rfl⟩, hs⟩, hp⟩ := h
-    cases S.sameL_eq _ _ hs
+    cases Check.Read.oneSs_eq hs
     rename_i ps
     have : ∃ vs, EvalsAll M ρ ps vs := by
       clear hs
@@ -277,7 +278,7 @@ theorem last_runs {M : Module} {ρ t xs s u} (h : isLast t xs s = true) (hM : M.
         · cases hp
     obtain ⟨vs, h⟩ := this
     exact runs_ret (ev_made (by simp only [callee, hρ, ite_true]) (by rw [hM]; rfl) (evs_cons hc h))
-  · cases S.sameL_eq _ _ h
+  · cases Check.Read.oneSs_eq h
     exact runs_ret hc
 
 /-- `f` takes arguments of the types `ts`, asks whether they are, and is `return t(…)` of them. -/
@@ -289,7 +290,7 @@ def isWrapper (F : File) (T : Checkers) (ts : List Ty) (f t : String) : Bool :=
 /-- Each function of `T` is one of the file's, and asks for its type. -/
 def checkerOk (D : Types) (T : Checkers) (F : File) (p : Ty × String) : Bool :=
   match findN F.own p.2, checkBody D T p.1 with
-  | some g, some b => (match g.params with | [x] => Names.same x "_v" | _ => false) && S.sameL b g.body && Func.ok (F.at fun _ _ => none) g && !Names.has ["_v", "_i", "_todo"] p.2
+  | some g, some b => (match g.params with | [x] => Names.same x "_v" | _ => false) && Check.Read.oneSs b g.body && Func.ok (F.at fun _ _ => none) g && !Names.has ["_v", "_i", "_todo"] p.2
   | _, _ => false
 def checkersOK (D : Types) (T : Checkers) (F : File) : Bool := T.all (checkerOk D T F)
 theorem checked_of {D : Types} {T : Checkers} {F : File} {h} (hD : D.all (fun (_, d) => ToJS.okShape D d) = true) (hF : F.free = true) (hT : checkersOK D T F = true) :
@@ -303,7 +304,7 @@ theorem checked_of {D : Types} {T : Checkers} {F : File} {h} (hD : D.all (fun (_
     · rename_i g b hg hb
       simp only [Bool.and_eq_true, Bool.not_eq_true', Names.has_eq, List.contains_eq_mem, List.mem_cons, List.not_mem_nil, or_false, decide_eq_false_iff_not, not_or] at this
       obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4, h5, h6⟩ := this
-      refine ⟨g, b, by rw [← findN_eq]; exact hg, ?_, hb, (S.sameL_eq _ _ h2).symm, h3, h4, h5, h6⟩
+      refine ⟨g, b, by rw [← findN_eq]; exact hg, ?_, hb, (Check.Read.oneSs_eq h2).symm, h3, h4, h5, h6⟩
       split at h1
       · rename_i e; rw [Names.same_eq] at h1; rw [e, eq_of_beq h1]
       · cases h1

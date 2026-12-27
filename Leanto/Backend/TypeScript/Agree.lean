@@ -9,6 +9,7 @@ checks this, and code that agrees gives the same.
 -/
 namespace Leanto.Backend.TypeScript
 open Correctness.Runtime
+open Check.Read (X S sameL sameL_eq sameL_refl)
 attribute [local instance high] Leanto.Core.Names.dec
 
 def X.isId : X → Bool | .id _ => true | _ => false
@@ -18,80 +19,84 @@ def asksSame (f : X) (es fs : List X) : Bool :=
   | .mem (.id r) m => !(decide (m = "asked") && decide (r = "rt")) || decide ((asksOf es).map (·.2.2) = (asksOf fs).map (·.2.2))
   | _ => true
 theorem asksSame_refl (f es) : asksSame f es es = true := by unfold asksSame; split <;> simp
+/-- A form that TypeScript hasn't: it has no meaning. -/
+def X.foreign : X → Bool | .slice .. | .tup _ | .kw .. | .new .. | .isA .. | .isNull _ | .cls _ => true | _ => false
 mutual
 /-- `y` is `x`, with types. -/
 def X.agrees (x y : X) : Bool :=
   match y with
-  | .as y _ => match x with | .as x _ => X.agrees x y | _ => X.agrees x y
-  | .bang y => match x with | .bang x => X.agrees x y | _ => X.agrees x y
+  | .cast _ y => match x with | .cast _ x => X.agrees x y | _ => X.agrees x y
   | .id b => match x with | .id a => decide (a = b) | _ => false
-  | .big b => match x with | .big a => decide (a = b) | _ => false
-  | .num b _ => match x with | .num a _ => decide (a = b) | _ => false
+  | .int b t => match x with | .int a s => decide (a = b) && decide (s = t) | .chr a => decide (a = b) && decide (t = "") | _ => false
+  | .chr b => match x with | .int a s => decide (a = b) && decide (s = "") | .chr a => decide (a = b) | _ => false
   | .str b => match x with | .str a => decide (a = b) | _ => false
-  | .bool b => match x with | .bool a => a == b | _ => false
-  | .null => match x with | .null => true | _ => false
-  | .obj fs => match x with | .obj es => X.agreesF es fs | _ => false
+  | .sym b => match x with | .sym a => decide (a = b) | _ => false
+  | .obj _ fs => match x with | .obj _ es => X.agreesF es fs | _ => false
   | .arr fs => match x with | .arr es => X.agreesL es fs | _ => false
   | .dots b => match x with | .dots a => X.agrees a b | _ => false
-  | .neg b => match x with | .neg a => X.agrees a b | _ => false
-  | .typeof b => match x with | .typeof a => X.agrees a b | _ => false
-  | .not b => match x with
-    | .not a => X.agrees a b
-    | .bin o a a' => match b with
-      | .bin o' b b' => decide (o = ">") && decide (o' = "<=") && X.agrees a b && X.agrees a' b'
+  | .un o b => match x with
+    | .un o' a => decide (o' = o) && X.agrees a b
+    | .bin o₁ a a' => match b with
+      | .bin o₂ b b' => decide (o = "!") && decide (o₁ = ">") && decide (o₂ = "<=") && X.agrees a b && X.agrees a' b'
       | _ => false
     | _ => false
   | .mem b g => match x with | .mem a f => decide (f = g) && X.agrees a b | _ => false
   -- (`xs[i]!` is read without its `!`)
-  | .idx b j => match x with | .idx a i | .bang (.idx a i) => X.agrees a b && X.agrees i j | _ => false
+  | .idx b j => match x with | .idx a i | .cast _ (.idx a i) => X.agrees a b && X.agrees i j | _ => false
   | .bin o' b b' => match x with | .bin o a a' => decide (o = o') && X.agrees a b && X.agrees a' b' | _ => false
   | .cond c' b b' => match x with | .cond c a a' => X.agrees c c' && X.agrees a b && X.agrees a' b' | _ => false
   | .call g fs => match x with
     | .call f es => (match g with
       | .id b => match f with | .id a => decide (a = b) | _ => false
       -- (`rt.f` is no method of a value `rt`, so a name stays one)
-      | .mem b g => match f with | .mem a f => decide (f = g) && a.isId == b.isId && X.agrees a b | _ => false
+      | .mem b g => match f with | .mem a f => decide (f = g) && X.isId a == X.isId b && X.agrees a b | _ => false
       | g => match f with | .id _ | .mem .. => false | f => X.agrees f g) && asksSame f es fs && X.agreesL es fs
     | _ => false
+  | _ => X.foreign x
 def X.agreesL (xs ys : List X) : Bool :=
   match ys with
   | [] => xs.isEmpty
-  | y :: ys => match xs with | x :: xs => x.isDots == y.isDots && X.agrees x y && X.agreesL xs ys | [] => false
-def X.agreesF (xs ys : List (Option String × X)) : Bool :=
+  | y :: ys => match xs with | x :: xs => X.isDots x == X.isDots y && X.agrees x y && X.agreesL xs ys | [] => false
+def X.agreesF (xs ys : List (String × X)) : Bool :=
   match ys with
   | [] => xs.isEmpty
-  | (g, y) :: ys => match xs with | (f, x) :: xs => decide (f = g) && X.agrees x y && X.agreesF xs ys | [] => false
+  | (g, y) :: ys => match xs with | (f, x) :: xs => decide (f = g) && X.isDots x == X.isDots y && X.agrees x y && X.agreesF xs ys | [] => false
 end
 /-- `x`, without the type that is written of the whole of it. -/
-def X.bare : X → X | .as x _ => x | x => x
+def X.bare : X → X | .cast _ x => x | x => x
 /-- What is given a name can have a type in the one that it hasn't in the other. -/
-def X.agreesV (x y : X) : Bool := X.agrees x y || X.agrees x.bare y
+def X.agreesV (x y : X) : Bool := X.agrees x y || X.agrees (X.bare x) y
+/-- What isn't TypeScript's, or a `switch` that doesn't say what else there is: they have no meaning. -/
+def S.foreign : S → Bool | .setF .. | .switch _ _ none => true | _ => false
 mutual
 def S.agrees (s t : S) : Bool :=
   match t with
-  | .const y e' => match s with | .const x e => decide (x = y) && X.agreesV e e' | _ => false
-  | .letE y e' => match s with | .letE x e => decide (x = y) && X.agreesV e e' | _ => false
+  | .decl y u none => match s with | .decl x t none => decide (x = y) && decide (t = u) | _ => false
+  | .decl y u (some e') => match s with | .decl x t (some e) => decide (x = y) && decide (t = u) && X.agreesV e e' | _ => false
   | .set y e' => match s with | .set x e => decide (x = y) && X.agreesV e e' | _ => false
-  | .push y e' => match s with | .push x e => decide (x = y) && X.agrees e e' | _ => false
+  | .run e' => match s with
+    | .run e => match pushed e' with
+      | some (y, e') => (match pushed e with | some (x, e) => decide (x = y) && X.agrees e e' | none => false)
+      | none => (pushed e).isNone
+    | _ => false
   | .setAt y j e' => match s with | .setAt x i e => decide (x = y) && X.agrees i j && X.agrees e e' | _ => false
-  | .decl y => match s with | .decl x => decide (x = y) | _ => false
   | .ret e' => match s with | .ret e => X.agrees e e' | _ => false
   | .cont => match s with | .cont => true | _ => false
   | .brk => match s with | .brk => true | _ => false
   | .block b' => match s with | .block b => S.agreesL b b' | _ => false
   | .loop b' => match s with | .loop b => S.agreesL b b' | _ => false
   | .whileS c' b' => match s with | .whileS c b => X.agrees c c' && S.agreesL b b' | _ => false
-  | .ifS c' a' none => match s with | .ifS c a none => X.agrees c c' && S.agreesL a a' | _ => false
-  | .ifS c' a' (some b') => match s with | .ifS c a (some b) => X.agrees c c' && S.agreesL a a' && S.agreesL b b' | _ => false
-  | .switch k' cs' d' => match s with | .switch k cs d => X.agrees k k' && S.agreesC cs cs' && S.agreesL d d' | _ => false
+  | .ifS c' a' b' => match s with | .ifS c a b => X.agrees c c' && S.agreesL a a' && S.agreesL b b' | _ => false
+  | .switch k' cs' (some d') => match s with | .switch k cs (some d) => X.agrees k k' && S.agreesC cs cs' && S.agreesL d d' | _ => false
+  | .setF .. | .switch _ _ none => S.foreign s
 def S.agreesL (ss ts : List S) : Bool :=
   match ts with
   | [] => ss.isEmpty
   | t :: ts => match ss with | s :: ss => S.agrees s t && S.agreesL ss ts | [] => false
-def S.agreesC (cs ds : List (List String × List S)) : Bool :=
+def S.agreesC (cs ds : List (List X × Option String × List S)) : Bool :=
   match ds with
   | [] => cs.isEmpty
-  | (ms, b') :: ds => match cs with | (ns, b) :: cs => decide (ns = ms) && S.agreesL b b' && S.agreesC cs ds | [] => false
+  | (ms, _, b') :: ds => match cs with | (ns, _, b) :: cs => sameL ns ms && S.agreesL b b' && S.agreesC cs ds | [] => false
 end
 def Func.agrees (f g : Func) : Bool := decide (f.name = g.name) && decide (f.params = g.params) && S.agreesL f.body g.body
 
@@ -107,26 +112,27 @@ theorem X.agrees_refl (x : X) : X.agrees x x = true := by
       | (rename_i a g; simp only [X.agrees, X.agreesL_refl, asksSame_refl, X.agrees_refl a, decide_true, Bool.and_true, beq_self_eq_true]; done)
       | (simp only [X.agreesL_refl, asksSame_refl, Bool.and_true, X.agrees] at this ⊢; exact this)
   | _ => first
-    | simp only [X.agrees, decide_true, beq_self_eq_true, X.agreesF_refl, X.agreesL_refl]; done
+    | simp only [X.agrees, X.foreign, decide_true, Bool.and_true, X.agreesF_refl, X.agreesL_refl]; done
     | (simp only [X.agrees, decide_true, Bool.true_and, Bool.and_eq_true]; first
       | exact X.agrees_refl _ | exact ⟨X.agrees_refl _, X.agrees_refl _⟩ | exact ⟨⟨X.agrees_refl _, X.agrees_refl _⟩, X.agrees_refl _⟩)
 theorem X.agreesL_refl (xs : List X) : X.agreesL xs xs = true := by
   cases xs with | nil => rfl | cons x xs => simp only [X.agreesL, X.agrees_refl x, X.agreesL_refl xs, Bool.and_true, beq_self_eq_true]
-theorem X.agreesF_refl (xs : List (Option String × X)) : X.agreesF xs xs = true := by
-  match xs with | [] => rfl | (f, x) :: xs => simp only [X.agreesF, X.agrees_refl x, X.agreesF_refl xs, Bool.and_true, decide_true]
+theorem X.agreesF_refl (xs : List (String × X)) : X.agreesF xs xs = true := by
+  match xs with | [] => rfl | (f, x) :: xs => simp only [X.agreesF, X.agrees_refl x, X.agreesF_refl xs, Bool.and_true, decide_true, beq_self_eq_true]
 end
 mutual
 theorem S.agrees_refl (s : S) : S.agrees s s = true := by
   match s with
-  | .ifS c a none => simp only [S.agrees, X.agrees_refl, S.agreesL_refl a, Bool.and_true]
-  | .ifS c a (some b) => simp only [S.agrees, X.agrees_refl, S.agreesL_refl a, S.agreesL_refl b, Bool.and_true]
-  | .switch k cs d => simp only [S.agrees, X.agrees_refl, S.agreesC_refl cs, S.agreesL_refl d, Bool.and_true]
+  | .ifS c a b => simp only [S.agrees, X.agrees_refl, S.agreesL_refl a, S.agreesL_refl b, Bool.and_true]
+  | .switch k cs (some d) => simp only [S.agrees, X.agrees_refl, S.agreesC_refl cs, S.agreesL_refl d, Bool.and_true]
   | .block b | .loop b | .whileS _ b => simp only [S.agrees, X.agrees_refl, S.agreesL_refl b, Bool.and_true]
-  | .const .. | .letE .. | .set .. | .push .. | .setAt .. | .decl _ | .ret _ | .cont | .brk => simp only [S.agrees, X.agreesV, X.agrees_refl, decide_true, Bool.and_true, Bool.true_or]
+  | .run e => simp only [S.agrees]; split <;> simp_all [X.agrees_refl]
+  | .setF .. | .switch _ _ none => rfl
+  | .decl _ _ (some _) | .set .. | .setAt .. | .decl _ _ none | .ret _ | .cont | .brk => simp only [S.agrees, X.agreesV, X.agrees_refl, decide_true, Bool.and_true, Bool.true_or]
 theorem S.agreesL_refl (ss : List S) : S.agreesL ss ss = true := by
   match ss with | [] => rfl | s :: ss => simp only [S.agreesL, S.agrees_refl s, S.agreesL_refl ss, Bool.and_true]
-theorem S.agreesC_refl (cs : List (List String × List S)) : S.agreesC cs cs = true := by
-  match cs with | [] => rfl | (_, b) :: cs => simp only [S.agreesC, S.agreesL_refl b, S.agreesC_refl cs, decide_true, Bool.and_true]
+theorem S.agreesC_refl (cs : List (List X × Option String × List S)) : S.agreesC cs cs = true := by
+  match cs with | [] => rfl | (_, _, b) :: cs => simp only [S.agreesC, S.agreesL_refl b, S.agreesC_refl cs, sameL_refl, Bool.and_true]
 end
 
 /-! ## Results -/
@@ -145,20 +151,21 @@ theorem pickCase_agrees {u cs ds d d'} (h : S.agreesC cs ds = true) (hd : S.agre
   induction ds generalizing cs with
   | nil => cases cs with | nil => exact ⟨hd, rfl⟩ | cons => cases h
   | cons c ds ih =>
-    obtain ⟨ms, b'⟩ := c
+    obtain ⟨ms, _, b'⟩ := c
     cases cs with
     | nil => cases h
     | cons c cs =>
-      obtain ⟨ns, b⟩ := c
-      simp only [S.agreesC, Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨⟨rfl, hb⟩, h⟩ := h
+      obtain ⟨ns, _, b⟩ := c
+      simp only [S.agreesC, Bool.and_eq_true] at h
+      obtain ⟨⟨hn, hb⟩, h⟩ := h
+      obtain rfl := sameL_eq hn
       simp only [pickCase]; split
       · exact ⟨hb, rfl⟩
       · exact ih h
 
 /-- What code gives with some fuel, code that agrees with it gives with enough. -/
 structure More (n : Nat) : Prop where
-  bare : ∀ {M ρ x y r}, X.agrees x.bare y = true → eval n M ρ x = r → r ≠ .none → Soon fun m => eval m M ρ y = r
+  bare : ∀ {M ρ x y r}, X.agrees (X.bare x) y = true → eval n M ρ x = r → r ≠ .none → Soon fun m => eval m M ρ y = r
   eval : ∀ {M ρ x y r}, X.agrees x y = true → eval n M ρ x = r → r ≠ .none → Soon fun m => eval m M ρ y = r
   evals : ∀ {M ρ xs ys r}, X.agreesL xs ys = true → evals n M ρ xs = r → r ≠ .none → Soon fun m => evals m M ρ ys = r
   evalF : ∀ {M ρ acc xs ys r}, X.agreesF xs ys = true → evalF n M ρ acc xs = r → r ≠ .none → Soon fun m => evalF m M ρ acc ys = r
@@ -169,7 +176,7 @@ structure More (n : Nat) : Prop where
 
 /-- `a > b` is `!(a <= b)`. -/
 theorem gt_not_le {v w r} (h : binop ">" v w = r) (hr : r ≠ .none) :
-    ((binop "<=" v w).bind fun v => v.bool?.bind fun b => .ok (.bool !b)) = r := by
+    (binop "<=" v w).bind (unop "!") = r := by
   subst h
   cases v <;> cases w <;> first | exact absurd rfl hr | skip
   all_goals
@@ -205,16 +212,21 @@ theorem more_evalF {n} (H : More n) {M ρ acc xs ys r} (h : X.agreesF xs ys = tr
   | [], [] => exact .all fun _ => by simpa only [evalF] using e
   | [], _ :: _ | _ :: _, [] => cases h
   | (g, y) :: ys, (f, x) :: xs =>
-    simp only [X.agreesF, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨⟨rfl, h1⟩, h2⟩ := h
-    cases f with
-    | some f =>
-      simp only [evalF] at e ⊢
-      exact soon_bind e hr (fun hr => H.eval h1 rfl hr) fun v e => H.evalF h2 e hr
-    | none =>
+    simp only [X.agreesF, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+    obtain ⟨⟨⟨rfl, hd⟩, h1⟩, h2⟩ := h
+    by_cases hy : ∃ b, y = .dots b
+    · obtain ⟨b, rfl⟩ := hy
+      cases x <;> simp only [X.isDots, Bool.false_eq_true] at hd
+      simp only [X.agrees] at h1
       simp only [evalF] at e ⊢
       refine soon_bind e hr (fun hr => H.eval h1 rfl hr) fun v e => ?_
       exact soon_bind (p := fun _ => v.obj?) e hr (fun _ => soon_same rfl) fun v e => H.evalF h2 e hr
+    · have hy' : ∀ m, evalF (m + 1) M ρ acc ((f, y) :: ys) = (eval m M ρ y).bind fun v => evalF m M ρ (put acc f v) ys := fun m => by
+        cases y <;> first | rfl | exact absurd ⟨_, rfl⟩ hy
+      have hx' : evalF (n + 1) M ρ acc ((f, x) :: xs) = (eval n M ρ x).bind fun v => evalF n M ρ (put acc f v) xs := by
+        cases x <;> first | rfl | (cases y <;> first | (cases hd; done) | exact absurd ⟨_, rfl⟩ hy)
+      rw [hx'] at e; simp only [hy']
+      exact soon_bind e hr (fun hr => H.eval h1 rfl hr) fun v e => H.evalF h2 e hr
 theorem more_call {n} (H : More n) {M f vs r} (e : call (n + 1) M f vs = r) (hr : r ≠ .none) : Soon fun m => call m M f vs = r := by
   refine .succ ?_
   simp only [call] at e ⊢
@@ -236,7 +248,7 @@ theorem more_again {n} (H : More n) {M e' s t ss ts r} (h' : S.agrees s t = true
     | exact H.run h e hr | exact soon_same e | exact H.run (by simp only [S.agreesL, h', h, Bool.and_true]) e hr
 theorem callee_agrees {M ρ f g} (h : (match (generalizing := false) g with
       | .id b => match f with | .id a => decide (a = b) | _ => false
-      | .mem b g => match f with | .mem a f => decide (f = g) && a.isId == b.isId && X.agrees a b | _ => false
+      | .mem b g => match f with | .mem a f => decide (f = g) && X.isId a == X.isId b && X.agrees a b | _ => false
       | g => match f with | .id _ | .mem .. => false | f => X.agrees f g) = true) :
     callee M ρ f = callee M ρ g ∨ (∃ a b m, callee M ρ f = .method a m ∧ callee M ρ g = .method b m ∧ X.agrees a b = true) := by
   cases g <;> cases f <;> simp only [Bool.false_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq] at h <;> first
@@ -279,51 +291,48 @@ theorem asksOf_some {es g} (h : (asksOf es).map (·.2.2) = some g) : ∃ k e, es
 theorem more_eval {n} (H : More n) {M ρ r} (x y : X) (h : X.agrees x y = true) (e : eval (n + 1) M ρ x = r) (hr : r ≠ .none) : Soon fun m => eval m M ρ y = r := by
   refine .succ ?_
   match y with
-  | .as y t =>
+  | .cast t y =>
     simp only [eval]
-    by_cases hx : ∃ x' t', x = .as x' t'
-    · obtain ⟨x', t', rfl⟩ := hx
+    by_cases hx : ∃ t' x', x = .cast t' x'
+    · obtain ⟨t', x', rfl⟩ := hx
       simp only [X.agrees] at h; simp only [eval] at e; exact H.eval h e hr
     · exact more_eval H x y (by cases x <;> first | exact h | exact absurd ⟨_, _, rfl⟩ hx) e hr
-  | .bang y =>
-    simp only [eval]
-    by_cases hx : ∃ x', x = .bang x'
-    · obtain ⟨x', rfl⟩ := hx
-      simp only [X.agrees] at h; simp only [eval] at e; exact H.eval h e hr
-    · exact more_eval H x y (by cases x <;> first | exact h | exact absurd ⟨_, rfl⟩ hx) e hr
-  | .id _ | .str _ | .big _ | .null | .bool _ | .num .. =>
-    cases x <;> simp only [X.agrees, Bool.false_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-    all_goals (try subst h); simp only [eval] at e ⊢; exact soon_same e
+  | .id _ | .str _ | .sym _ =>
+    cases x <;> simp only [X.agrees, Bool.false_eq_true, decide_eq_true_eq] at h
+    subst h; simp only [eval] at e ⊢; exact soon_same e
+  | .int .. | .chr _ =>
+    cases x <;> simp only [X.agrees, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+    all_goals first | obtain ⟨rfl, rfl⟩ := h | subst h
+    all_goals simp only [eval, String.reduceEq, ite_true, ite_false] at e ⊢; exact soon_same e
   | .dots _ =>
     cases x <;> simp only [X.agrees, Bool.false_eq_true] at h
     simp only [eval] at e; exact absurd e.symm hr
-  | .obj fs =>
+  | .slice .. | .tup _ | .kw .. | .new .. | .isA .. | .isNull _ | .cls _ =>
+    cases x <;> simp only [X.agrees, X.foreign, Bool.false_eq_true] at h
+    all_goals simp only [eval] at e; exact absurd e.symm hr
+  | .obj _ fs =>
     cases x <;> simp only [X.agrees, Bool.false_eq_true] at h
     simp only [eval] at e ⊢; exact soon_bind e hr (fun hr => H.evalF h rfl hr) fun v e => soon_same e
   | .arr fs =>
     cases x <;> simp only [X.agrees, Bool.false_eq_true] at h
     simp only [eval] at e ⊢; exact soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => soon_same e
-  | .neg y =>
-    cases x <;> simp only [X.agrees, Bool.false_eq_true] at h
-    simp only [eval] at e ⊢; exact soon_bind e hr (fun hr => H.eval h rfl hr) fun v e => .all fun _ => e
-  | .typeof y =>
-    cases x <;> simp only [X.agrees, Bool.false_eq_true] at h
-    simp only [eval] at e ⊢; exact soon_bind e hr (fun hr => H.eval h rfl hr) fun v e => soon_same e
-  | .not y =>
+  | .un o y =>
     unfold X.agrees at h
     cases x <;> dsimp only at h <;> first | (cases h; done) | skip
-    · simp only [eval] at e ⊢; exact soon_bind e hr (fun hr => H.eval h rfl hr) fun v e => soon_same e
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      obtain ⟨rfl, h⟩ := h
+      simp only [eval] at e ⊢; exact soon_bind e hr (fun hr => H.eval h rfl hr) fun v e => soon_same e
     · rename_i o a a'
       cases y <;> simp only [Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
       rename_i o' b b'
-      obtain ⟨⟨⟨rfl, rfl⟩, h1⟩, h2⟩ := h
+      obtain ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, h1⟩, h2⟩ := h
       simp only [eval, String.reduceEq, ite_false] at e
-      have : (eval n M ρ a).bind (fun v => (eval n M ρ a').bind fun w => (binop "<=" v w).bind fun v => v.bool?.bind fun b => .ok (.bool !b)) = r := by
+      have : (eval n M ρ a).bind (fun v => (eval n M ρ a').bind fun w => (binop "<=" v w).bind (unop "!")) = r := by
         revert e
         cases eval n M ρ a <;> try exact id
         cases eval n M ρ a' <;> try exact id
         exact fun e => gt_not_le e hr
-      have : Soon fun m => (eval m M ρ b).bind (fun v => (eval m M ρ b').bind fun w => (binop "<=" v w).bind fun v => v.bool?.bind fun b => .ok (.bool !b)) = r :=
+      have : Soon fun m => (eval m M ρ b).bind (fun v => (eval m M ρ b').bind fun w => (binop "<=" v w).bind (unop "!")) = r :=
         soon_bind this hr (fun hr => H.eval h1 rfl hr) fun v e => soon_bind e hr (fun hr => H.eval h2 rfl hr) fun v e => .all fun _ => e
       refine .succ (this.mono fun m e => ?_)
       simp only [eval, String.reduceEq, ite_false]
@@ -335,13 +344,13 @@ theorem more_eval {n} (H : More n) {M ρ r} (x y : X) (h : X.agrees x y = true) 
     obtain ⟨rfl, h⟩ := h
     simp only [eval] at e ⊢; exact soon_bind e hr (fun hr => H.eval h rfl hr) fun v e => soon_same e
   | .idx y j =>
-    by_cases hx : ∃ x', x = .bang x'
-    · obtain ⟨x', rfl⟩ := hx
+    by_cases hx : ∃ t x', x = .cast t x'
+    · obtain ⟨t, x', rfl⟩ := hx
       cases x' <;> simp only [X.agrees, Bool.false_eq_true] at h
       rename_i a i
       obtain ⟨k, hk⟩ := H.eval (x := .idx a i) (y := .idx y j) (by simp only [X.agrees]; exact h) (by simpa only [eval] using e) hr
       exact ⟨k, fun m => by have := hk (m + 1); rwa [Nat.add_right_comm] at this⟩
-    cases x <;> first | exact absurd ⟨_, rfl⟩ hx | skip
+    cases x <;> first | exact absurd ⟨_, _, rfl⟩ hx | skip
     all_goals simp only [X.agrees, Bool.false_eq_true, Bool.and_eq_true] at h
     simp only [eval] at e ⊢
     exact soon_bind e hr (fun hr => H.eval h.1 rfl hr) fun v e => soon_bind e hr (fun hr => H.eval h.2 rfl hr) fun v e => soon_same e
@@ -423,9 +432,9 @@ theorem more_eval {n} (H : More n) {M ρ r} (x y : X) (h : X.agrees x y = true) 
     · rw [h1] at e; rw [h2]; dsimp only at e ⊢
       exact soon_bind e hr (fun hr => H.eval hc rfl hr) fun v e => soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => soon_same e
 
-theorem more_bare {n} (H : More n) {M ρ x y r} (h : X.agrees x.bare y = true) (e : eval (n + 1) M ρ x = r) (hr : r ≠ .none) : Soon fun m => eval m M ρ y = r := by
-  by_cases hx : ∃ x' t, x = .as x' t
-  · obtain ⟨x', t, rfl⟩ := hx
+theorem more_bare {n} (H : More n) {M ρ x y r} (h : X.agrees (X.bare x) y = true) (e : eval (n + 1) M ρ x = r) (hr : r ≠ .none) : Soon fun m => eval m M ρ y = r := by
+  by_cases hx : ∃ t x', x = .cast t x'
+  · obtain ⟨t, x', rfl⟩ := hx
     exact H.eval (x := x') h (by simpa only [eval] using e) hr
   · exact more_eval H x y (by cases x <;> first | exact h | exact absurd ⟨_, _, rfl⟩ hx) e hr
 theorem more_value {n} (H : More n) {M ρ x y r} (h : X.agreesV x y = true) (e : eval n M ρ x = r) (hr : r ≠ .none) : Soon fun m => eval m M ρ y = r := by
@@ -442,19 +451,36 @@ theorem more_run {n} (H : More n) {M ρ ss ts r} (h : S.agreesL ss ts = true) (e
     simp only [S.agreesL, Bool.and_eq_true] at h
     obtain ⟨h', h⟩ := h
     match t with
-    | .const _ _ | .letE _ _ | .set _ _ =>
+    | .decl _ _ (some _) =>
+      match s with
+      | .decl _ _ (some _) =>
+        simp only [S.agrees, Bool.and_eq_true, decide_eq_true_eq] at h'
+        obtain ⟨⟨rfl, _⟩, h'⟩ := h'
+        simp only [run] at e ⊢; exact soon_bind e hr (fun hr => more_value H h' rfl hr) fun v e => H.run h e hr
+    | .decl _ _ none =>
+      match s with
+      | .decl _ _ none =>
+        simp only [S.agrees, Bool.and_eq_true, decide_eq_true_eq] at h'
+        obtain ⟨rfl, _⟩ := h'; simp only [run] at e ⊢; exact H.run h e hr
+    | .set _ _ =>
       cases s <;> simp only [S.agrees, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h'
       obtain ⟨rfl, h'⟩ := h'
       simp only [run] at e ⊢; exact soon_bind e hr (fun hr => more_value H h' rfl hr) fun v e => H.run h e hr
-    | .decl _ =>
-      cases s <;> simp only [S.agrees, Bool.false_eq_true, decide_eq_true_eq] at h'
-      subst h'; simp only [run] at e ⊢; exact H.run h e hr
-    | .push _ _ =>
-      cases s <;> simp only [S.agrees, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h'
-      obtain ⟨rfl, h'⟩ := h'
+    | .run y =>
+      cases s <;> simp only [S.agrees, Bool.false_eq_true] at h'
+      rename_i x
       simp only [run] at e ⊢
-      exact soon_bind (p := fun _ => _) e hr (fun _ => soon_same rfl) fun v e => soon_bind (p := fun _ => _) e hr (fun _ => soon_same rfl) fun v e =>
-        soon_bind e hr (fun hr => H.eval h' rfl hr) fun v e => H.run h e hr
+      cases hx : pushed x with
+      | none => rw [hx] at e; exact absurd e.symm hr
+      | some p =>
+        cases hy : pushed y with
+        | none => rw [hx, hy] at h'; cases h'
+        | some q =>
+          simp only [hx, hy, Bool.and_eq_true, decide_eq_true_eq] at e h' ⊢
+          obtain ⟨h1, h'⟩ := h'
+          rw [h1] at e
+          exact soon_bind (p := fun _ => _) e hr (fun _ => soon_same rfl) fun v e => soon_bind (p := fun _ => _) e hr (fun _ => soon_same rfl) fun v e =>
+            soon_bind e hr (fun hr => H.eval h' rfl hr) fun v e => H.run h e hr
     | .setAt _ _ _ =>
       cases s <;> simp only [S.agrees, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h'
       obtain ⟨⟨rfl, h1⟩, h2⟩ := h'
@@ -482,27 +508,22 @@ theorem more_run {n} (H : More n) {M ρ ss ts r} (h : S.agreesL ss ts = true) (e
       cases t
       · exact H.run h e hr
       · exact soon_bind e hr (fun hr => H.run h'.2 rfl hr) fun v e => H.again (by simp only [S.agrees, h'.1, h'.2, Bool.and_true]) h e hr
-    | .ifS _ _ none =>
-      match s with
-      | .ifS _ _ none =>
-        simp only [S.agrees, Bool.and_eq_true] at h'
-        simp only [run] at e ⊢
-        refine soon_bind e hr (fun hr => H.eval h'.1 rfl hr) fun v e => soon_bind (p := fun _ => _) e hr (fun _ => soon_same rfl) fun t e => ?_
-        exact soon_bind e hr (fun hr => H.run (by cases t with | false => rfl | true => exact h'.2) rfl hr) fun v e => H.andThen h e hr
-      | .ifS _ _ (some _) | .const .. | .letE .. | .set .. | .push .. | .setAt .. | .decl _ | .ret _ | .cont | .brk | .block _ | .loop _ | .whileS .. | .switch .. =>
-        simp only [S.agrees, Bool.false_eq_true] at h'
-    | .ifS _ _ (some _) =>
-      match s with
-      | .ifS _ _ (some _) =>
-        simp only [S.agrees, Bool.and_eq_true] at h'
-        simp only [run] at e ⊢
-        refine soon_bind e hr (fun hr => H.eval h'.1.1 rfl hr) fun v e => soon_bind (p := fun _ => _) e hr (fun _ => soon_same rfl) fun t e => ?_
-        exact soon_bind e hr (fun hr => H.run (by cases t with | false => exact h'.2 | true => exact h'.1.2) rfl hr) fun v e => H.andThen h e hr
-      | .ifS _ _ none | .const .. | .letE .. | .set .. | .push .. | .setAt .. | .decl _ | .ret _ | .cont | .brk | .block _ | .loop _ | .whileS .. | .switch .. =>
-        simp only [S.agrees, Bool.false_eq_true] at h'
-    | .switch k' cs' d' =>
+    | .ifS _ _ _ =>
       cases s <;> simp only [S.agrees, Bool.false_eq_true, Bool.and_eq_true] at h'
-      rename_i k cs d
+      simp only [run] at e ⊢
+      refine soon_bind e hr (fun hr => H.eval h'.1.1 rfl hr) fun v e => soon_bind (p := fun _ => _) e hr (fun _ => soon_same rfl) fun t e => ?_
+      exact soon_bind e hr (fun hr => H.run (by cases t with | false => exact h'.2 | true => exact h'.1.2) rfl hr) fun v e => H.andThen h e hr
+    | .setF .. | .switch _ _ none =>
+      have : S.foreign s = true := by simpa only [S.agrees] using h'
+      unfold S.foreign at this
+      split at this
+      · simp only [run] at e; exact absurd e.symm hr
+      · simp only [run] at e; exact absurd e.symm hr
+      · cases this
+    | .switch k' cs' (some d') =>
+      match s with
+      | .switch k cs (some d) =>
+      simp only [S.agrees, Bool.and_eq_true] at h'
       simp only [run] at e ⊢
       refine soon_bind e hr (fun hr => H.eval h'.1.1 rfl hr) fun v e => soon_bind (p := fun _ => _) e hr (fun _ => soon_same rfl) fun u e => ?_
       obtain ⟨hb, hl⟩ := pickCase_agrees (u := u) h'.1.2 h'.2
