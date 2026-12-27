@@ -4,7 +4,7 @@ set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
-/-! What is to be known of a function before its code is written, and what is refused: the steps that `fnFor` (Generate.lean) goes through. -/
+/-! The steps that `fnFor` (Generate.lean) goes through around the call of `gen`: what is refused, what a copy is called, and the body that is translated. -/
 namespace Leanto.Frontend
 open Leanto.Core
 open Lean Meta Elab Command

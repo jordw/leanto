@@ -24,7 +24,7 @@ tests/fixtures/small/check.sh go               # from the host: one language's c
 | Path | Contents |
 |---|---|
 | `Leanto/` | the compiler and the `leanto` command line (`Main.lean`, `Leanto/Cli/Main.lean`); `Leanto/Machine/` and `Leanto/Cli/MachinesCmd.lean` are the model checker behind `leanto check` and `leanto machines check` |
-| `Leanto/Frontend/` | translation from Lean, what `leanto gen` runs through: `View.lean` says what a Lean term is to the core, `Generate.lean` writes a function's core code from that, `Functions.lean` has what is refused before that and `State.lean` what the translator keeps, `Prove.lean` proves it, `Loops.lean` makes recursion a loop, `HostTwin.lean` the host twins; `Translate.lean` has the overview |
+| `Leanto/Frontend/` | translation from Lean, what `leanto gen` runs through: `View.lean` says what a Lean term is to the core, `Generate.lean` writes a function's core code from that, `Functions.lean` has the steps around that (what is refused, names, bodies) and `State.lean` what the translator keeps, `Prove.lean` proves it, `Loops.lean` makes recursion a loop, `HostTwin.lean` the host twins; `Translate.lean` has the overview |
 | `Leanto/Core/` | the core language: `Core.lean` (syntax, semantics, operations), `Kernel.lean`, `Lib.lean` (`Leanto.Map`, `Leanto.Set` and `Leanto.Key`), and `Strings.lean` |
 | `Leanto/Verification/` | the JS model (`JS.lean`, semantics of the printed JavaScript) and the `ToJS*.lean` proofs: the `*OK` theorems prove the generated code against the core, checked by the kernel |
 | `Leanto/Schema/` | `Schema.lean`: `--emit-schema`'s public interface as JSON |

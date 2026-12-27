@@ -9,7 +9,7 @@ the Lean function returns. Two passes go over the same view of the Lean term (Vi
 walks code and term together (Prove.lean). Neither is trusted: the kernel checks the theorem.
 
 What they rest on: Terms.lean and HostCalls.lean (the term itself), Encode.lean (its types' values), Loops.lean (recursion as loops),
-Copies.lean (arguments that are functions), Functions.lean (what is refused before a function is translated) and State.lean (the program).
+Copies.lean (arguments that are functions), Functions.lean (the steps around writing a function: what is refused, names, bodies) and State.lean (the program).
 -/
 namespace Leanto.Frontend
 open Lean Meta Elab Command

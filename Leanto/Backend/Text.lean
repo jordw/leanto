@@ -1,7 +1,7 @@
 import Leanto.Backend.Host
 import Leanto.Backend.Check.World
 import Leanto.Backend.Check.Quote
-import Leanto.Backend.TypeScript.TSPrint
+import Leanto.Backend.Theorems
 /-!
 # From the text of a file to a theorem of each exported function
 
