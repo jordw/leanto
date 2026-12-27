@@ -333,7 +333,7 @@ theorem over {M : Module} : ∀ n, Over M n
 
 /-- What a file's theorem says of a function, it says of it with the files in rt/ as they are. -/
 theorem real_ok [J0 : JHost] {D : Types} {W : Tree.W} {fns : List Fun} {h : Nat → List Val → Option Val} {ts r vs v f}
-    (H : ∀ us, AreHeld D (Tree.holds W) ts vs us → ∃ u, IsHeld D (Tree.holds W) r v u ∧ Tree.Gives (@Model.call model · ⟨fns, h⟩ f us) u) :
-    ∀ us, AreHeld D (Tree.holds W) ts vs us → ∃ u, IsHeld D (Tree.holds W) r v u ∧ Tree.Gives (@Model.call real · ⟨fns, h⟩ f us) u := fun us hu =>
+    (H : ∀ us, AreHeld D (Tree.holds W) ts vs us → ∃ u, IsHeld D (Tree.holds W) r v u ∧ Gives (@Model.call model · ⟨fns, h⟩ f us) u) :
+    ∀ us, AreHeld D (Tree.holds W) ts vs us → ∃ u, IsHeld D (Tree.holds W) r v u ∧ Gives (@Model.call real · ⟨fns, h⟩ f us) u := fun us hu =>
   let ⟨u, a, k, c⟩ := H us hu; ⟨u, a, k, fun n hn => (over n).cl f us u (c n hn)⟩
 end Leanto.Backend.Go.Real

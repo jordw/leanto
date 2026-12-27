@@ -136,17 +136,9 @@ theorem arms_agree {v} : ∀ {as bs}, agreesA as bs = true →
 
 /-! ## Results -/
 
-/-- `f` gives `r`, with enough fuel. -/
-def Gives {α} (f : Nat → Option α) (r : α) : Prop := ∃ n, ∀ m, n ≤ m → f m = some r
-theorem Gives.of {α} {f : Nat → Option α} {r} (hf : ∀ n, Le (f n) (f (n + 1))) (h : ∃ n, f n = some r) : Gives f r :=
-  h.imp fun _ h _ hm => more hf hm r h
-theorem Gives.succ {α} {f g : Nat → Option α} {r} (h : Gives f r) (e : ∀ n, g (n + 1) = f n) : Gives g r := by
-  obtain ⟨n, h⟩ := h
-  refine ⟨n + 1, fun m hm => ?_⟩
-  obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
-  rw [e]; exact h m (by omega)
-theorem Gives.const {α} {a : Option α} {r} (h : a = some r) : Gives (fun _ => a) r := ⟨0, fun _ _ => h⟩
-theorem Gives.next {a : Option Ctl} {k : Val → Env → Option Ctl} {b : Nat → Option Ctl} {k' : Nat → Val → Env → Option Ctl} {r}
+theorem _root_.Leanto.Backend.Gives.of {α} {f : Nat → Option α} {r} (hf : ∀ n, Le (f n) (f (n + 1))) (h : ∃ n, f n = some r) : Gives f r :=
+  h.imp fun _ h _ hm => more_fuel hf hm r h
+theorem _root_.Leanto.Backend.Gives.next {a : Option Ctl} {k : Val → Env → Option Ctl} {b : Nat → Option Ctl} {k' : Nat → Val → Env → Option Ctl} {r}
     (h : next a k = some r) (ha : ∀ {c}, a = some c → Gives b c) (hk : ∀ {v ρ}, k v ρ = some r → Gives (k' · v ρ) r) :
     Gives (fun n => next (b n) (k' n)) r := by
   cases a with
@@ -158,7 +150,7 @@ theorem Gives.next {a : Option Ctl} {k : Val → Env → Option Ctl} {b : Nat �
       obtain ⟨m, hm⟩ := hk h
       exact ⟨max n m, fun i hi => by dsimp only; rw [hn i (by omega)]; exact hm i (by omega)⟩
     | ret | cont => exact ⟨n, fun i hi => by dsimp only; rw [hn i hi]; exact h⟩
-theorem Gives.bind {α β} {a : Option α} {k : α → Option β} {b : Nat → Option α} {k' : Nat → α → Option β} {r}
+theorem _root_.Leanto.Backend.Gives.of_bind {α β} {a : Option α} {k : α → Option β} {b : Nat → Option α} {k' : Nat → α → Option β} {r}
     (h : a.bind k = some r) (ha : ∀ {c}, a = some c → Gives b c) (hk : ∀ {v}, k v = some r → Gives (k' · v) r) :
     Gives (fun n => (b n).bind (k' n)) r := by
   cases a with
@@ -166,7 +158,7 @@ theorem Gives.bind {α β} {a : Option α} {k : α → Option β} {b : Nat → O
   | some c =>
     obtain ⟨n, hn⟩ := ha rfl; obtain ⟨m, hm⟩ := hk h
     exact ⟨max n m, fun i hi => by dsimp only; rw [hn i (by omega)]; exact hm i (by omega)⟩
-theorem Gives.map {α β} {a : Option α} {k : α → β} {b : Nat → Option α} {r}
+theorem _root_.Leanto.Backend.Gives.of_map {α β} {a : Option α} {k : α → β} {b : Nat → Option α} {r}
     (h : a.map k = some r) (ha : ∀ {c}, a = some c → Gives b c) : Gives (fun n => (b n).map k) r := by
   cases a with
   | none => cases h
@@ -216,7 +208,7 @@ theorem eval_agrees (n : Nat) (x y : RE) (h : agrees x y = true) {ρ r} (hr : ev
     · cases x <;> simp only [Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
       obtain ⟨⟨rfl, h⟩, h'⟩ := h
       rw [eval] at hr
-      exact (Gives.next hr (eval_agrees n _ b h) fun hr => Gives.bind hr (evals_agrees n _ fs h') .const).succ fun _ => by rw [eval]
+      exact (Gives.next hr (eval_agrees n _ b h) fun hr => Gives.of_bind hr (evals_agrees n _ fs h') .const).succ fun _ => by rw [eval]
   | n + 1, .path _ | n + 1, .int .. | n + 1, .chr _ | n + 1, .str _ | n + 1, .unreachable | n + 1, .cont =>
     cases x <;> simp only [agrees, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
     all_goals first | (obtain ⟨rfl, rfl⟩ := h) | subst h | skip
@@ -254,7 +246,7 @@ theorem eval_agrees (n : Nat) (x y : RE) (h : agrees x y = true) {ρ r} (hr : ev
   | n + 1, .tuple fs =>
     cases x <;> simp only [agrees, Bool.false_eq_true] at h
     rw [eval] at hr
-    exact (Gives.bind hr (evals_agrees n _ fs h) .const).succ fun _ => by rw [eval]
+    exact (Gives.of_bind hr (evals_agrees n _ fs h) .const).succ fun _ => by rw [eval]
   | n + 1, .struct q fs b =>
     cases x <;> simp only [agrees, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨⟨rfl, h⟩, h'⟩ := h
@@ -264,11 +256,11 @@ theorem eval_agrees (n : Nat) (x y : RE) (h : agrees x y = true) {ρ r} (hr : ev
     | none, some _ | some _, none => simp [agreesO] at h'
     | none, none =>
       rw [eval, hf.1] at hr
-      exact (Gives.bind hr (evals_agrees n _ (fs.map (·.2)) hf.2) .const).succ fun _ => by rw [eval]
+      exact (Gives.of_bind hr (evals_agrees n _ (fs.map (·.2)) hf.2) .const).succ fun _ => by rw [eval]
     | some b, some a =>
       simp only [agreesO] at h'
       rw [eval, hf.1] at hr
-      exact (Gives.bind hr (evals_agrees n _ (fs.map (·.2)) hf.2) fun hr => Gives.next hr (eval_agrees n a b h') .const).succ fun _ => by rw [eval]
+      exact (Gives.of_bind hr (evals_agrees n _ (fs.map (·.2)) hf.2) fun hr => Gives.next hr (eval_agrees n a b h') .const).succ fun _ => by rw [eval]
   | n + 1, .isMatch b qs =>
     cases x <;> simp only [agrees, Bool.false_eq_true, Bool.and_eq_true] at h
     rw [eval] at hr; simp only [pats_agree h.2] at hr
@@ -281,7 +273,7 @@ theorem eval_agrees (n : Nat) (x y : RE) (h : agrees x y = true) {ρ r} (hr : ev
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨rfl, h⟩ := h
     rw [eval] at hr
-    refine (Gives.bind hr (evals_agrees n _ fs h) fun {v} hr => ?_).succ fun _ => by rw [eval]
+    refine (Gives.of_bind hr (evals_agrees n _ fs h) fun {v} hr => ?_).succ fun _ => by rw [eval]
     dsimp only at hr ⊢
     split at hr
     · split at hr
@@ -289,7 +281,7 @@ theorem eval_agrees (n : Nat) (x y : RE) (h : agrees x y = true) {ρ r} (hr : ev
       · cases hr
       · split at hr
         · rename_i hf; simp only [hf, ite_true]
-          exact Gives.map hr fun h => .of (fun k => (step k).call _ _ _) ⟨_, h⟩
+          exact Gives.of_map hr fun h => .of (fun k => (step k).call _ _ _) ⟨_, h⟩
         · rename_i hf; simp only [hf]; exact .const hr
     · exact .const hr
     · cases hr
@@ -309,9 +301,9 @@ theorem eval_agrees (n : Nat) (x y : RE) (h : agrees x y = true) {ρ r} (hr : ev
     cases x <;> simp only [agrees, Bool.false_eq_true, Bool.and_eq_true] at h
     rename_i d
     rw [eval] at hr; simp only [pat_agrees h.1.1.1] at hr
-    refine (Gives.next hr (eval_agrees n _ e h.1.1.2) fun {v ρ} hr => Gives.bind hr .const fun {o} hr => ?_).succ fun _ => by rw [eval]
+    refine (Gives.next hr (eval_agrees n _ e h.1.1.2) fun {v ρ} hr => Gives.of_bind hr .const fun {o} hr => ?_).succ fun _ => by rw [eval]
     cases o with
-    | some new => exact Gives.map hr (block_agrees n _ b h.1.2)
+    | some new => exact Gives.of_map hr (block_agrees n _ b h.1.2)
     | none => cases c with
       | none => cases d <;> simp [agreesE] at h; exact .const hr
       | some c => cases d <;> simp only [agreesE, Bool.false_eq_true, and_false] at h; exact block_agrees n _ c h.2 hr
@@ -322,7 +314,7 @@ theorem eval_agrees (n : Nat) (x y : RE) (h : agrees x y = true) {ρ r} (hr : ev
     try dsimp only at hr ⊢
     rcases arms_agree (v := v) h.2 with ⟨h1, _⟩ | ⟨new, e, f, h1, h2, ha⟩
     · rw [h1] at hr; cases hr
-    · rw [h1] at hr; rw [h2]; exact Gives.map hr (eval_agrees n e f ha)
+    · rw [h1] at hr; rw [h2]; exact Gives.of_map hr (eval_agrees n e f ha)
   | n + 1, .block b =>
     -- `{ e }`, whatever `x` is
     have one : ∀ (x e : RE), (∀ {r}, eval (n + 1) M ρ x = some r → Gives (eval · M ρ e) r) → eval (n + 1) M ρ x = some r →
@@ -381,7 +373,7 @@ theorem evals_agrees (n : Nat) (xs ys : List RE) (h : agreesL xs ys = true) {ρ 
       cases c with
       | val v ρ' =>
         obtain ⟨k, hk⟩ := eval_agrees n x y h.1 hx
-        obtain ⟨m, hm⟩ := Gives.map hr (evals_agrees n xs ys h.2)
+        obtain ⟨m, hm⟩ := Gives.of_map hr (evals_agrees n xs ys h.2)
         refine Gives.succ (f := fun m => match eval m M ρ y with | some (.val v ρ) => (evals m M ρ ys).map fun (vs, ρ) => (v :: vs, ρ) | _ => none)
           ⟨max k m, fun i hi => ?_⟩ fun _ => by rw [evals]; rfl
         have hk := hk i (by omega); dsimp only at hk ⊢; rw [hk]; exact hm i (by omega)
@@ -393,7 +385,7 @@ theorem block_agrees (n : Nat) (x y : B) (h : agreesB x y = true) {ρ r} (hr : b
   | n + 1, .mk ss e, .mk ts f =>
     simp only [agreesB, Bool.and_eq_true] at h
     rw [block] at hr
-    exact (Gives.map hr (stmts_agree n ss ts e f h.1 h.2)).succ fun _ => by rw [block]
+    exact (Gives.of_map hr (stmts_agree n ss ts e f h.1 h.2)).succ fun _ => by rw [block]
 termination_by (n, sizeOf y)
 theorem stmts_agree (n : Nat) (xs ys : List St) (e f : Option RE) (h : agreesS xs ys = true) (h' : agreesO e f = true) {ρ r}
     (hr : stmts n M ρ xs e = some r) : Gives (stmts · M ρ ys f) r := by
@@ -420,14 +412,14 @@ theorem stmts_agree (n : Nat) (xs ys : List St) (e f : Option RE) (h : agreesS x
       cases d <;> simp only [agreesO, Bool.false_eq_true] at h
       simp only [Option.isNone_some, Bool.false_or] at ht
       rw [stmts] at hr; simp only [ty_agrees ht] at hr
-      exact (Gives.next hr (eval_agrees n _ g h) fun hr => Gives.bind hr .const (stmts_agree n xs ys e f hs h')).succ fun _ => by rw [stmts]
+      exact (Gives.next hr (eval_agrees n _ g h) fun hr => Gives.of_bind hr .const (stmts_agree n xs ys e f hs h')).succ fun _ => by rw [stmts]
   | n + 1, x :: xs, .letElse q g c :: ys =>
     simp only [agreesS, Bool.and_eq_true] at h
     obtain ⟨h, hs⟩ := h
     cases x <;> simp only [agrees1, Bool.false_eq_true, Bool.and_eq_true] at h
     rename_i b
     rw [stmts] at hr; simp only [pat_agrees h.1.1] at hr
-    refine (Gives.next hr (eval_agrees n _ g h.1.2) fun {v ρ} hr => Gives.bind hr .const fun {o} hr => ?_).succ fun _ => by rw [stmts]
+    refine (Gives.next hr (eval_agrees n _ g h.1.2) fun {v ρ} hr => Gives.of_bind hr .const fun {o} hr => ?_).succ fun _ => by rw [stmts]
     cases o with
     | some new => exact stmts_agree n xs ys e f hs h' hr
     | none =>

@@ -7,16 +7,6 @@ What the model gives with some fuel, it gives with more.
 namespace Leanto.Backend.Go.Model
 open Check.Read
 
-/-- `b` gives all that `a` does. -/
-def Le {α} (a b : Option α) : Prop := ∀ v, a = some v → b = some v
-theorem Le.refl {α} (a : Option α) : Le a a := fun _ h => h
-theorem Le.none {α} {a : Option α} : Le Option.none a := nofun
-theorem Le.bind {α β} {a b : Option α} {f g : α → Option β} (h : Le a b) (h' : ∀ v, Le (f v) (g v)) : Le (a.bind f) (b.bind g) := by
-  intro r e; obtain ⟨v, h1, h2⟩ := Option.bind_eq_some_iff.1 e
-  rw [h v h1]; exact h' v r h2
-theorem Le.map {α β} {a b : Option α} {f : α → β} (h : Le a b) : Le (a.map f) (b.map f) := by
-  intro r e; obtain ⟨v, h1, h2⟩ := Option.map_eq_some_iff.1 e
-  rw [h v h1]; exact congrArg some h2
 
 /-- One more is enough for all that `n` was. -/
 structure Up (M : Module) (n : Nat) : Prop where
@@ -128,12 +118,5 @@ theorem up {M : Module} : ∀ n, Up M n
           | none => rw [h] at e; cases e
           | some a => rw [h] at e; rw [ih.sts _ _ _ h]; exact e
 
-theorem more_fuel {α} {f : Nat → Option α} (h : ∀ n, Le (f n) (f (n + 1))) {n m} (hn : n ≤ m) : Le (f n) (f m) := by
-  induction hn with
-  | refl => exact .refl _
-  | step _ ih => exact fun v e => h _ v (ih v e)
-/-- Once is enough. -/
-theorem once_gives {α} {f : Nat → Option α} (h : ∀ n, Le (f n) (f (n + 1))) {n r} (e : f n = some r) : Tree.Gives f r :=
-  ⟨n, fun _ hm => more_fuel h hm r e⟩
 
 end Leanto.Backend.Go.Model

@@ -1,3 +1,4 @@
+import Leanto.Backend.Fuel
 import Leanto.Backend.Go.GoTree
 import Leanto.Backend.Go.GoOps
 import Leanto.Verification.JSDepth
@@ -64,20 +65,6 @@ theorem SameL.held {W} : ∀ {ts ws vs}, SameL W ts ws vs → vs.mapM Model.held
 
 /-! ## What the forms of a tree give -/
 
-/-- `f` gives `r`, with enough fuel. -/
-def Gives {α} (f : Nat → Option α) (r : α) : Prop := ∃ n, ∀ m, n ≤ m → f m = some r
-theorem Gives.succ {α} {f g : Nat → Option α} {r} (h : Gives f r) (e : ∀ n, g (n + 1) = f n) : Gives g r := by
-  obtain ⟨n, h⟩ := h
-  refine ⟨n + 1, fun m hm => ?_⟩
-  obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
-  rw [e]; exact h m (by omega)
-theorem Gives.const {α} {a : Option α} {r} (h : a = some r) : Gives (fun _ => a) r := ⟨0, fun _ _ => h⟩
-theorem Gives.bind {α β} {f : Nat → Option α} {k : Nat → α → Option β} {v r} (h : Gives f v) (hk : Gives (k · v) r) :
-    Gives (fun n => (f n).bind (k n)) r := by
-  obtain ⟨n, h⟩ := h; obtain ⟨m, hk⟩ := hk
-  exact ⟨max n m, fun i hi => by have h := h i (by omega); dsimp only; rw [h]; exact hk i (by omega)⟩
-theorem Gives.map {α β} {f : Nat → Option α} {k : α → β} {v} (h : Gives f v) : Gives (fun n => (f n).map k) (k v) :=
-  h.imp fun _ h m hm => by have h := h m hm; dsimp only; rw [h]; rfl
 
 /-- `x` gives `v`. -/
 def Evals (M : Module) (σ : Model.Env) (x : X) (v : Val) : Prop := Gives (eval · M σ x) v

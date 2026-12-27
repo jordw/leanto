@@ -1,4 +1,5 @@
 import Leanto.Backend.Rust.RustModel
+import Leanto.Backend.Fuel
 /-!
 # More fuel changes nothing
 
@@ -7,21 +8,7 @@ What code gives with some fuel, it gives with more.
 namespace Leanto.Backend.Rust.Model
 open Read
 
-/-- `b` gives what `a` gives, if that is something. -/
-def Le {α} (a b : Option α) : Prop := ∀ r, a = some r → b = some r
-theorem Le.refl {α} (a : Option α) : Le a a := fun _ h => h
-theorem Le.none {α} (b : Option α) : Le Option.none b := nofun
-theorem Le.bind {α β} {a b : Option α} {f g : α → Option β} (h : Le a b) (hf : ∀ x, Le (f x) (g x)) : Le (a.bind f) (b.bind g) := by
-  intro r hr
-  cases a with
-  | none => cases hr
-  | some x => rw [h x rfl]; exact hf x r hr
-theorem Le.map {α β} {a b : Option α} {f : α → β} (h : Le a b) : Le (a.map f) (b.map f) := by
-  intro r hr
-  cases a with
-  | none => cases hr
-  | some x => rw [h x rfl]; exact hr
-theorem Le.next {a b : Option Ctl} {f g : Val → Env → Option Ctl} (h : Le a b) (hf : ∀ v ρ, Le (f v ρ) (g v ρ)) : Le (next a f) (next b g) := by
+theorem _root_.Leanto.Backend.Le.next {a b : Option Ctl} {f g : Val → Env → Option Ctl} (h : Le a b) (hf : ∀ v ρ, Le (f v ρ) (g v ρ)) : Le (next a f) (next b g) := by
   intro r hr
   cases a with
   | none => cases hr
@@ -155,12 +142,10 @@ theorem step (n : Nat) : Step n := by
             | some c => rw [h] at hr; rw [ih.block _ _ _ _ h]; exact hr
 
 variable {n m : Nat} {M : Module} {ρ : Env}
-theorem more {α} {f : Nat → Option α} (hf : ∀ n, Le (f n) (f (n + 1))) (h : n ≤ m) : Le (f n) (f m) := by
-  induction h with | refl => exact .refl _ | step _ ih => exact fun r hr => hf _ r (ih r hr)
-theorem eval_more {e} (h : n ≤ m) : Le (eval n M ρ e) (eval m M ρ e) := more (fun n => (step n).eval M ρ e) h
-theorem block_more {b} (h : n ≤ m) : Le (block n M ρ b) (block m M ρ b) := more (fun n => (step n).block M ρ b) h
-theorem stmts_more {ss e} (h : n ≤ m) : Le (stmts n M ρ ss e) (stmts m M ρ ss e) := more (fun n => (step n).stmts M ρ ss e) h
-theorem loop_more {b} (h : n ≤ m) : Le (loop n M ρ b) (loop m M ρ b) := more (fun n => (step n).loop M ρ b) h
+theorem eval_more {e} (h : n ≤ m) : Le (eval n M ρ e) (eval m M ρ e) := more_fuel (fun n => (step n).eval M ρ e) h
+theorem block_more {b} (h : n ≤ m) : Le (block n M ρ b) (block m M ρ b) := more_fuel (fun n => (step n).block M ρ b) h
+theorem stmts_more {ss e} (h : n ≤ m) : Le (stmts n M ρ ss e) (stmts m M ρ ss e) := more_fuel (fun n => (step n).stmts M ρ ss e) h
+theorem loop_more {b} (h : n ≤ m) : Le (loop n M ρ b) (loop m M ρ b) := more_fuel (fun n => (step n).loop M ρ b) h
 
 /-! ## Variables -/
 

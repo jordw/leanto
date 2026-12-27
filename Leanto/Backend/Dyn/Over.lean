@@ -163,7 +163,7 @@ theorem over (hf : ∀ f vs, Le (D.fn (@isOf D M) f vs) (fn' (@isOf D M) f vs)) 
         · exact Le.ctl (f := fun r => match r with | some (.ret v) => some v | _ => none) (g := fun r => match r with | some (.ret v) => some v | _ => none)
             (ih.sts _ _) rfl fun _ => .refl _
 /-- What a call gives, it gives with the runtime's own functions. -/
-theorem Gives.over {f vs v} (h : Gives (@call D · M f vs) v) (hf : ∀ f vs, Le (D.fn (@isOf D M) f vs) (fn' (@isOf D M) f vs)) (hw : ∀ f v vs us, D.parts f v = some vs → (∃ q : Val → Option Val, vs.mapM q = some us) → Le (D.whole f v us) (whole' f v us)) :
+theorem _root_.Leanto.Backend.Gives.over {f vs v} (h : Gives (@call D · M f vs) v) (hf : ∀ f vs, Le (D.fn (@isOf D M) f vs) (fn' (@isOf D M) f vs)) (hw : ∀ f v vs us, D.parts f v = some vs → (∃ q : Val → Option Val, vs.mapM q = some us) → Le (D.whole f v us) (whole' f v us)) :
     Gives (@call (D.over fn' whole') · M f vs) v :=
   let ⟨n, h⟩ := h; ⟨n, fun m hm => (Dyn.over hf hw m).cl f vs v (h m hm)⟩
 end Leanto.Backend.Dyn
