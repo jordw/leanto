@@ -1,4 +1,4 @@
-import Leanto.Backend.Dyn.Classes
+import Leanto.Backend.Dyn.Says
 import Leanto.Backend.Python.PyChecks
 import Leanto.Backend.Python.PyRt
 /-!
@@ -37,19 +37,13 @@ def classOk (W : W) (cs : List Cls) (f : String) (fs : List (String × Ty)) : Bo
 def classesOk (W : W) (cs : List Cls) : Bool :=
   (W.types.list.all fun (_, d) => (classesOf W d).all fun (f, fs) => classOk W cs f fs) && cs.all fun c => !Names.has ["int", "bool", "str", "tuple"] c.name
 /-- What isn't a variable: what Python and rt.py have, and the files' functions and classes. -/
-def taken (fns : List Fun) (cs : List Cls) : List String := builtins ++ (fns.map Fun.name ++ cs.map Cls.name)
+abbrev taken := Dyn.Tree.taken builtins
+/-- What a file says of itself. -/
+abbrev Known' := Dyn.Tree.Known' builtins classesOk
 
 variable [JHost] {W : W} {M : Module}
 omit [JHost] in
-theorem clear_free {σ : Dyn.Env} (h : Clear (· ∈ taken M.fns M.classes) σ) : Free σ := fun f hf => h f (List.mem_append_left _ hf)
-/-- What the file says of itself: its names differ, its types are known, and its classes are those of the types. -/
-structure Known' (W : Dyn.W) (fns : List Fun) (cs : List Cls) : Prop where
-  types : W.okTypes = true
-  names : (taken fns cs).Nodup
-  classes : classesOk W cs = true
-omit [JHost] in
-theorem Known'.at {fns cs} (h : Known' W fns cs) (fs) : Known' (W.names fs) fns cs := by
-  refine ⟨h.types, h.names, ?_⟩
+theorem classes_again {cs} (h : classesOk W cs = true) (fs) : classesOk (W.names fs) cs = true := by
   have e : ∀ n deep x t, bad (W.names fs) n deep x t = bad W n deep x t := by
     intro n
     induction n with
@@ -59,15 +53,14 @@ theorem Known'.at {fns cs} (h : Known' W fns cs) (fs) : Known' (W.names fs) fns 
       have : ∀ deep, bad (W.names fs) n deep = bad W n deep := fun _ => by funext x t; exact ih _ _ _
       unfold bad; simp only [ih, this]; rfl
   have e' : badField (W.names fs) = badField W := by funext x t s; unfold badField; simp only [e]
-  have := h.classes
-  unfold classesOk classOk at this ⊢; rw [e']; exact this
+  unfold classesOk classOk at h ⊢; rw [e']; exact h
 omit [JHost] in
 theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.classes) M := by
   have hn := h.names
   have hc := h.classes
   simp only [classesOk, Bool.and_eq_true, List.all_eq_true] at hc
-  have n1 : ∀ f ∈ builtins, M.fns.find? (·.name == f) = none := absent (by rw [taken, ← List.append_assoc] at hn; exact (List.nodup_append.1 hn).1)
-  have n2 : ∀ f ∈ builtins ++ M.fns.map Fun.name, M.cls f = none := absent (name := Cls.name) (by rw [taken, ← List.append_assoc] at hn; exact hn)
+  have n1 := no_fn hn
+  have n2 := no_cls hn
   have ok : ∀ {t f fs}, Class W t f fs → ∃ c, M.cls f = some c ∧ c.params = fs.map (W.field ·.1) ∧ c.inits = (fs.map (W.field ·.1)).map (fun f => (f, X.id f)) ∧ c.kinds = [] ∧
       c.checks.all (isCheck (badField W) (((fs.map (W.field ·.1)).map (X.mem (.id "self") ·)).zip (fs.map (·.2)))) = true := fun {t f fs} hcl => by
     obtain ⟨l, d, _, hd, hm⟩ := class_in hcl
@@ -94,14 +87,10 @@ theorem env_ok (h : Known' W M.fns M.classes) : Env' W (· ∈ taken M.fns M.cla
     have hm : f ∈ M.classes.map Cls.name := by
       have h2 : c.name = f := by simpa using List.find?_some (show M.classes.find? _ = _ from e)
       exact h2 ▸ List.mem_map_of_mem (List.mem_of_find?_eq_some e)
-    have hns : (fs.map (W.field ·.1)).Nodup := by
-      cases hcl with
-      | struct hd _ hc => exact ((W.fine h.types hd).names _ _ (by rw [hc]; exact .head _)).2.1
-      | boxed hd _ hc => exact ((W.fine h.types hd).names _ _ (by rw [hc]; exact .tail _ (.head _))).2.1
-      | union hd _ hc => exact ((W.fine h.types hd).names _ _ (lookup_mem hc)).2.1
+    have hns := class_names h.types hcl
     have hl : (fs.map (W.field ·.1)).length = vs.length := by have := SameL.length hv; simp only [List.length_map] at this ⊢; omega
     refine ⟨List.mem_append_right _ (List.mem_append_right _ hm), List.find?_eq_none.2 fun g hg eg => ?_, by rw [e]; rfl, ?_⟩
-    · rw [taken, List.nodup_append, List.nodup_append] at hn
+    · rw [Dyn.Tree.taken, List.nodup_append, List.nodup_append] at hn
       exact hn.2.1.2.2 _ (List.mem_map_of_mem hg) _ hm (eq_of_beq eg)
     · have i1 : c.inits.map (·.1) = fs.map (W.field ·.1) := by rw [hi, List.map_map]; exact List.map_id _
       have i2 : c.inits.map (·.2) = (fs.map (W.field ·.1)).map X.id := by rw [hi, List.map_map]; rfl
@@ -134,23 +123,14 @@ theorem bad_arg (h : Known' W M.fns M.classes) : BadOk W M (badArg W) (fun σ =>
 /-- How Python holds values, where names are as `W` says. -/
 abbrev holds (W : Dyn.W) : Holds Val := Dyn.Tree.holds W
 omit [JHost] in
-theorem text_ok [J0 : JHost] [O : Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → String → Cx} {files} {W : Dyn.W} {fns : List Fun} {cs : List Cls} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D (holds W) h)
-    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.okTypes = true) (hN : (taken fns cs).Nodup) (hD : classesOk W cs = true)
-    (hB : ∀ u ∈ files, ∀ f, Base (W.names u.fns) (· ∈ taken fns cs) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs) (hM : W.fns ∈ files.map (·.fns))
-    (H : ∀ p ∈ P, fnWritten C (fnAgrees wr how (badArg W) cx fns) files p = true)
-    {f g ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, r)) (hv : Ev P (ps.zip vs) b v) :
-    ∀ us, AreHeld C.D (holds W) ts vs us → ∃ u, IsHeld C.D (holds W) r v u ∧ Gives (Dyn.call · ⟨fns, cs, h⟩ g us) u :=
-  have hK : Known' W fns cs := ⟨hW, hN, hD⟩
-  text_of (M := ⟨fns, cs, h⟩) (Ok := fun σ => Free σ) (@pyOK) hT hh hJ hW whole_py hB hC hM (by
-      have := hN; rw [taken, List.nodup_append, List.nodup_append] at this; exact this.2.1.1)
-    (fun f hf => List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem hf))) (bad_arg (M := ⟨fns, cs, h⟩) hK) (fun σ h' => clear_free (M := ⟨fns, cs, h⟩) h')
-    (fun fs K a b => let E := env_ok (M := ⟨fns, cs, h⟩) (hK.at fs); ⟨laws E a b, how_ok E (laws E a b)⟩) H hf hS hg hsig hv
+theorem says : Says builtins classesOk badArg wr how where
+  lang := pyOK
+  whole := whole_py
+  again := classes_again
+  checks := bad_arg
+  ready h a b := let E := env_ok h; ⟨laws E a b, how_ok E (laws E a b)⟩
 omit [JHost] in
-/-- What the function `t` gives, `f`, which checks what it is given and calls it, gives. -/
-theorem wrapped_ok [J0 : JHost] {D : Types} {W : Dyn.W} {fns : List Fun} {cs : List Cls} {h : Nat → List Val → Option Val} (hW : W.okTypes = true) (hN : (taken fns cs).Nodup) (hD : classesOk W cs = true)
-    {ts r vs v f t} (hw : isWrapper (badArg W) (taken fns cs) fns f t ts = true)
-    (H : ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Dyn.call · ⟨fns, cs, h⟩ t us) u) :
-    ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Dyn.call · ⟨fns, cs, h⟩ f us) u :=
-  wrapped_of (M := ⟨fns, cs, h⟩) (Ok := fun σ => Free σ) (bad_arg (M := ⟨fns, cs, h⟩) ⟨hW, hN, hD⟩) (fun _σ h' => clear_free (M := ⟨fns, cs, h⟩) h')
-    (fun _f hf => List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem hf))) (fun h => withFn_none h) hw H
+theorem text_ok : type_of% (@Says.text_ok _ _ _ _ _ _ _ _ says) := @Says.text_ok _ _ _ _ _ _ _ _ says
+omit [JHost] in
+theorem wrapped_ok : type_of% (@Says.wrapped_ok _ _ _ _ _ _ _ _ says) := @Says.wrapped_ok _ _ _ _ _ _ _ _ says
 end Leanto.Backend.Python.Tree
