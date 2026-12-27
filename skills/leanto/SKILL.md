@@ -92,6 +92,11 @@ above apply per model folder (its `Spec.lean` is the approved specs).
   a proof that no longer typechecks after a rule change. Fix the proof in
   `Proofs/`. A proved spec that says nothing (`True`, `x = x`, `P ->
   P`) warns, and under `--require-spec=all` does not count.
+- "only a hypothesis": the spec assumes the function (`step s e = .ok s'
+  → P s'`), so it says nothing if `step` always fails, and doesn't count.
+  State it as `match step s e with | .ok s' => P s' | .error _ => True`.
+  And a spec about a `Leanto.Workflow` counts for its `start` and
+  `resume` only if `def workflow` is in `Spec.lean`, not in `Api.lean`.
 - While repairing a proof, `gen-dev` regenerates from the rules alone so
   host work can continue. Its output has no spec contract blocks, so
   **never commit `gen-dev` output as the final generated code**: finish
@@ -156,4 +161,8 @@ TypeScript hosts:
   repaired. Do not commit its output as final.
 - `check` — build everything; every spec in `Specs/` and `proposals/`
   proved, no `sorry`, standard axioms only.
-- `eval '<expr>' [args...]` — Lean's value of `<expr>` as JSON.
+- `eval '<expr>' [args...]` — Lean's value of `<expr>` as JSON. With
+  several models, `LEANTO_MODEL=<Model>` before it names another than the
+  first.
+- `machines` — with models: run their `Machine.lean`s, which `check`
+  doesn't.

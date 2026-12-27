@@ -18,6 +18,36 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## Unreleased
 
+Fixes six bugs that people met in projects of their own. Generated code is the same, but for a
+comment in each Python file and two pairs of brackets in Java's runtime.
+
+### Fixed
+
+- **`leanto models update` with a function that has no docstring, which another model uses.** It
+  refused the second model in TypeScript, Python and Java, because the first one's file differed
+  from what gen writes: by a comment.
+- **`leanto verify --independent` works where elan has no default toolchain**, as `leanto init`
+  leaves it, and doesn't take the default one's exporter for leanto's Lean.
+- **`decide (limit ≤ score m)`, with a function `score` that the host passes in,** was refused as a
+  call that can run more than once. It is one call. What does call twice is still refused.
+- A refusal of a translation names the function once, not twice.
+- **Linters.** Error Prone finds nothing in `Rt.java`, and ruff nothing in the generated Python,
+  which tells it to look elsewhere (`# ruff: noqa`): a fix would change what was proved.
+- **`bin/logic gen-dev` generates every model**, not the first alone.
+
+### Added
+
+- `Leanto.Map` and `Leanto.Set` have `Repr`, `BEq`, `DecidableEq`, `Hashable`, `EncodeJson` and
+  `DecodeJson`, so that a type that holds one can derive them, be shown by `leanto eval` and be a
+  machine's state. `==` compares the entries. `Map.ofList_sorted` is proved.
+- In a project with models: `bin/logic machines` (`npm run logic:machines`), `LEANTO_MODEL=<Model>`
+  before `bin/logic eval`, and `leanto models update --without-proofs`. Run `leanto init` again to
+  get them in a project that has the older script.
+- `leanto model new` adds the model to `defaultTargets`; `leanto init` gives its first model a
+  `Machine.lean`, as `model new` does.
+- [The guide](docs/guide.md) says which specs count for a function, where a `Workflow`'s definition
+  goes, and what hosts in Java, TypeScript and Ruby met.
+
 ## [0.12.5] - 2026-12-27
 
 Fixes declarations of types with parameters that compilers and type checkers refused, and

@@ -384,6 +384,16 @@ inductive Pay where
   keeps. A change to the Lean function can change which, and
   `leanto schema diff` reports it.
 
+- Java: a function takes any `java.util.List`; a record of yours that you make holds an `Rt.Array`: `Rt.Array.of(a, b)`, or
+  `Rt.Array.copyOf(list)`.
+- TypeScript: in a type of yours with a parameter, an option of an option shows in the type: a `Slot α` with an `Option α` in it is a
+  `Slot<{ readonly val: bigint | null }>` at `Option Nat`, and `{ val: null }` is `some none`.
+- Ruby: `--rb-namespace` goes before the module's own name: `Acme` and the model `Escrow` give `Acme::Escrow::Api`, and
+  `Acme::Escrow` gives `Acme::Escrow::Escrow::Api`.
+- Linters: the files say `# ruff: noqa`, since a fix would change what was proved. Error Prone has nothing to say of `Rt.java`; of
+  the other files it can warn of style, and take a comparison that your Lean makes of two equal constants for a mistake: where
+  your build stops at either, leave the generated folder out (`-XepExcludedPaths:.*/gen/.*`).
+
 ## Models
 
 A **model** is a folder of your Lean project: `Placement/Api.lean` and
@@ -536,8 +546,11 @@ printed).
   to `[out]`. Naming a model checks it and what it depends on.
 - `leanto models update [Model...]` — the same, writing code to `[out]`
   and `schema.json` into each model's folder.
-- `leanto model new <Name>` — write a model's three files and its
-  lakefile entry, then update it; refuses if the folder exists.
+- `leanto models update --without-proofs [Model...]` — the code alone,
+  from the rules alone, while a proof is broken. Don't commit it.
+- `leanto model new <Name>` — write a model's files (`Api`, `Spec`, `Proof`
+  and an example `Machine`), its lakefile entry and its place among the
+  default targets, then update it; refuses if the folder exists.
 
 What each command builds and verifies (each ends with a line saying so):
 
@@ -546,7 +559,8 @@ What each command builds and verifies (each ends with a line saying so):
 | `bin/logic check` (convention) | every model's library | Spec/Proof proofs, schema and generated code against the committed copies (to scratch) | machines |
 | `bin/logic check` (older layout) | the whole Lean project | specs in `Specs/` and `proposals/` proved, and any machines in those named modules | machines in other modules, generated code freshness |
 | `bin/logic gen` | every model's library | proofs (as `models check`), then writes code and `schema.json` | committed-vs-generated freshness (just written), machines |
-| `bin/logic gen-dev` | the rules (`<Model>.Api`) only | nothing beyond translation to the target language | proofs, specs, schemas, machines — do not commit its output as final |
+| `bin/logic machines` (convention) | the discovered machine modules | as `leanto machines check` | specs/proofs, schemas, generated code |
+| `bin/logic gen-dev` | every model's rules (`<Model>.Api`) only | nothing beyond translation to the target language | proofs, specs, schemas, machines — do not commit its output as final |
 | `leanto check <Module>...` | (already built) | specs/proofs of the named modules, and the machines in them | machines elsewhere, generated code |
 | `leanto models check` | every model's library | as `bin/logic check` (convention) | machines |
 | `leanto machines check` | the discovered machine modules | the machines (routine tier by default; `--tier extended` adds extended) | specs/proofs, schemas, generated code |
@@ -590,6 +604,19 @@ generated code does what the Lean does (always, or nothing is written), and
 that the Lean meets your specs (only what you specified). A function with no
 spec says `specs: none`.
 
+What counts as a function's spec is one that says something of its result:
+
+- A spec that has the function only in a hypothesis assumes it, and doesn't count: `∀ s e s', step s e = .ok s' → Valid s'` says
+  nothing of a `step` that always fails. Say what each result means instead, which does count:
+
+  ```lean
+  def stepValid : Prop := ∀ s e, match step s e with | .ok s' => Valid s' | .error _ => True
+  ```
+
+- A spec counts for the functions that it names, itself or by way of a definition in a module of specs (`Spec.lean`). Definitions
+  elsewhere aren't looked into. So for a `Leanto.Workflow`, put `def workflow : Workflow … := { start, resume }` in `Spec.lean`, not
+  in `Api.lean`: a spec of `workflow.requests` is then one of `start` and of `resume`.
+
 Review specs before proofs: a spec can be proved and still say too little
 (always returning zero satisfies "a discount never raises the price").
 
@@ -600,6 +627,7 @@ Expected values in tests come from Lean, never from a person:
 ```sh
 bin/logic eval 'subtotal #[⟨"a", 250, 2⟩]'   # "500" (npm: npm run -s logic:eval -- '...')
 bin/logic eval renew account.json now.json   # arguments decoded from JSON
+LEANTO_MODEL=Rates bin/logic eval 'doubled 21'   # of another model than the first
 ```
 
 The host command opens the model's namespace and builds it first. Directly
@@ -644,7 +672,8 @@ sets the worker count; `LEANTO_THREADS=1` is the sequential path, with the
 same output). Tagging a machine requires `BEq`/`Hashable`/`EncodeJson` on
 its state type (and `EncodeJson` on its inputs) and a `LawfulBEq` instance
 on both — `deriving DecidableEq` gives one; without it the tag is refused
-by name. Every machine result is about the **bounded model**: only
+by name. (With a `Leanto.Map` in the state, too: derive `DecidableEq` and not `BEq`, whose `==` of two maps
+compares their entries, where `=` compares the trees that they are.) Every machine result is about the **bounded model**: only
 inputs from the machine's own list, never inputs outside it. A machine's
 `atBound` marks states that exist only because of a bound (e.g. a clamped counter's self-loop): a liveness lasso wholly there prints `INCONCLUSIVE (bound)` and `leanto check` exits 3.
 

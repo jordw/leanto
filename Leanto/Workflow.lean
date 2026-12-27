@@ -13,6 +13,7 @@ with the response.
 @[leanto] def start (input : RefundRequest) : Step State Request Outcome := ...
 @[leanto] def resume (s : State) (r : Response) : Step State Request Outcome := ...
 
+-- in Spec.lean: a spec of `workflow` counts as one of `start` and `resume` only if this is in a module of specs
 def workflow : Workflow RefundRequest State Request Response Outcome := { start, resume }
 ```
 
