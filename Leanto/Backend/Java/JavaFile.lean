@@ -1,7 +1,7 @@
 import Leanto.Backend.Java.JavaReal
 import Leanto.Backend.Java.JavaPrint
 import Leanto.Backend.Java.JavaRead
-import Leanto.Backend.Text
+import Leanto.Backend.Dyn.Text
 /-!
 # What a generated Java file means
 
@@ -332,10 +332,7 @@ partial def stmts (E : Env) (r : T) : List S → Ex (List S)
 /-! ## A file -/
 
 /-- What a file is: its functions and classes, and what isn't as gen writes it. -/
-structure FileOf where
-  fns : List Fun := []
-  classes : List Cls := []
-  not : List String := []
+abbrev FileOf := Dyn.Text.Part
 /-- What Java does with a parameter that is declared a number. -/
 def given (x : X) (t : T) : List S := match t with | .prim p => [.run (.call (.id p) [x])] | _ => []
 def envOf (f : At) (others : List At) : Env := { f, others, known := knownOf f others }

@@ -57,6 +57,18 @@ partial def Dep.units (P : Prog) (lean : List (Name × String)) (own : String �
     let theirs := subs.flatMap fun us => (us.head?.map (·.2.fns.list)).getD []
     (path, { own := places at_ have_, fns := .of (mine ++ theirs.filter fun (f, _) => (mine.lookup f).isNone), used }) :: subs.flatten
 
+/-- The names of the program's functions in a file, and the units: the file, and those that it imports. `fns`: the names in it, by the
+printer; `mine`: the functions that it has; `theirs`: those of a file that it imports, by its path; `name`: as in `Dep.units`; `used`: the names
+that no variable in it was given. -/
+def unitsOf (P : Prog) (st : St) (deps : List Dep) (fns : List (String × String)) (mine : List String) (theirs : List (String × List String)) (name : String → String → String)
+    (used : List String) : List (String × String) × List Unit' :=
+  let at_ := whereIs (mine ++ theirs.flatMap (·.2))
+  let units := deps.flatMap (·.units P st.plain.toList (fun p => (theirs.lookup p).getD []) at_ name)
+  let direct := deps.flatMap fun d => ((units.lookup d.path).map (·.fns.list)).getD []
+  let here := fns.filter fun (_, n) => mine.contains n
+  let fns := here ++ direct.filter fun (f, _) => (here.lookup f).isNone
+  (fns, { own := places at_ mine, fns := .of fns, used } :: (units.foldl (fun us u => if us.any (·.1 == u.1) then us else us ++ [u]) []).map (·.2))
+
 /-! A file calls another file's function `f` as `alias.f`: that is one word here, the file's path, `.` and `f`. -/
 
 open Check.Read (X S Tok Word)

@@ -1,7 +1,7 @@
 import Leanto.Backend.Ruby.RbReal
 import Leanto.Backend.Ruby.RbPrint
 import Leanto.Backend.Ruby.RbRead
-import Leanto.Backend.Text
+import Leanto.Backend.Dyn.Text
 /-!
 # Reading a generated Ruby file
 
@@ -185,10 +185,7 @@ def expr (f : At) (others : List At) (of : Option String) : X → X :=
   | .call (.id x) es => .call (.id (if x.startsWith "Rt." || x == ".tap" || (x.splitOn "::").length > 1 || f.has.fns.any (pathed f.as ·.name == x) then x else "? " ++ x)) es
   | e => e
 /-- What a file is: its functions and classes, and what isn't as gen writes it. -/
-structure FileOf where
-  fns : List Fun := []
-  classes : List Cls := []
-  not : List String := []
+abbrev FileOf := Dyn.Text.Part
 /-- `runtime`: how it names rt.rb; `files`: the others, as it names them. -/
 def read (f : At) (runtime : String) (files : List (String × At)) : FileOf :=
   let others := f.has.requires.filterMap (files.lookup ·)

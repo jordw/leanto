@@ -1,6 +1,6 @@
 import Leanto.Backend.Python.PyReal
 import Leanto.Backend.Python.PyPrint
-import Leanto.Backend.Text
+import Leanto.Backend.Dyn.Text
 /-!
 # The theorem of each exported function, from Lean to the Python file
 
@@ -13,9 +13,8 @@ open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verificati
 open Leanto.Backend.Go (Data freeName)
 open Leanto.Backend.Tree Leanto.Backend.Text
 open Leanto.Backend.Dyn (Cls)
+open Leanto.Backend.Dyn.Text (Found)
 open Check.Read (X S Fun Tok Word)
-
-deriving instance ToExpr for Cls
 
 /-! ## What the text of a file is made of -/
 
@@ -89,11 +88,8 @@ def keptChar (c : Char) : Bool :=
     (0x400 ≤ n && n ≤ 0x481) || (0x4e00 ≤ n && n ≤ 0x9fa5)
 /-- What a file is, whose path is `path` (none: the file that is proved): its functions and classes, the names that it declares, and
 what isn't as gen writes it. `runtime`: how it names the package that has rt.py; `files`: the paths of the others, as it names them. -/
-structure FileOf where
-  fns : List Fun
-  classes : List Cls
+structure FileOf extends Dyn.Text.Part where
   names : List String
-  not : List String
 def readFile (path runtime : String) (files : List (String × String)) (text : String) : FileOf :=
   let ps := parts text
   let imports := ps.filterMap fun | .import_ a p => some (a, p) | _ => none
@@ -124,22 +120,6 @@ def readFile (path runtime : String) (files : List (String × String)) (text : S
 
 /-! ## The program that it is compared with -/
 
-/-- What a file was found to be, against the program that it is the code of. -/
-structure Found where
-  own : List Fun
-  classes : List Cls
-  /-- what the names in the file are, those of what it imports by their paths -/
-  world : Check.World
-  /-- the file, and those that it imports -/
-  units : List Unit'
-  spelling : Spelling
-  /-- the functions that the host calls and that only call another: that one, and the types of the arguments -/
-  calls : List (String × String × List Ty)
-  /-- what isn't written as the proofs say -/
-  not : List String
-
-/-- The names that no variable of a file has. -/
-def usedIn (w : Check.World) (pub : List (String × String)) : List String := reserved ++ w.fns.map (·.2) ++ pub.map (·.2)
 /-- A file that it imports: how a file with this path names it, and how it names rt.py's package. `at_`: the path of the file that is
 proved; a path is a module's names with points between them. -/
 def relative (from_ to : String) : String :=
@@ -148,51 +128,37 @@ def relative (from_ to : String) : String :=
   "".pushn '.' (a.length - common) ++ ".".intercalate (b.drop common)
 def runtimeOf (path : String) : String := "".pushn '.' (path.splitOn ".").length
 
+/-- The names that no variable of a file has. -/
+def usedIn (w : Check.World) (pub : List (String × String)) : List String := reserved ++ w.fns.map (·.2) ++ pub.map (·.2)
+/-- What the shared part of the proof (Dyn/Text.lean) is given. -/
+def ofText : Dyn.Text.Language where
+  code := `python
+  lang := ``pyLang
+  hold := ``Model.pyHold
+  wr := (Tree.wr, ``Tree.wr)
+  how := (Tree.how, ``Tree.how)
+  name := wanted
+  badArg := (Tree.badArg, mkApp (mkConst ``Tree.badArg))
+  taken := (Tree.taken, ``Tree.taken)
+  rtClasses := Tree.rtClasses
+  classOk := fun W cs _ f fs => Tree.classOk W cs f fs
+  word := id
+  usedIn
+  holds := ``Tree.holds
+  textOk := ``Tree.text_ok
+  wrappedOk := ``Tree.wrapped_ok
+  realOk := ``Real.real_ok
 /-- `pub`: the names under which the exported functions are called. -/
 def lookAt (at_ text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : JProg) (pub : List (String × String)) (deps : List Dep := []) : Found :=
-  let P : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
-  let deps' := allOf deps
-  let files (p : String) := deps'.map fun d => (relative p d.path, d.path)
+  let theirs := allOf deps
+  let files (p : String) := theirs.map fun d => (relative p d.path, d.path)
   let main := readFile "" (runtimeOf at_) (files at_) text
-  let theirs := deps'.map fun d => (d.path, readFile d.path (runtimeOf d.path) (files d.path) d.text)
-  let mine := main.fns.map (·.name)
-  let all := main.fns ++ theirs.flatMap (·.2.fns)
-  let classes := Tree.rtClasses ++ main.classes ++ theirs.flatMap (·.2.classes)
-  let where_ := whereIs (all.map (·.name))
-  let units := deps.flatMap (·.units P st.plain.toList (fun p => ((theirs.lookup p).map (·.fns.map (·.name))).getD []) where_ pathed)
-  let direct := deps.flatMap fun d => ((units.lookup d.path).map (·.fns.list)).getD []
-  let here := w.fns.filter fun (_, n) => mine.contains n
-  let fns := here ++ direct.filter fun (f, _) => (here.lookup f).isNone
-  let units := { own := places where_ mine, fns := .of fns, used := usedIn w pub } :: (units.foldl (fun us u => if us.any (·.1 == u.1) then us else us ++ [u]) []).map (·.2)
-  -- a type that another file has goes by its path
-  let types := (Dyn.Tree.optional w.types).map fun (l, d) =>
+  let theirs := theirs.map fun d => (d.path, readFile d.path (runtimeOf d.path) (files d.path) d.text)
+  let type (d : Data) :=
     let has (ns : List String) (n : String) := ns.contains n || d.ctors.any fun (k, _) => ns.contains (n ++ Ruby.constant k)
-    if d.base.startsWith "rt." || has main.names d.base then (l, d) else
-    match theirs.find? fun (p, f) => has f.names (pathed p d.base) with
-    | some (p, _) => (l, { d with base := pathed p d.base }) | none => (l, d)
-  let w := { w with types, fns, variant := Ruby.constant }
-  let sp := { spelling w js id with vars := [] }
-  let types := Table.of w.types; let sigs := Table.of w.sigs
-  let W := Dyn.Tree.world sp (.of []) types (.of w.fns) sigs
-  let taken := (Tree.taken all classes).eraseDups
-  let no : Table Unit := .of (taken.map (·, ()))
-  let units := units.map fun u => { u with no, vars := .of ((u.fns.list.filter (u.own.has ·.2)).filterMap fun (f, _) => do
-    return (f, localsOf w.types (Dyn.Tree.unit sp (.of []) types sigs u f) u.used (← js.lookup f) (← w.sigs.lookup f).1)) }
-  let bad := Tree.badArg W
-  let calls := pub.filterMap fun (f, p) => do
-    let t := (st.twins.lookup f).getD f
-    let n ← w.fns.lookup t; let (ts, _) ← w.sigs.lookup t
-    if n != p && Dyn.Tree.isWrapper bad taken all p n ts then some (p, n, ts) else none
-  let known := w.fns.map (·.2) ++ calls.map (·.1)
-  { own := all, classes, world := w, units, spelling := sp, calls
-    not := main.not ++ theirs.flatMap (·.2.not) ++ ((P.filter fun p => !fnWritten cfg (Dyn.Tree.fnAgrees Tree.wr Tree.how bad (Dyn.Tree.unit sp (.of []) types sigs) all) units p).map (·.1)) ++
-      -- a function that the file has no name for, though one of it calls it: of an exported one alone it is asked here
-      ((pub.filter fun (f, _) => (w.fns.lookup f).isNone).map (·.1)) ++
-      ((pub.filter fun (f, p) => w.fns.lookup f != some p && !calls.any (·.1 == p)).map fun (_, p) => s!"{p}, as the host calls it") ++
-      -- a function that is none of the program's
-      mine.filter (!known.contains ·) ++ twice (Tree.taken all classes) ++
-      ((w.types.filter fun (l, d) => !W.okData l d).map fun (l, _) => s!"the type {l}") ++
-      (w.types.flatMap fun (_, d) => (Dyn.Tree.classesOf W d).filterMap fun (f, fs) => if Tree.classOk W classes f fs then none else some s!"the class {f}") }
+    if d.base.startsWith "rt." || has main.names d.base then d else
+    match theirs.find? fun (p, f) => has f.names (pathed p d.base) with | some (p, _) => { d with base := pathed p d.base } | none => d
+  Dyn.Text.lookAt ofText { main := main.toPart, theirs := theirs.map fun (p, f) => (p, f.toPart), called := pathed, type } cfg st { w with variant := Ruby.constant } js pub deps
 
 /-- What the printer was given. -/
 def worldOf (st : St) (roots : List Name) : MetaM (Option Check.World) := do
@@ -201,31 +167,7 @@ def worldOf (st : St) (roots : List Name) : MetaM (Option Check.World) := do
   seen.get
 /-- Proves the theorems of the roots, about the file's functions: their names, and what of the file is not as the proofs say. `at_`: the
 file's path, with points. -/
-def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (at_ : String := "p") : MetaM (List Name × List String) := do
-  let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Python"
-  let some w ← worldOf st pubRoots | return ([], ["no functions"])
-  let found := lookAt at_ text cfg st w js pub deps
-  unless found.not.isEmpty do return ([], found.not)
-  let w := found.world
-  let sp := toExpr found.spelling; let types := toExpr (Table.of w.types); let sigs := toExpr (Table.of w.sigs); let fns := toExpr (Table.of w.fns)
-  let words := toExpr (Table.of ([] : List (String × String))); let str := mkConst ``String; let yes := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true)
-  let hold := mkConst ``Model.pyHold
-  let F := mkConst (base ++ key ++ `python ++ `functions); let W := mkConst (base ++ key ++ `python ++ `world)
-  let bad := mkApp (mkConst ``Tree.badArg) W
-  let taken (known : Array Expr) := mkApp2 (mkConst ``Tree.taken) F known[1]!
-  let thms ← Text.prove
-    { code := `python, lang := ``pyLang, val := ``Dyn.Val, holds := ``Tree.holds, world := ``Dyn.W, worldOk := ``Dyn.W.okTypes, fn := mkConst ``Fun
-      textOk := ``Tree.text_ok, wrapped := (``Dyn.Tree.areWrappers, ``Dyn.Tree.areWrappers.head, ``Dyn.Tree.areWrappers.tail, ``Tree.wrapped_ok), real := some ``Real.real_ok }
-    { fns := .of w.fns, world := mkAppN (mkConst ``Dyn.Tree.world) #[sp, words, types, fns, sigs], sigs := .of w.sigs
-      known := [(`cx, mkForall `u .default (mkConst ``Unit') (mkForall `f .default str (mkConst ``Dyn.Tree.Cx)), mkAppN (mkConst ``Dyn.Tree.unit) #[sp, words, types, sigs]),
-        (`cs, toTypeExpr (List Cls), toExpr found.classes)]
-      agrees := fun known F => mkAppN (mkConst ``Dyn.Tree.fnAgrees) #[mkConst ``Tree.wr, mkConst ``Tree.how, bad, known[0]!, F]
-      files := found.units, functions := toExpr found.own
-      calls := found.calls.map fun (p, n, ts) => (n, p, toExpr (p, n, ts), #[mkStrLit p, mkStrLit n, toExpr ts]), callsT := toTypeExpr (String × String × List Ty)
-      callsWith := fun known _ => #[bad, taken known], callsAsk := [`hW, `hN, `hD, `cs]
-      facts := fun known hW => [(`hB, mkAppN (mkConst ``Dyn.Tree.unit_bases) #[hold, sp, words, types, fns, sigs, taken known, hW, toExpr found.units, yes]), (`hC, mkAppN (mkConst ``Dyn.Tree.unit_sigs) #[sp, words, types, fns, sigs]),
-        (`hD, yes), (`hN, mkApp4 (mkConst ``Names.nodup_of) (taken known) (toExpr ((Tree.taken found.own found.classes).map (·.toList))) (rflOf (toTypeExpr (List String)) (taken known)) (rflOf (mkConst ``Bool) (mkConst ``Bool.true)))] }
-    cfg base (base ++ key) st roots
-  return (thms, Text.missing `python w.fns st pub thms (found.calls.map fun (p, n, _) => (p, n)))
+def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (at_ : String := "p") : MetaM (List Name × List String) :=
+  Dyn.Text.prove ofText cfg base key st roots pub (worldOf st pubRoots) fun w js => lookAt at_ text cfg st w js pub deps
 
 end Leanto.Backend.Python

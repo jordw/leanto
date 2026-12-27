@@ -124,12 +124,7 @@ def lookAt (runtime text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) 
   let theirs := deps'.map fun d => (d.path, readFile runtime d.path packages d.text)
   let mine := main.fns.map (·.name)
   let all := main.fns ++ theirs.flatMap (·.2.fns)
-  let at_ := whereIs (all.map (·.name))
-  let units := deps.flatMap (·.units P st.plain.toList (fun p => ((theirs.lookup p).map (·.fns.map (·.name))).getD []) at_ pathed)
-  let direct := deps.flatMap fun d => ((units.lookup d.path).map (·.fns.list)).getD []
-  let here := w.fns.filter fun (_, n) => mine.contains n
-  let fns := here ++ direct.filter fun (f, _) => (here.lookup f).isNone
-  let units := { own := places at_ mine, fns := .of fns, used := w.used } :: (units.foldl (fun us u => if us.any (·.1 == u.1) then us else us ++ [u]) []).map (·.2)
+  let (fns, units) := unitsOf P st deps w.fns mine (theirs.map fun (p, f) => (p, f.fns.map (·.name))) pathed w.used
   let units := units.map fun u => { u with vars := .of ((u.fns.list.filter (u.own.has ·.2)).filterMap fun (f, _) => return (f, localsOf u.used (← js.lookup f) (← w.sigs.lookup f).1)) }
   -- a type that another file has goes by its path
   let types := w.types.map fun (l, d) => if d.base.startsWith "rt." || main.names.contains d.base then (l, d) else
@@ -150,7 +145,7 @@ def lookAt (runtime text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) 
       -- a function that is none of the program's
       mine.filter (!known.contains ·) ++
       (if W.field "head" == "Head" && W.field "tail" == "Tail" then [] else ["the names of a list's fields"]) ++
-      ((w.types.filter fun (l, d) => !W.okData l d).map fun (l, _) => s!"the type {l}") ++ (Tree.builtins.filter fun b => at_.has b) }
+      ((w.types.filter fun (l, d) => !W.okData l d).map fun (l, _) => s!"the type {l}") ++ (Tree.builtins.filter (all.map (·.name)).contains) }
 
 /-- What the printer was given. -/
 def worldOf (st : St) (roots : List Name) : MetaM (Option Check.World) := do
