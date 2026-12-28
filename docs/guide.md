@@ -482,7 +482,8 @@ the uses that B's file can't serve, and says what to do:
 
 - a type made of itself, such as `Leanto.Map`, whose Python, Ruby or Java classes check the types that B uses it with: have a
   function of B mention the one that A needs;
-- `Except`, or another type of no model, that two of the models A uses each have in their files: those are two types;
+- types of two models that each have an `Except` in a field: no model has `Except`, so each one's file declares its own, and those are
+  two types (in TypeScript they are one);
 - a type with a `Leanto.Map String α` in it, used at a type that holds a list.
 
 In Python, pyright (not mypy, and not Python) takes some values of an enumeration that are inside of a class and a sum, such

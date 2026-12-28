@@ -80,6 +80,54 @@ def checkConverted (x : Exports) (st : St) : MetaM Unit := do
     throwError "{f}: its lists can't be converted for the host with a proof: {why}"
   throwError "{f}: its lists can't be converted for the host with a proof. A type that it takes or returns has an index, or a value as a parameter, beside a list: write the type out for the one that you use, or keep the list outside of it"
 
+/-- The types in `types` that are no model's, and that the file of a model with the types `theirs` declares: a sum of Lean's own (`Except`), or a
+twin of leanto's (a map whose values hold lists). -/
+def sharedTypes (x : Exports) (st : St) (theirs : List Name) : MetaM (List Name) := do
+  let env ← getEnv
+  let mut seen := theirs ++ x.twinTypes.filterMap fun (c, tw) => if theirs.contains c then some tw else none
+  let mut todo := seen
+  while !todo.isEmpty do
+    let mut next : List Name := []
+    for c in todo do
+      let some (.inductInfo iv) := env.find? c | continue
+      for cn in iv.ctors do
+        for d in (← getConstInfo cn).type.getUsedConstants do
+          if !(seen ++ next).contains d && (env.find? d matches some (.inductInfo _)) then next := next ++ [d]
+    seen := seen ++ next; todo := next
+  let here := (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups
+  return here.filter fun c => seen.contains c && !theirs.contains c && (Leanto.declModel env c).isNone && (c == ``Except || !Leanto.Schema.builtin c) &&
+    !(x.twinTypes.any fun (o, tw) => tw == c && (Leanto.declModel env o).isSome)
+
+/-- `sharedTypes`, by the file that has each: one that a model takes from another file (`FileNames.takes`) is that one's. -/
+def claims (t : Target) (o : Opts) (x : Exports) (core : Core) (deps : List DepInfo) : MetaM (List (DepInfo × List Name)) := do
+  let env ← getEnv
+  let mut out : List (DepInfo × List Name) := deps.map (·, [])
+  -- (a model whose types come by way of another's functions alone is none of `deps`)
+  let further := (below { o with deps }).filterMap fun b =>
+    let ts := typesOf env core.st b.model
+    if ts.isEmpty then none else some (⟨b.model, b.module, [], ts⟩ : DepInfo)
+  for d in deps ++ further do
+    let takes := ((o.cross.find? (·.module == d.module)).map fun b => (b.namesIn t.code).takes).getD []
+    for c in ← sharedTypes x core.st (typesOf env core.st d.model) do
+      let at_ : DepInfo := match takes.lookup c with | some (model, module) => ⟨model, module, [], typesOf env core.st model⟩ | none => d
+      out := if out.any (·.1.module == at_.module) then out.map fun (e, cs) => (e, if e.module == at_.module && !cs.contains c then cs ++ [c] else cs)
+        else out ++ [(at_, [c])]
+  return out
+
+/-- Refuses a program with a type that no model has (`Except`) of its own, or of one model's file, in the fields of another model's types, whose
+file declares it too: a language has them as two types, and a compiler refuses what goes from the one to the other. The proofs are about values, which are
+the same. -/
+def checkSums (t : Target) (o : Opts) (x : Exports) (core : Core) : MetaM Unit := do
+  -- (TypeScript's types are the same where what they hold is)
+  if t.code == "ts" then return
+  let each ← claims t o x core o.deps
+  for (d, cs) in each do
+    for c in cs do
+      -- (a map that the host has in another form is `twice`'s to refuse)
+      if x.twinTypes.any (·.2 == c) then continue
+      if let some (e, _) := each.find? fun (e, cs) => e.module != d.module && cs.contains c then
+        throwError "`{c}` is a type that no model of yours has, so each model's generated file declares its own, which are two types in {t.name}. The types of {d.model} and of {e.model} that this model uses each have one in a field. Use the types of one of the two here, or give one of them a sum of its own in the place of `{c}`"
+
 /-- Prints the module's files for the target `t`, the `i`th. `contract`: what the functions' comments say of their specs. `copies`: they are
 of a program that calls no other model's functions (`onItsOwn`). `twice`: types that this file takes from one of the models, and that
 another of them declares too. -/
@@ -169,40 +217,6 @@ def Page.differs (p : Page) : MetaM (List String) := do
   let some (_, text) := p.files.head? | return []
   return (← p.target.prove { p.printed (← getEnv) text with look := true }).2
 
-/-- The types in `types` that are no model's, and that the file of a model with the types `theirs` declares: a sum of Lean's own (`Except`), or a
-twin of leanto's (a map whose values hold lists). -/
-def sharedTypes (x : Exports) (st : St) (theirs : List Name) : MetaM (List Name) := do
-  let env ← getEnv
-  let mut seen := theirs ++ x.twinTypes.filterMap fun (c, tw) => if theirs.contains c then some tw else none
-  let mut todo := seen
-  while !todo.isEmpty do
-    let mut next : List Name := []
-    for c in todo do
-      let some (.inductInfo iv) := env.find? c | continue
-      for cn in iv.ctors do
-        for d in (← getConstInfo cn).type.getUsedConstants do
-          if !(seen ++ next).contains d && (env.find? d matches some (.inductInfo _)) then next := next ++ [d]
-    seen := seen ++ next; todo := next
-  let here := (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups
-  return here.filter fun c => seen.contains c && !theirs.contains c && (Leanto.declModel env c).isNone && (c == ``Except || !Leanto.Schema.builtin c) &&
-    !(x.twinTypes.any fun (o, tw) => tw == c && (Leanto.declModel env o).isSome)
-
-/-- `sharedTypes`, by the file that has each: one that a model takes from another file (`FileNames.takes`) is that one's. -/
-def claims (t : Target) (o : Opts) (x : Exports) (core : Core) (deps : List DepInfo) : MetaM (List (DepInfo × List Name)) := do
-  let env ← getEnv
-  let mut out : List (DepInfo × List Name) := deps.map (·, [])
-  -- (a model whose types come by way of another's functions alone is none of `deps`)
-  let further := (below { o with deps }).filterMap fun b =>
-    let ts := typesOf env core.st b.model
-    if ts.isEmpty then none else some (⟨b.model, b.module, [], ts⟩ : DepInfo)
-  for d in deps ++ further do
-    let takes := ((o.cross.find? (·.module == d.module)).map fun b => (b.namesIn t.code).takes).getD []
-    for c in ← sharedTypes x core.st (typesOf env core.st d.model) do
-      let at_ : DepInfo := match takes.lookup c with | some (model, module) => ⟨model, module, [], typesOf env core.st model⟩ | none => d
-      out := if out.any (·.1.module == at_.module) then out.map fun (e, cs) => (e, if e.module == at_.module && !cs.contains c then cs ++ [c] else cs)
-        else out ++ [(at_, [c])]
-  return out
-
 /-- The program with the types that those of the models it calls are made of (`sharedTypes`) taken from those models' files: one that this file
 declared would be another type than the one in their fields. -/
 def sharing (t : Target) (o : Opts) (x : Exports) (core : Core) : MetaM (Opts × Core × List (DepInfo × Name)) := do
@@ -241,6 +255,7 @@ def onItsOwn (t : Target) (o : Opts) (x : Exports) (core : Core) : MetaM (Opts �
 program (a type of Lean's own, that each file declares, comes back from the call; or a name there is another thing's here), it has
 functions of its own in their place, of the same Lean. `calls`: it calls them, or is refused. -/
 def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contract : List (Name × List String)) (calls := false) : MetaM Page := do
+  checkSums t o x core
   let (o', core', twice) ← sharing t o x core
   let page ← printed t i o' x core' contract (twice := twice)
   if calls || o.deps.isEmpty || (← page.differs).isEmpty then return page
@@ -266,14 +281,6 @@ def Page.closed (p : Page) (not : List String) : MetaM (Option String) := do
         not.any fun n => qs.any fun q => n.startsWith s!"the class {q}{p.target.typeName c}"
     some s!"{d.module}'s file has {c} for the types that {d.module} uses it with, which it checks, and this model uses it with others: have a function of {d.module} mention it with those too"
 
-/-- A type of Lean's own that the files of two of the models used here each declare: a language has them as two types, and a value of the one
-isn't one of the other. -/
-def Page.both (p : Page) : MetaM (Option String) := do
-  let each ← claims p.target p.o p.x p.core p.o.deps
-  return each.findSome? fun (d, cs) => cs.findSome? fun c => do
-    let (e, _) ← each.find? fun (e, cs) => e.module != d.module && cs.contains c
-    some s!"{d.module} and {e.module} each have {c} in their files, which are two types in {p.target.name}, and this model uses both of those models: declare a sum of your own for the one that they share, or that goes from one to the other"
-
 /-- Proves that the file's text is the program, and that the program in this language means what the core does. The theorems of the first
 kind. -/
 def Page.prove (p : Page) : MetaM (List Name) := do
@@ -288,7 +295,7 @@ def Page.prove (p : Page) : MetaM (List Name) := do
   let not := not ++ (p.x.roots.filter fun r => !(p.pub.any (·.fn == r.toString))).map (s!"{·}, which isn't exported")
   -- a function that isn't as the proofs say is no code to hand out
   unless not.isEmpty && (t.leavesOutTwins || thms.length == all) do
-    let (env, closed) := (← getEnv, (← p.closed not).or (← p.both))
+    let (env, closed) := (← getEnv, ← p.closed not)
     let why := (closed.orElse fun _ => oddNames env p.st).getD "This is a limit or a bug of leanto's, not a mistake in your Lean: a smaller function, or another name for one that is also a variable's or a field's, can get past it. Please report it, with the function"
     throwError "the file isn't what was proved: {", ".intercalate not}. Nothing was written. {why}"
   let trees ← proveLang t.lang t.ok t.suffix (t.cfg p.st) p.core.base p.st p.x.all (key := t.cfgKey)

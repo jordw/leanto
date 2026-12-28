@@ -47,7 +47,9 @@ In a project of several models:
 
 - Two models with a type of the same name, and a third that uses both.
 - A generic type of one model, used by another with types of its own.
-- `Except` in the public functions of several models.
+- `Except` in the public functions of several models. Where the types of two models each have one in a field, gen refuses a third model that
+  uses both: Go, Java and Rust didn't compile. In Go and Rust the same happened with a type that comes by way of another model alone.
+- Ruby's `.rbs` named an enumeration by a function of that name (`Page` and `page`).
 - A type of one model with the name of a function of another (Go), a function called `number`, `size` or `char`, and a constructor's
   parameter called as a method (Ruby).
 - Imports that nothing used, which Go and strict TypeScript and Python refuse, and enumerations of another model in Ruby's `.rbs`.
@@ -57,6 +59,7 @@ In any:
 - Go: two parts of an expression that are the same, and that Go needs statements for, were refused (`no rule for …`).
 - Go: a generic type with a `List α` in it, used with `Char`, gave code that didn't compile. It is refused, with what to write.
 - Python: values of an enumeration in an `Array`, or in a type with a parameter, which pyright took for any `str`.
+- Java: a map whose values are an `Except` with a list in it was refused.
 - Rust: a warning for the name of an enum that gen makes for a value's parts.
 
 ### Known limits
