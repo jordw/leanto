@@ -39,6 +39,9 @@ def go : Target where
   publicName := Go.exported
   typeName c := Go.exported c.getString!
   usage := "[--module <path>] [--no-go-mod]"
+  compile :=
+    { run := fun _ => [{ cmds := [("go", ["vet", "./..."])] }]
+      beside := fun o => if o.noGoMod then [("go.mod", s!"module {o.goModule}\n\ngo 1.24\n")] else [] }
   option
     | "--module" :: m :: r, o => some ({ o with goModule := m }, r)
     | "--no-go-mod" :: r, o => some ({ o with noGoMod := true }, r)

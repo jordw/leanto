@@ -34,6 +34,12 @@ def ts : Target where
   publicName := id
   stack := { checks := (·.anyM Deep.inOthers) }
   typeName := TypeScript.dataTypeName
+  compile :=
+    { run := fun _ => [{ cmds := [("tsc", ["-p", "."])] }]
+      beside := fun o =>
+        let how := if o.tsImports == "bare" then ("esnext", "bundler") else ("nodenext", "nodenext")
+        [("package.json", "{\"type\": \"module\"}\n"), ("tsconfig.json", "{\"compilerOptions\": {\"target\": \"es2022\", " ++
+          s!"\"module\": \"{how.1}\", \"moduleResolution\": \"{how.2}\", \"strict\": true, \"noEmit\": true, \"allowImportingTsExtensions\": true, \"types\": []" ++ "}, \"include\": [\"**/*.ts\"]}\n")] }
   usage := "[--ts-imports ts|js|bare]"
   option
     | "--ts-imports" :: v :: r, o => if ["ts", "js", "bare"].contains v then some ({ o with tsImports := v }, r) else none

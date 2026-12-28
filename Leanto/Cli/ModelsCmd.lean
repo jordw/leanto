@@ -28,6 +28,7 @@ def usage : String :=
   "       leanto models update [Model...]     the same, writing code to [out] and schema.json per model\n" ++
   "       leanto models update --without-proofs [Model...]\n" ++
   "                                           write the code from the rules alone, while a proof is broken: don't commit it\n" ++
+  "                                           --compile, of either: the languages' own compilers read the code before it is written\n" ++
   "       leanto model new <Name>             write <Name>/{Api,Spec,Proof,Machine}.lean and its lakefile entry, then update it"
 
 def langCodes : List String := ["ts", "rb", "py", "go", "rs", "java"]
@@ -601,7 +602,7 @@ def buildModel (root : FilePath) (libs : List LakeLib) (m : ModelInfo) (step : S
   return .error s!"model {m.name}: step {step} failed: {detail}"
 
 /-- `models check`, or `models update`: with `proofs` false, the code alone, from the rules alone. -/
-unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool := true) : IO UInt32 := do
+unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool := true) (compile := false) : IO UInt32 := do
   let root ← match ← rootAbs with
     | .error e => IO.eprintln e; return 2
     | .ok r => pure r
@@ -698,6 +699,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
       (targets.zip outs).flatMap (fun (l, o) => ["--to", l, "--out", o.toString]) ++
       (if !proofs then [] else ["--proofs", mname ++ ".Spec", mname ++ ".Proof"] ++
         (if level == "none" then [] else [s!"--require-spec={level}"]) ++ ["--emit-schema", schemaTmp.toString]) ++ genOpts cfg targets ++
+      (if compile then ["--compile"] else []) ++
       (match crate with | some n => if targets.contains "rs" then ["--crate-name", n] else [] | none => [])
     let (gc, go, ge) ← runCmd genArgs root
     if gc != 0 then
@@ -722,12 +724,13 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
     IO.println s!"leanto models update --without-proofs: wrote the code of {order.length} model(s) from the rules alone; no spec or proof was checked and no schema.json written. Don't commit it: finish with `leanto models update`"
     cleanup; return 0
   if update then
+    let unread := if compile then "" else ", and no compiler has read it: --compile has the languages' own do that"
     IO.println s!"leanto models update: {order.length} model(s) updated"
     let machines ← machineModulesOnDisk root found
     if machines.isEmpty then
-      IO.println "leanto models update: wrote the generated code and schema.json (proofs checked above; committed-vs-generated was not compared, it was just written); no machines discovered (<Model>/Machine.lean, Machines/<Name>/Machine.lean), so no machines were run"
+      IO.println s!"leanto models update: wrote the generated code and schema.json (proofs checked above; committed-vs-generated was not compared, it was just written{unread}); no machines discovered (<Model>/Machine.lean, Machines/<Name>/Machine.lean), so no machines were run"
     else
-      IO.println s!"leanto models update: wrote the generated code and schema.json (proofs checked above; committed-vs-generated was not compared, it was just written); machines present but NOT run here ({", ".intercalate machines}: `leanto machines check`)"
+      IO.println s!"leanto models update: wrote the generated code and schema.json (proofs checked above; committed-vs-generated was not compared, it was just written{unread}); machines present but NOT run here ({", ".intercalate machines}: `leanto machines check`)"
     cleanup
     return 0
   -- check: schema diff + byte equality, then generated code equality
@@ -865,10 +868,12 @@ unsafe def runNew (name : String) : IO UInt32 := do
 unsafe def main : List String → IO UInt32
   | ["models"] => runList
   | "models" :: "check" :: rest =>
-    if rest.contains "--json" then Report.asJson (runCheckUpdate false (rest.filter (· != "--json"))) do return [("models", .arr (← results.get))]
-    else runCheckUpdate false rest
+    let compile := rest.contains "--compile"
+    let rest := rest.filter (· != "--compile")
+    if rest.contains "--json" then Report.asJson (runCheckUpdate false (rest.filter (· != "--json")) (compile := compile)) do return [("models", .arr (← results.get))]
+    else runCheckUpdate false rest (compile := compile)
   | "models" :: "update" :: rest =>
-    runCheckUpdate true (rest.filter (· != "--without-proofs")) (proofs := !rest.contains "--without-proofs")
+    runCheckUpdate true (rest.filter (!["--without-proofs", "--compile"].contains ·)) (proofs := !rest.contains "--without-proofs") (compile := rest.contains "--compile")
   | "models" :: "--help" :: _ | "model" :: "--help" :: _ => do IO.println usage; return 0
   | ["model", "new", name] => runNew name
   | _ => do IO.eprintln usage; return 2

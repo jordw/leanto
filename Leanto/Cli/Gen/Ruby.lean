@@ -61,6 +61,9 @@ def rb : Target where
   publicName := Ruby.fieldName
   typeName c := Ruby.typeName c.getString!
   usage := "[--rb-namespace <A::B>]"
+  compile := { run := fun ps =>
+    [{ cmds := [("ruby", ["-w", "-e", "ARGV.each { |f| require File.expand_path(f) }"] ++ ps.filter (·.endsWith ".rb"))] },
+      { cmds := [("rbs", ["-I", "sig", "validate"])], optional := true }] }
   option
     | "--rb-namespace" :: n :: r, o => some ({ o with rbNamespace := n.splitOn "::" }, r)
     | _, _ => none

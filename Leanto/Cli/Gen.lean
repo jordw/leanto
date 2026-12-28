@@ -6,6 +6,7 @@ import Leanto.Cli.Gen.Python
 import Leanto.Cli.Gen.Java
 import Leanto.Cli.Gen.Rust
 import Leanto.Cli.Gen.Cache
+import Leanto.Cli.Gen.Compile
 import Leanto.Cli.Gen.Contracts
 import Leanto.Cli.Gen.Job
 import Leanto.Cli.Gen.Proofs
@@ -26,10 +27,11 @@ open Lean Meta Leanto.Frontend Leanto.Core Leanto.Verification Leanto.Backend
 
 def targets : List Target := [ts, go, rb, py, java, rust]
 
-/-- Only the path after `--emit-schema` is left out of the cache's key: whether there is a schema is in it, so an entry without one is
+/-- `--compile`, and the path after `--emit-schema`, are left out of the cache's key: whether there is a schema is in it, so an entry without one is
 never served to a gen that emits it, and where the schema goes is no matter to the proof. -/
 def schemaless : List String → List String
   | "--emit-schema" :: _ :: r => "--emit-schema" :: schemaless r
+  | "--compile" :: r => schemaless r
   | a :: r => a :: schemaless r
   | [] => []
 
@@ -77,12 +79,13 @@ def schemaOf (j : Job) (c : Cached) : Step (Option (String × String)) := do
 
 /-- What gen says at its end, by its options. -/
 def wrote (mod : Name) (o : Opts) : String :=
+  let uncompiled := if o.compile then "" else "no compiler has read it (--compile has the language's own do that), "
   if o.contract.checkBlocks then
     s!"leanto gen --check: compared the contract blocks of {mod} with the committed ones; nothing was written and no machines were run"
   else if o.contract.proofs.isEmpty then
-    s!"leanto gen: wrote the generated code for {mod}; no --proofs was given, so no specs/proofs were checked, no contract comments were written, and no machines were run (do not commit this output as final: finish with a proof-checked gen)"
+    s!"leanto gen: wrote the generated code for {mod}; no --proofs was given, so no specs/proofs were checked, no contract comments were written, {uncompiled}and no machines were run (do not commit this output as final: finish with a proof-checked gen)"
   else
-    s!"leanto gen: wrote the generated code for {mod} with contracts from --proofs {", ".intercalate o.contract.proofs} (those specs/proofs were checked); the committed generated code was not compared (leanto models check / gen --check do that) and no machines were run"
+    s!"leanto gen: wrote the generated code for {mod} with contracts from --proofs {", ".intercalate o.contract.proofs} (those specs/proofs were checked); the committed generated code was not compared (leanto models check / gen --check do that), {uncompiled}and no machines were run"
 
 /-- Generate `mod` for each target into its directory; what they share is done once. Nothing is written unless every target is proved. -/
 unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) (args : List String := []) : Step Unit := do
@@ -108,6 +111,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     proved := (targets.zip c.results).map fun ((t, _), r) =>
       s!"leanto: {mod}: {c.roots} of {c.roots} functions proved from Lean to {t.name} ({r.size} with what they call){kernel}"
   if let some (f, _) := schema then checkSchemaPath mod f dirs
+  if o.compile then compileFiles targets j.o mod files
   if o.verify then
     compareFiles mod dirs schema
     if o.independent then checkIndependently sysroot j built.kept
@@ -135,6 +139,7 @@ partial def opts (ts : List Target) : List String → Opts → Option Opts
   | "--require-spec=all" :: r, o => opts ts r { o with contract.requireSpec := some .all }
   | "--certificate" :: v :: r, o => if o.certificate.isNone && !o.verify && !v.startsWith "--" then opts ts r { o with certificate := some v } else none
   | "--independent" :: r, o => if o.verify then opts ts r { o with independent := true } else none
+  | "--compile" :: r, o => opts ts r { o with compile := true }
   | "--check" :: r, o => opts ts r { o with contract.checkBlocks := true }
   | args, o => (ts.findSome? (·.option args o)).bind fun (o, r) => opts ts r o
 where
@@ -143,7 +148,7 @@ where
     if ms.isEmpty then none else (set ms).bind (opts ts r)
 
 def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [--to <lang> --out <dir>]... [--emit-schema <file>] " ++
-  String.join ((targets.filter (·.usage != "")).map fun t => s!"{t.usage} ({t.name}) ") ++ "[--proofs <Modules...>] [--require-spec[=one|any|all]] [--check] [--certificate <dir>]"
+  String.join ((targets.filter (·.usage != "")).map fun t => s!"{t.usage} ({t.name}) ") ++ "[--proofs <Modules...>] [--require-spec[=one|any|all]] [--check] [--compile] [--certificate <dir>]"
 
 def verifyUsage : String := "usage: leanto verify <Module> <the options that it was generated with, but --certificate> [--independent]: proves the module again, without the cache, and compares the files in --out with what was proved; writes nothing. --independent has the proofs checked by con-ron and nanoda too, which come with Lean"
 
@@ -175,6 +180,7 @@ unsafe def main : List String → IO UInt32
     if o.certificate.isSome && (← unchecked) then
       IO.eprintln "error: --certificate is of proofs that Lean's kernel checked: unset LEANTO_KERNEL"; return 2
     if o.certificate.isSome && o.contract.checkBlocks then IO.eprintln "error: --check writes nothing: leave out --certificate"; return 2
+    if o.compile && o.contract.checkBlocks then IO.eprintln "error: --check compares comments: leave out --compile"; return 2
     if verify && o.contract.checkBlocks then IO.eprintln "error: --check is for gen: verify compares the whole files"; return 2
     let c := o.contract
     if c.proofs.isEmpty && (c.requireSpec.isSome || c.checkBlocks) then

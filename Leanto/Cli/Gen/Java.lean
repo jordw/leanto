@@ -26,6 +26,7 @@ def java : Target where
   coreName pub text := if has text s!"{pub}Unchecked(" then pub ++ "Unchecked" else pub
   publicName := Java.safe
   typeName c := Java.typeName c.getString!
+  compile := { run := fun ps => [{ cmds := [("javac", ["--release", "21", "-d", "classes"] ++ ps.filter (·.endsWith ".java"))] }] }
   usage := "[--package <a.b>]"
   option
     | "--package" :: p :: r, o => some ({ o with javaPackage := p.splitOn "." }, r)

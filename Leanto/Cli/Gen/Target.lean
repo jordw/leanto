@@ -50,6 +50,8 @@ structure FileNames where
   used : List String := []
   /-- The types that it has in two forms, for the host and for the core. -/
   twoForms : List Name := []
+  /-- The types that are no model's and that it has from another file, with that file's model and module. -/
+  takes : List (Name × Name × Name) := []
   /-- What its types' parameters stand for. -/
   ways : TypeParams.Ways := []
 
@@ -90,6 +92,8 @@ structure Opts where
   tsImports : String := "ts"
   /-- `--emit-schema <file>`: also write the public interface as JSON there. -/
   emitSchema : Option String := none
+  /-- `--compile`: the language's compiler reads the files before they are written. -/
+  compile : Bool := false
   /-- `--proofs`, `--require-spec` and `--check`. -/
   contract : Leanto.Cli.ContractOptions := {}
   /-- Cross-model generation, set by `gen` itself (not an option): the
@@ -121,6 +125,17 @@ structure Printed where
   deps : List Text.Dep
   /-- Only compares the text with the program, and proves nothing. -/
   look : Bool := false
+
+/-- A program that `--compile` runs, where the files are: the first of these that there is. -/
+structure Compiler where
+  cmds : List (String × List String)
+  /-- It is done without if it isn't there. -/
+  optional : Bool := false
+
+/-- What reads a language's files for `--compile`: given their paths, and the files that it needs beside them. -/
+structure Compile where
+  run : List String → List Compiler
+  beside : Opts → Files := fun _ => []
 
 /-- A language: all that `gen` asks of it. A question that has another answer in one language is a field here, not a comparison
 with its `code` in `gen`. -/
@@ -159,6 +174,8 @@ structure Target where
   callNames : String → List String := fun plain => [plain]
   /-- A type's variants have names of their own beside the type's. -/
   variantsNamed : Bool := false
+  /-- So have the values of an enumeration. -/
+  enumsNamed : Bool := true
   /-- Points a file beside the module's own at the dependencies' (`replacesFor`'s pairs, the file's path and its text). -/
   repoint : Opts → List String → List (String × String) → String → String → String := fun _ _ _ _ text => text
   /-- The public name that an exported function's plain name gives: the printer's own transform (what it hands `freeName`, before any
@@ -176,6 +193,8 @@ structure Target where
   /-- The language's own options: what the first argument, and those that belong to it, set, and the arguments after them. -/
   option : List String → Opts → Option (Opts × List String) := fun _ _ => none
   usage : String := ""
+  /-- What `--compile` runs. -/
+  compile : Compile
   /-- What its files do that can overflow the stack, besides the functions. -/
   stack : Leanto.Frontend.Deep.Stack := {}
 

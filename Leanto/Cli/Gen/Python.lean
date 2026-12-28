@@ -39,7 +39,9 @@ def py : Target where
     else if has text s!"def _{Ruby.snake pub}_unchecked(" then "_" ++ Ruby.snake pub ++ "_unchecked" else pub
   callNames plain := ["_" ++ Ruby.snake plain, plain]
   variantsNamed := true
+  enumsNamed := false
   publicName := Python.safe
   typeName c := Python.typeName c.getString!
+  compile := { run := fun _ => [{ cmds := [("mypy", ["--strict", "."]), ("pyright", ["."])] }] }
 
 end Leanto.Cli.Gen

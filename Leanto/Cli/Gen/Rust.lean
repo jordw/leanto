@@ -69,6 +69,7 @@ def rust : Target where
   coreType := Rust.withCore
   shared := crateFiles
   usage := "[--crate-name <name>]"
+  compile := { run := fun _ => [{ cmds := [("cargo", ["check", "--quiet"])] }] }
   stack := { frees := Rust.nests, endsProcess := true }
 
 end Leanto.Cli.Gen
