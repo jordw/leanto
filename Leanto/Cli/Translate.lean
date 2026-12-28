@@ -25,6 +25,7 @@ def apiUsage : String :=
   "  what a host calls, as the generated code declares it: the import, the types, the functions' signatures, and\n" ++
   "  the specs that schema.json has of each. From the rules as they are now: it needs no proof and no gen.\n" ++
   "  Without leanto.toml, give --out and the options as you do to gen: the import depends on them\n" ++
+  "  Of several --lang the last counts: `bin/logic api --lang py`, where the project has other languages too\n" ++
   "       leanto api <schema.json>\n" ++
   "  each operation's inputs, output, guarantees and targets, in no language's own terms"
 
@@ -214,14 +215,19 @@ def guaranteesOf (schema : Option Json) (fn : String) : List String :=
   let j := schema.getD .null
   let f := (SchemaCmd.objsOf j "functions").find? (SchemaCmd.strGet · "lean" == fn)
   (((f.map (SchemaCmd.objsOf · "guarantees")).getD []).map SchemaCmd.guarLine) ++
-    ((f.map (SchemaCmd.objsOf · "testedOnly")).getD []).map fun g => "NOT proved: " ++ SchemaCmd.guarLine g
+    (((f.map (SchemaCmd.objsOf · "testedOnly")).getD []).map fun g => "NOT proved: " ++ SchemaCmd.guarLine g) ++
+    match f.bind fun f => (f.getObjValAs? (List String) "onlyAssumedBy").toOption with
+    | some l => l.map fun s => s!"no promise about it, only a hypothesis mentions it: {s}"
+    | none => []
 
 unsafe def apiLang (args : List String) : IO UInt32 := do
   let (args, genArgs) := args.span (· != "--out")
   let (langs, names) ← match parse "--lang" args with
     | .error e => IO.eprintln s!"leanto api: {e}\n{apiUsage}"; return 2
     | .ok r => pure r
-  let [_] := langs | IO.eprintln s!"leanto api: one --lang\n{apiUsage}"; return 2
+  -- (the last: `bin/logic api` gives the project's, before what the user gives)
+  let some lang := langs.getLast? | IO.eprintln s!"leanto api: --lang <language>\n{apiUsage}"; return 2
+  let langs := [lang]
   let (root, its) ← match ← items langs names genArgs with
     | .error e => IO.eprintln s!"leanto api: {e}"; return 2
     | .ok r => pure r

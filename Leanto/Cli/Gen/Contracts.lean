@@ -53,7 +53,9 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
     for c in cs do
       for s in c.specs.filter (·.position == .result) do
         guarantees := guarantees ++ [⟨c.fn, s.name, docs.getD s.name "", s.statusText,
-          s.status == .testedOnly⟩]
+          s.status == .testedOnly, false⟩]
+      for s in c.specs.filter (·.position == .assumes) do
+        guarantees := guarantees ++ [⟨c.fn, s.name, docs.getD s.name "", s.statusText, false, true⟩]
       let c := c
       let (hyps, types) ← match ← run1 env (required c.fn.toName) with
         | .ok r => pure r

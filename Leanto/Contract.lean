@@ -41,7 +41,9 @@ A helper applied to arguments is read with its arguments in place (its body,
 beta-reduced), so a function passed to it takes the position the helper gives
 that argument: `Implies (f x = y) Q`, with `def Implies (a b : Prop) := a →
 b`, assumes `f` exactly as `f x = y → Q` does. `¬ p` is `p → False`: `p` is a
-hypothesis. (Past `inlineBudget` such expansions a helper is read once, its
+hypothesis. As a conclusion it is a result for the functions that each side of
+`p`'s `∧` mentions: `¬ (f x = y)` and `¬ (f x = y ∧ f x = z)` say what `f`
+never gives, but `¬ (f x = y ∧ ¬ Q)` is `f x = y → Q`. (Past `inlineBudget` such expansions a helper is read once, its
 arguments in the caller's position, as before: very large spec modules only.)
 -/
 
@@ -62,6 +64,19 @@ structure Mentions where
 
 /-- How many helper applications one statement's scan expands in place. -/
 def inlineBudget : Nat := 20000
+
+/-- What `e` says is so together: the sides of `∧`, under `∃` too, and of those of a helper's body. -/
+partial def parts (env : Environment) (isFn unfold : Name → Bool) (fuel : Nat) (e : Expr) : List Expr :=
+  let e := e.consumeMData.headBeta
+  if fuel == 0 then [e] else
+  match e.getAppFnArgs with
+  | (``And, #[a, b]) => parts env isFn unfold (fuel - 1) a ++ parts env isFn unfold (fuel - 1) b
+  | (``Exists, #[t, .lam _ _ b _]) =>
+    -- (`∃ h : p, q` is `p ∧ q`)
+    (if (t.find? fun x => x.isConst && (isFn x.constName! || unfold x.constName!)).isSome then [t] else []) ++ parts env isFn unfold (fuel - 1) b
+  | (c, args) => match (if e.getAppFn.isConst && !isFn c && unfold c then env.find? c else none) with
+    | some (.defnInfo d) => parts env isFn unfold (fuel - 1) (d.value.beta args)
+    | _ => [e]
 
 /-- Scan `e` (a spec's statement or a helper's body). `hyp`: it is in a
 hypothesis. `via`: the helper being unfolded. -/
@@ -89,7 +104,19 @@ partial def scan (env : Environment) (isFn unfold : Name → Bool) (e : Expr) (h
     | .lam .. => scan env isFn unfold e.headBeta hyp via
     | .const ``Not _ =>
       -- `¬ p` is `p → False`
-      for x in e.getAppArgs do scan env isFn unfold x true via
+      for x in e.getAppArgs do
+        scan env isFn unfold x true via
+        -- but it says of each function that all of `p`'s parts are about that these are never so together
+        if !hyp then
+          let mut each : List Mentions := []
+          for p in parts env isFn unfold 100 x do
+            let (_, m) := (scan env isFn unfold p false via).run { inlined := (← get).inlined }
+            modify fun s => { s with inlined := m.inlined }
+            each := m :: each
+          if let m :: more := each then
+            for (f, v) in m.result.toList do
+              if more.all (·.result.contains f) then
+                modify fun s => { s with result := if s.result.contains f then s.result else s.result.insert f v }
     | .const c _ =>
       let s ← get
       match (if isFn c || !unfold c || s.inlined ≥ inlineBudget then none else env.find? c) with

@@ -570,10 +570,11 @@ All of the keys of `[defaults]`, which are the command's options:
 | `go-module`, `no-go-mod` | `"example.com/app"`, `true` | `--module`, `--no-go-mod` |
 | `package` | `"com.example"` | Java's `--package` |
 | `rb-namespace` | `"A::B"` | `--rb-namespace` |
+| `crate-name` | `"billing-rules"` | `--crate-name` |
 | `tier`, `jobs` | `"extended"`, `4` | those of `leanto machines` |
 
-The models' Rust is one crate. It keeps the name that its `Cargo.toml` has, so name it there if `api`, which several
-models get, isn't what you want.
+The models' Rust is one crate. Without `crate-name` it keeps the name that its `Cargo.toml` has; a new crate of several
+models is called `api`.
 
 Under the convention, `require-spec` defaults to `"all"`: every exported
 function needs a proved spec (a constant export is exempt — its value is
@@ -659,8 +660,11 @@ What counts as a function's spec is one that says something of its result:
   nothing of a `step` that always fails. Say what each result means instead, which does count:
 
   ```lean
-  def stepValid : Prop := ∀ s e, match step s e with | .ok s' => Valid s' | .error _ => True
+  def stepValid : Prop := ∀ s e, match step s e with | .ok s' => Valid s' | .error _ => ¬ Allowed s e
   ```
+
+  (With `| .error _ => True` it would count too, and still promise nothing of a `step` that always fails.)
+- A spec of what never happens counts: `¬ (paid s ∧ refunded s)`, where both sides mention the function.
 
 - A spec counts for the functions that it names, itself or by way of a definition in a module of specs (`Spec.lean`). Definitions
   elsewhere aren't looked into. So for a `Leanto.Workflow`, put `def workflow : Workflow … := { start, resume }` in `Spec.lean`, not

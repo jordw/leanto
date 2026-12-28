@@ -48,7 +48,7 @@ open System Lean
 
 def usage : String :=
   "usage: leanto init [options]      set up a Lean project for leanto in a host repository
-  --lang ts|rb|py|go|rs|java   the host's language (default: detected from package.json,
+  --lang ts|rb|py|go|rs|java   the host's language, one (default: detected from package.json,
                                Gemfile, pyproject.toml, go.mod, Cargo.toml, pom.xml/build.gradle)
   --dir <dir>                  the Lean project, relative to the host (default: logic)
   --out <dir>                  where generated code goes, relative to the host (default:
@@ -1010,7 +1010,10 @@ def parse : Opts → List String → Except String Opts
   | o, "--specs" :: v :: r => parse { o with specs := some v } r
   | o, "--proofs" :: v :: r => parse { o with proofs := some v } r
   | o, "--dir" :: v :: r => parse { o with dir := some v } r
-  | o, "--lang" :: v :: r => parse { o with lang := some v } r
+  | o, "--lang" :: v :: r => match o.lang with
+    | some w => if w == v then parse o r else
+      .error s!"--lang {w} and --lang {v}: init sets a project up for one language. Give it the first, then add {v} in leanto.toml, to `targets` under [defaults] and its folder under [out] (docs/guide.md, \"The convention\")"
+    | none => parse { o with lang := some v } r
   | o, "--out" :: v :: r => parse { o with out := some v } r
   | o, "--name" :: v :: r => parse { o with name := some v } r
   | o, "--ts-imports" :: v :: r => parse { o with tsImports := some v } r

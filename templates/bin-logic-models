@@ -4,7 +4,7 @@
 #   bin/logic lint [<Model>]...
 #                     whether the rules can be translated, in seconds: no
 #                     proof is checked and nothing is written
-#   bin/logic api [<Model>]...
+#   bin/logic api [--lang <language>] [<Model>]...
 #                     what your code calls: import, types, signatures, and
 #                     the specs of each function
 #   bin/logic gen     `leanto models update`: builds every model, checks its
@@ -26,7 +26,8 @@
 #                     expected values for your tests
 #   bin/logic eval --batch [<cases.jsonl>|-]
 #                     many values from one run: a line is
-#                     {"expr": "<expr>", "args": [...]}
+#                     {"expr": "<expr>", "args": [...]}, and Lean's Nat and
+#                     Int are strings in JSON: {"expr": "fee", "args": ["10"]}
 #                     (either with --model <Model>: of that model, not {{name}})
 #   bin/logic models  lists the models
 #   bin/logic model new <Name>

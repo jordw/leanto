@@ -382,7 +382,8 @@ def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : ContractOption
         let specs := (c.specs.filter (·.position == .assumes)).toList.map (·.name)
         if !(c.specs.all (·.position == .assumes)) || specs.isEmpty then "" else
           s!"    {", ".intercalate specs}: only a hypothesis (left of a →) mentions {c.fn}, so it doesn't count: it says nothing if {c.fn} never gives that\n" ++
-          s!"    say what {c.fn} gives, as in: match {c.fn} … with | <the result meant> => <what holds> | _ => True\n"
+          s!"    say when {c.fn} gives what, as in: {c.fn} … = <the result meant> ↔ <what the arguments are then>\n" ++
+          s!"    or say something of each result: match {c.fn} … with | <the result meant> => <what holds> | <the others> => <when they come>\n"
       let hidden (c : Leanto.Contract.FnContract) : String := String.join <|
         ((through.filter (·.1.toString == c.fn)).map fun (_, s, v) =>
           s!"    {s} doesn't count: it reaches {c.fn} through {v}, which isn't defined beside the specs, so it isn't looked into\n" ++

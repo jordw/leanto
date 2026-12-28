@@ -36,7 +36,8 @@ resume from `state` with its response; or finish with `result`. -/
 inductive Step (σ ρ α : Type) where
   | await (state : σ) (request : ρ)
   | done (result : α)
-  deriving Repr, BEq, Leanto.EncodeJson, Leanto.DecodeJson
+  -- (`Hashable` and `LawfulBEq` are what `Machine.ofWorkflow` asks of its states)
+  deriving Repr, BEq, Hashable, ReflBEq, LawfulBEq, Leanto.EncodeJson, Leanto.DecodeJson
 
 /-- A workflow from inputs to results, through states, requests and
 responses (the type parameters keep these names in the generated code). Lean-only: the generated code has `start` and

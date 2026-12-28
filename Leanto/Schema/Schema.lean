@@ -32,6 +32,8 @@ structure Guarantee where
   doc : String
   status : String
   testedOnly : Bool := false
+  /-- Only a hypothesis of the spec mentions the function: no guarantee of it. -/
+  assumes : Bool := false
   deriving Lean.ToJson, Lean.FromJson, Repr
 
 /-- Declaration order: by module (as the environment loaded them), then by source
@@ -276,9 +278,11 @@ def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List Lea
         let some p := ps.find? (·.fn == r.toString) | throwError "{r}: no public {code} name (the printer did not export it?)"
         return (code, Json.str p.name)
       let guar (tested : Bool) : Json :=
-        Json.arr ((guarantees.filter fun g => g.fn == r.toString && g.testedOnly == tested).map fun g =>
+        Json.arr ((guarantees.filter fun g => g.fn == r.toString && !g.assumes && g.testedOnly == tested).map fun g =>
           Json.mkObj [("name", g.spec), ("doc", g.doc), ("status", g.status)]).toArray
-      return Json.mkObj [("lean", r.toString), ("params", Json.arr ps.toArray),
+      let assumed := guarantees.filter fun g => g.fn == r.toString && g.assumes
+      let assumedBy : List (String × Json) := if assumed.isEmpty then [] else [("onlyAssumedBy", Json.arr (assumed.map (Json.str ·.spec)).toArray)]
+      return Json.mkObj <| assumedBy ++ [("lean", Json.str r.toString), ("params", Json.arr ps.toArray),
         ("returns", ← schemaTy res), ("guarantees", guar false), ("testedOnly", guar true),
         ("names", Json.mkObj names)]
   let tys ← ordered.mapM (typeJson codes)

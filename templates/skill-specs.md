@@ -81,7 +81,10 @@ mirrors) and rerun the same host command; a warm cache runs offline.
   P`) warns, and under `--require-spec=all` does not count.
 - "only a hypothesis": the spec assumes the function (`step s e = .ok s'
   → P s'`), so it says nothing if `step` always fails, and doesn't count.
-  State it as `match step s e with | .ok s' => P s' | .error _ => True`.
+  Say when it gives what: `(∃ s', step s e = .ok s') ↔ allowed s e`, or
+  `match step s e with | .ok s' => P s' | .error _ => ¬ allowed s e`.
+  (With `| .error _ => True` it counts, and still promises nothing of a
+  `step` that always fails.) `¬ (step s e = .ok bad)` counts too.
   And a spec about a `Leanto.Workflow` counts for its `start` and
   `resume` only if `def workflow` is in `Specs/`, not with the rules.
 - While repairing a proof, `gen-dev` regenerates from the rules alone so

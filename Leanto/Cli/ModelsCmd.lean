@@ -56,6 +56,7 @@ structure Cfg where
   machinesJobs : Nat := 0
   tsImports : String := ""
   goModule : String := ""
+  crateName : String := ""
   noGoMod : Bool := false
   javaPackage : String := ""
   rbNamespace : String := ""
@@ -280,6 +281,11 @@ def parseToml (text : String) : Except String Cfg := do
                     | none => err := some s!"{loc}: key \"{key}\" in {sectName} wants true or false"
                   | "package" => match asStr with
                     | some s => r := { r with cfg := { r.cfg with javaPackage := s } }
+                    | none => err := some wantStr
+                  | "crate-name" => match asStr with
+                    | some s =>
+                      if Leanto.Cli.Gen.crateNameOk s then r := { r with cfg := { r.cfg with crateName := s } }
+                      else err := some s!"{loc}: key \"{key}\": a crate's name is of ASCII letters, digits, - and _, starts with a letter, and is no word of Rust's or name of a crate that the code uses"
                     | none => err := some wantStr
                   | "rb-namespace" => match asStr with
                     | some s => r := { r with cfg := { r.cfg with rbNamespace := s } }
@@ -568,9 +574,10 @@ def walkFiles (dir : FilePath) : IO (List String) := do
 def readText? (p : FilePath) : IO (Option String) := do
   try return some (← IO.FS.readFile p) catch _ => return none
 
-/-- The models' Rust is one crate, which no one of them names: it keeps the name that it has, which a host's code says, and a new one
-for several models is `api`. -/
+/-- The models' Rust is one crate, which no one of them names: `crate-name` in leanto.toml does, or it keeps the name that it has, which
+a host's code says, and a new one for several models is `api`. -/
 def crateOf (root : FilePath) (cfg : Cfg) (found : List ModelInfo) : IO (Option String) := do
+  if cfg.crateName != "" then return some cfg.crateName
   let oneCrate := (found.filter fun m => (cfg.targetsOf m.name).contains "rs").length > 1
   let had ← match cfg.outOf "rs" with
     | none => pure none

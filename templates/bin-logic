@@ -18,7 +18,8 @@
 #                     from JSON files; - is stdin) as JSON:
 #                     expected values for your tests; with --batch
 #                     [<cases.jsonl>|-] for <expr>, many from one run: a line
-#                     is {"expr": "<expr>", "args": [...]}
+#                     is {"expr": "<expr>", "args": [...]}; Lean's Nat and Int
+#                     are strings in JSON: {"expr": "fee", "args": ["10"]}
 # Every command goes through {{dir}}/bootstrap.sh, which finds (or, with
 # your consent, installs) the pinned Lean toolchain from
 # {{dir}}/lean-toolchain into $ELAN_HOME -- a fresh clone needs no setup
