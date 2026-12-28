@@ -10,6 +10,7 @@ models: a function without a docstring, used by another model; update --without-
 models: lint, api --lang, eval --batch, --json (rules; tests/models/agent-commands.sh) | bash tests/models/agent-commands.sh "$S" rules
 models: eval derives a field's type first (tests/models/eval-order.sh) | bash tests/models/eval-order.sh "$S"
 models: lint, api --lang, eval --batch, --json (check; tests/models/agent-commands.sh) | bash tests/models/agent-commands.sh "$S" check
+models: crate-name in leanto.toml; api --lang twice (tests/models/crate-name.sh) | bash tests/models/crate-name.sh "$S"
 models: leanto api (tests/models/api.sh) | bash tests/models/api.sh "$S"
 STEPS
 # each case on a copy of what `update` left

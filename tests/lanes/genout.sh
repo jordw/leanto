@@ -17,6 +17,8 @@ gen refuses a user's file at a generated subdirectory path (tests/genout/foreign
 gen --require-spec: constants are exempt (tests/genout/constant.sh) | bash tests/genout/constant.sh
 gen says why it refuses (tests/genout/messages.sh) | bash tests/genout/messages.sh "$S"
 gen --require-spec=all says what to do about a spec that says nothing (tests/genout/vacuous.sh) | bash tests/genout/vacuous.sh "$S"
+a spec of what never happens counts, one that only assumes doesn't (tests/genout/never-specs.sh) | bash tests/genout/never-specs.sh "$S"
+gen --compile: each language's compiler reads the code first (tests/genout/compile.sh) | bash tests/genout/compile.sh "$S"
 gen refuses types made of themselves and exported functions that take a proof (tests/genout/refusals.sh) | bash tests/genout/refusals.sh "$S"
 gen says which functions are not loops, and what to limit (tests/genout/deep.sh) | bash tests/genout/deep.sh "$S"
 api says what to import where the code is outside of the Lean project; lint, how a recursion is reached (tests/genout/api-paths.sh) | bash tests/genout/api-paths.sh "$S"
