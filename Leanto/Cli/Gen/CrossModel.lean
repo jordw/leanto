@@ -108,7 +108,8 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
         match st.types.find? (·.lean.isAppOf ty) with
         | some ti =>
           let shapeEnum := ti.ctors.all (fun c => c.2.isEmpty)
-          for (cn, _) in ti.ctors do
+          -- (where an enumeration's values are strings, they are no names: a field can be called as one)
+          for (cn, _) in if shapeEnum && !t.enumsNamed then [] else ti.ctors do
             match objStr (Leanto.Schema.variantNames [t.code] ty shapeEnum cn) t.code with
             | some v =>
               let host := (objStr (Leanto.Schema.typeNames [t.code] ty) t.code).getD ""
@@ -129,14 +130,15 @@ def below (o : Opts) : List DepBuild := (closure o.cross).filter fun b => !o.dep
 def typesOf (env : Environment) (st : St) (model : Name) : List Name :=
   (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups.filter fun c => Leanto.declModel env c == some model
 
-/-- Other names for the types of other models that are called as another type of the program is, in the language `t`, a type and its twin
+/-- Other names for the types of other models that are called as another type of the program is, or as one of its functions, in the language `t`, a type and its twin
 together: the printers write those, and what points the file at the others' puts their own in. -/
 def namesApart (t : Target) (env : Environment) (st : St) (twins : List (Name × Name)) : List (Name × Name) :=
   let first (c : Name) : Name := ((twins.find? (·.2 == c)).map (·.1)).getD c
   let cs := (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups
+  let fns := st.plain.toList.map fun (f, _) => t.publicName f.getString!
   cs.filterMap fun c => do
     let m ← Leanto.declModel env (first c)
-    unless st.omitTypes.contains c && cs.any (fun d => first d != first c && t.typeName d == t.typeName c) do none
+    unless st.omitTypes.contains c && (fns.contains (t.typeName c) || cs.any fun d => first d != first c && t.typeName d == t.typeName c) do none
     let part := String.join (m.components.map fun p => String.ofList (p.toString.toList.filter (·.isAlphanum)))
     some (c, .mkSimple (c.getString! ++ "Of" ++ part))
 

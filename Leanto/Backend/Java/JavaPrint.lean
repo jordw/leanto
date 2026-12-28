@@ -423,7 +423,7 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) 
   let params ← TypeParams.params .plain c iv
   let n := typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
   let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"
-  -- a type with parameters is written once: a field is checked if every use of the type asks the same
+  -- a type with parameters is written once: a field is checked if every use of the type asks the same, here and in the files that import it
   let all := st.types.toList.filter (·.lean.isAppOf c)
   let open_ ← Dyn.Tree.ofParams c
   -- the types that a cast from `Object` to is checked by Java, so that a check can ask it
@@ -432,7 +432,11 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) 
     | .data l => l == "Bool" || (data.lookup l).any fun d => d.kind == .user && d.shape == .struct && d.args.isEmpty
     | _ => false
   let cast (t : Ty) (x : String) : String := s!"(({text data true t}) (Object) {x})"
+  let usesSay ← Dyn.Tree.usesSay c
+  -- (of a type that isn't made of itself, a function asks about the elements, whose type is for each use to say)
+  let again ← Dyn.Tree.usesSay.again c
   let checked (k i : Nat) (f ty : String) : Option (Text × String) :=
+    if usesSay k i then none else
     let deep := deep && !open_ k i
     -- the check of the field as a use of the type has it
     let plain (t : Ty) : Option (Text × String) :=
@@ -452,7 +456,7 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) 
         -- where the field's type is made of the type's parameters, only the elements of an array are asked about, each as what
         -- it is said to be
         | .arr u =>
-          if !castable u then plain t else
+          if !castable u || !again then plain t else
           match check data true true 1 (cast u "each") u with
           | some (b, w) => some ((s!"Rt.badArray({f}, each -> {b.1})", 12), s!"an array of: {w}")
           | none => plain t

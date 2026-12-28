@@ -98,7 +98,19 @@ partial def waysOf (types : List Expr) (twins : List (Name × Name)) (theirs : W
   let mine := settle (fun w => own.map fun c => (c, (List.range (count c)).map fun i => if split c i then ⟨any (w ++ theirs) false c i, true⟩ else {}))
     (own.map fun c => (c, (List.range (count c)).map fun i => if split c i then ⟨false, true⟩ else {}))
   let mine := mine.filter (·.2.any (·.held))
-  return theirs ++ mine ++ twins.filterMap fun (c, tw) => (mine.lookup c).map (tw, ·)
+  -- a type of another file is declared there as that file's uses have it. Where only options of the parameter are in it, the same text says
+  -- what this file needs; else it doesn't
+  let mut mine := mine
+  for c in (cs.map first).eraseDups.filter others.contains do
+    let known := of theirs c
+    let new := (List.range (count c)).map fun i =>
+      if !(known i).held && any (theirs ++ mine) true c i && uses.any (fun (d, ns) => first d == c && ns[i]?.getD false) then ⟨any (theirs ++ mine) false c i, true⟩ else known i
+    if new == (List.range (count c)).map known then continue
+    if let some i := (List.range (count c)).find? fun i => let w := new[i]?.getD {}; w != known i && w.whole then
+      let p := (((← getEnv).find? c).bind fun k => (List.range (count c)).zip (k.type.getForallBinderNames) |>.lookup i).getD `α
+      throwError "{c} is used here with an option, a list or a map for {p}, and it has both {p} and Option {p} in it; its own model never uses it so, and its file says the two as one: have an exported function of its model mention it with such a type too"
+    mine := (c, new) :: mine
+  return mine ++ theirs ++ twins.filterMap fun (c, tw) => (mine.lookup c).map (tw, ·)
 
 /-- What the printers go by from here on, in a file with these types, of which those in `others` are in other files, as are those in
 `taken`, which the file may not name. `called`: see `Now`. -/

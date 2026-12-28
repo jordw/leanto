@@ -257,9 +257,11 @@ def declType (st : St) (modName : String) (data : List (String × Data)) (deep :
   -- inside the module of a type, a constructor hides a type of the same name
   let hidden := if shapeOf ti == .union then ti.ctors.map (constant ·.1) else []
   let data := data.map fun (l, d) => (l, if hidden.contains d.base then { d with base := s!"::{modName}::{d.base}" } else d)
-  -- a type with parameters is written once: a field is checked if every use of the type asks the same
+  -- a type with parameters is written once: a field is checked if every use of the type asks the same, here and in the files that import it
   let all := st.types.toList.filter (·.lean.isAppOf c)
+  let usesSay ← Dyn.Tree.usesSay c
   let checked (k : Nat) (i : Nat) (place f : String) : String :=
+    if usesSay k i then f else
     let cs := all.map fun t => match t.ctors[k]? with
       | some (_, fs) => match fs[i]? with | some (_, t) => check data deep place f t | none => f
       | none => f

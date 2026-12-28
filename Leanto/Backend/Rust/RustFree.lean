@@ -366,7 +366,7 @@ def blocks (ns : List Node) : List (List String) :=
     match ms.head? with
     | some first =>
       if !g.ok || !first.here then (taken, out) else
-      let parts := partsName taken (first.path ++ "Parts")
+      let parts := partsName taken ((if first.path.endsWith "_" then (first.path.dropEnd 1).toString else first.path) ++ "Parts")
       (parts :: taken, out ++ items ns g parts)
     | none => (taken, out)).2
 

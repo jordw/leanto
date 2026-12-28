@@ -270,9 +270,11 @@ def declType (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (
   let params ← TypeParams.params .blank c iv
   let n := typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
   let ps := if params.isEmpty then "" else s!"[{", ".intercalate params}]"
-  -- a type with parameters is written once: a field is checked if every use of the type asks the same
+  -- a type with parameters is written once: a field is checked if every use of the type asks the same, here and in the files that import it
   let all := st.types.toList.filter (·.lean.isAppOf c)
+  let usesSay ← Dyn.Tree.usesSay c
   let checked (k i : Nat) (f ty : String) : Option (Text × String) :=
+    if usesSay k i then none else
     let cs := all.map fun t => do
       let (_, fs) ← t.ctors[k]?; let (_, t) ← fs[i]?
       -- a field of one of the type's parameters is what the uses say it is

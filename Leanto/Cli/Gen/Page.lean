@@ -130,6 +130,11 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
 
 def Page.output (p : Page) : Output := { size := p.st.fns.size, files := p.files, pub := p.pub }
 
+/-- `FileNames.takes`. -/
+def sharedFrom (p : Page) : MetaM (List (Name × Name × Name)) := do
+  let env ← getEnv
+  return p.o.deps.flatMap fun d => (d.types.filter fun c => (Leanto.declModel env c).isNone).map (·, d.model, d.module)
+
 /-- What the files that call this one must know of its names. -/
 def Page.names (p : Page) : MetaM FileNames := do
   let (ns, used) ← p.target.names p.o p.x.parts p.st p.x.roots (p.pub.map (·.name))
@@ -137,7 +142,8 @@ def Page.names (p : Page) : MetaM FileNames := do
   return {
     fns := ns.filterMap fun (f, n) => (p.st.plain.toList.find? (·.2 == f)).map fun (l, _) => (l, n)
     calls := ns.filterMap fun (f, n) => (p.st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)
-    used, twoForms := coreTypes p.st p.x.roots, ways := p.ways }
+    used, twoForms := coreTypes p.st p.x.roots, ways := p.ways
+    takes := (← sharedFrom p) }
 
 /-- What the proof about the page's text is given. -/
 def Page.printed (p : Page) (env : Environment) (text : String) : Printed :=
@@ -174,16 +180,23 @@ def sharedTypes (x : Exports) (st : St) (theirs : List Name) : MetaM (List Name)
   return here.filter fun c => seen.contains c && !theirs.contains c && (Leanto.declModel env c).isNone && (c == ``Except || !Leanto.Schema.builtin c) &&
     !(x.twinTypes.any fun (o, tw) => tw == c && (Leanto.declModel env o).isSome)
 
+/-- `sharedTypes`, by the file that has each: one that a model takes from another file (`FileNames.takes`) is that one's. -/
+def claims (t : Target) (o : Opts) (x : Exports) (core : Core) (deps : List DepInfo) : MetaM (List (DepInfo × List Name)) := do
+  let env ← getEnv
+  let mut out : List (DepInfo × List Name) := deps.map (·, [])
+  for d in deps do
+    let takes := ((o.cross.find? (·.module == d.module)).map fun b => (b.namesIn t.code).takes).getD []
+    for c in ← sharedTypes x core.st (typesOf env core.st d.model) do
+      let at_ : DepInfo := match takes.lookup c with | some (model, module) => ⟨model, module, [], typesOf env core.st model⟩ | none => d
+      out := if out.any (·.1.module == at_.module) then out.map fun (e, cs) => (e, if e.module == at_.module && !cs.contains c then cs ++ [c] else cs)
+        else out ++ [(at_, [c])]
+  return out
+
 /-- The program with the types that those of the models it calls are made of (`sharedTypes`) taken from those models' files: one that this file
 declared would be another type than the one in their fields. -/
-def sharing (o : Opts) (x : Exports) (core : Core) : MetaM (Opts × Core × List (DepInfo × Name)) := do
-  let env ← getEnv
+def sharing (t : Target) (o : Opts) (x : Exports) (core : Core) : MetaM (Opts × Core × List (DepInfo × Name)) := do
   let mut deps := []
-  let each : List (DepInfo × List Name) ← o.deps.mapM fun d => return (d, ← sharedTypes x core.st (typesOf env core.st d.model))
-  -- (a model takes such a type from one that it uses itself, as this one does: it is that one's alone then)
-  let each : List (DepInfo × List Name) := each.map fun (d, cs) =>
-    let under := closure ((match o.cross.find? (·.module == d.module) with | some b => b.subs | none => []))
-    (d, cs.filter fun c => !each.any fun (e, theirs) => e.module != d.module && theirs.contains c && under.any (·.module == e.module))
+  let each ← claims t o x core o.deps
   let all := each.flatMap (·.2)
   -- (what two of the files declare is two types. A map that the host has in another form is one of them wherever it is named; a sum of
   -- Lean's own can be one that has nothing to do with either, and is this file's then)
@@ -200,12 +213,12 @@ def sharing (o : Opts) (x : Exports) (core : Core) : MetaM (Opts × Core × List
   return ({ o with deps }, { core with st := { core.st with omitTypes := (shared ++ core.st.omitTypes).eraseDups } }, twice)
 
 /-- The program with functions of its own in the place of those that it calls in other models' files, whose types alone it takes from there. -/
-def onItsOwn (o : Opts) (x : Exports) (core : Core) : MetaM (Opts × Core × List (DepInfo × Name)) := do
+def onItsOwn (t : Target) (o : Opts) (x : Exports) (core : Core) : MetaM (Opts × Core × List (DepInfo × Name)) := do
   let env ← getEnv
   let has (m : Name) : Bool := !(typesOf env core.st m).isEmpty
   let st := forPrinters env { o with deps := [] } x core.st
   let deps ← (o.deps.filter fun d => has d.model).mapM fun d => return { d with ops := [], types := typesOf env core.st d.model }
-  let deps ← deps.mapM fun d => return { d with types := d.types ++ (← sharedTypes x core.st d.types) }
+  let deps := (← claims t o x core deps).map fun (d, more) => { d with types := d.types ++ more }
   let all := deps.flatMap (·.types)
   let deps := deps.foldl (init := []) fun ds d => ds ++ [{ d with types := d.types.filter fun c => !ds.any (·.types.contains c) }]
   let twice := deps.flatMap fun d => (d.types.filter fun c => all.count c > 1).map (d, ·)
@@ -217,10 +230,10 @@ def onItsOwn (o : Opts) (x : Exports) (core : Core) : MetaM (Opts × Core × Lis
 program (a type of Lean's own, that each file declares, comes back from the call; or a name there is another thing's here), it has
 functions of its own in their place, of the same Lean. `calls`: it calls them, or is refused. -/
 def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contract : List (Name × List String)) (calls := false) : MetaM Page := do
-  let (o', core', twice) ← sharing o x core
+  let (o', core', twice) ← sharing t o x core
   let page ← printed t i o' x core' contract (twice := twice)
   if calls || o.deps.isEmpty || (← page.differs).isEmpty then return page
-  let (o, core, twice) ← onItsOwn o x core
+  let (o, core, twice) ← onItsOwn t o x core
   let own ← try some <$> printed t i o x core contract (copies := true) (twice := twice) catch e =>
     smallLog s!"with functions of its own: {← e.toMessageData.toString}"
     pure none
@@ -230,20 +243,16 @@ def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contra
   -- (if neither is as proved, what stands in the way of this one is what the refusal says)
   return own
 
-/-- Two types of one name, of this model and of one that it uses, or of two that it uses: a file that names both may not be readable. -/
-def Page.clash (p : Page) : MetaM (Option String) := do
+/-- A class that isn't as this program has it, of a type of another model's that is made of itself: it checks what it is given for the types that
+its own model uses it with. (Of the others, it leaves that to the functions: `Dyn.Tree.usesSay`.) -/
+def Page.closed (p : Page) (not : List String) : MetaM (Option String) := do
   let env ← getEnv
-  let mut seen : List (String × Name) := []
-  for ti in p.st.types.toList do
-    let some c := ti.lean.getAppFn.constName? | continue
-    let some m := Leanto.declModel env c | continue
-    let sp := p.target.typeName c
-    match seen.find? (·.1 == sp) with
-    | some (_, other) =>
-      if other != c && Leanto.declModel env other != some m then
-        return some s!"{other} and {c} are both called {sp} in {p.target.name}, and this file needs both: rename one of them"
-    | none => seen := seen ++ [(sp, c)]
-  return none
+  return p.o.deps.findSome? fun d => do
+    let q := p.target.qualifier p.o d
+    let n ← not.find? fun n => n.startsWith s!"the class {q}" || (p.target.code == "py" && n.startsWith "the class " && has n (path (p.o.deps.map fun d => d.model.toString) ++ "."))
+    let c ← (p.st.types.toList.filterMap (·.lean.getAppFn.constName?)).find? fun c =>
+      (match env.find? c with | some (.inductInfo iv) => iv.isRec && iv.numParams != 0 | _ => false) && n.startsWith s!"the class {q}{p.target.typeName c}"
+    some s!"{d.module}'s file has {c} for the types that {d.module} uses it with, which it checks, and this model uses it with others: have a function of {d.module} mention it with those too"
 
 /-- Proves that the file's text is the program, and that the program in this language means what the core does. The theorems of the first
 kind. -/
@@ -259,8 +268,8 @@ def Page.prove (p : Page) : MetaM (List Name) := do
   let not := not ++ (p.x.roots.filter fun r => !(p.pub.any (·.fn == r.toString))).map (s!"{·}, which isn't exported")
   -- a function that isn't as the proofs say is no code to hand out
   unless not.isEmpty && (t.leavesOutTwins || thms.length == all) do
-    let (env, clash) := (← getEnv, ← p.clash)
-    let why := (clash.orElse fun _ => oddNames env p.st).getD "This is a limit or a bug of leanto's, not a mistake in your Lean: a smaller function, or another name for one that is also a variable's or a field's, can get past it. Please report it, with the function"
+    let (env, closed) := (← getEnv, ← p.closed not)
+    let why := (closed.orElse fun _ => oddNames env p.st).getD "This is a limit or a bug of leanto's, not a mistake in your Lean: a smaller function, or another name for one that is also a variable's or a field's, can get past it. Please report it, with the function"
     throwError "the file isn't what was proved: {", ".intercalate not}. Nothing was written. {why}"
   let trees ← proveLang t.lang t.ok t.suffix (t.cfg p.st) p.core.base p.st p.x.all (key := t.cfgKey)
   let took := (← IO.monoMsNow) - start

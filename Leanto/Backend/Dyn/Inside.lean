@@ -65,6 +65,32 @@ def ofParams (c : Name) (whole : Bool := false) : MetaM (Nat → Nat → Bool) :
 where
   containsFVar' (t p : Expr) : Bool := p.isFVar && t.containsFVar p.fvarId!
 
+/-- Whether what the field `i` of the constructor `k` of the type `c` may be is for each use of the type to say: it is of one of `c`'s
+parameters, or an option, a pair or an object with such a field. Its constructors don't ask then, though every use here may agree: a model
+that imports the file can have others. (Those of a type made of itself do: no function asks in all of its values.) -/
+partial def usesSay (c : Name) : MetaM (Nat → Nat → Bool) := do
+  let some (.inductInfo iv) := (← getEnv).find? c | return fun _ _ => false
+  if iv.numParams == 0 || (← again c) then return fun _ _ => false
+  let all ← fields iv fun ps t => says [c] ps t
+  return fun k i => ((all[k]?.bind (·[i]?))).getD false
+where
+  fields {α : Type} (iv : InductiveVal) (f : List Expr → Expr → MetaM α) : MetaM (List (List α)) :=
+    iv.ctors.mapM fun cn => do Meta.forallTelescope (← Meta.inferType (← Meta.mkConstWithFreshMVarLevels cn)) fun ys _ => do
+      (← dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do f (ys.toList.take iv.numParams) (← Meta.inferType y)
+  says (seen : List Name) (ps : List Expr) (t : Expr) : MetaM Bool := do
+    let t ← Meta.whnfR (noId t)
+    if t.isFVar then return ps.contains t
+    if !ps.any fun p => p.isFVar && t.containsFVar p.fvarId! then return false
+    let some c := t.getAppFn.constName? | return false
+    if c == ``Option || c == ``Prod then return ← t.getAppArgs.anyM (says seen ps)
+    if seen.contains c || [``List, ``Array].contains c || (← again c) then return false
+    let some (.inductInfo iv) := (← getEnv).find? c | return false
+    return (← fields iv (says (c :: seen))).any (·.any id)
+  /-- Whether the type `c` is made of itself. -/
+  again (c : Name) : MetaM Bool := do
+    let some (.inductInfo iv) := (← getEnv).find? c | return false
+    return iv.isRec || iv.all.length > 1
+
 /-- `data`, of `st.types` in their order, with the fields that a function looks at: as a constructor goes by it, and as a function does;
 and whether the constructors of a type check all that their fields hold. -/
 def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String × Data) × List (String × Data) × (Name → Bool)) := do
@@ -85,11 +111,12 @@ def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String ×
     | some of => types.any fun (c', _, _, d) => c' == c && d.ctors.zipIdx.any fun ((_, fs), k) => fs.zipIdx.any fun ((_, t), i) => of k i && holds? data t
     | none => false
   -- a type with parameters is written once: what its uses don't agree on, its constructors don't check
-  let differ (c : Name) (k i : Nat) (t : Ty) : Bool := types.any fun (c', _, _, d) => c' == c && ((d.ctors[k]?.bind (·.2[i]?)).map (·.2)) != some t
+  let says ← open_.mapM fun (c, _) => return (c, ← usesSay c)
+  let differ (c : Name) (k i : Nat) (t : Ty) : Bool := (says.lookup c).any (· k i) || types.any fun (c', _, _, d) => c' == c && ((d.ctors[k]?.bind (·.2[i]?)).map (·.2)) != some t
   let fields (d : Data) (which : Nat → Nat → Ty → Bool) : List String :=
     (d.ctors.zipIdx.flatMap fun ((_, fs), k) => fs.zipIdx.filterMap fun ((f, t), i) => if which k i t then some f else none).eraseDups
   let inside (data : List (String × Data)) (c : Name) (params : Bool) (l : String) (d : Data) : List String :=
-    if looks c l d then fields d fun k i t => (params && (other c || differ c k i t)) || ((making c || generic data c) && holds? data t) else []
+    if looks c l d then fields d fun k i t => (params && differ c k i t) || ((making c || generic data c) && holds? data t) else []
   let step (data : List (String × Data)) : List (String × Data) := types.map fun (c, params, l, d) => (l, { d with inside := inside data c params l d })
   let data := (List.range (data.length + 1)).foldl (fun data _ => step data) data
   -- Of a type made of itself, a function looks at what the type's uses don't agree on, in the value that it is given or that is a field of

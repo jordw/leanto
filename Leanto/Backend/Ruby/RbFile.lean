@@ -192,6 +192,8 @@ def read (f : At) (runtime : String) (files : List (String × At)) : FileOf :=
   let own := f.has.fns.map (·.name)
   { fns := f.has.fns.map fun g => { g with name := pathed f.as g.name, body := g.body.map (mapS (expr f others none)) }
     classes := f.has.classes.map fun c =>
+      -- (in a constructor a field's name is what it is given, and no method's)
+      let f := { f with has.fns := f.has.fns.filter (!c.fields.contains ·.name) }
       { name := pathed f.as c.name, kinds := (c.of.map (pathed f.as)).toList, params := c.fields, inits := c.fields.zip (c.inits.map (expr f others c.of)), copies := c.copies }
     not := (f.has.requires.filter fun r => r != runtime && (files.lookup r).isNone).map (s!"require_relative {·}") ++ (if f.has.requires.contains runtime then [] else ["no rt.rb"]) ++
       -- (a variable of a method's name hides it)
