@@ -19,7 +19,8 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 ## [0.12.7] - 2026-12-28
 
 leanto's own code is easier to find one's way in, `leanto api` and the notes on recursion say more of what one needs, and the refund
-example no longer takes a lost answer for a refusal. Generated code is the same, to the byte.
+example no longer takes a lost answer for a refusal. It also fixes what an independent project of three models ran into: a map that
+TypeScript refused, and calls from one model to another. Generated code is the same, to the byte, but for those maps and for `^`.
 
 ### Changed
 
@@ -30,6 +31,17 @@ example no longer takes a lost answer for a refusal. Generated code is the same,
 
 ### Fixed
 
+- **A map without lists beside a map whose values hold lists**, in an exported function that also takes a type that holds a list, had two
+  types: TypeScript's code didn't type-check, and refused each map that it was given. If you have such a function, generate it again.
+- **A map whose values hold lists, as an argument or a result of its own**: TypeScript's signature, and the one in Ruby's `.rbs`, named the map
+  that the code has inside, not the one that the host gives.
+- **Calls from one model to another that were refused**: a function that gives an `Except`, a type with a map whose values hold lists, a
+  function called `size`, a type called `E`, a method (`Item.total`) in Java, or a caller called as a variable in the other file. Where
+  a call can't be proved, the caller's file now has the function itself. Still refused: a function that takes such maps from two models
+  that each declare their own (TypeScript has it), and in Ruby a caller of a model that has such maps with values of two types.
+- **`a ^ b` with large numbers overflowed the stack.** It takes a step for each bit of the exponent now, in a loop, and is other code.
+- A function that the host passes in, called with the same argument twice or with a part of one (`g x x`, `g p.1`) in a `fold`.
+- `xs.attach` is refused with a reason and what to write.
 - **`leanto api --lang` where the code is outside of the Lean project** (`out = "../service/src/acme/logic"`): the Python import has
   its package, and TypeScript and Ruby get a path from the folder that you are in, not an absolute one.
 - **The [refund example](apps/refund/): a refund whose answers were all lost ended in `failed`**, "nothing was refunded", though the
@@ -38,8 +50,14 @@ example no longer takes a lost answer for a refusal. Generated code is the same,
 
 ### Added
 
+- **More of Lean's functions of numbers**: `/`, `%`, `<<<`, `&&&` and `|||` of `UInt8` to `UInt64`; `&&&`, `|||`, `^^^`, `gcd`, `lcm`, `log2`
+  and `sqrt` of `Nat`; `tdiv`, `tmod`, `fdiv` and `fmod` of `Int`.
 - The refund example has hosts in Go, Java and Rust, and the consent example is compared with Lean's runs in all six languages.
 - The guide has a table of conversions between leanto's numbers and those of Go, Java and Rust, and says what a cached proof rests on.
+
+### Known limits
+
+- Rust refuses a function with two `match`es on an `Except` written out in one string (`s!"…"`). A function of its own for the `match` is fine.
 
 ## [0.12.6] - 2026-12-27
 

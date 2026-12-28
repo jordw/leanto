@@ -844,7 +844,9 @@ The proofs reach the file. gen reads the text it is about to write back as
 syntax trees, and the kernel compares each function with the one the proofs
 are about; in Python, Ruby and Java, the classes of the values too. The theorem is about the
 function your code calls. If a function isn't as the proofs say, gen writes
-nothing. A file that calls another model's is proved together with it.
+nothing. A file that calls another model's is proved together with it. Where
+such a call can't be proved (each file declares its own `Except`, say), gen
+gives the calling file the function itself instead, from the same Lean.
 
 What stays trusted, for each language:
 
