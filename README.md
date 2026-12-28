@@ -481,7 +481,7 @@ These limits don't apply to your proofs, which can use all of Lean.
 From your application's root:
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.12.7/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.12.8/init.sh | sh
 ```
 
 or, from a local checkout of leanto:
