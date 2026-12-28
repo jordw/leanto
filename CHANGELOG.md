@@ -16,6 +16,31 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - Regenerate your code whenever you change the leanto version, and review the
   diff: it is the change in your generated code.
 
+## [0.12.7] - 2026-12-28
+
+leanto's own code is easier to find one's way in, `leanto api` and the notes on recursion say more of what one needs, and the refund
+example no longer takes a lost answer for a refusal. Generated code is the same, to the byte.
+
+### Changed
+
+- **The notes on recursion say how it is reached.** `leanto lint` and `leanto gen` named the function that calls itself, and not the
+  exported one that gets there, which is the one to limit: ``Called by way of `fits` → `tooDeep` → `depth`.``
+- **The compiler in smaller parts.** The translation from Lean, gen, and what the six languages share are in modules of their own,
+  with names in the place of positions in a tuple. [CONTRIBUTING.md](CONTRIBUTING.md) says where things are.
+
+### Fixed
+
+- **`leanto api --lang` where the code is outside of the Lean project** (`out = "../service/src/acme/logic"`): the Python import has
+  its package, and TypeScript and Ruby get a path from the folder that you are in, not an absolute one.
+- **The [refund example](apps/refund/): a refund whose answers were all lost ended in `failed`**, "nothing was refunded", though the
+  provider may have made it. If you started from this example, look at yours. It ends in `unsettled` now, and `reconcile` asks the
+  provider later; four more specs say so. The hosts over HTTP took 408, 409, 425 and 429 for refusals, which they aren't.
+
+### Added
+
+- The refund example has hosts in Go, Java and Rust, and the consent example is compared with Lean's runs in all six languages.
+- The guide has a table of conversions between leanto's numbers and those of Go, Java and Rust, and says what a cached proof rests on.
+
 ## [0.12.6] - 2026-12-27
 
 Fixes six bugs that people met in projects of their own, and adds commands for coding agents and
