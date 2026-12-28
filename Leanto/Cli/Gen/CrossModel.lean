@@ -130,8 +130,13 @@ def below (o : Opts) : List DepBuild := (closure o.cross).filter fun b => !o.dep
 def typesOf (env : Environment) (st : St) (model : Name) : List Name :=
   (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups.filter fun c => Leanto.declModel env c == some model
 
+/-- The end of a name of `namesApart`. -/
+def apartMark (m : Name) : String :=
+  let n := toString ((hash m.toString).toNat % 10 ^ 12)
+  "Q" ++ String.ofList (List.replicate (12 - n.length) '0') ++ n ++ "Z"
 /-- Other names for the types of other models that are called as another type of the program is, or as one of its functions, in the language `t`, a type and its twin
-together: the printers write those, and what points the file at the others' puts their own in. -/
+together: the printers write those, and what points the file at the others' puts their own in. They end in a number and a letter that no
+name of a user's has, so that what is left of them can be told from any other text (`printed`). -/
 def namesApart (t : Target) (env : Environment) (st : St) (twins : List (Name × Name)) : List (Name × Name) :=
   let first (c : Name) : Name := ((twins.find? (·.2 == c)).map (·.1)).getD c
   let cs := (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups
@@ -140,7 +145,7 @@ def namesApart (t : Target) (env : Environment) (st : St) (twins : List (Name ×
     let m ← Leanto.declModel env (first c)
     unless st.omitTypes.contains c && (fns.contains (t.typeName c) || cs.any fun d => first d != first c && t.typeName d == t.typeName c) do none
     let part := String.join (m.components.map fun p => String.ofList (p.toString.toList.filter (·.isAlphanum)))
-    some (c, .mkSimple (c.getString! ++ "Of" ++ part))
+    some (c, .mkSimple (c.getString! ++ "Of" ++ part ++ apartMark m))
 
 /-- Point a generated main file at its dependencies: rewrite calls to their
 core functions and mentions of their (host and core) types to the imported

@@ -176,6 +176,11 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
   -- (what is left of the names that `called` gives is in messages and comments)
   let plainly (s : String) : String := called.foldl (fun s (c, n) => s.replace (t.typeName n) (t.typeName c)) s
   let files := files.map fun (p, s) => (p, plainly s)
+  for (c, _) in called do
+    if let some m := Leanto.declModel (← getEnv) (((x.twinTypes.find? (·.2 == c)).map (·.1)).getD c) then
+      let digits := ((apartMark m).drop 1).dropEnd 1 |>.toString
+      if files.any fun (_, s) => has s digits then
+        throwError "`{c}` is called in {t.name} as another type here is, and the file would have a name for it that no file has. This is a bug of leanto's: please report it; another name for one of the two types gets past it"
   -- the public names by the Lean function they are the code of (`st.plain`)
   let pub := pub.filterMap fun p => (st.plain.toList.find? (·.2 == p.fn)).map fun (l, _) => { p with fn := l.toString }
   smallLog s!"printed {t.name} in {(← IO.monoMsNow) - start} ms"
