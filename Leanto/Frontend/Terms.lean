@@ -33,8 +33,9 @@ partial def norm (e : Expr) : Expr :=
   else if e.isLet && (e.letType!.isForall || e.letType!.isSort || e.letType!.isConstOf ``String.Slice) then norm (e.letBody!.instantiate1 e.letValue!)
   -- an empty array is written where it is used: TypeScript and Python can't tell what a variable that has one is an array of
   else if e.isLet && isEmptyArray e.letValue! then norm (e.letBody!.instantiate1 e.letValue!)
-  -- a `let` of a host call that its body never reads: Lean's compiler drops it, so the host is not called
-  else if e.isLet && !e.letBody!.hasLooseBVar 0 && hasHostCall e.letValue! then norm (e.letBody!.lowerLooseBVars 1 1)
+  -- a `let` that its body never reads: Lean's compiler drops it (so a host's function in it is not called), and the strict settings of four
+  -- of the languages refuse a variable that nothing reads
+  else if e.isLet && !e.letBody!.hasLooseBVar 0 then norm (e.letBody!.lowerLooseBVars 1 1)
   else if f.isLambda && e.isApp then (match betaLet? e with | some l => l | none => norm e.headBeta) else e
 
 /-- `e` with every non-recursive `let` of function type (not a Prop) substituted

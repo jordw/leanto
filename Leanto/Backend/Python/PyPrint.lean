@@ -136,10 +136,15 @@ def wanted (x : String) : String := match x.splitOn ":" with
   | [] => "part"
 def localsOf := Dyn.Layout.localsOf Tree.how wanted
 
+/-- `t` is a type of ours at types of ours, which can be enumerations. -/
+def ofOurs (t : String) : Bool :=
+  (((t.replace "rt." "rt_").splitOn "[").drop 1).any fun s => (s.split fun c => !(c.isAlphanum || c == '_')).any fun w => (w.front).isUpper
+
 /-- A type checker would not see that a variable with this value is to be a `t`. -/
 partial def vague (t : String) : X → Bool
   | .id "None" | .tup (_ :: _) => true
-  | .new c _ => !(t == c || (t.startsWith (c ++ "[") && t.endsWith "]"))
+  -- (of a class at one of our enumerations, pyright makes one at any strings)
+  | .new c _ => !(t == c || (t.startsWith (c ++ "[") && t.endsWith "]")) || ofOurs t
   | .str _ => t != "str"
   | .cond _ a b => vague t a || vague t b
   -- (pyright takes a tuple made of one of our enumerations' values to be of any strings)
