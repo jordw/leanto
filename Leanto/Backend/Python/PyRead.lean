@@ -137,6 +137,9 @@ partial def type (args : Bool := false) : R String := do
       if ← isSym "[" then
         let ps ← parts (type true) "]"
         if ps.isEmpty then fail "expected a type"
+        -- (`C[A,]` is `C` of a tuple)
+        let s ← get
+        if ps.length == 1 && (s.toks[s.at_ - 2]?.map (·.w)) == some (.sym ",") then fail "expected a type"
         pure s!"{x}[{",".intercalate ps}]"
       else pure x
     | .sym "..." => if args then skip1; return "..." else fail "expected a type"
