@@ -16,6 +16,56 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - Regenerate your code whenever you change the leanto version, and review the
   diff: it is the change in your generated code.
 
+## [0.12.8] - 2026-12-28
+
+gen said "proved" of files that didn't compile: what is proved is what the code computes, and no compiler had read it. Now
+`gen --compile` has one do that, and random projects of three models that use each other are generated, compiled and run in all six
+languages in CI. They found the bugs under Fixed, most of them in projects of several models.
+
+### Added
+
+- **`leanto gen --compile`**: before anything is written, the language's own compiler or checker reads the code, with that of the models it
+  uses. `leanto models check` and `update` and `bin/logic gen` take it too. Without it, gen says that no compiler has read the code.
+- `crate-name` in `leanto.toml` names the crate that the models' Rust is. Without it a crate keeps the name that it has.
+- `leanto api` and the schema (`onlyAssumedBy`) list the specs that only assume a function, which are no promise about it.
+- `Leanto.Step` has `Hashable` and `LawfulBEq`, which `Machine.ofWorkflow` asks for.
+
+### Changed
+
+- **A spec that says what never happens counts** for the function that it is about: `¬ (asks s charge ∧ asks s refund)`. `--require-spec`
+  took it for one that only assumes the function, and its hint showed a spec with `| _ => True`, which says nothing of the other results.
+- **In Python, Ruby and Java, a field whose type is the type's parameter** (`value : α`) is checked by the functions that you pass the object
+  to, no longer by the constructor in some models and by the functions in others. Another model can use the type with types of its own.
+- A `let` that nothing reads is not in the generated code: the languages' strict settings refuse such a variable.
+- In Python more variables have their type written, and `__all__` no longer has the `…Core` types, which are not for hosts.
+- `leanto init` with two `--lang` is refused, and says how to add the second; it took the last. `bin/logic api --lang py` works where
+  the project has other languages too.
+
+### Fixed
+
+In a project of several models:
+
+- Two models with a type of the same name, and a third that uses both.
+- A generic type of one model, used by another with types of its own.
+- `Except` in the public functions of several models.
+- A type of one model with the name of a function of another (Go), a function called `number`, `size` or `char`, and a constructor's
+  parameter called as a method (Ruby).
+- Imports that nothing used, which Go and strict TypeScript and Python refuse, and enumerations of another model in Ruby's `.rbs`.
+
+In any:
+
+- Go: two parts of an expression that are the same, and that Go needs statements for, were refused (`no rule for …`).
+- Go: a generic type with a `List α` in it, used with `Char`, gave code that didn't compile. It is refused, with what to write.
+- Python: values of an enumeration in an `Array`, or in a type with a parameter, which pyright took for any `str`.
+- Rust: a warning for the name of an enum that gen makes for a value's parts.
+
+### Known limits
+
+- A map that has another map in its keys or values, with a list in one of them, is refused in an exported function: declare a type of your
+  own for one of the two, as the message says.
+- pyright, unlike mypy and Python, still takes an enumeration's values for any `str` where they are inside of a class and a sum.
+- What gen refuses of generic types across models is in the [guide](docs/guide.md#models-import-each-others-generated-code).
+
 ## [0.12.7] - 2026-12-28
 
 leanto's own code is easier to find one's way in, `leanto api` and the notes on recursion say more of what one needs, and the refund

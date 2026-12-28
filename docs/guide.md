@@ -477,6 +477,17 @@ host twins' code, proved with A) stay in A, pointed at the imported types. Only 
 literals and comments are left as Lean and the printer wrote them, so a
 Lean string that spells one of B's names comes out unchanged.
 
+A type with a parameter is in the file of the model that declares it, and A may use it at types that B doesn't. gen refuses
+the uses that B's file can't serve, and says what to do:
+
+- a type made of itself, such as `Leanto.Map`, whose Python, Ruby or Java classes check the types that B uses it with: have a
+  function of B mention the one that A needs;
+- `Except`, or another type of no model, that two of the models A uses each have in their files: those are two types;
+- a type with a `Leanto.Map String α` in it, used at a type that holds a list.
+
+In Python, pyright (not mypy, and not Python) takes some values of an enumeration that are inside of a class and a sum, such
+as an `Except String (Array Side)` in a `Page`, for any `str`, and says so in the generated file.
+
 ### The schema's model fields
 
 The `--emit-schema` JSON also carries: `"model"` (the folder, e.g.
@@ -953,7 +964,9 @@ long lists in Go, or arrays of states. There, a value whose parts are shared is
 gone through once for each way to them.
 
 In Python, Ruby and Java a record or a variant checks its fields when it is made,
-with what is in their lists. If generated code makes objects of that type too, as
+with what is in their lists. A field whose type is the type's parameter
+(`value : α`) is looked at by the functions that take the object: the class
+doesn't know what `α` is. If generated code makes objects of that type too, as
 a loop does, the elements are looked at by the functions that you pass one to.
 So a function that takes a state with a long list and gives the next one goes
 through that list at every call: a Raft step in Python takes 3 µs with an empty
