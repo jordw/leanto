@@ -18,6 +18,8 @@ gen --require-spec: constants are exempt (tests/genout/constant.sh) | bash tests
 gen says why it refuses (tests/genout/messages.sh) | bash tests/genout/messages.sh "$S"
 gen --require-spec=all says what to do about a spec that says nothing (tests/genout/vacuous.sh) | bash tests/genout/vacuous.sh "$S"
 a spec of what never happens counts, one that only assumes doesn't (tests/genout/never-specs.sh) | bash tests/genout/never-specs.sh "$S"
+one name for variables of several types, in branches (tests/genout/branch-types.sh) | bash tests/genout/branch-types.sh "$S"
+a type called List, and arguments called as TypeScript's words (tests/genout/own-list.sh) | bash tests/genout/own-list.sh "$S"
 a let that nothing reads, by way of another too (tests/genout/unused-let.sh) | bash tests/genout/unused-let.sh "$S"
 types of one name in three models, and names of the user's like them (tests/genout/names-apart.sh) | bash tests/genout/names-apart.sh "$S"
 two models with an Except in a field, and a third that uses both (tests/genout/two-excepts.sh) | bash tests/genout/two-excepts.sh "$S"

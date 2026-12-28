@@ -38,7 +38,7 @@ def keywords : List String :=
 /-- Types that generated code uses. -/
 def reservedTypes : List String := ["Rt", "BigInteger", "String", "Integer", "Long", "Boolean", "Object", "Record", "Enum", "Override"]
 def upperName (s : String) : String := let s := cap (camel s); if s.front.isUpper then s else "X" ++ s
-def typeName (s : String) : String := let s := upperName s; if reservedTypes.contains s then s ++ "_" else s
+def typeName (s : String) : String := let s := upperName s; if reservedTypes.contains s || s == "List" then s ++ "_" else s
 def safe (s : String) : String :=
   let s := uncap (camel s); let s := if s.front.isAlpha then s else "x" ++ s
   if keywords.contains s then s ++ "_" else s

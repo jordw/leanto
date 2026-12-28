@@ -180,8 +180,8 @@ partial def stmt (col : Nat) : R (Option S) := do
     if ← isSym ":" then
       skip1
       let ty ← type
-      let e ← if ← isSym "=" then (do skip1; return some (← expr grammar)) else pure none
-      return some (.decl x ty e)
+      -- (an annotation without a value does nothing when the function runs)
+      if ← isSym "=" then skip1; return some (.decl x ty (some (← expr grammar))) else return none
     eat "="
     return some (.set x (← expr grammar))
   | _ => fail "expected a statement"

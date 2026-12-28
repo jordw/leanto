@@ -78,7 +78,7 @@ def wrText : Dyn.Tree.Wr := { Tree.wr with
   host := fun t f es => match Tree.wr.host t f es with
     | .call g [x, .obj c [(v, .bin o a (.un _ q))], s] => .call g [x, .obj c [(v, .bin o a (.un "within" q))], s] | x => x
   copy := fun c d ts x new => .new d.base (ts.map fun (f, _) => (new.lookup f).getD (Tree.part c d x f)) }
-def howText (types : List (String × Data)) : Dyn.Tree.How := { Tree.how with typed := some (text types) }
+def howText (types : List (String × Data)) : Dyn.Tree.How := { Tree.how with declares := true, typed := some (text types) }
 
 /-- 0 `if else`, 1 `or`, 2 `and`, 3 `not`, 4 comparisons, 5 `^`, 6 `&`, 7 `>>`, 8 `+`, 9 `*`, 10 a sign, 12 anything closed. -/
 abbrev Text := String × Nat
@@ -151,6 +151,30 @@ partial def vague (t : String) : X → Bool
   | .call (.id "rt.array") _ => !["tuple[int, ...]", "tuple[str, ...]", "tuple[bool, ...]"].contains t
   | _ => false
 
+/-- What a type checker is to be told of the variables' types: `"T"` in a `decl` whose first value doesn't say it, and `""` in the others. One name can
+be that of variables of several types, in branches of their own (`all`), and a type checker takes the first value's for it: it is of any of them,
+then. (On a line of its own: mypy doesn't look at which of them a first value is.) A name is declared once. -/
+partial def annotated (all : List (String × List String)) : List S → StateM (List String) (List S)
+  | [] => return []
+  | s :: rest => do
+    let several (x : String) : List String := let ts := (all.lookup x).getD []; if ts.length > 1 then ts else []
+    let old (x : String) : StateM (List String) Bool := modifyGet fun seen => (seen.contains x, x :: seen)
+    let value (x t : String) (e : X) : StateM (List String) (List S) := do
+      if ← old x then return [.set x e]
+      match several x with
+        | [] => return [if t != "" && vague t e then .decl x t (some e) else .set x e]
+        | ts => return [.decl x (" | ".intercalate ts) none, .set x e]
+    let now ← match s with
+      | .decl x t none => do
+        if ← old x then pure [] else pure [.decl x (match several x with | [] => t | ts => " | ".intercalate ts) none]
+      | .decl x t (some e) => value x t e
+      | .set x e => value x "" e
+      | .block b => return .block (← annotated all b) :: (← annotated all rest)
+      | .loop b => return .loop (← annotated all b) :: (← annotated all rest)
+      | .ifS q a b => return .ifS q (← annotated all a) (← annotated all b) :: (← annotated all rest)
+      | s => pure [s]
+    return now ++ (← annotated all rest)
+
 /-- `else:` and the lines `b`; when `b` is one `if`, `elif …`. -/
 def elseLines (b : List String) : List String :=
   match b with
@@ -162,7 +186,7 @@ def elseLines (b : List String) : List String :=
 /-- The lines of some statements. -/
 partial def stmts : List S → List String
   | .decl x t none :: rest => s!"{x}: {t}" :: stmts rest
-  | .decl x t (some e) :: rest => lines (if vague t e then s!"{x}: {t} = {(expr e).1}" else s!"{x} = {(expr e).1}") ++ stmts rest
+  | .decl x t (some e) :: rest => lines s!"{x}: {t} = {(expr e).1}" ++ stmts rest
   | .set x e :: rest => lines s!"{x} = {(expr e).1}" ++ stmts rest
   | .ret e :: _ => lines s!"return {(expr e).1}"
   | .cont :: _ => ["continue"]
@@ -391,7 +415,10 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
       let some n := fns.lookup f.name | throw f.name
       -- (the tree that the proofs are about, and what the text says of types)
       let some tree := Dyn.Tree.fn wrText (howText types') 1000 { cx with free := Dyn.Tree.naming .empty (localsOf typesT cx used fn ts) } n fn ts r | throw "leanto has no Python for a part of it"
-      let body := stmts tree.body
+      let locals := localsOf typesT cx used fn ts
+      let all := (Dyn.Tree.scan Tree.how typesT { cx with vars := (fn.params.zip ts).map fun (x, t) => (x, x, t) } fn.body).map fun (x, t) => ((match locals.lookup x with | some (y, _) => y | none => x), text data t)
+      let all := (all.map (·.1)).eraseDups.map fun x => (x, ((all.filter (·.1 == x)).map (·.2)).eraseDups)
+      let body := stmts ((annotated all tree.body).run' (tree.params.map (·.1)))
       let ps := tree.params.map (·.1)
       let head (n : String) : List String := lines (call s!"def {n}" ((ps.zip ts).map fun (p, t) => s!"{p}: {text data t}") ++ s!" -> {text data r}:")
       let checks := (ps.zip ts).flatMap fun (p, t) => match check types' true p t with | some q => refuse s!"{(pub.lookup f.name).getD ""}: {p}" p q | none => []

@@ -1,3 +1,4 @@
+import Leanto.Backend.Text
 import Leanto.Backend.TypeScript.TSRead
 import Leanto.Backend.TypeScript.TSStmts
 import Leanto.Backend.TypeScript.Checks
@@ -271,6 +272,8 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
     if ("rt" :: globals ++ reservedWords).contains f.name then
       throwError "{f.name}: a function can't have this name in a TypeScript file, where it means something else; rename it"
     for p in fn.params do if prog.any (·.1 == p) then throwError "{f.name}: the parameter {p} has a function's name"
+    for p in fn.params ++ Backend.Text.bound fn.body do if ("rt" :: globals ++ reservedWords).contains p then
+      throwError "{f.name}: {p} can't be a variable's name in a TypeScript file, where it means something else: call the argument, or the variable, otherwise"
     let sig ← lambdaTelescope f.lean fun xs b => do
       let ps ← (fn.params.zip xs.toList).mapM fun (p, x) => return s!"{p}: {← tsType (← inferType x) mirrorNamesB}"
       return (", ".intercalate ps, ← tsType (← inferType b) mirrorNamesB)
