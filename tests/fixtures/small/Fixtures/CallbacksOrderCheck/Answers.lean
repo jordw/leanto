@@ -40,6 +40,8 @@ def main : IO Unit := do
   report r "nested" (toString (nested f h 1 2))
   report r "mapSum" (toString (mapSum f [1, 2, 3]))
   report r "foldrOrder" (toString (foldrOrder h [1, 2, 3]))
+  report r "foldTwice" (toString (foldTwice h [1, 2, 3]))
+  report r "foldFirsts" (toString (foldFirsts f [1, 2, 3]))
   report r "filterCount" (toString (filterCount p [1, 2, 3, 4]))
   report r "recList" (toString (recList f [1, 2, 3]))
   report r "spec" (toString (spec f 1))

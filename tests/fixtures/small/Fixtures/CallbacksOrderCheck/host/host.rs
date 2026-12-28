@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use callbacks_order::rt::Nat;
 
-use callbacks_order::tests::fixtures::small::fixtures::callbacks_order::{and_order, arg_order, cond_order, filter_count, foldr_order, if_order, let_order, map_sum, match_order, nested, or_order, rec_list, spec, sum_order, via_branch};
+use callbacks_order::tests::fixtures::small::fixtures::callbacks_order::{and_order, arg_order, cond_order, filter_count, fold_firsts, fold_twice, foldr_order, if_order, let_order, map_sum, match_order, nested, or_order, rec_list, spec, sum_order, via_branch};
 fn u(x: &Nat) -> u64 {
     x.to_u64().unwrap()
 }
@@ -34,6 +34,8 @@ fn main() {
     report("nested", nested(&f, &h, n(1), n(2)).to_string());
     report("mapSum", map_sum(&f, vec![n(1), n(2), n(3)]).to_string());
     report("foldrOrder", foldr_order(&h, vec![n(1), n(2), n(3)]).to_string());
+    report("foldTwice", fold_twice(&h, vec![n(1), n(2), n(3)]).to_string());
+    report("foldFirsts", fold_firsts(&f, vec![n(1), n(2), n(3)]).to_string());
     report("filterCount", filter_count(&p, vec![n(1), n(2), n(3), n(4)]).to_string());
     report("recList", rec_list(&f, vec![n(1), n(2), n(3)]).to_string());
     report("spec", spec(&f, n(1)).to_string());

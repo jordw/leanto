@@ -1,4 +1,4 @@
-from genpy.tests.fixtures.small.fixtures.callbacks_order import and_order, arg_order, cond_order, filter_count, foldr_order, if_order, let_order, map_sum, match_order, nested, or_order, rec_list, spec, sum_order, via_branch
+from genpy.tests.fixtures.small.fixtures.callbacks_order import and_order, arg_order, cond_order, filter_count, fold_firsts, fold_twice, foldr_order, if_order, let_order, map_sum, match_order, nested, or_order, rec_list, spec, sum_order, via_branch
 
 
 log: list[str] = []
@@ -42,6 +42,8 @@ def main() -> None:
     report("nested", str(nested(f, h, 1, 2)))
     report("mapSum", str(map_sum(f, (1, 2, 3))))
     report("foldrOrder", str(foldr_order(h, (1, 2, 3))))
+    report("foldTwice", str(fold_twice(h, (1, 2, 3))))
+    report("foldFirsts", str(fold_firsts(f, (1, 2, 3))))
     report("filterCount", str(filter_count(p, (1, 2, 3, 4))))
     report("recList", str(rec_list(f, (1, 2, 3))))
     report("spec", str(spec(f, 1)))

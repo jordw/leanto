@@ -21,6 +21,9 @@ namespace Small.Fixtures.CallbacksOrder
 @[leanto] def nested (f : Nat → Nat) (h : Nat → Nat → Nat) (a b : Nat) : Nat := h (h (f a) (f b)) (f (a + 1))
 @[leanto] def mapSum (f : Nat → Nat) (xs : List Nat) : Nat := (xs.map f).foldl (· + ·) 0
 @[leanto] def foldrOrder (h : Nat → Nat → Nat) (xs : List Nat) : Nat := xs.foldr (fun x acc => h x acc) 0
+/-- the same argument twice, and a part of one -/
+@[leanto] def foldTwice (h : Nat → Nat → Nat) (xs : List Nat) : Nat := xs.foldl (fun acc x => acc + h x x) 0
+@[leanto] def foldFirsts (f : Nat → Nat) (xs : List Nat) : Nat := (xs.map fun x => (x, x + 1)).foldl (fun acc p => acc + f p.1 * p.2) 0
 @[leanto] def filterCount (p : Nat → Bool) (xs : List Nat) : Nat := (xs.filter p).length
 
 def goTail (f : Nat → Nat) (acc : Nat) : List Nat → Nat

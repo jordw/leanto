@@ -41,6 +41,8 @@ func main() {
 	report("nested", cb.Nested(f, h, n(1), n(2)).String())
 	report("mapSum", cb.MapSum(f, []rt.Nat{n(1), n(2), n(3)}).String())
 	report("foldrOrder", cb.FoldrOrder(h, []rt.Nat{n(1), n(2), n(3)}).String())
+	report("foldTwice", cb.FoldTwice(h, []rt.Nat{n(1), n(2), n(3)}).String())
+	report("foldFirsts", cb.FoldFirsts(f, []rt.Nat{n(1), n(2), n(3)}).String())
 	report("filterCount", cb.FilterCount(p, []rt.Nat{n(1), n(2), n(3), n(4)}).String())
 	report("recList", cb.RecList(f, []rt.Nat{n(1), n(2), n(3)}).String())
 	report("spec", cb.Spec(f, n(1)).String())

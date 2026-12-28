@@ -1,4 +1,4 @@
-import { andOrder, argOrder, condOrder, filterCount, foldrOrder, ifOrder, letOrder, mapSum, matchOrder, nested, orOrder, recList, spec, sumOrder, viaBranch } from "./tests/fixtures/small/Fixtures/CallbacksOrder.ts";
+import { andOrder, argOrder, condOrder, filterCount, foldFirsts, foldTwice, foldrOrder, ifOrder, letOrder, mapSum, matchOrder, nested, orOrder, recList, spec, sumOrder, viaBranch } from "./tests/fixtures/small/Fixtures/CallbacksOrder.ts";
 
 // recording versions of the functions of Answers.lean; the same lines
 let log: string[] = [];
@@ -24,6 +24,8 @@ report("letOrder", `${letOrder(f, 1n, 2n)}`);
 report("nested", `${nested(f, h, 1n, 2n)}`);
 report("mapSum", `${mapSum(f, [1n, 2n, 3n])}`);
 report("foldrOrder", `${foldrOrder(h, [1n, 2n, 3n])}`);
+report("foldTwice", `${foldTwice(h, [1n, 2n, 3n])}`);
+report("foldFirsts", `${foldFirsts(f, [1n, 2n, 3n])}`);
 report("filterCount", `${filterCount(p, [1n, 2n, 3n, 4n])}`);
 report("recList", `${recList(f, [1n, 2n, 3n])}`);
 report("spec", `${spec(f, 1n)}`);

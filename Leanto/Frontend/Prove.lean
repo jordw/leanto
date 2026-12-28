@@ -154,12 +154,22 @@ partial def dbgE : E → String
   | .case _ s arms => s!"(case {dbgE s} {arms.map fun a => dbgE a.2})" | .host f es => s!"(host {dbgE f} {es.map dbgE})"
 
 /-- The arguments of `fn` (captures, then the rest) at which it is the call `e`. -/
-partial def callArgs (fn : Fn) (e : Expr) (_caps dyn : Array Expr) : MetaM (List Expr) := do
+partial def callArgs (fn : Fn) (e : Expr) (caps dyn : Array Expr) : MetaM (List Expr) := do
   let (ms, _, b) ← lambdaMetaTelescope fn.lean
-  unless ← isDefEq b e do throwError "the call{indentExpr e}\nis not{indentExpr b}"
+  let known : MetaM Bool := do
+    -- (`g x x` doesn't say what `g` is, nor does `g p.1`)
+    if caps.size + dyn.size != ms.size then return false
+    for m in ms, x in caps do unless ← isDefEq m x do return false
+    isDefEq b e
+  unless (← isDefEq b e) || (← known) do throwError "the call{indentExpr e}\nis not{indentExpr b}"
   let xs ← ms.mapM instantiateMVars
   let k := xs.size - dyn.size
   return (xs.extract 0 k ++ dyn).toList
+
+/-- Whether `t` is `want` where the functions `open_` in it are some of `hosts`: `g x x` doesn't say what `g` is, nor does `g p.1`. -/
+partial def withHost (hosts : List Expr) (t want : Expr) : List Expr → MetaM Bool
+  | [] => isDefEq t want
+  | m :: ms => hosts.anyM fun x => checkpointDefEq do if ← isDefEq m x then withHost hosts t want ms else return false
 
 /-- The body of `fn` at arguments `xs` evaluates to the call's value. -/
 partial def proofOf (c : PCtx) (fn : Fn) (xs : List Expr) : MetaM Expr := do
@@ -177,7 +187,9 @@ partial def proofOf (c : PCtx) (fn : Fn) (xs : List Expr) : MetaM Expr := do
     let want := evT c (mkEnv (fn.params.zip (← xs.mapM (encC c))) envNil) (qE fn.code) (← mkEnc (fn.lean.beta xs.toArray))
     for ih in ihs do
       let (ms, _, t) ← forallMetaTelescope (← inferType ih)
-      if ← isDefEq t want then
+      let hosts ← xs.filterM fun x => return (← whnf (← inferType x)).isForall
+      let open_ ← ms.toList.filterM fun m => do let t ← inferType m; return (← whnf t).isForall && !(← isProp t)
+      if (← isDefEq t want) || (← withHost hosts t want open_) then
         for m in ms do
           let t ← instantiateMVars (← m.mvarId!.getType)
           if (← isProp t) && !(← m.mvarId!.isAssigned) then

@@ -36,6 +36,8 @@ public class Main {
     report("nested", "" + CallbacksOrder.nested(f, h, n(1), n(2)));
     report("mapSum", "" + CallbacksOrder.mapSum(f, List.of(n(1), n(2), n(3))));
     report("foldrOrder", "" + CallbacksOrder.foldrOrder(h, List.of(n(1), n(2), n(3))));
+    report("foldTwice", "" + CallbacksOrder.foldTwice(h, List.of(n(1), n(2), n(3))));
+    report("foldFirsts", "" + CallbacksOrder.foldFirsts(f, List.of(n(1), n(2), n(3))));
     report("filterCount", "" + CallbacksOrder.filterCount(p, List.of(n(1), n(2), n(3), n(4))));
     report("recList", "" + CallbacksOrder.recList(f, List.of(n(1), n(2), n(3))));
     report("spec", "" + CallbacksOrder.spec(f, n(1)));
