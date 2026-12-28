@@ -133,19 +133,19 @@ def text_of(ss: list[ast.stmt]) -> list[ast.stmt]:
     return ss[1:] if ss and isinstance(ss[0], ast.Expr) and isinstance(ss[0].value, ast.Constant) and isinstance(ss[0].value.value, str) else ss
 
 
-def names(ss: list[Any]) -> tuple[set[str], set[str]]:
+def names(ss: list[Any]) -> tuple[set[str], list[str]]:
     """The names that statements give a value, and those that they only annotate."""
     given: set[str] = set()
-    noted: set[str] = set()
+    noted: list[str] = []
     for s in ss:
         if s[0] == "set" or (s[0] == "decl" and s[3] is not None):
             given.add(s[1])
         elif s[0] == "decl":
-            noted.add(s[1])
+            noted.append(s[1])
         for b in s[1:] if s[0] == "loop" else s[2:] if s[0] == "if" else []:
             g, n = names(b)
             given |= g
-            noted |= n
+            noted += n
     return given, noted
 
 
@@ -166,8 +166,8 @@ def top(s: ast.stmt, text: str, decorated: bool) -> Any:
     match s:
         case ast.FunctionDef(name, ast.arguments([], ps, None, [], [], None, []), b, [], r) if r and not s.type_params:
             given, noted = names(body(text_of(b), text))
-            if not noted <= given:
-                raise Other("a name that is annotated and never has a value")
+            if not set(noted) <= given or len(set(noted)) != len(noted) or set(noted) & {p.arg for p in ps}:
+                raise Other("a name that is annotated twice, or never has a value")
             return ["def", name, [[p.arg, typ(p.annotation, text)] for p in ps], runs(body(text_of(b), text))]
         case ast.ClassDef(name, [], [], b, ds):
             if [ast.dump(d) for d in ds] != ([ast.dump(ast.parse("rt.record", mode="eval").body)] if decorated else []):

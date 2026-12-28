@@ -59,6 +59,12 @@ elab "#mutants_py " ids:ident+ : command => liftTermElabM do
 /-- info: accepted: -/
 #guard_msgs in
 #mutants_py Small.Fixtures.CallbacksOrder.andOrder Small.Fixtures.CallbacksOrder.argOrder Small.Fixtures.CallbacksOrder.letOrder
-/-- info: accepted: -/
+-- (the names of annotations without a value, which do nothing when the function runs: what is left is the same program)
+/--
+info: accepted:
+text: v to s: : str¶    s: str¶
+text: v2 to s2: : str¶    s2: str¶
+text: v3 to s3: : str¶    s3: str¶
+-/
 #guard_msgs in
 #mutants_py Small.Fixtures.OptionalFields.text

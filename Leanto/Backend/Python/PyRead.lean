@@ -225,6 +225,7 @@ def fn : R Fun := do
   -- value somewhere is anyway
   let (given, noted) := namesIn b
   if let some x := noted.find? fun x => !given.contains x then throw s!"expected a value for {x} somewhere"
+  if noted.eraseDups.length != noted.length || noted.any (ps.map (·.1)).contains then throw "expected each name to be annotated once"
   return ⟨name, ps, runs b⟩
 /-- `type T[A] = …`: its name. -/
 def alias : R String := do
