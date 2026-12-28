@@ -57,6 +57,8 @@ structure G where
   cmds : Array String := #[]
   /-- the types whose twins or conversions are being written: these name themselves -/
   now : List Name := []
+  /-- those of them whose twins are -/
+  writing : List Name := []
   /-- the recursive types at which there are conversions, and what those are called after `ofCore` -/
   at_ : Array (String × String) := #[]
   /-- the conversions that are being written (their type and twin, and what follows `ofCore`), and those of an
@@ -113,12 +115,24 @@ def mapsThrough (c : Name) : MetaM Bool := do
 /-- Commands that are one, if each needs the others. -/
 def together (cmds : List String) : String := match cmds with | [c] => c | _ => "mutual\n" ++ "\n".intercalate cmds ++ "\nend"
 
+/-- Whether a type has a twin whatever its arguments are: one without parameters, or one that holds a list in its own fields or in those
+of a type that it is declared with. A `Map` has none: a map of numbers stays the map that it is, beside one whose values hold lists. -/
+def always (c : Name) : MetaM Bool := do
+  let some (.inductInfo iv) := (← getEnv).find? c | return true
+  if iv.numParams == 0 then return true
+  iv.all.anyM fun c => do
+    let some (.inductInfo iv) := (← getEnv).find? c | return true
+    iv.ctors.anyM fun cn => do
+      let some (.ctorInfo cv) := (← getEnv).find? cn | return true
+      forallTelescope cv.type fun ys _ => ys.anyM fun y => do holdsList (← inferType y)
+
 /-- Whether `t` is converted: it holds a list, or a type that has a twin. (Of types that are made of each other all have one.) -/
 def converted (t : Expr) : GM Bool := do
   if ← holdsList t then return true
-  let ts := (← get).types
+  let { types, writing, .. } ← get
   let t ← instantiateMVars t
-  return t.getUsedConstants.any fun c => ts.any (·.1 == c)
+  -- (in the twin that is being written, over its parameters, the type is the twin)
+  t.getUsedConstants.anyM fun c => return types.any (·.1 == c) && (writing.contains c || (← always c))
 
 /-- The name of a type or a conversion, in the commands: those that are being written go by their names alone. -/
 def ref (c n : Name) : GM String := return if (← get).now.contains c then quoted n else nameText n
@@ -157,6 +171,8 @@ partial def twinType (c : Name) : GM Name := do
   let now := (← get).now
   -- (a type that isn't made of itself is named once its twin is there, after those of its fields)
   if recursive iv then modify fun g => { g with types := g.types ++ (iv.all.map fun c => (c, twinOf c)).toArray, now := iv.all ++ now }
+  let writing := (← get).writing
+  modify fun g => { g with writing := iv.all }
   let decls ← iv.all.mapM fun c => do
     let some (.inductInfo iv) := env.find? c | throwError "host twin: {c} is not a type"
     let tw := twinOf c
@@ -183,7 +199,7 @@ partial def twinType (c : Name) : GM Name := do
         let d ← docText cn
         return s!"{if d.isEmpty then "" else "  " ++ d}  | {part cn.getString!}{String.join args}"
       return s!"{typeDoc}inductive {nameText tw}{String.join params} where\n" ++ "\n".intercalate lines
-  modify fun g => { g with cmds := g.cmds.push (together decls), now }
+  modify fun g => { g with cmds := g.cmds.push (together decls), now, writing }
   if !recursive iv then modify fun g => { g with types := g.types.push (c, twinOf c) }
   -- a twin with parameters is converted where it is used (`conv`): a conversion of its own
   -- would take the arguments' conversions as functions

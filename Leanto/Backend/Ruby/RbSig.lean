@@ -153,8 +153,13 @@ def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn �
       let ts ← xs.toList.mapM fun x => do inferType x
       let r ← inferType b
       let vars ← sigParams (r :: ts)
-      let ps ← ts.mapM fun t => if wrappedB.contains f.name then sigHostType st ns t mirrorNamesB else sigType st ns t mirrorNamesB
-      let rt ← if wrappedB.contains f.name then sigHostType st ns r mirrorNamesB else sigType st ns r mirrorNamesB
+      -- (with a host twin, the twin's, which the wrapper calls)
+      let twin := (st.twins.lookup f.name).bind fun tw => st.fns.toList.find? (·.name == tw)
+      let (ps, rt) ← match twin with
+        | some tf => lambdaTelescope tf.lean fun xs b => return (← xs.toList.mapM fun x => do sigType st ns (← inferType x) mirrorNamesB, ← sigType st ns (← inferType b) mirrorNamesB)
+        | none =>
+          let ty (t : Expr) := if wrappedB.contains f.name then sigHostType st ns t mirrorNamesB else sigType st ns t mirrorNamesB
+          pure (← ts.mapM ty, ← ty r)
       let core : List String ←
         if wrappedB.contains f.name || sharedB.contains f.name then (do
           let psC ← ts.mapM fun t => sigType st ns t mirrorNamesB

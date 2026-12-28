@@ -270,9 +270,15 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
     for p in fn.params do if prog.any (·.1 == p) then throwError "{f.name}: the parameter {p} has a function's name"
     let sig ← lambdaTelescope f.lean fun xs b => do
       let ps ← (fn.params.zip xs.toList).mapM fun (p, x) => return s!"{p}: {← tsType (← inferType x) mirrorNamesB}"
-      let ph ← (fn.params.zip xs.toList).mapM fun (p, x) => return s!"{p}: {← tsHostType (← inferType x) mirrorNamesB}"
-      return (", ".intercalate ps, ← tsType (← inferType b) mirrorNamesB, ", ".intercalate ph, ← tsHostType (← inferType b) mirrorNamesB)
-    let ⟨psC, retC, psH, retH⟩ := sig
+      return (", ".intercalate ps, ← tsType (← inferType b) mirrorNamesB)
+    let (psC, retC) := sig
+    -- (the wrapper's: with a host twin, the twin's, which it calls)
+    let host (lean : Expr) (ty : Expr → MetaM String) : MetaM (String × String) := lambdaTelescope lean fun xs b => do
+      let ps ← (fn.params.zip xs.toList).mapM fun (p, x) => return s!"{p}: {← ty (← inferType x)}"
+      return (", ".intercalate ps, ← ty (← inferType b))
+    let (psH, retH) ← match (st.twins.lookup f.name).bind fun tw => st.fns.toList.find? (·.name == tw) with
+      | some tf => host tf.lean (tsType · mirrorNamesB)
+      | none => host f.lean (tsHostType · mirrorNamesB)
     let some g := funcOf namesB (proved namesB several) reservedB ((cfg.S.lookup f.name).map (·.1) |>.getD []) f.name fn |
       throwError "{f.name}: leanto can't write this function in TypeScript in a way that its proofs cover"
     let g := { g with body := g.body.map (Check.Read.mapS clear) }
