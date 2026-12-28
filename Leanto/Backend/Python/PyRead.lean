@@ -180,8 +180,8 @@ partial def stmt (col : Nat) : R (Option S) := do
     if ← isSym ":" then
       skip1
       let ty ← type
-      -- (an annotation without a value does nothing when the function runs)
-      if ← isSym "=" then skip1; return some (.decl x ty (some (← expr grammar))) else return none
+      let e ← if ← isSym "=" then (do skip1; return some (← expr grammar)) else pure none
+      return some (.decl x ty e)
     eat "="
     return some (.set x (← expr grammar))
   | _ => fail "expected a statement"
@@ -196,6 +196,22 @@ partial def ifS (col : Nat) : R S := do
   return .ifS q a []
 end
 
+/-- The names that statements give a value, and those that they only annotate. -/
+partial def namesIn (ss : List S) : List String × List String := ss.foldl (init := ([], [])) fun (a, b) s =>
+  let (c, d) := match s with
+    | .set x _ | .decl x _ (some _) => ([x], [])
+    | .decl x _ none => ([], [x])
+    | .loop b => namesIn b
+    | .ifS _ t e => let (c, d) := namesIn t; let (c', d') := namesIn e; (c ++ c', d ++ d')
+    | _ => ([], [])
+  (a ++ c, b ++ d)
+/-- Without the annotations that have no value. -/
+partial def runs (ss : List S) : List S := ss.filterMap fun
+  | .decl _ _ none => none
+  | .loop b => some (.loop (runs b))
+  | .ifS q a b => some (.ifS q (runs a) (runs b))
+  | s => some s
+
 def fn : R Fun := do
   line
   eatWord "def"
@@ -205,7 +221,11 @@ def fn : R Fun := do
   modify fun s => { s with free := 0 }
   let b ← inner
   unless (← tok).w == .eof do fail "expected the end"
-  return ⟨name, ps, b⟩
+  -- an annotation without a value does nothing when the function runs. It makes the name a variable of the function's, which one that has a
+  -- value somewhere is anyway
+  let (given, noted) := namesIn b
+  if let some x := noted.find? fun x => !given.contains x then throw s!"expected a value for {x} somewhere"
+  return ⟨name, ps, runs b⟩
 /-- `type T[A] = …`: its name. -/
 def alias : R String := do
   line

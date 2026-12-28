@@ -252,6 +252,7 @@ def chosen : List (List String) := [
   ["return (rt.bad_array(xs, lambda v: type(v) is not int), rt.bad_array(a, lambda v: type(v) is not int))"]]
 /-- The branches of the shared evaluator that nothing here can take, and why. -/
 def neverRun : List (String × String) := [
+  ("stmt: some (.next ((x, .unset) :: ρ))", "an annotation without a value is no statement of the tree (PyRead.lean)"),
   ("isLabel: …", "no `match` is read"),
   ("isCase: …", "no `match` is read"),
   ("caseOf: …", "no `match` is read"),

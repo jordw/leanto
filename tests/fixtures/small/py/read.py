@@ -133,10 +133,42 @@ def text_of(ss: list[ast.stmt]) -> list[ast.stmt]:
     return ss[1:] if ss and isinstance(ss[0], ast.Expr) and isinstance(ss[0].value, ast.Constant) and isinstance(ss[0].value.value, str) else ss
 
 
+def names(ss: list[Any]) -> tuple[set[str], set[str]]:
+    """The names that statements give a value, and those that they only annotate."""
+    given: set[str] = set()
+    noted: set[str] = set()
+    for s in ss:
+        if s[0] == "set" or (s[0] == "decl" and s[3] is not None):
+            given.add(s[1])
+        elif s[0] == "decl":
+            noted.add(s[1])
+        for b in s[1:] if s[0] == "loop" else s[2:] if s[0] == "if" else []:
+            g, n = names(b)
+            given |= g
+            noted |= n
+    return given, noted
+
+
+def runs(ss: list[Any]) -> list[Any]:
+    """Without the annotations that have no value: they do nothing when the function runs."""
+    out: list[Any] = []
+    for s in ss:
+        if s[0] == "loop":
+            out.append(["loop", runs(s[1])])
+        elif s[0] == "if":
+            out.append(["if", s[1], runs(s[2]), runs(s[3])])
+        elif s[0] != "decl" or s[3] is not None:
+            out.append(s)
+    return out
+
+
 def top(s: ast.stmt, text: str, decorated: bool) -> Any:
     match s:
         case ast.FunctionDef(name, ast.arguments([], ps, None, [], [], None, []), b, [], r) if r and not s.type_params:
-            return ["def", name, [[p.arg, typ(p.annotation, text)] for p in ps], body(text_of(b), text)]
+            given, noted = names(body(text_of(b), text))
+            if not noted <= given:
+                raise Other("a name that is annotated and never has a value")
+            return ["def", name, [[p.arg, typ(p.annotation, text)] for p in ps], runs(body(text_of(b), text))]
         case ast.ClassDef(name, [], [], b, ds):
             if [ast.dump(d) for d in ds] != ([ast.dump(ast.parse("rt.record", mode="eval").body)] if decorated else []):
                 raise Other("decorators")
