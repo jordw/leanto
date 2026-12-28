@@ -44,14 +44,17 @@ depth, under binders too. Zeta and beta are definitional, so the kernel
 proofs are unaffected; a let-bound function (`let f := fun …; …`, or a
 partial application `let g := h x`) then reaches `view` either as the lambda
 itself (when passed straight to a library function) or inlined at its call
-sites. A `let` of Prop type is left alone: it is a proof, not a function. -/
+sites. A `let` that nothing reads is dropped. A `let` of Prop type is left alone: it is a proof, not a function. -/
 partial def zeta : Expr → MetaM Expr
   | .letE n ty v b d => do
+    -- (from the inside out: a `let` that only one that is dropped reads is dropped too. As in `norm`)
+    let b ← zeta b
+    if !b.hasLooseBVar 0 then return b.lowerLooseBVars 1 1
     let v' ← zeta v
     let t ← whnf ty
     if !d && t.isForall && !(← isProp ty) then zeta (b.instantiate1 v')
     else if !d && (t.isSort || ty.isConstOf ``String.Slice) then zeta (b.instantiate1 v')
-    else return .letE n (← zeta ty) v' (← zeta b) d
+    else return .letE n (← zeta ty) v' b d
   | .app f a => do
     let e := Expr.app (← zeta f) (← zeta a)
     if e.getAppFn.isLambda then (match betaLet? e with | some l => zeta l | none => zeta e.headBeta) else return e
