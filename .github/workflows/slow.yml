@@ -226,7 +226,7 @@ jobs:
           tags: leanto-dev:ci
           load: true
           cache-from: type=gha
-      - run: bin/dev bash tests/projects/run.sh "${{ (inputs.what == 'fuzz' || inputs.what == 'all') && format('{0}000', github.run_number) || '1' }}" 12
+      - run: bin/dev bash tests/projects/run.sh "${{ (inputs.what == 'fuzz' || inputs.what == 'all') && format('{0}000', github.run_number) || '600' }}" 12
         timeout-minutes: 60
 
   # --- a published release, installed from its real tag ---

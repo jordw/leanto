@@ -134,6 +134,8 @@ another of them declares too. -/
 def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contract : List (Name × List String)) (copies := false) (twice : List (DepInfo × Name) := []) : MetaM Page := do
   checkNameCollisions t core.st x.roots x.twinTypes
   checkConverted x core.st
+  -- (one of `deps` can come by way of another's alone: `claims`)
+  let o := { o with cross := o.cross ++ (closure o.cross).filter fun (b : DepBuild) => o.deps.any (·.module == b.module) && !o.cross.any (·.module == b.module) }
   let others := (closure o.cross).map (·.namesIn t.code)
   let deep ← Deep.found core.st x.roots t.stack
   let st := { core.st with
