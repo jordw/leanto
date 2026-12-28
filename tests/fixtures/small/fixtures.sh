@@ -19,12 +19,13 @@ dev_build tests.fixtures.small.Fixtures.RecursiveElements tests.fixtures.small.F
 dev_build tests.fixtures.small.Fixtures.RecursiveTwoTypes tests.fixtures.small.Fixtures.RecursiveTwoTypesCheck.Answers
 dev_build tests.fixtures.small.Fixtures.TypeParameters tests.fixtures.small.Fixtures.TypeParametersCheck.Answers tests.fixtures.small.Fixtures.Models.HeldUsed.Api tests.fixtures.small.Fixtures.Models.HeldUsedAnswers
 dev_build tests.fixtures.small.Fixtures.CallbacksDecide tests.fixtures.small.Fixtures.CallbacksDecideCheck.Answers tests.fixtures.small.Fixtures.RefusedCallbackDecide tests.fixtures.small.Fixtures.MapEquality tests.fixtures.small.Fixtures.MapEqualityCheck.Answers
+dev_build tests.fixtures.small.Fixtures.Arithmetic tests.fixtures.small.Fixtures.ArithmeticCheck.Answers tests.fixtures.small.Fixtures.MapBeside tests.fixtures.small.Fixtures.MapBesideCheck.Answers tests.fixtures.small.Fixtures.Models.SharedUsed.Api tests.fixtures.small.Fixtures.Models.SharedUsedAnswers tests.fixtures.small.Fixtures.Models.SharedMapUsed.Api tests.fixtures.small.Fixtures.Models.SharedMapUsedAnswers
 # each gen does all six languages at once (the shared proofs once); the chain
 # into one directory per language keeps its order, Names runs beside it
 # Negative then Pricing then Negative again into one directory (a
 # module's gen keeps the other's files); every other fixture into its own,
 # side by side (bin/slot bounds how many gens run at once)
-solo="CallbacksDecide MapEquality TypeParameters RecursiveTwoTypes ForRecursion OptionLists GenericFields OddNames Builtins Trial Lists NatRecursion TypeArguments Foldr Unions LocalFns NestedOption OptionalFields SetAndList HostTwins HigherOrder Callbacks CallbacksOrder CallbacksDead CallbacksRepr LongLines RecursiveTypes RecursiveShapes RecursiveShapesReport NestedTypes NestedShapes ForLoops ListMaking CountsUp DeepFree CheckedFields SameFields BranchingLoops OptionalParameter"
+solo="CallbacksDecide MapEquality TypeParameters RecursiveTwoTypes ForRecursion OptionLists GenericFields OddNames Builtins Trial Lists NatRecursion TypeArguments Foldr Unions LocalFns NestedOption OptionalFields SetAndList HostTwins HigherOrder Callbacks CallbacksOrder CallbacksDead CallbacksRepr LongLines RecursiveTypes RecursiveShapes RecursiveShapesReport NestedTypes NestedShapes ForLoops ListMaking CountsUp DeepFree CheckedFields SameFields BranchingLoops OptionalParameter Arithmetic MapBeside"
 pids=""
 ( for m in Negative Pricing Negative; do gen tests.fixtures.small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
 gen tests.fixtures.small.Fixtures.Names $(to names_) & pids="$pids $!"
@@ -41,6 +42,9 @@ for m in MachineCounter MachineBuggy; do gen tests.fixtures.machine.$m $(to "${m
 ( gen tests.fixtures.small.Fixtures.Models.Rules.Api $(to uses_) && gen tests.fixtures.small.Fixtures.Models.Uses.Api $(to uses_) && gen tests.fixtures.small.Fixtures.Models.Uses.Report $(to uses_) ) & pids="$pids $!"
 # Held, whose types' parameters stand for more than one thing there, beside HeldUsed, which has no such use of them itself
 ( gen tests.fixtures.small.Fixtures.Models.Held.Api $(to held_) && gen tests.fixtures.small.Fixtures.Models.HeldUsed.Api $(to held_) ) & pids="$pids $!"
+# Shared, whose functions' results or names SharedUsed's file can't have from Shared's
+( gen tests.fixtures.small.Fixtures.Models.Shared.Api $(to shared_) && gen tests.fixtures.small.Fixtures.Models.SharedUsed.Api $(to shared_) ) & pids="$pids $!"
+( gen tests.fixtures.small.Fixtures.Models.SharedMap.Api $(to sharedmap_) && gen tests.fixtures.small.Fixtures.Models.SharedMapUsed.Api $(to sharedmap_) ) & pids="$pids $!"
 st=0; for p in $pids; do wait $p || st=1; done
 [ $st = 0 ] || { echo "fixtures: a gen failed (its output above)"; exit 1; }
 for l in $langs; do
@@ -72,13 +76,19 @@ check() {
 }
 # sequentially: the two chains' checkers (mypy, cargo, javac) in parallel
 # can OOM the container silently (exit 1, no diagnostics)
-# each directory's compilers side by side; a failure names its directory
-pids=""
-for p in "" names_ models_ uses_ held_ MachineCounter_ MachineBuggy_ $(for m in $solo; do printf '%s_ ' "$m"; done); do
-  (check "$p" > "$out/check-${p:-main}.log" 2>&1 || { echo "fixtures: ${p:-main} failed:"; cat "$out/check-${p:-main}.log"; exit 1; }) & pids="$pids $!"
+# each directory's compilers side by side, 12 directories at a time (fifty at once need more memory than most machines have); a failure
+# names its directory
+rm -f "$out/check-failed" "$out"/check-*.ok
+for p in "" names_ models_ uses_ held_ shared_ sharedmap_ MachineCounter_ MachineBuggy_ $(for m in $solo; do printf '%s_ ' "$m"; done); do
+  while [ "$(jobs -rp | wc -l)" -ge 12 ]; do wait -n || true; done
+  (check "$p" > "$out/check-${p:-main}.log" 2>&1 && touch "$out/check-${p:-main}.ok" ||
+    { echo "fixtures: ${p:-main} failed:"; cat "$out/check-${p:-main}.log"; touch "$out/check-failed"; }) &
 done
-st=0; for p in $pids; do wait $p || st=1; done
-[ $st = 0 ] || exit 1
+wait
+for p in main names_ models_ uses_ held_ shared_ sharedmap_ MachineCounter_ MachineBuggy_ $(for m in $solo; do printf '%s_ ' "$m"; done); do
+  [ -e "$out/check-$p.ok" ] || { echo "fixtures: $p was not checked, or failed"; touch "$out/check-failed"; }
+done
+[ ! -e "$out/check-failed" ] || exit 1
 # hosts call the generated code in each language, and their answers equal
 # Lean's (each fixture's Answers.lean); then what gen refuses. The steps that
 # write a host into the same tree are one step.
@@ -117,6 +127,10 @@ loops that go round with one of several constructors | bash tests/fixtures/small
 a field that is an option of a type's parameter | bash tests/fixtures/small/Fixtures/report-run.sh optional_parameter tests.fixtures.small.Fixtures.OptionalParameter tests.fixtures.small.Fixtures.OptionalParameterCheck.Answers "$out/gen" OptionalParameter_
 type parameters: odd names, and options of them at types with null: Lean's answers, and Ruby's signatures | set -e; bash tests/fixtures/small/Fixtures/report-run.sh type_parameters tests.fixtures.small.Fixtures.TypeParameters tests.fixtures.small.Fixtures.TypeParametersCheck.Answers "$out/gen" TypeParameters_; cd "$out/gen/TypeParameters_rb"; rbs -I sig validate
 models: another model's types, whose parameters stand for more than one thing there: Lean's answers | bash tests/fixtures/small/Fixtures/report-run.sh held tests.fixtures.small.Fixtures.Models.HeldUsed.Api tests.fixtures.small.Fixtures.Models.HeldUsedAnswers "$out/gen" held_
+models: functions of another model that a file has itself: Lean's answers | bash tests/fixtures/small/Fixtures/report-run.sh shared tests.fixtures.small.Fixtures.Models.SharedUsed.Api tests.fixtures.small.Fixtures.Models.SharedUsedAnswers "$out/gen" shared_
+models: a map whose values hold lists, in another model's type: Lean's answers | bash tests/fixtures/small/Fixtures/report-run.sh shared_map tests.fixtures.small.Fixtures.Models.SharedMapUsed.Api tests.fixtures.small.Fixtures.Models.SharedMapUsedAnswers "$out/gen" sharedmap_
+Lean's functions of numbers, as loops: Lean's answers | bash tests/fixtures/small/Fixtures/report-run.sh arithmetic tests.fixtures.small.Fixtures.Arithmetic tests.fixtures.small.Fixtures.ArithmeticCheck.Answers "$out/gen" Arithmetic_
+a map of numbers beside a map whose values hold lists | bash tests/fixtures/small/Fixtures/host-run.sh map_beside tests.fixtures.small.Fixtures.MapBesideCheck.Answers "$root/tests/fixtures/small/Fixtures/MapBesideCheck/host" "$out/gen" MapBeside_
 types of their own type in more shapes: Lean's answers | bash tests/fixtures/small/Fixtures/report-run.sh recursive_shapes tests.fixtures.small.Fixtures.RecursiveShapesReport tests.fixtures.small.Fixtures.RecursiveShapesCheck.Answers "$out/gen" RecursiveShapesReport_
 models: another model's recursive types: Lean's answers | bash tests/fixtures/small/Fixtures/report-run.sh uses tests.fixtures.small.Fixtures.Models.Uses.Report tests.fixtures.small.Fixtures.Models.UsesAnswers "$out/gen" uses_
 generic types as arguments and results of exported functions | bash tests/fixtures/small/Fixtures/host-run.sh host_twins tests.fixtures.small.Fixtures.HostTwinsCheck.Answers "$root/tests/fixtures/small/Fixtures/HostTwinsCheck/host" "$out/gen" HostTwins_
@@ -126,6 +140,8 @@ maps, sets and what holds them, compared by `==`: Lean's answers | bash tests/fi
 callbacks: a call whose result Lean does not use is not made | bash tests/fixtures/small/Fixtures/host-run.sh callbacks_dead tests.fixtures.small.Fixtures.CallbacksDeadCheck.Answers "$root/tests/fixtures/small/Fixtures/CallbacksDeadCheck/host" "$out/gen" CallbacksDead_
 higher-order definitions inside Lean | bash tests/fixtures/small/Fixtures/host-run.sh higher_order tests.fixtures.small.Fixtures.HigherOrderCheck.Answers "$root/tests/fixtures/small/Fixtures/HigherOrderCheck/host" "$out/gen" HigherOrder_
 gen refuses, or leaves out: refused | bash tests/fixtures/small/refusals.sh "$out" refused
+gen refuses, or leaves out: attach | bash tests/fixtures/small/refusals.sh "$out" attach
+gen refuses, or leaves out: mixed | bash tests/fixtures/small/refusals.sh "$out" mixed
 gen refuses, or leaves out: callback-order | bash tests/fixtures/small/refusals.sh "$out" callback-order
 gen refuses, or leaves out: callback-repeat | bash tests/fixtures/small/refusals.sh "$out" callback-repeat
 gen refuses, or leaves out: callback-decide | bash tests/fixtures/small/refusals.sh "$out" callback-decide

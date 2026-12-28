@@ -40,6 +40,27 @@ if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.s
 fi
 grep -q "call a function passed in as a parameter in another order than Lean" "$out/refused-callback-order.log" || { cat "$out/refused-callback-order.log"; exit 1; }
 ;;
+attach)
+(cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.RefusedAttach) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.RefusedAttach --to ts --out "$out/gen/refused-attach" > "$out/refused-attach.log" 2>&1); then
+  echo "refused-attach: gen accepted a type that depends on a value"; exit 1
+fi
+grep -q "xs.attach. makes one" "$out/refused-attach.log" || { cat "$out/refused-attach.log"; exit 1; }
+;;
+mixed)
+# two models' files that each declare the type of a map: a file that takes both is refused, and TypeScript's compiles
+(cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.Models.RefusedMixed.Api) || exit 1
+mixed() (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen "tests.fixtures.small.Fixtures.Models.$1.Api" "${@:2}")
+to="--to ts --out $out/gen/mixed_ts --to go --out $out/gen/mixed_go --to java --out $out/gen/mixed_java --to rs --out $out/gen/mixed_rs"
+for m in SharedMap SharedMapOther; do mixed $m $to > "$out/mixed.log" 2>&1 || { cat "$out/mixed.log"; exit 1; }; done
+for l in go java rs; do
+  if mixed RefusedMixed --to $l --out "$out/gen/mixed_$l" > "$out/mixed-$l.log" 2>&1; then echo "mixed: gen accepted two files' types of a map as one, in $l"; exit 1; fi
+  grep -q "values of two of them meet" "$out/mixed-$l.log" || { cat "$out/mixed-$l.log"; exit 1; }
+done
+mixed RefusedMixed --to ts --out "$out/gen/mixed_ts" > "$out/mixed.log" 2>&1 || { cat "$out/mixed.log"; exit 1; }
+(cd "$out/gen/mixed_ts" && echo '{"type":"module"}' > package.json &&
+  sed 's#"include".*#"include": ["**/*.ts"]#' "$root/tests/fixtures/small/config/tsconfig.json" > tsconfig.json && tsc -p .)
+;;
 callback-repeat)
 # the same host call twice on one path is refused (Lean merges equal calls); the same call in two branches is accepted
 (cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.RefusedCallbackRepeat) || exit 1
