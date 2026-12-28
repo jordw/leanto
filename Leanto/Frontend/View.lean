@@ -347,8 +347,9 @@ def nameFirst (e a : Expr) (once := false) : MetaM Expr := do
     let b := (e'.replace fun s => if s == a then some x else none).abstract #[x]
     if once && countSub a e' > 1 then
       if let some e₁ := firstSub a x e' then
-        let one := Expr.letE `v (← inferType a) a (e₁.abstract #[x]) false
-        if ← isTypeCorrect one then return one
+        let t ← inferType a; let one := e₁.abstract #[x]
+        -- (whatever `v` is: a proof goes on without its value, and an instance that has `a` in it still is then of another proposition)
+        if ← isTypeCorrect (.lam `v t one .default) then return .letE `v t a one false
     if b.hasLooseBVars then return .letE `v (← inferType a) a b false
     let next ← match ← unfoldProjInst? e' with
       | some n => pure (some n)
