@@ -232,7 +232,7 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
       | .call f args => do let (_, caps, dyn) ← split args; let _ := f; pure (caps ++ dyn).toList
       | .host _ args => pure args.toList
       | _ => throwError "no place for {x}"
-    return ← prove c ρ t (← nameFirst e as[i]!)
+    return ← prove c ρ t (← nameFirst e as[i]! (once := true))
   match t, v with
   | .let_ x tv tb, .let_ _ ty v b =>
     let hv ← prove c ρ tv v

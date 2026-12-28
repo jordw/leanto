@@ -254,6 +254,14 @@ def Page.closed (p : Page) (not : List String) : MetaM (Option String) := do
       (match env.find? c with | some (.inductInfo iv) => iv.isRec && iv.numParams != 0 | _ => false) && n.startsWith s!"the class {q}{p.target.typeName c}"
     some s!"{d.module}'s file has {c} for the types that {d.module} uses it with, which it checks, and this model uses it with others: have a function of {d.module} mention it with those too"
 
+/-- A type of Lean's own that the files of two of the models used here each declare: a language has them as two types, and a value of the one
+isn't one of the other. -/
+def Page.both (p : Page) : MetaM (Option String) := do
+  let each ← claims p.target p.o p.x p.core p.o.deps
+  return each.findSome? fun (d, cs) => cs.findSome? fun c => do
+    let (e, _) ← each.find? fun (e, cs) => e.module != d.module && cs.contains c
+    some s!"{d.module} and {e.module} each have {c} in their files, which are two types in {p.target.name}, and this model uses both of those models: declare a sum of your own for the one that they share, or that goes from one to the other"
+
 /-- Proves that the file's text is the program, and that the program in this language means what the core does. The theorems of the first
 kind. -/
 def Page.prove (p : Page) : MetaM (List Name) := do
@@ -268,7 +276,7 @@ def Page.prove (p : Page) : MetaM (List Name) := do
   let not := not ++ (p.x.roots.filter fun r => !(p.pub.any (·.fn == r.toString))).map (s!"{·}, which isn't exported")
   -- a function that isn't as the proofs say is no code to hand out
   unless not.isEmpty && (t.leavesOutTwins || thms.length == all) do
-    let (env, closed) := (← getEnv, ← p.closed not)
+    let (env, closed) := (← getEnv, (← p.closed not).or (← p.both))
     let why := (closed.orElse fun _ => oddNames env p.st).getD "This is a limit or a bug of leanto's, not a mistake in your Lean: a smaller function, or another name for one that is also a variable's or a field's, can get past it. Please report it, with the function"
     throwError "the file isn't what was proved: {", ".intercalate not}. Nothing was written. {why}"
   let trees ← proveLang t.lang t.ok t.suffix (t.cfg p.st) p.core.base p.st p.x.all (key := t.cfgKey)

@@ -314,22 +314,6 @@ def eqOf (T : Expr) : MetaM Name := do
   Kernel.addThm { name := n ++ `ok, levelParams := [], type := stmt, value := pf }
   return n ++ `ok
 
-/-- `e` with its part `a` named first: `let y := a; e[y]`, equal by definition. `a` is found as it is written (`kabstract`
-would unfold every `++` of a long string to compare it); when an instance or a definition hides it (`toString n` is
-`Nat.repr n`), that is unfolded first. -/
-def nameFirst (e a : Expr) : MetaM Expr := do
-  let x := mkFVar (← mkFreshFVarId)
-  let mut e' := e
-  for _ in [0:16] do
-    let b := (e'.replace fun s => if s == a then some x else none).abstract #[x]
-    if b.hasLooseBVars then return .letE `v (← inferType a) a b false
-    let next ← match ← unfoldProjInst? e' with
-      | some n => pure (some n)
-      | none => delta? e'
-    let some n := next | break
-    e' := norm n
-  throwError "no place for{indentExpr a}\nin{indentExpr e}"
-
 /-- How many times `s` occurs in `e`. -/
 partial def countSub (s : Expr) : Expr → Nat
   | e => if e == s then 1 else match e with
@@ -338,6 +322,40 @@ partial def countSub (s : Expr) : Expr → Nat
     | .letE _ t v b _ => countSub s t + countSub s v + countSub s b
     | .proj _ _ x | .mdata _ x => countSub s x
     | _ => 0
+
+/-- `e` with `x` for `s` where it occurs first. -/
+partial def firstSub (s x e : Expr) : Option Expr :=
+  if e == s then some x else match e with
+    | .app a b => match firstSub s x a with | some a => some (.app a b) | none => (firstSub s x b).map (.app a ·)
+    | .lam n t b i => match firstSub s x t with | some t => some (.lam n t b i) | none => (firstSub s x b).map (.lam n t · i)
+    | .forallE n t b i => match firstSub s x t with | some t => some (.forallE n t b i) | none => (firstSub s x b).map (.forallE n t · i)
+    | .letE n t v b d => match firstSub s x t with
+      | some t => some (.letE n t v b d)
+      | none => match firstSub s x v with | some v => some (.letE n t v b d) | none => (firstSub s x b).map (.letE n t v · d)
+    | .proj n i b => (firstSub s x b).map (.proj n i ·)
+    | .mdata m b => (firstSub s x b).map (.mdata m ·)
+    | _ => none
+
+/-- `e` with its part `a` named first: `let y := a; e[y]`, equal by definition. `a` is found as it is written (`kabstract`
+would unfold every `++` of a long string to compare it); when an instance or a definition hides it (`toString n` is
+`Nat.repr n`), that is unfolded first. `once`: of several that are the same, only the first is named, if the others can stay as they are (a
+proof about one can't). -/
+def nameFirst (e a : Expr) (once := false) : MetaM Expr := do
+  let x := mkFVar (← mkFreshFVarId)
+  let mut e' := e
+  for _ in [0:16] do
+    let b := (e'.replace fun s => if s == a then some x else none).abstract #[x]
+    if once && countSub a e' > 1 then
+      if let some e₁ := firstSub a x e' then
+        let one := Expr.letE `v (← inferType a) a (e₁.abstract #[x]) false
+        if ← isTypeCorrect one then return one
+    if b.hasLooseBVars then return .letE `v (← inferType a) a b false
+    let next ← match ← unfoldProjInst? e' with
+      | some n => pure (some n)
+      | none => delta? e'
+    let some n := next | break
+    e' := norm n
+  throwError "no place for{indentExpr a}\nin{indentExpr e}"
 
 /-- A call of a recursive function of a user's own is in `a`. -/
 def hasRecCall (a : Expr) : MetaM Bool := do

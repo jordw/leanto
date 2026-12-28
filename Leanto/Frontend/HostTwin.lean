@@ -312,12 +312,30 @@ partial def conv (toHost : Bool) (t : Expr) (e : String) (inList : Bool := false
       pure fun cn => tw ++ .str .anonymous cn.getString!
     let (from_, to) : (Name → Name) × (Name → Name) := if toHost then (id, other) else (other, id)
     let arms ← iv.ctors.mapM fun cn => do
+      opened c cn iv args
       let ftys ← fieldsAt cn iv args
       let xs := (List.range ftys.length).map (s!"x{·}")
       let vals ← (ftys.zip xs).mapM fun (ft, x) => do return s!"({← conv toHost ft x})"
       return s!"| {nameText (from_ cn)}{String.join (xs.map (" " ++ ·))} => {nameText (to cn)}{String.join (vals.map (" " ++ ·))}"
     return s!"((match {e} with {" ".intercalate arms}) : {target})"
   | none => throwError "host twin: a type without a name: {t}"
+
+/-- A type made of itself in a field of `cn`, over the parameters of its type `c` (`Map String α`), is written once, as the type that it is or
+as its twin: with `args` it would have to be the twin, and it is not. -/
+partial def opened (c cn : Name) (iv : InductiveVal) (args : Array Expr) : GM Unit := do
+  let some (.ctorInfo cv) := (← getEnv).find? cn | return
+  forallBoundedTelescope cv.type iv.numParams fun ps rest => forallTelescope rest fun ys _ => do
+    for y in ys do
+      let mut todo := [← inferType y]
+      while !todo.isEmpty do
+        let t := todo.head!
+        todo := todo.tail ++ t.getAppArgs.toList
+        let some d := t.getAppFn.constName? | continue
+        let some (.inductInfo iv) := (← getEnv).find? d | continue
+        if recursive iv && ![``List, ``Array].contains d && ps.any (fun p => t.containsFVar p.fvarId!) && !(← converted t) then
+          let used := t.replaceFVars ps args
+          if ← converted used then
+            throwError "`{c}` has a `{t}` in it, for any type, and is used here where that is `{used}`, whose values are other ones to the host (a list is an array there). Declare a type of its own for this use, with that field"
 
 /-- The types of the fields of `cn` where its type has the arguments `args`. -/
 partial def fieldsAt (cn : Name) (iv : InductiveVal) (args : Array Expr) : GM (List Expr) := do
