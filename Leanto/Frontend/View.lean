@@ -79,6 +79,7 @@ partial def tyOf (t : Expr) : MetaM Ty := do
     return .fn a' r
   let .const c _ := t.getAppFn | throwError "no name for the type{indentExpr t}"
   match c with
+  | ``Subtype => if t.hasFVar then throwError "a type that depends on a value isn't supported:{indentExpr t}\n(`xs.attach` makes one: in a `fold` or a `map`, use `xs` itself; for a recursion through a list, write the function for the list beside it, in a `mutual` block)" else return .data (toString c ++ "<" ++ ", ".intercalate (← (← typeArgs t).mapM fun a => return (← tyOf a).key) ++ ">")
   | ``Float => throwError "Float is not supported (no exact host twin): use Nat or Int (for money, integer cents)"
   | ``Nat => return .nat | ``Int => return .int | ``String => return .str | ``Char => return .char
   | ``UInt8 => return .u 8 | ``UInt16 => return .u 16 | ``UInt32 => return .u 32 | ``UInt64 => return .u 64
@@ -380,7 +381,7 @@ def asOp? (e : Expr) : MetaM (Option (Expr × Expr)) := do
     for a in args.extract 0 k do
       if !a.isLambda && countSub a r' > 1 then if hasHostCall a || (← hasRecCall a) then r' ← nameFirst r' a
     return some (r', pf)
-  let tyArg ← if h == ``ForIn.forIn then args[1]?.mapM whnfR else if c == ``Decidable.decide || h ∈ [``Neg.neg, ``Ord.compare, ``Nat.cast, ``BEq.beq, ``GetElem?.getElem!] then
+  let tyArg ← if h == ``ForIn.forIn then args[1]?.mapM whnfR else if c == ``Decidable.decide || h ∈ [``Neg.neg, ``Ord.compare, ``Nat.cast, ``BEq.beq, ``GetElem?.getElem!, ``HDiv.hDiv, ``HMod.hMod, ``HAnd.hAnd, ``HOr.hOr, ``HShiftLeft.hShiftLeft] then
       match t.getAppArgs[0]? with | some a => pure (some (← whnf a)) | none => pure none
     else pure none
   for (h', ty, thm) in asOp ++ Str.table do

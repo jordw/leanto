@@ -963,6 +963,160 @@ theorem toLower (c : Char) : c.toLower = if 65 ≤ c.toNat ∧ c.toNat ≤ 90 th
   · rw [dif_neg (fun x => h (hc.mp x)), if_neg h]
 end AsOp
 
+/-! ## Arithmetic
+
+Lean's functions of numbers as loops of the operations that there are, each proved equal to Lean's own. -/
+namespace Arith
+/-- Lean's `Nat.gcd`; `k` bounds the steps. -/
+def gcd : Nat → Nat → Nat → Nat
+  | 0, _, n => n
+  | k + 1, m, n => if m = 0 then n else gcd k (n % m) m
+theorem gcd_go : ∀ k m n, m ≤ k → gcd k m n = Nat.gcd m n
+  | 0, m, n, h => by have : m = 0 := by omega
+                     subst this; simp [gcd]
+  | k + 1, m, n, h => by
+    rw [gcd]; split
+    · next h0 => subst h0; simp
+    · next h0 => rw [gcd_go k _ _ (by have := Nat.mod_lt n (Nat.pos_of_ne_zero h0); omega), Nat.gcd_rec m n]
+theorem gcd_eq (m n : Nat) : Nat.gcd m n = gcd m m n := (gcd_go m m n (Nat.le_refl m)).symm
+/-- Lean's `b ^ e`, times `acc`: by squares, the last of which is one that counts. -/
+def pow : Nat → Nat → Nat → Nat → Nat
+  | 0, _, _, acc => acc
+  | k + 1, b, e, acc => if e < 2 then (if e = 0 then acc else acc * b) else pow k (b * b) (e / 2) (if e % 2 = 1 then acc * b else acc)
+theorem pow_go : ∀ k b e acc, e ≤ k → pow k b e acc = acc * b ^ e
+  | 0, b, e, acc, h => by have : e = 0 := by omega
+                          subst this; simp [pow]
+  | k + 1, b, e, acc, h => by
+    rw [pow]; split
+    · next h0 =>
+      split
+      · next h1 => subst h1; simp
+      · next h1 => have : e = 1 := by omega
+                   subst this; rw [Nat.pow_one]
+    · next h0 =>
+      rw [pow_go k _ _ _ (by omega)]
+      have h2 : b ^ e = (b * b) ^ (e / 2) * b ^ (e % 2) := by
+        rw [← Nat.pow_two, ← Nat.pow_mul, ← Nat.pow_add, Nat.div_add_mod]
+      rw [h2]; split
+      · next h1 => rw [h1, Nat.pow_one, Nat.mul_assoc, Nat.mul_comm b]
+      · next h1 => have : e % 2 = 0 := by omega
+                   rw [this, Nat.pow_zero, Nat.mul_one]
+theorem pow_eq (b e : Nat) : Nat.pow b e = pow e b e 1 := by rw [pow_go e b e 1 (Nat.le_refl e), Nat.one_mul]; rfl
+/-- The same, of an integer. -/
+def ipow : Nat → Int → Nat → Int → Int
+  | 0, _, _, acc => acc
+  | k + 1, b, e, acc => if e < 2 then (if e = 0 then acc else acc * b) else ipow k (b * b) (e / 2) (if e % 2 = 1 then acc * b else acc)
+theorem ipow_go : ∀ k b e acc, e ≤ k → ipow k b e acc = acc * b ^ e
+  | 0, b, e, acc, h => by have : e = 0 := by omega
+                          subst this; simp [ipow]
+  | k + 1, b, e, acc, h => by
+    rw [ipow]; split
+    · next h0 =>
+      split
+      · next h1 => subst h1; simp
+      · next h1 => have : e = 1 := by omega
+                   subst this; rw [Int.pow_succ, Int.pow_zero, Int.one_mul]
+    · next h0 =>
+      rw [ipow_go k _ _ _ (by omega)]
+      have h2 : b ^ e = (b * b) ^ (e / 2) * b ^ (e % 2) := by
+        have h3 : b * b = b ^ 2 := by rw [Int.pow_succ, Int.pow_succ, Int.pow_zero, Int.one_mul]
+        rw [h3, ← Int.pow_mul, ← Int.pow_add, Nat.div_add_mod]
+      rw [h2]; split
+      · next h1 => rw [h1, Int.pow_succ, Int.pow_zero, Int.one_mul, Int.mul_assoc, Int.mul_comm b]
+      · next h1 => have : e % 2 = 0 := by omega
+                   rw [this, Int.pow_zero, Int.mul_one]
+theorem ipow_eq (b : Int) (e : Nat) : Int.pow b e = ipow e b e 1 := by rw [ipow_go e b e 1 (Nat.le_refl e), Int.one_mul]; rfl
+/-- Lean's `Nat.log2 n`, and `acc`. -/
+def log2 : Nat → Nat → Nat → Nat
+  | 0, _, acc => acc
+  | k + 1, n, acc => if n < 2 then acc else log2 k (n / 2) (acc + 1)
+theorem log2_go : ∀ k n acc, n ≤ k → log2 k n acc = acc + Nat.log2 n
+  | 0, n, acc, h => by have : n = 0 := by omega
+                       subst this; simp [log2]
+  | k + 1, n, acc, h => by
+    rw [log2, Nat.log2_def]; split
+    · next h0 => rw [ite_eq_right (by omega)]; rfl
+    · next h0 => rw [log2_go k _ _ (by omega), ite_eq_left (by omega)]; omega
+theorem log2_eq (n : Nat) : Nat.log2 n = log2 n n 0 := by rw [log2_go n n 0 (Nat.le_refl n), Nat.zero_add]
+/-- `a` and `b` bit by bit: `f` of each pair of bits, `w` times, onto `acc`. -/
+def bits (f : Bool → Bool → Bool) : Nat → Nat → Nat → Nat → Nat → Nat
+  | 0, _, _, _, acc => acc
+  | k + 1, a, b, w, acc => if a = 0 ∧ b = 0 then acc else
+    bits f k (a / 2) (b / 2) (w * 2) (if f (decide (a % 2 = 1)) (decide (b % 2 = 1)) then acc + w else acc)
+theorem bitwise_step (f : Bool → Bool → Bool) (hf : f false false = false) (a b : Nat) :
+    Nat.bitwise f a b = 2 * Nat.bitwise f (a / 2) (b / 2) + if f (decide (a % 2 = 1)) (decide (b % 2 = 1)) then 1 else 0 := by
+  apply Nat.eq_of_testBit_eq; intro i
+  cases i with
+  | zero => rw [Nat.testBit_bitwise hf]; simp only [Nat.testBit_zero]; split <;> simp_all <;> omega
+  | succ i =>
+    rw [Nat.testBit_bitwise hf, Nat.testBit_succ, Nat.testBit_succ, Nat.testBit_succ, ← Nat.testBit_bitwise hf]
+    congr 1; split <;> omega
+theorem bits_go (f : Bool → Bool → Bool) (hf : f false false = false) :
+    ∀ k a b w acc, a + b ≤ k → bits f k a b w acc = acc + w * Nat.bitwise f a b
+  | 0, a, b, w, acc, h => by
+    have ha : a = 0 := by omega
+    have hb : b = 0 := by omega
+    subst ha hb; simp [bits, Nat.bitwise]
+  | k + 1, a, b, w, acc, h => by
+    rw [bits]; split
+    · next h0 => obtain ⟨ha, hb⟩ := h0; subst ha hb; simp [Nat.bitwise]
+    · next h0 =>
+      rw [bits_go f hf k _ _ _ _ (by omega), bitwise_step f hf a b, Nat.mul_add, Nat.mul_assoc]
+      split <;> omega
+theorem and_eq (a b : Nat) : Nat.land a b = bits (fun x y => x && y) (a + b) a b 1 0 := by rw [bits_go _ rfl _ _ _ _ _ (Nat.le_refl _)]; simp [Nat.land]
+theorem or_eq (a b : Nat) : Nat.lor a b = bits (fun x y => x || y) (a + b) a b 1 0 := by rw [bits_go _ rfl _ _ _ _ _ (Nat.le_refl _)]; simp [Nat.lor]
+theorem xor_eq (a b : Nat) : Nat.xor a b = bits (fun x y => x != y) (a + b) a b 1 0 := by rw [bits_go _ rfl _ _ _ _ _ (Nat.le_refl _)]; simp [Nat.xor]
+theorem tdiv_eq (a b : Int) : Int.tdiv a b = if a < 0 then (if b < 0 then (0 - a) / (0 - b) else 0 - (0 - a) / b) else (if b < 0 then 0 - a / (0 - b) else a / b) := by
+  simp only [Int.zero_sub]
+  split
+  · have h1 : a.tdiv b = -((-a).tdiv b) := by rw [Int.neg_tdiv, Int.neg_neg]
+    split
+    · have : (-a).tdiv b = -((-a).tdiv (-b)) := by rw [Int.tdiv_neg, Int.neg_neg]
+      rw [h1, this, Int.neg_neg, Int.tdiv_eq_ediv_of_nonneg (by omega)]
+    · rw [h1, Int.tdiv_eq_ediv_of_nonneg (by omega)]
+  · split
+    · have : a.tdiv b = -(a.tdiv (-b)) := by rw [Int.tdiv_neg, Int.neg_neg]
+      rw [this, Int.tdiv_eq_ediv_of_nonneg (by omega)]
+    · rw [Int.tdiv_eq_ediv_of_nonneg (by omega)]
+theorem tmod_eq (a b : Int) : Int.tmod a b = a - b * a.tdiv b := Int.tmod_def a b
+theorem fdiv_eq (a b : Int) : Int.fdiv a b = if 0 ≤ b ∨ a % b = 0 then a / b else a / b - 1 := by
+  rw [Int.fdiv_eq_ediv]; simp only [Int.dvd_iff_emod_eq_zero]; split <;> simp
+theorem fmod_eq (a b : Int) : Int.fmod a b = a - b * a.fdiv b := Int.fmod_def a b
+/-- Lean's `Nat.sqrt`, by Newton's steps from `g` down. -/
+def sqrt (n : Nat) : Nat → Nat → Nat
+  | 0, g => g
+  | k + 1, g => let next := (g + n / g) / 2; if next < g then sqrt n k next else g
+theorem sqrt_go (n : Nat) : ∀ k g, g ≤ k → sqrt n k g = Nat.sqrt.iter n g
+  | 0, g, h => by have : g = 0 := by omega
+                  subst this; rw [sqrt, Nat.sqrt.iter]; simp
+  | k + 1, g, h => by
+    rw [sqrt, Nat.sqrt.iter]; split
+    · next h0 => exact sqrt_go n k _ (by omega)
+    · rfl
+theorem sqrt_eq (n : Nat) : Nat.sqrt n = if n ≤ 1 then n else let g := 2 ^ (n.log2 / 2 + 1); sqrt n g g := by
+  rw [Nat.sqrt]; simp only [sqrt_go n _ _ (Nat.le_refl _), Nat.shiftLeft_eq, Nat.one_mul]
+theorem u8Div (a b : UInt8) : a / b = UInt8.ofNat (a.toNat / b.toNat) := by apply UInt8.toNat_inj.mp; simp [Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) a.toNat_lt)]
+theorem u8Mod (a b : UInt8) : a % b = UInt8.ofNat (a.toNat % b.toNat) := by apply UInt8.toNat_inj.mp; simp [Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mod_le _ _) a.toNat_lt)]
+theorem u8And (a b : UInt8) : a &&& b = UInt8.ofNat (a.toNat &&& b.toNat) := by apply UInt8.toNat_inj.mp; simp
+theorem u8Or (a b : UInt8) : a ||| b = UInt8.ofNat (a.toNat ||| b.toNat) := by apply UInt8.toNat_inj.mp; simp
+theorem u8Shl (a b : UInt8) : a <<< b = UInt8.ofNat (a.toNat * 2 ^ (b.toNat % 8)) := by apply UInt8.toNat_inj.mp; simp [Nat.shiftLeft_eq]
+theorem u16Div (a b : UInt16) : a / b = UInt16.ofNat (a.toNat / b.toNat) := by apply UInt16.toNat_inj.mp; simp [Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) a.toNat_lt)]
+theorem u16Mod (a b : UInt16) : a % b = UInt16.ofNat (a.toNat % b.toNat) := by apply UInt16.toNat_inj.mp; simp [Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mod_le _ _) a.toNat_lt)]
+theorem u16And (a b : UInt16) : a &&& b = UInt16.ofNat (a.toNat &&& b.toNat) := by apply UInt16.toNat_inj.mp; simp
+theorem u16Or (a b : UInt16) : a ||| b = UInt16.ofNat (a.toNat ||| b.toNat) := by apply UInt16.toNat_inj.mp; simp
+theorem u16Shl (a b : UInt16) : a <<< b = UInt16.ofNat (a.toNat * 2 ^ (b.toNat % 16)) := by apply UInt16.toNat_inj.mp; simp [Nat.shiftLeft_eq]
+theorem u32Div (a b : UInt32) : a / b = UInt32.ofNat (a.toNat / b.toNat) := by apply UInt32.toNat_inj.mp; simp [Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) a.toNat_lt)]
+theorem u32Mod (a b : UInt32) : a % b = UInt32.ofNat (a.toNat % b.toNat) := by apply UInt32.toNat_inj.mp; simp [Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mod_le _ _) a.toNat_lt)]
+theorem u32And (a b : UInt32) : a &&& b = UInt32.ofNat (a.toNat &&& b.toNat) := by apply UInt32.toNat_inj.mp; simp
+theorem u32Or (a b : UInt32) : a ||| b = UInt32.ofNat (a.toNat ||| b.toNat) := by apply UInt32.toNat_inj.mp; simp
+theorem u32Shl (a b : UInt32) : a <<< b = UInt32.ofNat (a.toNat * 2 ^ (b.toNat % 32)) := by apply UInt32.toNat_inj.mp; simp [Nat.shiftLeft_eq]
+theorem u64Div (a b : UInt64) : a / b = UInt64.ofNat (a.toNat / b.toNat) := by apply UInt64.toNat_inj.mp; simp [Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) a.toNat_lt)]
+theorem u64Mod (a b : UInt64) : a % b = UInt64.ofNat (a.toNat % b.toNat) := by apply UInt64.toNat_inj.mp; simp [Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mod_le _ _) a.toNat_lt)]
+theorem u64And (a b : UInt64) : a &&& b = UInt64.ofNat (a.toNat &&& b.toNat) := by apply UInt64.toNat_inj.mp; simp
+theorem u64Or (a b : UInt64) : a ||| b = UInt64.ofNat (a.toNat ||| b.toNat) := by apply UInt64.toNat_inj.mp; simp
+theorem u64Shl (a b : UInt64) : a <<< b = UInt64.ofNat (a.toNat * 2 ^ (b.toNat % 64)) := by apply UInt64.toNat_inj.mp; simp [Nat.shiftLeft_eq]
+end Arith
+
 /-! ## The sizes of lists, for recursion on what is in one -/
 namespace Smaller
 theorem append {α} [SizeOf α] (xs ys : List α) : sizeOf (xs ++ ys) + 1 = sizeOf xs + sizeOf ys := by
@@ -1022,6 +1176,10 @@ def asOp : List (Lean.Name × Option Lean.Name × Lean.Name) := [
   (``GE.ge, some ``UInt32, ``AsOp.u32Le), (``GT.gt, some ``UInt32, ``AsOp.u32Lt),
   (``Eq, some ``UInt64, ``AsOp.u64Eq), (``LE.le, some ``UInt64, ``AsOp.u64Le), (``LT.lt, some ``UInt64, ``AsOp.u64Lt),
   (``GE.ge, some ``UInt64, ``AsOp.u64Le), (``GT.gt, some ``UInt64, ``AsOp.u64Lt),
+  (``HDiv.hDiv, some ``UInt8, ``Arith.u8Div), (``HMod.hMod, some ``UInt8, ``Arith.u8Mod), (``HAnd.hAnd, some ``UInt8, ``Arith.u8And), (``HOr.hOr, some ``UInt8, ``Arith.u8Or), (``HShiftLeft.hShiftLeft, some ``UInt8, ``Arith.u8Shl),
+  (``HDiv.hDiv, some ``UInt16, ``Arith.u16Div), (``HMod.hMod, some ``UInt16, ``Arith.u16Mod), (``HAnd.hAnd, some ``UInt16, ``Arith.u16And), (``HOr.hOr, some ``UInt16, ``Arith.u16Or), (``HShiftLeft.hShiftLeft, some ``UInt16, ``Arith.u16Shl),
+  (``HDiv.hDiv, some ``UInt32, ``Arith.u32Div), (``HMod.hMod, some ``UInt32, ``Arith.u32Mod), (``HAnd.hAnd, some ``UInt32, ``Arith.u32And), (``HOr.hOr, some ``UInt32, ``Arith.u32Or), (``HShiftLeft.hShiftLeft, some ``UInt32, ``Arith.u32Shl),
+  (``HDiv.hDiv, some ``UInt64, ``Arith.u64Div), (``HMod.hMod, some ``UInt64, ``Arith.u64Mod), (``HAnd.hAnd, some ``UInt64, ``Arith.u64And), (``HOr.hOr, some ``UInt64, ``Arith.u64Or), (``HShiftLeft.hShiftLeft, some ``UInt64, ``Arith.u64Shl),
   (``Nat.casesOn, none, ``AsOp.natCases), (``Eq.ndrec_symm, none, ``AsOp.ndrecSymm), (``Eq.ndrec, none, ``AsOp.ndrec),
   (``Eq.rec, none, ``AsOp.eqRec), (``Eq, some ``Bool, ``AsOp.boolEq), (``Eq, some ``List, ``AsOp.listEq),
   (``Eq, some ``Option, ``AsOp.optionEq), (``Eq, some ``Prod, ``AsOp.pairEq), (``Eq, some ``Array, ``AsOp.arrayEq),
@@ -1048,6 +1206,9 @@ def loopEqn : List (Lean.Name × Lean.Name) := [
   (``List.merge, ``Loop.merge_eq), (``List.mergeSort, ``Loop.mergeSort_eq),
   (``List.flatten, ``Loop.flatten_eq), (``List.intersperse, ``Loop.intersperse_eq), (``List.eraseIdx, ``Loop.eraseIdx_eq),
   (``List.erase, ``Loop.erase_eq), (``Nat.shiftRight, ``Loop.shiftRight_eq),
+  (``Nat.gcd, ``Arith.gcd_eq), (``Nat.pow, ``Arith.pow_eq), (``Int.pow, ``Arith.ipow_eq), (``Nat.log2, ``Arith.log2_eq), (``Nat.sqrt, ``Arith.sqrt_eq),
+  (``Nat.land, ``Arith.and_eq), (``Nat.lor, ``Arith.or_eq), (``Nat.xor, ``Arith.xor_eq),
+  (``Int.tdiv, ``Arith.tdiv_eq), (``Int.tmod, ``Arith.tmod_eq), (``Int.fdiv, ``Arith.fdiv_eq), (``Int.fmod, ``Arith.fmod_eq),
   (``Array.set!, ``Loop.arrSetBang), (``Array.modify, ``Loop.arrModify),
   (``Array.eraseIdx!, ``Loop.arrEraseBang),
   (``List.takeWhile, ``Loop.takeWhile_eq), (``List.zipWith, ``Loop.zipWith_eq), (``Array.map, ``Loop.arrayMap_eq)]
