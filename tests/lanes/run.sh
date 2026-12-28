@@ -44,6 +44,8 @@ lane() { # lane <name>: run it, record and print its result
   return $status
 }
 
+# elan writes its settings when it is first used in a container: lanes that start at once would read them half written
+(cd dev && lean --version > /dev/null)
 failed=0
 for name in "$@"; do
   [ -f "tests/lanes/$name.sh" ] || { echo "tests/lanes/run.sh: no lane $name" >&2; exit 2; }
