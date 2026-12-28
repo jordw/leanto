@@ -60,6 +60,11 @@ In any:
 
 - Go: two parts of an expression that are the same, and that Go needs statements for, were refused (`no rule for …`).
 - Go: a generic type with a `List α` in it, used with `Char`, gave code that didn't compile. It is refused, with what to write.
+- Python: one name for variables of several types, in branches of their own, which mypy refuses.
+- Java: a type of yours called `List` hid Java's own. It is `List_` now.
+- TypeScript: an argument called as one of its words (`package`, `await`) is refused by name, with what to do.
+- `leanto check` refused a machine whose state is an `abbrev`.
+- A user's type called as one that gen made up for two models' types of one name (`PageOfShop`) was renamed.
 - Python: values of an enumeration in an `Array`, or in a type with a parameter, which pyright took for any `str`.
 - Java: a map whose values are an `Except` with a list in it was refused.
 - Rust: a warning for the name of an enum that gen makes for a value's parts.

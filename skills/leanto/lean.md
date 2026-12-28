@@ -4,8 +4,13 @@
 
 - Types: `Nat`, `Int`, `Bool`, `String`, `Char`, `UInt8` to `UInt64`,
   `Option`, `List`, `Array`, pairs, `Except`, `Leanto.Map`, `Leanto.Set`,
-  and your own structures and inductives, also recursive ones. For a number
-  that the host should hold as a plain one: `Leanto.Nat53`, `Leanto.Int53`.
+  and your own structures and inductives, also recursive ones.
+  `Leanto.Nat53` and `Leanto.Int53` have a bound, for proofs; the host gets
+  an object with the big integer in `val`, not a plain number. For one of
+  those, use `UInt32`.
+- A structure with a proof in it (`le : n ≤ 100`) is a promise that Lean
+  keeps and the host doesn't: it can build one that breaks it, and nothing
+  checks. Check such a value in a function that returns `Except`.
 - Not: `Float`, `IO`, `partial def`, type classes of your own on exported
   functions, indexed types, `while`.
 - An exported function can take a callback of one or two arguments and call

@@ -9,9 +9,9 @@ import Leanto.JsonDecode
 app's numbers never come near that: timestamps in milliseconds, counts,
 sizes, generations. `Nat53` and `Int53` are naturals and integers of
 magnitude at most `2^53 - 1` (`max53`), the range a JavaScript `number` holds
-exactly, and leanto generates them as each host's plain number type:
-`number` in TypeScript, `u64`/`i64` in Rust and Go, `long` in Java, `int`
-in Python and Ruby.
+exactly, so a host can turn one into its plain number type. The generated code
+has them as what they are in Lean, a structure with the number in `val`, a big
+integer; that a host's own value keeps to the bound is not checked.
 
 They are structures over `Nat`/`Int` with the bound as a field, so proofs
 reason about `.val`. Their arithmetic is total and defined in Lean, so every
@@ -26,7 +26,7 @@ host reproduces it exactly:
   zero and the dividend).
 
 Literals (`(5 : Nat53)`), `<`, `≤`, `=`, `min`, `max` and the conversions
-to and from `Nat`/`Int` are what the backends map; JSON encodes them as plain
+to and from `Nat`/`Int` are there; JSON encodes them as plain
 numbers.
 -/
 

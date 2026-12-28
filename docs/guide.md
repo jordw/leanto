@@ -486,6 +486,9 @@ the uses that B's file can't serve, and says what to do:
   two types (in TypeScript they are one);
 - a type with a `Leanto.Map String α` in it, used at a type that holds a list.
 
+It is the same for your code: the `Except` that a function of one model returns is that model's own type, except in TypeScript. To pass it to
+a function of another model, make that one's `Ok` or `Error` of what is in it.
+
 In Python, pyright (not mypy, and not Python) takes some values of an enumeration that are inside of a class and a sum, such
 as an `Except String (Array Side)` in a `Page`, for any `str`, and says so in the generated file.
 
@@ -727,6 +730,9 @@ invariants, and a `settled` predicate (states the machine may rest in):
   settled s := s == 4
 ```
 
+A `Leanto.Workflow` is a machine by `Leanto.Machine.ofWorkflow workflow input responses`: its states are the workflow's steps and its inputs the
+host's answers. The invariants can follow.
+
 `leanto check <Module>` searches the reachable states (breadth first),
 re-checks the visited set and the no-stuck-states ranking as certificates,
 and prints `OK` with the state and transition counts, or `FAIL` (exit 1)
@@ -945,6 +951,9 @@ is made of itself and used at two types (a `Tree Nat` and a `Tree String`). In a
 function often checks the key at the top of a tree that it is given, where that takes no walk, but don't count on
 it: it depends on the key's type and on the fields around it. Keys further down are let through, and so are those
 of trees in an array.
+
+Nor does a check look at a proof in a structure (`n : Nat`, `le : n ≤ 100`; `Leanto.Nat53`): a host can build a value that breaks it, and
+what is proved with it isn't so of that value. With `--proofs` the function's comment says `not checked at the call`.
 
 A check goes through the whole argument, except for what is known to be right:
 
