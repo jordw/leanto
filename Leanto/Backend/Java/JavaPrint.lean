@@ -447,7 +447,11 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) 
       let pairs : Bool := match t with
         | .data l => isPair l || (match data.lookup l with | some { shape := .opt, ctors := [_, (_, [(_, .data u)])], .. } => isPair u | _ => false)
         | _ => false
-      if (params.contains ty || (mentions && pairs)) && q.any (·.1.1 != s!"{f} == null") then check data deep false 0 (cast t f) t else q
+      if (params.contains ty || (mentions && pairs)) && q.any (·.1.1 != s!"{f} == null") then
+        -- (a sum has no cast that the proofs know: `JavaHost.classed`)
+        let sum : Bool := match t with | .data l => (data.lookup l).any fun d => d.kind == .user && d.shape == .union | _ => false
+        if sum then none else check data deep false 0 (cast t f) t
+      else q
     -- the same, asking also what only a cast or a walk of an array's elements can tell
     let closer (t : Ty) : Option (Text × String) :=
       if !open_ k i then
