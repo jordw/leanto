@@ -208,7 +208,8 @@ class Gen:
             res = r.choice([fres, ("Option", fres), ("List", fres), ("Except", ("String",), fres)])
             c = f"({f}{''.join(' ' + (mine.get(lean(t)) or self.make(t, 'k')) for _, t in fps)})"
             w = {"Option": f"some {c}", "List": f"[{c}, {c}]", "Except": f'if k == 0 then .error "none" else .ok {c}'}
-            body = f"let k := ({num}) % 11\n  " + (c if res == fres else w[res[0]])
+            # (`k` is read, or a parameter that nothing else reads would be one that nothing reads)
+            body = f"let k := ({num}) % 11\n  if k == 5 then {self.make(res, 'k')} else " + (c if res == fres else w[res[0]])
         if how != "callback": self.made.append((f"{model}.{name}", ps, res))
         # (as `report` has it: the call, and a number of what it gives, `r`)
         return f"@[leanto] def {name}{sig} : {lean(res)} :=\n  {body}\n", (f"{model}.{name}{call}", lambda r: self.size(res, r))
@@ -230,9 +231,18 @@ def uses(t, p):
     return t == ("par", p) or any(uses(x, p) for x in t[1:] if isinstance(x, tuple))
 
 
+def lakefile(out, leanto, libs):
+    with open(f"{out}/lakefile.toml", "w") as f:
+        f.write(f'name = "projects"\n\n[[require]]\nname = "leanto"\npath = "{leanto}"\n')
+        for n in libs: f.write(f'\n[[lean_lib]]\nname = "{n}"\nglobs = ["{n}.+"]\n')
+
+
 def main():
-    out, leanto, first, count = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
-    libs, models = [], []
+    out, leanto = sys.argv[1], sys.argv[2]
+    # (the models are there already: they are only given a lakefile)
+    if len(sys.argv) == 3: return lakefile(out, leanto, sorted(d for d in os.listdir(out) if os.path.exists(f"{out}/{d}/Api.lean")))
+    first, count = int(sys.argv[3]), int(sys.argv[4])
+    libs = []
     for seed in range(first, first + count):
         g, names = Gen(seed), []
         for letter in "ABC":
@@ -240,10 +250,7 @@ def main():
             names.append(name); libs.append(name)
             os.makedirs(f"{out}/{name}", exist_ok=True)
             open(f"{out}/{name}/Api.lean", "w").write(text)
-        models.append(names)
-    with open(f"{out}/lakefile.toml", "w") as f:
-        f.write(f'name = "projects"\n\n[[require]]\nname = "leanto"\npath = "{leanto}"\n')
-        for n in libs: f.write(f'\n[[lean_lib]]\nname = "{n}"\nglobs = ["{n}.+"]\n')
+    lakefile(out, leanto, libs)
 
 
 main()
