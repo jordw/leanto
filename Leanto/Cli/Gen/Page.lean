@@ -152,10 +152,14 @@ def Page.printed (p : Page) (env : Environment) (text : String) : Printed :=
     let own := ((p.x.twinTypes.find? (·.2 == c)).map (·.1)).getD c
     if (closure p.o.cross).any fun b => some b.model == Leanto.declModel env own && t.refer p.o p.x.parts (b.module.components.map toString) == path then
       let (a, b) := (t.typeName n, t.typeName c); [(a, b), (t.coreType a, t.coreType b)] else []
+  -- (one that is no model's can be in several of the files)
+  let shared (path : String) : List (String × String) := p.o.deps.flatMap fun d =>
+    if t.refer p.o p.x.parts (d.module.components.map toString) != path then [] else
+      (d.types.filter fun c => (Leanto.declModel env c).isNone).map fun c => (t.typeName c, t.typeName c)
   let pub := p.pub.filterMap fun q => (p.st.plain.toList.find? (·.1.toString == q.fn)).map fun (_, f) => (f, q.name)
   { text, m := p.x.parts, o := p.o, cfg := t.cfg p.st, base := p.core.base, key := t.cfgKey, st := p.st, roots := p.x.all, pubRoots := p.x.roots, pub
     -- (a function that nothing here calls is no part of what is proved: of those files there are the types)
-    deps := (t.deps p.o p.i p.x.parts p.o.cross).map fun d => (if p.copies then d.typesOnly else d).withCalled called }
+    deps := (t.deps p.o p.i p.x.parts p.o.cross).map fun d => (if p.copies then d.typesOnly else d).withCalled fun path => called path ++ shared path }
 
 /-- What of the text is not as the program says. It takes no proof, so that every gen of the module comes to the same. -/
 def Page.differs (p : Page) : MetaM (List String) := do
@@ -248,10 +252,11 @@ its own model uses it with. (Of the others, it leaves that to the functions: `Dy
 def Page.closed (p : Page) (not : List String) : MetaM (Option String) := do
   let env ← getEnv
   return p.o.deps.findSome? fun d => do
-    let q := p.target.qualifier p.o d
-    let n ← not.find? fun n => n.startsWith s!"the class {q}" || (p.target.code == "py" && n.startsWith "the class " && has n (path (p.o.deps.map fun d => d.model.toString) ++ "."))
+    -- (how a class of that file is named where the file is read, and where it is written)
+    let qs := [p.target.qualifier p.o d, p.target.refer p.o p.x.parts (d.module.components.map toString) ++ "."]
     let c ← (p.st.types.toList.filterMap (·.lean.getAppFn.constName?)).find? fun c =>
-      (match env.find? c with | some (.inductInfo iv) => iv.isRec && iv.numParams != 0 | _ => false) && n.startsWith s!"the class {q}{p.target.typeName c}"
+      (match env.find? c with | some (.inductInfo iv) => iv.isRec && iv.numParams != 0 | _ => false) &&
+        not.any fun n => qs.any fun q => n.startsWith s!"the class {q}{p.target.typeName c}"
     some s!"{d.module}'s file has {c} for the types that {d.module} uses it with, which it checks, and this model uses it with others: have a function of {d.module} mention it with those too"
 
 /-- A type of Lean's own that the files of two of the models used here each declare: a language has them as two types, and a value of the one

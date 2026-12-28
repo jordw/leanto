@@ -30,6 +30,10 @@ partial def skipBlock : List Char → List Char → List Char × List Char
   | '*' :: '/' :: rest, acc => (('/' :: '*' :: acc).reverse, rest)
   | c :: rest, acc => skipBlock rest (c :: acc)
 
+/-- Types of a language's own whose names a function can have too: before a `(` they are the function. -/
+def ownTypes : List String := ["number", "string", "boolean", "bigint", "symbol", "object", "any", "unknown", "never",
+  "int", "str", "bool", "tuple", "char", "u8", "u16", "u32", "u64", "i64", "usize", "byte", "rune", "uint8", "uint16", "uint32", "uint64"]
+
 /-- Rewrite the identifiers of generated `code` text that `reps` names (an
 identifier token equal to a key, not right after `.` or `:`, so neither a
 member nor a path segment), in one pass. `own` is what this file can write before a name of its own
@@ -84,7 +88,7 @@ partial def rewriteIdents (code : String) (reps : Std.HashMap String String) (ow
           !((String.ofList (acc.takeWhile (· != '\n')).reverse).trimAsciiStart.toString.startsWith "case ")
         let member := field || !whole && (prev == some '.' || prev == some ':')
         let acc := if whole && reps.contains word then acc.drop own.length else acc
-        match (if member || c.isDigit || (!whole && hide.contains word) then none else reps[word]?) with
+        match (if member || c.isDigit || (after.head? != some '(' && ownTypes.contains word) || (!whole && hide.contains word) then none else reps[word]?) with
         | some r => rewriteIdents code reps own hide after (r.toList.getLast?) (r.toList.reverse ++ acc)
         | none => rewriteIdents code reps own hide after (w.getLast?) (w.reverse ++ acc)
       else rewriteIdents code reps own hide rest (some c) (c :: acc)

@@ -807,6 +807,16 @@ def cfgOf (st : St) (wrapped : List String := []) : Cfg where
   S := st.fns.toList.map fun f => ((if wrapped.contains f.name then f.name ++ "Core" else f.name), f.sig)
   forms := false
 
+/-- A field of the type `c` that has a list of one of `c`'s parameters in it which is `Char` in `args`. -/
+def charsIn (c : Name) (args : Array Expr) : MetaM (Option Name) := do
+  let some (.inductInfo iv) := (← getEnv).find? c | return none
+  let chars ← (args.extract 0 iv.numParams).mapM fun a => return (← whnfR a).isConstOf ``Char
+  unless chars.contains true do return none
+  iv.ctors.findSomeM? fun cn => do
+    forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => (ys.toList.drop iv.numParams).findSomeM? fun y => do
+      let has := ((← inferType y).find? fun s => s.isAppOfArity ``List 1 && (ys.toList.zip chars.toList).any fun (p, is) => is && s.appArg! == p).isSome
+      if has then return some (← y.fvarId!.getUserName) else return none
+
 def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
   let calledAs ← TypeParams.calledAs
   let e ← whnfR (noId t.lean)
@@ -817,6 +827,9 @@ def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := 
   let ofChars ← if e.isAppOf ``List then (do pure ((← whnfR e.appArg!).isConstOf ``Char)) else pure false
   let kind : Kind := if ofChars then .chars else if e.isAppOf ``List then .list else if e.isAppOf ``Option then .opt else if e.isAppOf ``Map then .map
     else if e.isAppOf ``Set then .set else if e.isAppOf ``Prod then .pair else .user
+  if kind == .user then if let some c := e.getAppFn.constName? then
+    if let some f ← charsIn c e.getAppArgs then
+      throwError "in Go a list of characters is a type of its own, and {c}'s field `{f}` is a list of whatever {c} is of: it can't be of `Char` there. Use a `String`, or a type of your own for the list"
   if kind == .opt then return { kind, shape := s, base := ← goType e.getAppArgs[0]! mirrors, args := "", ctors := t.ctors }
   return { kind, shape := s, base, args, ctors := t.ctors }
 
