@@ -43,7 +43,7 @@ that argument: `Implies (f x = y) Q`, with `def Implies (a b : Prop) := a →
 b`, assumes `f` exactly as `f x = y → Q` does. `¬ p` is `p → False`: `p` is a
 hypothesis. As a conclusion it is a result for the functions that each side of
 `p`'s `∧` mentions: `¬ (f x = y)` and `¬ (f x = y ∧ f x = z)` say what `f`
-never gives, but `¬ (f x = y ∧ ¬ Q)` is `f x = y → Q`. (Past `inlineBudget` such expansions a helper is read once, its
+never gives, but `¬ (f x = y ∧ ¬ Q)` is `f x = y → Q`, and `¬ (p ∧ ¬ p)` says nothing. (Past `inlineBudget` such expansions a helper is read once, its
 arguments in the caller's position, as before: very large spec modules only.)
 -/
 
@@ -78,6 +78,14 @@ partial def parts (env : Environment) (isFn unfold : Name → Bool) (fuel : Nat)
     | some (.defnInfo d) => parts env isFn unfold (fuel - 1) (d.value.beta args)
     | _ => [e]
 
+/-- `p`, and `¬ p` in `ps`: those are never so together, whatever they are about. -/
+def contrary (ps : List Expr) : Bool :=
+  let ps := ps.map fun e => e.consumeMData.headBeta
+  ps.any fun p => match p.getAppFnArgs with
+    | (``Not, #[q]) => ps.contains (q.consumeMData.headBeta)
+    | (``Ne, #[t, a, b]) => ps.any fun q => match q.getAppFnArgs with | (``Eq, #[t', a', b']) => t == t' && ((a == a' && b == b') || (a == b' && b == a')) | _ => false
+    | _ => false
+
 /-- Scan `e` (a spec's statement or a helper's body). `hyp`: it is in a
 hypothesis. `via`: the helper being unfolded. -/
 partial def scan (env : Environment) (isFn unfold : Name → Bool) (e : Expr) (hyp : Bool)
@@ -108,15 +116,13 @@ partial def scan (env : Environment) (isFn unfold : Name → Bool) (e : Expr) (h
         scan env isFn unfold x true via
         -- but it says of each function that all of `p`'s parts are about that these are never so together
         if !hyp then
-          let mut each : List Mentions := []
-          for p in parts env isFn unfold 100 x do
-            let (_, m) := (scan env isFn unfold p false via).run { inlined := (← get).inlined }
-            modify fun s => { s with inlined := m.inlined }
-            each := m :: each
-          if let m :: more := each then
-            for (f, v) in m.result.toList do
-              if more.all (·.result.contains f) then
-                modify fun s => { s with result := if s.result.contains f then s.result else s.result.insert f v }
+          let ps := parts env isFn unfold 100 x
+          unless contrary ps do
+            let each ← ps.mapM (about 100)
+            if let m :: more := each then
+              for (f, v) in m do
+                if more.all (·.any (·.1 == f)) then
+                  modify fun s => { s with result := if s.result.contains f then s.result else s.result.insert f v }
     | .const c _ =>
       let s ← get
       match (if isFn c || !unfold c || s.inlined ≥ inlineBudget then none else env.find? c) with
@@ -140,6 +146,18 @@ partial def scan (env : Environment) (isFn unfold : Name → Bool) (e : Expr) (h
   | .mdata _ b => scan env isFn unfold b hyp via
   | .proj _ _ b => scan env isFn unfold b hyp via
   | _ => pure ()
+where
+  /-- The functions that `p` says something of: of `p ∨ q`, those that both do. (`p` alone may be what is so.) -/
+  about (fuel : Nat) (p : Expr) : StateM Mentions (List (Name × Option Name)) := do
+    match fuel, p.consumeMData.headBeta.getAppFnArgs with
+    | fuel + 1, (``Or, #[a, b]) =>
+      let a := (← (parts env isFn unfold 100 a).mapM (about fuel)).flatten
+      let b := (← (parts env isFn unfold 100 b).mapM (about fuel)).flatten
+      return a.filter fun (f, _) => b.any (·.1 == f)
+    | _, _ =>
+      let (_, m) := (scan env isFn unfold p false via).run { inlined := (← get).inlined }
+      modify fun s => { s with inlined := m.inlined }
+      return m.result.toList
 
 /-- `Specs.Money` → `Specs/Money.lean`: where a module's file is, relative to the project root. -/
 def moduleFile (m : Name) : String := "/".intercalate (m.components.map toString) ++ ".lean"

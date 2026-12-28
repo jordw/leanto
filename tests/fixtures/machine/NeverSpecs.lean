@@ -27,6 +27,10 @@ def Spec.neverBoth : Prop := ∀ o ok n, ¬ (asks (resume o ok) (.charge n) ∧ 
 def Spec.neverShipsFirst : Prop := ∀ n, ¬ asks (start n) .ship
 /-- Only assumes `cents`: `¬ (p ∧ ¬ q)` is `p → q`. -/
 def Spec.assumesCents : Prop := ∀ o, ¬ (cents o = 0 ∧ ¬ (o.cents = 0))
+/-- Only assumes it too: this is `cents o = 7 → o.cents = 7`. -/
+def Spec.assumesByOr : Prop := ∀ o, ¬ (cents o = 7 ∧ (o.cents ≠ 7 ∨ cents o = 8))
+/-- True of any function. -/
+def Spec.ofAny : Prop := ∀ o, ¬ (cents o = 1 ∧ ¬ (cents o = 1))
 
 theorem neverBoth : Spec.neverBoth := by
   intro o ok n h; unfold asks at h; split at h
@@ -37,6 +41,12 @@ theorem neverShipsFirst : Spec.neverShipsFirst := by
   · exact h
   · exact absurd h (by simp [asks])
 theorem assumesCents : Spec.assumesCents := by
+  intro o h; exact h.2 h.1
+theorem assumesByOr : Spec.assumesByOr := by
+  intro o ⟨h, r⟩; rcases r with r | r
+  · exact r h
+  · rw [h] at r; cases r
+theorem ofAny : Spec.ofAny := by
   intro o h; exact h.2 h.1
 
 def machine : Machine (Step Order Ask End) Bool := Machine.ofWorkflow ⟨start, resume⟩ 5 [true, false]
