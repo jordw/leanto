@@ -42,6 +42,8 @@ def compileFiles (targets : List (Target × FilePath)) (o : Opts) (mod : Name) (
         let (path, cmd, args) := exe
         let r ← try IO.Process.output { cmd := path, args := args.toArray, cwd := some d } catch e => return some s!"{cmd}: {e}"
         if r.exitCode != 0 then
+          if cmd == "cargo" && ["no matching package named", "failed to download", "failed to get `", "Could not resolve host"].any (has r.stderr) then
+            return some s!"cargo couldn't get the crates that the Rust code uses (num-bigint, num-integer and num-traits): `cargo fetch` in a crate that has them, with a network, leaves them where --compile finds them. Nothing was written. It said:\n{r.stderr.trimAscii}"
           return some s!"{cmd} doesn't take the {t.name} code. Nothing was written. This is a bug of leanto's, or of the {cmd} here: please report it, with the function. It said:\n{((r.stdout ++ r.stderr).replace (d.toString ++ "/") "").trimAscii}"
       return none
     if let some why := said then refuse mod why

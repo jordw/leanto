@@ -32,10 +32,12 @@ languages in CI. They found the bugs under Fixed, most of them in projects of se
 
 ### Changed
 
-- **A spec that says what never happens counts** for the function that it is about: `¬ (asks s charge ∧ asks s refund)`. `--require-spec`
+- **A spec that says what never happens counts** for the function that it is about: `¬ (ships (step s e) ∧ refunds (step s e))`. `--require-spec`
   took it for one that only assumes the function, and its hint showed a spec with `| _ => True`, which says nothing of the other results.
 - **In Python, Ruby and Java, a field whose type is the type's parameter** (`value : α`) is checked by the functions that you pass the object
   to, no longer by the constructor in some models and by the functions in others. Another model can use the type with types of its own.
+  In two places no function looks, so a wrong value there is no longer refused: in the values of a `Map` that you built yourself, and in an
+  option in an option.
 - A `let` that nothing reads is not in the generated code: the languages' strict settings refuse such a variable.
 - In Python more variables have their type written, and `__all__` no longer has the `…Core` types, which are not for hosts.
 - `leanto init` with two `--lang` is refused, and says how to add the second; it took the last. `bin/logic api --lang py` works where

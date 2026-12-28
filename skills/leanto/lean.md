@@ -34,7 +34,8 @@ says something of its *result*.
 
 - `step s e = .ok s' → Valid s'` assumes `step`, and holds if `step` always
   fails: it doesn't count. Match on the result instead.
-- What never happens counts: `¬ (asks s .charge ∧ asks s .refund)`.
+- What never happens counts: `¬ (ships (step s e) ∧ refunds (step s e))`. If
+  the result's type rules it out anyway, it counts and promises nothing.
 - A spec counts for the functions that it names, itself or through a
   definition in `Spec.lean`. A definition in `Api.lean` isn't looked into, so
   `def workflow : Leanto.Workflow …` goes in `Spec.lean`.

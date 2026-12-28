@@ -171,7 +171,7 @@ Options:
 | `--proofs <Modules…>` | your specs and proofs: each function's doc comment lists its specs and whether they are proved |
 | `--require-spec[=one\|any\|all]` | with `--proofs`: refuse unless every exported function has a proved spec (`one`, the default), any spec (`any`), or all its specs proved (`all`) |
 | `--check` | with `--proofs`: write nothing; fail if the spec comments in `--out` are out of date |
-| `--compile` | before anything is written, the language's own compiler or checker reads the code, and the code of the models it uses (`tsc`, `mypy` or `pyright`, `ruby` and `rbs`, `go vet`, `javac`, `cargo check`), from your project or `PATH`. The proofs say what the code computes; that a compiler takes it is not proved, so run this in CI if nothing else there compiles it. `leanto models check` and `update`, and `bin/logic gen`, take it too |
+| `--compile` | before anything is written, the language's own compiler or checker reads the code, and the code of the models it uses (`tsc`, `mypy` or `pyright`, `ruby` and `rbs`, `go vet`, `javac`, `cargo check`, which needs the crates `num-bigint`, `num-integer` and `num-traits`), from your project or `PATH`. The proofs say what the code computes; that a compiler takes it is not proved, so run this in CI if nothing else there compiles it. `leanto models check` and `update`, and `bin/logic gen`, take it too |
 | `--certificate <dir>` | also write the proofs to `<dir>`: `LeantoCert.olean`, a compiled Lean module, and `certificate.json`, which names the theorem of each function and has the SHA-256 of each generated file |
 
 The output directory gets the code, the small runtime it calls (no package to
@@ -677,7 +677,8 @@ What counts as a function's spec is one that says something of its result:
   ```
 
   (With `| .error _ => True` it would count too, and still promise nothing of a `step` that always fails.)
-- A spec of what never happens counts: `¬ (paid s ∧ refunded s)`, where both sides mention the function.
+- A spec of what never happens counts: `¬ (ships (step s e) ∧ refunds (step s e))`, where both sides mention the function. Where the type
+  of the result already rules it out (one `Step` holds one request), it counts too, and promises nothing: it is true of any function.
 
 - A spec counts for the functions that it names, itself or by way of a definition in a module of specs (`Spec.lean`). Definitions
   elsewhere aren't looked into. So for a `Leanto.Workflow`, put `def workflow : Workflow … := { start, resume }` in `Spec.lean`, not
@@ -936,7 +937,9 @@ its constants, an interface that is nil, a string that isn't UTF-8, a rune that
 is no character). Rust's compiler leaves none. That a right argument gets
 through is proved; that every wrong one is refused is tested. Not looked at: the
 order and the sizes in a `Map` or `Set` that you built yourself, instead of getting
-it from a generated function, the elements of Go's `rt.Chars`, and a Go function that is nil.
+it from a generated function, the elements of Go's `rt.Chars`, and a Go function that is nil. In Python, Ruby and Java also not:
+what the keys and values of such a `Map` are, and what is in an option that is in another option. An object there with a field of its type's
+parameter (`value : α`) isn't checked for that field by its constructor either.
 In Python, Ruby and Java also not looked at: most of what a parameter stands for in a type of yours that
 is made of itself and used at two types (a `Tree Nat` and a `Tree String`). In a module that uses both, a
 function often checks the key at the top of a tree that it is given, where that takes no walk, but don't count on
