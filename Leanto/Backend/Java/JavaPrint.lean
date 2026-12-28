@@ -287,6 +287,7 @@ structure Names where
 def boxOf (t : String) : String := s!"Rt.Some<{t}>"
 
 partial def javaType (m : Names) (box : Bool) (t : Expr) (mirrors : List Name := []) : MetaM String := do
+  let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   if t.isForall then
     return ← forallTelescope t fun xs b => do
@@ -311,7 +312,7 @@ partial def javaType (m : Names) (box : Bool) (t : Expr) (mirrors : List Name :=
   | some ``Map => of "Rt.Map" #[args[0]!, args[1]!]
   | some ``Set => of "Rt.Set" #[args[0]!]
   | some c =>
-    let nb := typeName c.getString!
+    let nb := typeName (calledAs c).getString!
     let n := (if m.hidden.contains nb then s!"{m.outer}.{nb}" else nb) ++ (if mirrors.contains c then "Core" else "")
     let args ← TypeParams.args .plain (javaType m true · mirrors) boxOf t
     if args.isEmpty then return n else return s!"{n}<{", ".intercalate args}>"
@@ -383,6 +384,7 @@ def refuse (place x : String) (c : Text × String) : List String :=
 /-! ## Host-shaped boundaries (see Backend/Boundary.lean) -/
 
 partial def javaHostType (m : Names) (box : Bool) (mirrors : List Name) (t : Expr) : MetaM String := do
+  let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   if t.isForall then
     return ← forallTelescope t fun xs b => do
@@ -406,7 +408,7 @@ partial def javaHostType (m : Names) (box : Bool) (mirrors : List Name) (t : Exp
   | some ``Prod => of "Rt.Pair" #[args[0]!, args[1]!]
   | some ``Map | some ``Set => javaType m box t mirrors
   | some c =>
-    let n := typeName c.getString!
+    let n := typeName (calledAs c).getString!
     let targs ← TypeParams.args .plain (javaHostType m true mirrors) boxOf t TypeParams.hostNull
     if targs.isEmpty then return n else return s!"{n}<{", ".intercalate targs}>"
   | none =>
@@ -415,10 +417,11 @@ partial def javaHostType (m : Names) (box : Bool) (mirrors : List Name) (t : Exp
 
 /-- The Java declaration of a user's type. -/
 def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (mirrors : List Name := []) : MetaM (List String) := do
+  let calledAs ← TypeParams.calledAs
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
   let params ← TypeParams.params .plain c iv
-  let n := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
+  let n := typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
   let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"
   -- a type with parameters is written once: a field is checked if every use of the type asks the same
   let all := st.types.toList.filter (·.lean.isAppOf c)
@@ -485,17 +488,18 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (deep : Bool) 
 /-- The class's text, and each exported function's public name. `Gen`'s schema uses the same list. `look` sees each method's
 text, without the checks of what other code passes in. -/
 def moduleText (st : St) (roots : List Name) (outer : String) (package : String := "gen") (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
+  let calledAs ← TypeParams.calledAs
   -- Except is not mirrored: its generic records hold host values as well as core ones
   let plan ← plan st roots "Java" (cfgOf st) (generic := (· != ``Except))
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
-  let typeNames := (types.toList.filter (!st.twinTypes.contains ·)).map fun c => typeName c.getString!
+  let typeNames := (types.toList.filter (!st.twinTypes.contains ·)).map fun c => typeName (calledAs c).getString!
   distinct "types" ([outer] ++ typeNames)
   let mut hidden := []
   for c in types do
     if let some ti := st.types.find? (·.lean.isAppOf c) then
-      if shapeOf ti == .union then hidden := hidden ++ ti.ctors.map fun (k, _) => ctorName (typeName c.getString!) k
+      if shapeOf ti == .union then hidden := hidden ++ ti.ctors.map fun (k, _) => ctorName (typeName (calledAs c).getString!) k
   if hidden.any reservedTypes.contains then throwError "a constructor is called as one of {reservedTypes}"
   let m : Names := ⟨outer, hidden⟩
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf m t d.shape mirrorNamesB)

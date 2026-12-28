@@ -142,6 +142,8 @@ partial def vague (t : String) : X → Bool
   | .new c _ => !(t == c || (t.startsWith (c ++ "[") && t.endsWith "]"))
   | .str _ => t != "str"
   | .cond _ a b => vague t a || vague t b
+  -- (pyright takes a tuple made of one of our enumerations' values to be of any strings)
+  | .call (.id "rt.array") _ => !["tuple[int, ...]", "tuple[str, ...]", "tuple[bool, ...]"].contains t
   | _ => false
 
 /-- `else:` and the lines `b`; when `b` is one `if`, `elif …`. -/
@@ -170,6 +172,7 @@ partial def stmts : List S → List String
 def boxOf (t : String) : String := s!"rt.Some[{t}]"
 
 partial def pyType (t : Expr) (mirrors : List Name := []) : MetaM String := do
+  let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   if t.isForall then
     return ← forallTelescope t fun xs b => do
@@ -187,7 +190,7 @@ partial def pyType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   | some ``Set => return s!"rt.Set[{← pyType args[0]! mirrors}]"
   | some c =>
     let args ← TypeParams.args .blank (pyType · mirrors) boxOf t
-    let nm := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
+    let nm := typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
     if args.isEmpty then return nm
     return s!"{nm}[{", ".intercalate args}]"
   | none =>
@@ -195,13 +198,14 @@ partial def pyType (t : Expr) (mirrors : List Name := []) : MetaM String := do
     throwError "no Python type for{indentExpr t}"
 
 def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
+  let calledAs ← TypeParams.calledAs
   let e ← whnfR (noId t.lean)
   let targs ← if e.isAppOf ``Map || e.isAppOf ``Set then (e.getAppArgs.toList.take (if e.isAppOf ``Map then 2 else 1)).mapM (pyType · mirrors)
     else TypeParams.args .blank (pyType · mirrors) boxOf e
   let (base, kind) : String × Kind := match e.getAppFn.constName? with
     | some ``List => ("", .list) | some ``Map => ("rt.Node", .map) | some ``Set => ("rt.Set", .set)
     | some ``Option => ("rt.Some", .opt) | some ``Prod => ("", .pair)
-    | some c => (typeName c.getString! ++ (if mirrors.contains c then "Core" else ""), .user) | none => ("?", .user)
+    | some c => (typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else ""), .user) | none => ("?", .user)
   return { kind, shape := s, base, args := if targs.isEmpty then "" else s!"[{", ".intercalate targs}]", ctors := t.ctors }
 
 /-- A tuple written out. -/
@@ -260,10 +264,11 @@ def refuse (place x : String) (c : Text × String) : List String :=
 
 /-- The Python declaration of a user's type, and the names it declares. -/
 def declType (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (mirrors : List Name := []) : MetaM (List String × List String) := do
+  let calledAs ← TypeParams.calledAs
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return ([], [])
   let params ← TypeParams.params .blank c iv
-  let n := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
+  let n := typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
   let ps := if params.isEmpty then "" else s!"[{", ".intercalate params}]"
   -- a type with parameters is written once: a field is checked if every use of the type asks the same
   let all := st.types.toList.filter (·.lean.isAppOf c)
@@ -298,6 +303,7 @@ def declType (st : St) (data : List (String × Data)) (deep : Bool) (c : Name) (
 /-! ## Host-shaped boundaries (see Backend/Boundary.lean) -/
 
 partial def pyHostType (t : Expr) (mirrors : List Name) : MetaM String := do
+  let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   if t.isForall then
     return ← forallTelescope t fun xs b => do
@@ -314,8 +320,8 @@ partial def pyHostType (t : Expr) (mirrors : List Name) : MetaM String := do
   | some ``Map | some ``Set => pyType t mirrors
   | some c =>
     let targs ← TypeParams.args .blank (pyHostType · mirrors) boxOf t TypeParams.hostNull
-    if targs.isEmpty || (mirrors.contains c && c != ``Except) then return typeName c.getString!
-    return s!"{typeName c.getString!}[{", ".intercalate targs}]"
+    if targs.isEmpty || (mirrors.contains c && c != ``Except) then return typeName (calledAs c).getString!
+    return s!"{typeName (calledAs c).getString!}[{", ".intercalate targs}]"
   | none =>
     if let .fvar x := t then return ← TypeParams.name .blank x
     return ← pyType t mirrors
@@ -340,6 +346,8 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
     if d.isEmpty then return (d, ns)
     return ((← docOf c).map (fun l => if l.isEmpty then "#" else s!"# {l}") ++ d, ns)
   let typeNames := ds.flatMap (·.2)
+  -- (those of a type that the host has as its twin: none of the public functions takes or gives one)
+  let coreNames := (types.toList.zip ds).flatMap fun (c, _, ns) => if mirrorNamesB.contains c then ns else []
   distinct "types" typeNames
   let isRoot := isRoot st roots
   let mut fns : List (String × String) := []
@@ -400,7 +408,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
     | .error e => throwError "{f.name}: {e}"
   let sep (ls : List (List String)) : List String := ["", ""].intercalate ls
   let lits := out.flatten ++ ds.flatMap (·.1)
-  let names := lines (call "__all__ = " ((typeNames ++ pub.map (·.2)).map quote))
+  let names := lines (call "__all__ = " (((typeNames.filter (!coreNames.contains ·)) ++ pub.map (·.2)).map quote))
   let names := names.map fun l => ((l.replace "__all__ = (" "__all__ = [")).replace "\")" "\"]"
   let names := if names.length > 1 then names.dropLast ++ ["]"] else names
   let imports := ["from __future__ import annotations", ""] ++ (if lits.any fun l => (l.splitOn "collections.abc.").length > 1 then ["import collections.abc", ""] else []) ++ (if lits.any fun l => (l.splitOn "Literal[").length > 1 then ["from typing import Literal", ""] else []) ++ [s!"from {rt} import rt", ""]

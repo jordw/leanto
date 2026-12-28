@@ -96,6 +96,9 @@ structure Opts where
   dependency models this module uses and what their generation produced. -/
   deps : List DepInfo := []
   cross : List DepBuild := []
+  /-- What the types of the dependencies are printed as before the text is pointed at their files, where another type here has the name
+  (`namesApart`). -/
+  called : List (Name × Name) := []
 
 export Leanto.Backend (identChar applyReplaces)
 

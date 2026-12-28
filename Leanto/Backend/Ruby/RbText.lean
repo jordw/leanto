@@ -55,7 +55,8 @@ def lookAt (at_ text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js 
   let files (p : String) := theirs.map fun (q, f) => (relative p q, f)
   let main := File.read ⟨"", parts⟩ (runtimeOf at_) (files at_)
   let read := theirs.map fun (p, f) => (p, File.read f (runtimeOf p) (files p))
-  let type (d : Data) := if d.base.startsWith "Rt::" || parts.types.contains d.base then d else
+  let type (d : Data) := if let some (p, n) := calledIn (allOf deps) d.base then { d with base := File.pathed (((theirs.lookup p).map (·.as)).getD "?") n } else
+    if d.base.startsWith "Rt::" || parts.types.contains d.base then d else
     match theirs.find? fun (_, f) => f.has.types.contains d.base with | some (_, f) => { d with base := File.pathed f.as d.base } | none => d
   Dyn.Text.lookAt ofText
     { main, theirs := read, called := fun p x => File.pathed (((theirs.lookup p).map (·.as)).getD "?") x, type

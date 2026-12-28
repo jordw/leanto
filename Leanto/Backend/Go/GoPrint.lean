@@ -775,6 +775,7 @@ end
 
 /-- A type of a user's: its Go name and its type arguments' text. -/
 partial def goType (t : Expr) (mirrors : List Name := []) : MetaM String := do
+  let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   if t.isForall then
     return ← forallTelescope t fun xs b => do
@@ -791,7 +792,7 @@ partial def goType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   | some ``Prod => return s!"rt.Pair[{← goType args[0]! mirrors}, {← goType args[1]! mirrors}]"
   | some ``Map => return s!"*rt.Map[{← goType args[0]! mirrors}, {← goType args[1]! mirrors}]"
   | some ``Set => return s!"rt.Set[{← goType args[0]! mirrors}]"
-  | some c => return exported c.getString! ++ (if mirrors.contains c then "Core" else "") ++ (← targs t mirrors)
+  | some c => return exported (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "") ++ (← targs t mirrors)
   | none =>
     if let .fvar x := t then return ← TypeParams.name .unused x
     throwError "no Go type for{indentExpr t}"
@@ -807,11 +808,12 @@ def cfgOf (st : St) (wrapped : List String := []) : Cfg where
   forms := false
 
 def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
+  let calledAs ← TypeParams.calledAs
   let e ← whnfR (noId t.lean)
   let args ← goType.targs e mirrors
   let base := match e.getAppFn.constName? with
     | some ``List => "rt.List" | some ``Map => "rt.Map" | some ``Set => "rt.Set" | some ``Prod => "rt.Pair"
-    | some c => exported c.getString! ++ (if mirrors.contains c then "Core" else "") | none => "?"
+    | some c => exported (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "") | none => "?"
   let ofChars ← if e.isAppOf ``List then (do pure ((← whnfR e.appArg!).isConstOf ``Char)) else pure false
   let kind : Kind := if ofChars then .chars else if e.isAppOf ``List then .list else if e.isAppOf ``Option then .opt else if e.isAppOf ``Map then .map
     else if e.isAppOf ``Set then .set else if e.isAppOf ``Prod then .pair else .user
@@ -823,11 +825,12 @@ def distinct (what : String) (xs : List String) : MetaM Unit := do
 
 /-- The Go declarations of a user's type, and the names they declare. -/
 def declType (st : St) (c : Name) (mirrors : List Name := []) : MetaM (String × List String) := do
+  let calledAs ← TypeParams.calledAs
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return ("", [])
   let params ← TypeParams.params .unused c iv
   let ps := ", ".intercalate params
-  let n := exported c.getString! ++ (if mirrors.contains c then "Core" else "")
+  let n := exported (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
   let decl := if params.isEmpty then "" else s!"[{ps} any]"
   let here := if params.isEmpty then "" else s!"[{ps}]"
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
@@ -884,6 +887,7 @@ partial def mirrorLabelsGo (st : St) (all : List Ty) (sigs : List Ty) : List Str
 
 /-- The module's text, and each exported function's public name. `Gen`'s schema uses the same list. `look` sees each function's text. -/
 def moduleText (st : St) (roots : List Name) (package : String) (goModule : String := "leanto") (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
+  let calledAs ← TypeParams.calledAs
   -- Except is not mirrored: its generic types hold host values as well as core ones
   let plan ← plan st roots "Go" (cfgOf st) (generic := (· != ``Except)) (labels := mirrorLabelsGo) (converts := needsConvGo)
   let mirrorNamesB := plan.mirrorNames; let convB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
@@ -896,7 +900,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let typeNames := ds.flatMap (·.2)
   distinct "types" typeNames
   -- (those of other models' files are written like the file's own at first: no variable is called so either)
-  let notVars := typeNames ++ (st.omitTypes.filter fun c => st.types.any (·.lean.isAppOf c)).flatMap fun c => let n := exported c.getString!; [n, n ++ "Core"]
+  let notVars := typeNames ++ (st.omitTypes.filter fun c => st.types.any (·.lean.isAppOf c)).flatMap fun c => let n := exported (calledAs c).getString!; [n, n ++ "Core"]
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let isRoot := isRoot st roots
   -- what the host's arguments have to be asked about; a function with such an argument gets a wrapper that asks

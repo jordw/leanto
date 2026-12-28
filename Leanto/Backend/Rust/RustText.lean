@@ -147,6 +147,7 @@ def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : 
   let theirs0 := deps'.map fun d => (d.path, typesIn d.text)
   let imported : List (String × String) := theirs0.flatMap fun (p, ts) =>
     (ts.filter (!(typesIn text).contains ·)).map fun n => (n, joined [p, n])
+  let imported := imported ++ deps'.flatMap fun | .mk p _ _ _ _ _ c => c.map fun (was, n) => (was, joined [p, n])
   -- (as gen points the file's own lines at what another declares)
   let free := free.map fun item => (applyReplaces "rs" ("\n".intercalate item) imported).splitOn "\n"
   let (own, unread) := linked files [] text free
@@ -156,7 +157,8 @@ def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : 
   let (fns, units) := unitsOf P st deps w.fns mine (theirs.map fun (p, fs, _) => (p, fs.map (·.name))) (fun p x => joined [p, x]) (keywords ++ w.fns.map (·.2) ++ w.used)
   -- a type that another file has goes by its path
   let types := typesIn text
-  let types := w.types.map fun (l, d) => if types.contains d.base then (l, d) else match theirs.find? (·.2.2.contains d.base) with
+  let types := w.types.map fun (l, d) => if let some (p, n) := calledIn deps' d.base then (l, { d with base := joined [p, n] }) else
+    if types.contains d.base then (l, d) else match theirs.find? (·.2.2.contains d.base) with
     | some (p, _) => (l, { d with base := joined [p, d.base] }) | none => (l, d)
   let w := { w with types, fns }
   let sp := spelling w js safe ["value"]

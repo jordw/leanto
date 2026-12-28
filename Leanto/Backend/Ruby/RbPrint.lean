@@ -203,11 +203,12 @@ def localsOf := Dyn.Layout.localsOf Tree.how snake
 /-! ## Modules -/
 
 def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
+  let calledAs ← TypeParams.calledAs
   let e ← whnfR (noId t.lean)
   let (base, kind) : String × Kind := match e.getAppFn.constName? with
     | some ``List => ("Rt::Cons", .list) | some ``Map => ("Rt::Node", .map) | some ``Set => ("Rt::Set", .set)
     | some ``Option => ("Rt::Some", .opt) | some ``Prod => ("", .pair)
-    | some c => (typeName c.getString! ++ (if mirrors.contains c then "Core" else ""), .user) | none => ("?", .user)
+    | some c => (typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else ""), .user) | none => ("?", .user)
   return { kind, shape := s, base, args := "", ctors := t.ctors }
 
 def distinct (what : String) (xs : List String) : MetaM Unit := do
@@ -251,7 +252,8 @@ partial def check (types : List (String × Data)) (deep : Bool) (place x : Strin
 /-- The Ruby declaration of a user's type, and its name. -/
 def declType (st : St) (modName : String) (data : List (String × Data)) (deep : Bool) (c : Name) (mirrors : List Name := []) : MetaM (List String × List String) := do
   let some ti := st.types.find? (·.lean.isAppOf c) | return ([], [])
-  let n := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
+  let calledAs ← TypeParams.calledAs
+  let n := typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
   -- inside the module of a type, a constructor hides a type of the same name
   let hidden := if shapeOf ti == .union then ti.ctors.map (constant ·.1) else []
   let data := data.map fun (l, d) => (l, if hidden.contains d.base then { d with base := s!"::{modName}::{d.base}" } else d)

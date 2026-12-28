@@ -127,7 +127,8 @@ def lookAt (runtime text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) 
   let (fns, units) := unitsOf P st deps w.fns mine (theirs.map fun (p, f) => (p, f.fns.map (·.name))) pathed w.used
   let units := units.map fun u => { u with vars := .of ((u.fns.list.filter (u.own.has ·.2)).filterMap fun (f, _) => return (f, localsOf u.used (← js.lookup f) (← w.sigs.lookup f).1)) }
   -- a type that another file has goes by its path
-  let types := w.types.map fun (l, d) => if d.base.startsWith "rt." || main.names.contains d.base then (l, d) else
+  let types := w.types.map fun (l, d) => if let some (p, n) := calledIn deps' d.base then (l, { d with base := pathed p n }) else
+    if d.base.startsWith "rt." || main.names.contains d.base then (l, d) else
     match theirs.find? fun (p, f) => f.names.contains (pathed p d.base) with
     | some (p, _) => (l, { d with base := pathed p d.base }) | none => (l, d)
   let w := { w with types, fns }

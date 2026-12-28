@@ -42,6 +42,7 @@ def dataTypeName (c : Name) : String :=
   if reservedTypeNames.contains n then n ++ "_" else n
 
 partial def tsType (t : Expr) (mirrors : List Name := []) : MetaM String := do
+  let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   if t.isForall then
     return ← forallTelescope t fun xs b => do
@@ -63,7 +64,7 @@ partial def tsType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   | some ``Set => return s!"rt.Set<{← tsType args[0]! mirrors}>"
   | some c =>
     let args ← TypeParams.args .blank (tsType · mirrors) boxOf t
-    let nm := dataTypeName c ++ (if mirrors.contains c then "Core" else "")
+    let nm := dataTypeName (calledAs c) ++ (if mirrors.contains c then "Core" else "")
     if args.isEmpty then return nm
     return s!"{nm}<{", ".intercalate args}>"
   | none =>
@@ -73,6 +74,7 @@ partial def tsType (t : Expr) (mirrors : List Name := []) : MetaM String := do
 /-- The host (boundary) spelling of a type: lists are arrays, mirrored
 records are the host records, everything else as `tsType`. -/
 partial def tsHostType (t : Expr) (mirrors : List Name) : MetaM String := do
+  let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   if t.isForall then
     return ← forallTelescope t fun xs b => do
@@ -97,7 +99,7 @@ partial def tsHostType (t : Expr) (mirrors : List Name) : MetaM String := do
   | some ``Map | some ``Set => tsType t mirrors
   | some c =>
     let targs ← TypeParams.args .blank (tsHostType · mirrors) boxOf t TypeParams.hostNull
-    let nm := dataTypeName c
+    let nm := dataTypeName (calledAs c)
     if targs.isEmpty then return nm
     return s!"{nm}<{", ".intercalate targs}>"
   | none =>
@@ -105,10 +107,11 @@ partial def tsHostType (t : Expr) (mirrors : List Name) : MetaM String := do
     return ← tsType t mirrors
 
 def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := false) : MetaM String := do
+  let calledAs ← TypeParams.calledAs
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return ""
   let params ← TypeParams.params .blank c iv
-  let cnm := dataTypeName c ++ (if !host && mirrors.contains c then "Core" else "")
+  let cnm := dataTypeName (calledAs c) ++ (if !host && mirrors.contains c then "Core" else "")
   let n := if params.isEmpty then cnm else s!"{cnm}<{", ".intercalate params}>"
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do

@@ -71,10 +71,14 @@ def objStr (j : Lean.Json) (k : String) : Option String :=
   match j.getObjVal? k with | .ok (.str s) => some s | _ => none
 
 /-- The (word, replacement) pairs that point this model's file at its
-dependencies' core layers and types, for target index `idx`. -/
-def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String) :
+dependencies' core layers and types, for target index `idx`. `all`: also of
+types that `mainText` doesn't mention, for the files beside it. -/
+def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String) (all := false) :
     List (String × String) := Id.run do
+  let has (text word : String) : Bool := all || has text word
   let mut reps : List (String × String) := []
+  -- what the type is written as in `mainText`
+  let nameOf (c : Name) : String := (objStr (Leanto.Schema.typeNames [t.code] ((o.called.lookup c).getD c)) t.code).getD ""
   for dep in o.deps do
     let pfx := t.qualifier o dep
     let depBuild := o.cross.find? (·.module == dep.module)
@@ -88,16 +92,16 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
       | some pl, some pb =>
         -- (as its own gen named it; `f` and `fCore` can both be functions of the user's)
         let core := ((depBuild.bind fun b => (b.namesIn t.code).fns.lookup op)).getD (t.coreName pb depText)
-        match (t.callNames pl).find? (fun cand => has mainText (cand ++ "(")) with
+        match (t.callNames pl).find? (fun cand => Gen.has mainText (cand ++ "(")) with
         | some cand => reps := reps ++ [(cand, pfx ++ core)]
         | none => pure ()
       | _, _ => pure ()
     for ty in dep.types do
       match objStr (Leanto.Schema.typeNames [t.code] ty) t.code with
       | some host =>
-        if has mainText host then reps := reps ++ [(host, pfx ++ host)]
-        let core := t.coreType host
-        if has mainText core then reps := reps ++ [(core, pfx ++ core)]
+        let here := nameOf ty
+        if has mainText here then reps := reps ++ [(here, pfx ++ host)]
+        if has mainText (t.coreType here) then reps := reps ++ [(t.coreType here, pfx ++ t.coreType host)]
       | none => pure ()
     if t.variantsNamed then
       for ty in dep.types do
@@ -107,12 +111,14 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
           for (cn, _) in ti.ctors do
             match objStr (Leanto.Schema.variantNames [t.code] ty shapeEnum cn) t.code with
             | some v =>
-              if has mainText v then reps := reps ++ [(v, pfx ++ v)]
-              -- (a type with a twin has its constructors twice: `RuleNot` and `RuleCoreNot`)
               let host := (objStr (Leanto.Schema.typeNames [t.code] ty) t.code).getD ""
+              let v' := (objStr (Leanto.Schema.variantNames [t.code] ((o.called.lookup ty).getD ty) shapeEnum cn) t.code).getD v
+              if has mainText v' then reps := reps ++ [(v', pfx ++ v)]
+              -- (a type with a twin has its constructors twice: `RuleNot` and `RuleCoreNot`)
               if !host.isEmpty && v.startsWith host then
-                let core := t.coreType host ++ (v.drop host.length).toString
-                if has mainText core then reps := reps ++ [(core, pfx ++ core)]
+                let k := (v.drop host.length).toString
+                let here := t.coreType (nameOf ty) ++ k
+                if has mainText here then reps := reps ++ [(here, pfx ++ t.coreType host ++ k)]
             | none => pure ()
         | none => pure ()
   return reps
@@ -123,14 +129,28 @@ def below (o : Opts) : List DepBuild := (closure o.cross).filter fun b => !o.dep
 def typesOf (env : Environment) (st : St) (model : Name) : List Name :=
   (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups.filter fun c => Leanto.declModel env c == some model
 
+/-- Other names for the types of other models that are called as another type of the program is, in the language `t`, a type and its twin
+together: the printers write those, and what points the file at the others' puts their own in. -/
+def namesApart (t : Target) (env : Environment) (st : St) (twins : List (Name × Name)) : List (Name × Name) :=
+  let first (c : Name) : Name := ((twins.find? (·.2 == c)).map (·.1)).getD c
+  let cs := (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups
+  cs.filterMap fun c => do
+    let m ← Leanto.declModel env (first c)
+    unless st.omitTypes.contains c && cs.any (fun d => first d != first c && t.typeName d == t.typeName c) do none
+    let part := String.join (m.components.map fun p => String.ofList (p.toString.toList.filter (·.isAlphanum)))
+    some (c, .mkSimple (c.getString! ++ "Of" ++ part))
+
 /-- Point a generated main file at its dependencies: rewrite calls to their
 core functions and mentions of their (host and core) types to the imported
 names. The dependency's own file carries those definitions. -/
-def transformFiles (t : Target) (o : Opts) (st : St) (mod : Name) (idx : Nat)
+def transformFiles (t : Target) (o : Opts) (st : St) (mod : Name) (idx : Nat) (types : Name → List Name)
     (files : List (String × String)) : List (String × String) :=
   let mainText := ((files.head?).map (·.2)).getD ""
   let reps := replacesFor t o st idx mainText
+  -- (Ruby's signatures mention what its code doesn't, and need no import for it)
+  let env := o.deps ++ (below o).map fun b => ⟨b.model, b.module, [], types b.model⟩
+  let beside := replacesFor t { o with deps := env.map fun d => { d with types := (d.types ++ types d.model).eraseDups } } st idx mainText (all := true)
   files.zipIdx.map fun ((path, text), i) =>
-    (path, if i == 0 then applyReplaces t.code text reps (t.ownPath o (mod.components.map toString)) else t.repoint o (mod.components.map toString) reps path text)
+    (path, if i == 0 then applyReplaces t.code text reps (t.ownPath o (mod.components.map toString)) else t.repoint o (mod.components.map toString) beside path text)
 
 end Leanto.Cli.Gen

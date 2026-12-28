@@ -26,6 +26,7 @@ def heldBy (ty : Expr → MetaM String) (null : Expr → MetaM Bool) (t : Expr) 
 
 /-- The RBS type of values of the Lean type `t`. `ns`: the Ruby module that the user's types are in, as `::A::B`. -/
 partial def sigType (st : St) (ns : String) (t : Expr) (mirrors : List Name := []) : MetaM String := do
+  let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   let args := t.getAppArgs
   let sub (e : Expr) := sigType st ns e mirrors
@@ -46,7 +47,7 @@ partial def sigType (st : St) (ns : String) (t : Expr) (mirrors : List Name := [
   | some c =>
     let targs ← TypeParams.args .capital sub (s!"{rtName "Some"}[{·}]") t
     let enum := match st.types.find? (·.lean.isAppOf c) with | some ti => (shapeOf ti matches .enum) | none => false
-    let n := if enum then ns ++ "::" ++ snake c.getString! else ns ++ "::" ++ typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
+    let n := if enum then ns ++ "::" ++ snake (calledAs c).getString! else ns ++ "::" ++ typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
     if targs.isEmpty then return n
     return s!"{n}[{", ".intercalate targs}]"
   | none =>
@@ -56,6 +57,7 @@ partial def sigType (st : St) (ns : String) (t : Expr) (mirrors : List Name := [
 /-- The host (boundary) RBS type: lists are arrays, options are plain
 nullable, mirrored records keep their host name. -/
 partial def sigHostType (st : St) (ns : String) (t : Expr) (mirrors : List Name) : MetaM String := do
+  let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   let args := t.getAppArgs
   let sub (e : Expr) := sigHostType st ns e mirrors
@@ -77,7 +79,7 @@ partial def sigHostType (st : St) (ns : String) (t : Expr) (mirrors : List Name)
   | some c =>
     let targs ← TypeParams.args .capital sub (s!"{rtName "Some"}[{·}]") t TypeParams.hostNull
     let enum := match st.types.find? (·.lean.isAppOf c) with | some ti => (shapeOf ti matches .enum) | none => false
-    let n := if enum then ns ++ "::" ++ snake c.getString! else ns ++ "::" ++ typeName c.getString!
+    let n := if enum then ns ++ "::" ++ snake (calledAs c).getString! else ns ++ "::" ++ typeName (calledAs c).getString!
     if targs.isEmpty then return n
     return s!"{n}[{", ".intercalate targs}]"
   | none =>
@@ -102,11 +104,12 @@ def brackets (ps : List String) : String := if ps.isEmpty then "" else s!"[{", "
 
 /-- The declaration of a user's type. -/
 def sigDecl (st : St) (ns : String) (c : Name) (mirrors : List Name := []) (host : Bool := false) : MetaM (List String) := do
+  let calledAs ← TypeParams.calledAs
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
   let params := ← TypeParams.params .capital c iv
   let ps := brackets params
-  let n := typeName c.getString! ++ (if host then "" else if mirrors.contains c then "Core" else "")
+  let n := typeName (calledAs c).getString! ++ (if host then "" else if mirrors.contains c then "Core" else "")
   let me := ns ++ "::" ++ n ++ ps
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
@@ -121,7 +124,7 @@ def sigDecl (st : St) (ns : String) (c : Name) (mirrors : List Name := []) (host
   match shapeOf ti with
   | .enum =>
     let cs := ti.ctors.map (snake ·.1)
-    return [s!"type {snake c.getString!}{ps} = {" | ".intercalate (cs.map (":" ++ ·))}", "", s!"module {n}", "  VALUES: ::Array[::Symbol]", "end"]
+    return [s!"type {snake (calledAs c).getString!}{ps} = {" | ".intercalate (cs.map (":" ++ ·))}", "", s!"module {n}", "  VALUES: ::Array[::Symbol]", "end"]
   | .struct => return record n true ctors.head!.2 []
   | _ =>
     let cs := ctors.map fun (k, fs) => record (constant k) false fs [s!"include {me}"]

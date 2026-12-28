@@ -768,6 +768,7 @@ end
 /-! ## Modules -/
 
 partial def rustType (t : Expr) (mirrors : List Name := []) : MetaM String := do
+  let calledAs ← TypeParams.calledAs
   if (← whnfR (noId t)).isForall then
     return ← forallTelescope (← whnfR (noId t)) fun xs b => do
       return s!"&dyn Fn({", ".intercalate (← xs.toList.mapM fun x => do rustType (← inferType x) mirrors)}) -> {← rustType b mirrors}"
@@ -786,7 +787,7 @@ partial def rustType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   | some ``Set => of "rt::Set" [args[0]!]
   | some c =>
     let args ← typeArgs t
-    let nm := if mirrors.contains c then withCore (typeName c.getString!) else typeName c.getString!
+    let nm := if mirrors.contains c then withCore (typeName (calledAs c).getString!) else typeName (calledAs c).getString!
     if args.isEmpty then return nm else of nm args
   | none =>
     if let .fvar x := t then return ← TypeParams.name .plain x
@@ -837,6 +838,7 @@ partial def exprNeedsConvRs (mirrors : List Name) (t : Expr) : Bool :=
   | none => t.getAppArgs.any (exprNeedsConvRs mirrors)
 
 partial def rustHostType (t : Expr) (mirrors : List Name) : MetaM String := do
+  let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   if t.isForall then
     return ← forallTelescope t fun xs b => do
@@ -854,7 +856,7 @@ partial def rustHostType (t : Expr) (mirrors : List Name) : MetaM String := do
   | some ``Map | some ``Set => rustType t mirrors
   | some c =>
     let targs ← typeArgs t
-    let nm := typeName c.getString!
+    let nm := typeName (calledAs c).getString!
     if targs.isEmpty then return nm
     return s!"{nm}<{", ".intercalate (← targs.mapM fun a => rustHostType a mirrors)}>"
   | none =>
@@ -946,10 +948,11 @@ def freeing (st : St) (mirrors : List Name) : MetaM (List (List String) × List 
 
 /-- The Rust declaration of a user's type. -/
 def declType (st : St) (c : Name) (mirrors : List Name := []) : MetaM (List String) := do
+  let calledAs ← TypeParams.calledAs
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
   let params ← TypeParams.params .plain c iv
-  let n0 := variantName c.getString! ++ (if mirrors.contains c then "Core" else "")
+  let n0 := variantName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
   let n := if reservedTypes.contains n0 then n0 ++ "_" else n0
   let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"
   let ctors ← (iv.ctors.zip (ti.ctors.zip (← pointers c))).mapM fun (cn, (k, fs), bs) => do
@@ -1006,11 +1009,12 @@ def phantom? (c : Name) : MetaM (Option Name) := do
 /-- The module's text, and each exported function's public name with how each parameter
 is passed. `Gen`'s schema uses the same list. `look` sees each function's text: the tests look at more. -/
 def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
+  let calledAs ← TypeParams.calledAs
   let plan ← plan st roots "Rust" (cfgOf st)
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
-  distinct "types" ((types.toList.filter (!st.twinTypes.contains ·)).map fun c => typeName c.getString!)
+  distinct "types" ((types.toList.filter (!st.twinTypes.contains ·)).map fun c => typeName (calledAs c).getString!)
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "///" else s!"/// {l}"
   for c in types.filter (!st.twinTypes.contains ·) do

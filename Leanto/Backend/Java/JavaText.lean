@@ -52,6 +52,7 @@ def lookAt (at_ text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js 
   let type (d : Data) :=
     -- (a record of an interface has its types by the file's class)
     let d := if d.base.startsWith (parts.outer ++ ".") then { d with base := (d.base.drop (parts.outer.length + 1)).toString } else d
+    if let some (p, n) := calledIn (allOf deps) d.base then { d with base := File.pathed (((theirs.lookup p).map (·.as)).getD "?") n } else
     if d.base.startsWith "Rt." || (File.types parts).contains d.base then d else
     match theirs.find? fun (_, f) => (File.types f.has).contains d.base with | some (_, f) => { d with base := File.pathed f.as d.base } | none => d
   Dyn.Text.lookAt ofText

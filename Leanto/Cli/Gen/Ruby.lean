@@ -50,7 +50,13 @@ def rb : Target where
   -- path with its own namespace instead. A signature file holds types
   -- only, so the whole path is the token.
   repoint o m reps path text := if path.endsWith ".rbs" then
-      reps.foldl (fun acc (w, r) => if r.startsWith "::" then replacePath acc (rbModule o m ++ w) r else acc) text
+      let last (r : String) : String := ((r.splitOn "::").getLast?).getD ""
+      -- (an enumeration's type is its name in small letters)
+      let small (s : String) : String := Ruby.snake (if s.endsWith "_" then (s.dropEnd 1).toString else s)
+      reps.foldl (fun acc (w, r) => if r.startsWith "::" then
+          let acc := replacePath acc (rbModule o m ++ w) r
+          if w.front.isUpper then replacePath acc (rbModule o m ++ small w) ((r.dropEnd (last r).length).toString ++ small (last r)) else acc
+        else acc) text
     else text
   publicName := Ruby.fieldName
   typeName c := Ruby.typeName c.getString!

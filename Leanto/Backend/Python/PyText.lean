@@ -150,12 +150,14 @@ def ofText : Dyn.Text.Language where
   realOk := ``Real.real_ok
 /-- `pub`: the names under which the exported functions are called. -/
 def lookAt (at_ text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : JProg) (pub : List (String × String)) (deps : List Dep := []) : Found :=
-  let theirs := allOf deps
+  let all := allOf deps
+  let theirs := all
   let files (p : String) := theirs.map fun d => (relative p d.path, d.path)
   let main := readFile "" (runtimeOf at_) (files at_) text
   let theirs := theirs.map fun d => (d.path, readFile d.path (runtimeOf d.path) (files d.path) d.text)
   let type (d : Data) :=
     let has (ns : List String) (n : String) := ns.contains n || d.ctors.any fun (k, _) => ns.contains (n ++ Ruby.constant k)
+    if let some (p, n) := calledIn all d.base then { d with base := pathed p n } else
     if d.base.startsWith "rt." || has main.names d.base then d else
     match theirs.find? fun (p, f) => has f.names (pathed p d.base) with | some (p, _) => { d with base := pathed p d.base } | none => d
   Dyn.Text.lookAt ofText { main := main.toPart, theirs := theirs.map fun (p, f) => (p, f.toPart), called := pathed, type } cfg st { w with variant := Ruby.constant } js pub deps

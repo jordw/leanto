@@ -13,7 +13,7 @@ def tsRt (o : Opts) (m : List String) : String := (if m.length > 1 then up m els
 def tsImport (o : Opts) (m dm : List String) : String := relParts m.dropLast (dm.dropLast ++ [dm.getLastD "x" ++ tsExt o])
 
 partial def tsDep : Text.Dep → TypeScript.Dep
-  | .mk path text names calls _ deps => .mk path text names calls (deps.map tsDep)
+  | .mk path text names calls _ deps _ => .mk path text names calls (deps.map tsDep)
 
 def ts : Target where
   code := "ts"; name := "TypeScript"; imports := `Leanto.Backend.TypeScript.TextProof; lang := ``Leanto.Verification.jsLang; ok := ``Leanto.Verification.ToJS.jsOK; suffix := `typescript
