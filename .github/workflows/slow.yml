@@ -8,7 +8,8 @@
 #             bin/release, then what it packs is checked (docs/releasing.md,
 #             step 1). Publishes nothing.
 #   fuzz      before a release: random inputs, Lean's answers against the
-#             generated code's (tests/fuzz/run.sh)
+#             generated code's (tests/fuzz/run.sh), and random projects of
+#             several models (tests/projects/run.sh)
 #   release-tags
 #             after a release: bin/verify-release on the latest vX.Y.Z tag (or
 #             the given `version`): the binary, and a Lake project requiring
@@ -208,6 +209,25 @@ jobs:
           cache-from: type=gha
       - run: bin/dev bash tests/fuzz/run.sh
         timeout-minutes: 25
+
+  # --- random projects of three models that use each other: what gen writes compiles in all six languages, and says what Lean says
+  # (tests/projects/run.sh). The same ones on each push; before a release (fuzz), ones that no run had ---
+  projects:
+    if: github.event_name == 'push' || contains(fromJSON('["suite","fuzz","all"]'), inputs.what)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 20
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+      - run: bin/dev bash tests/projects/run.sh "${{ (inputs.what == 'fuzz' || inputs.what == 'all') && format('{0}000', github.run_number) || '1' }}" 12
+        timeout-minutes: 60
 
   # --- a published release, installed from its real tag ---
   # The install check for a published release: bin/verify-release on the

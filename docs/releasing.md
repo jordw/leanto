@@ -48,7 +48,8 @@ the merge; pushing `main` runs the suite on it.
 1. **Start from a green main.** `git status` clean, and the latest `slow.yml`
    run on `main`'s last push is green (that run is the proof suite). Then run
    what no push runs: `gh workflow run slow.yml -f what=fuzz` (random inputs,
-   Lean's answers against the generated code's) and `-f what=release`
+   Lean's answers against the generated code's, and random projects of three
+   models, compiled and run in every language) and `-f what=release`
    (`bin/release` without a tag).
 2. **Bump.** `bin/bump-version --check "$V"` lists what it would change and
    fails if a place naming the old version is missed; `bin/bump-version "$V"`

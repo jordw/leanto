@@ -98,8 +98,8 @@ is the full suite from nothing, with every proof checked, on one 16-core
 machine started for that run; there is no schedule. A red run on main is fixed
 with a new commit. By hand, around a release: the release rehearsal (job `release`, `what=release`: the
 `bin/release` step of [docs/releasing.md](docs/releasing.md) on a fresh
-runner, checking what it packs; it publishes nothing), the random-input tests (job
-`fuzz`, `what=fuzz`) and the latest
+runner, checking what it packs; it publishes nothing), the random-input tests and
+random projects of three models (jobs `fuzz` and `projects`, `what=fuzz`) and the latest
 published release installed from its real tag (job `release-tags`,
 `what=release-tags`, or with `version`: `bin/verify-release`). Every job and
 every step that waits on the network has a timeout, and `bin/test` stops a
@@ -179,6 +179,8 @@ A new case goes in files of its own, so parallel branches don't conflict.
    the call to `tests/fixtures/small/Vectors.lean` or `tests/fixtures/small/SampleVectors.lean` so Lean
    computes the expected value and each language's check compares it. Never
    type the number yourself.
+   A case of models that use each other is three folders in `tests/projects/cases/`,
+   each with a `report : Nat → String`, whose answers are compared with Lean's.
 4. Run `bin/test --lang fixtures` (or `tests/fixtures/small/check.sh fixtures`), and the
    language lane you touched.
 
