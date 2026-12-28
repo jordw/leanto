@@ -34,6 +34,7 @@ compiled steps, the interpreter and the fallback print the same (tests/machine/c
 native_decide exemption narrowed to certificates; empty modules noted (tests/machine/check-hardening.sh) | bash tests/machine/check-hardening.sh
 a constant canon, a lossy BEq and a lasso input outside the list are not accepted (tests/machine/review.sh) | bash tests/machine/review.sh
 a step under namespace Std in a project module is refused as implemented_by, trust is by module (tests/machine/trust/namespaced.sh) | bash tests/machine/trust/namespaced.sh
+a machine of an abbrev (tests/machine/abbrev-state.sh) | bash tests/machine/abbrev-state.sh
 STEPS
 # by itself: it ages the build output of a module that others check, and
 # empties the cache of compiled machines

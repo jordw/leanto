@@ -121,6 +121,8 @@ def instanceTerms (decl : Name) : MetaM (Except String (Array (String × Expr)))
   let some v := entry.value? | return cannot "its entry has no value"
   let some app := v.find? fun e => e.isAppOf ``Leanto.Machine.check && e.getAppFn.isConst
     | return cannot "its entry does not call `Machine.check`"
+  -- (an `abbrev` is the type that it stands for)
+  let same (a b : Expr) : MetaM Bool := return a == b || (← withReducible (isDefEq a b))
   let mut beqs : Array Expr := #[]
   let mut hashes : Array Expr := #[]
   for a in app.getAppArgs do
@@ -132,20 +134,20 @@ def instanceTerms (decl : Name) : MetaM (Except String (Array (String × Expr)))
     return cannot "its `Machine.check` call has not exactly the BEq σ, BEq ι and Hashable σ instances"
   let mut out : Array (String × Expr) := #[]
   for (tyk, b, input) in [(σ, beqs[0]!, false), (ι, beqs[1]!, true)] do
-    unless (← whnfR (← inferType b)).getArg! 0 == tyk do
+    unless ← same ((← whnfR (← inferType b)).getArg! 0) tyk do
       return cannot "a BEq instance is for another type than the machine's"
     out := out.push (s!"BEq {tyk}", b)
     let nm := Leanto.Machine.lawfulName decl input
     let lawful? : Option Expr ← match env.find? nm with
       | some c =>
         let t ← whnfR c.type
-        if t.isAppOf ``LawfulBEq && t.getAppNumArgs == 2 && t.getArg! 0 == tyk && t.getArg! 1 == b
+        if t.isAppOf ``LawfulBEq && t.getAppNumArgs == 2 && (← same (t.getArg! 0) tyk) && t.getArg! 1 == b
         then pure (some (Expr.const nm [])) else pure none
       | none => pure none
     match lawful? with
     | some l => out := out.push (s!"LawfulBEq {tyk}", l)
     | none => out := out.push (s!"LawfulBEq {tyk} (none for the BEq the search uses)", Expr.const ``False [])
-  unless (← whnfR (← inferType hashes[0]!)).getArg! 0 == σ do
+  unless ← same ((← whnfR (← inferType hashes[0]!)).getArg! 0) σ do
     return cannot "the Hashable instance is for another type than the state's"
   out := out.push (s!"Hashable {σ}", hashes[0]!)
   return .ok out
