@@ -82,6 +82,9 @@ with `gen`.
 - **`--require-spec=all` names a function:** no spec that counts says
   anything of its result. The message says why a spec that you expected
   doesn't count; [lean.md](lean.md) has the two usual reasons.
+- **Generated code that its compiler doesn't take:** a bug of leanto's. The
+  proofs say what the code computes, not that it compiles; `gen --compile`
+  finds this before anything is written. Report it.
 - **Stale schema or generated code:** run `gen`, and commit.
 - **An incompatible schema change:** the host's calls break. Check that it
   is meant.
@@ -124,7 +127,7 @@ isn't a loop, and whatever a spec assumes.
 | --- | --- |
 | `lint [Model…]` | can the rules be translated? In seconds; proves and writes nothing |
 | `api [Model…]` | what the host calls: import, types, signatures, specs |
-| `gen [Model…]` | check everything, write the code and the schemas |
+| `gen [Model…]` | check everything, write the code and the schemas; with `--compile`, the language's own compiler reads the code first |
 | `gen-dev [Model…]` | write the code from the rules alone: not to commit |
 | `check [--json] [Model…]` | the same checks as `gen`, and that what is committed is current; doesn't run machines |
 | `machines [--json] [--tier extended] [Machine…]` | search the state machines |
