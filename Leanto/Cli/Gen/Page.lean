@@ -85,6 +85,7 @@ of a program that calls no other model's functions (`onItsOwn`). `twice`: types 
 another of them declares too. -/
 def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contract : List (Name × List String)) (copies := false) (twice : List (DepInfo × Name) := []) : MetaM Page := do
   checkNameCollisions t core.st x.roots x.twinTypes
+  checkConverted x core.st
   let others := (closure o.cross).map (·.namesIn t.code)
   let deep ← Deep.found core.st x.roots t.stack
   let st := { core.st with
@@ -96,7 +97,6 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
   let o := { o with called }
   TypeParams.use ways types (others := st.omitTypes) (taken := o.deps.flatMap (·.types)) (called := called)
   let start ← IO.monoMsNow
-  checkConverted x st
   let m := x.parts
   let env ← getEnv
   let (files, pub) ← try t.files o m st x.roots catch e =>
@@ -123,6 +123,9 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
   let st := { st with deps := imports }
   let (files, pub) ← if reprint then t.files o m st x.roots else pure (files, pub)
   let files := if o.deps.isEmpty then files else transformFiles t o st x.mod i (typesOf env st) files
+  -- (what is left of the names that `called` gives is in messages and comments)
+  let plainly (s : String) : String := called.foldl (fun s (c, n) => s.replace (t.typeName n) (t.typeName c)) s
+  let files := files.map fun (p, s) => (p, plainly s)
   -- the public names by the Lean function they are the code of (`st.plain`)
   let pub := pub.filterMap fun p => (st.plain.toList.find? (·.2 == p.fn)).map fun (l, _) => { p with fn := l.toString }
   smallLog s!"printed {t.name} in {(← IO.monoMsNow) - start} ms"
@@ -188,7 +191,11 @@ def sharedTypes (x : Exports) (st : St) (theirs : List Name) : MetaM (List Name)
 def claims (t : Target) (o : Opts) (x : Exports) (core : Core) (deps : List DepInfo) : MetaM (List (DepInfo × List Name)) := do
   let env ← getEnv
   let mut out : List (DepInfo × List Name) := deps.map (·, [])
-  for d in deps do
+  -- (a model whose types come by way of another's functions alone is none of `deps`)
+  let further := (below { o with deps }).filterMap fun b =>
+    let ts := typesOf env core.st b.model
+    if ts.isEmpty then none else some (⟨b.model, b.module, [], ts⟩ : DepInfo)
+  for d in deps ++ further do
     let takes := ((o.cross.find? (·.module == d.module)).map fun b => (b.namesIn t.code).takes).getD []
     for c in ← sharedTypes x core.st (typesOf env core.st d.model) do
       let at_ : DepInfo := match takes.lookup c with | some (model, module) => ⟨model, module, [], typesOf env core.st model⟩ | none => d

@@ -62,6 +62,8 @@ compile_py() {
   touch "$out/log/P$s-py.widened"
 }
 compile_rb() { for f in $(find . -name '*.rb'); do o="$(ruby -w -e "require \"$f\"" 2>&1)"; [ -z "$o" ] || { echo "$o"; return 1; }; done; rbs -I sig validate; }
+# (the first `go` of a day deletes what is old from its cache, and those beside it would find files missing)
+[ ! -w "${GOCACHE:-/nonexistent}/trim.txt" ] || date +%s > "$GOCACHE/trim.txt"
 compile_go() { [ -z "$(gofmt -l .)" ] || { gofmt -d .; return 1; }; go vet ./...; }
 compile_java() { javac --release 21 -Xlint:all -Werror -d "$out/classes/$s" $(find . -name '*.java'); }
 compile_rs() { RUSTFLAGS="-D warnings" cargo check -q; }
