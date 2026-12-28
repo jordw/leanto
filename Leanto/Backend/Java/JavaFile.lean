@@ -184,7 +184,8 @@ partial def expr (E : Env) (e : X) : Ex (X × T) := match e with
   | .call g es => call E g es
   | _ => throw "an expression"
 where
-  asObject : X → Bool | .cast "there" _ => false | .cast t _ => ["Long", "Integer", "Boolean"].contains t | .cond .. | .id "null" => true | _ => false
+  -- (what a method gives is of the type that it says, here an object's)
+  asObject : X → Bool | .call (.id _) _ => true | .cast "there" _ => false | .cast t _ => ["Long", "Integer", "Boolean"].contains t | .cond .. | .id "null" => true | _ => false
   box (p : String) : String := if p == "long" then "Long" else if p == "int" then "Integer" else "Boolean"
 partial def Env.record (E : Env) (t : String) : Ex String := match resolve E.f E.others E.of (apart t).1 with
   | some c => if (E.known.records.lookup c).isSome then .ok c else .error s!"the class {t}"

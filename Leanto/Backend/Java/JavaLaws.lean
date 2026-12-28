@@ -679,7 +679,7 @@ theorem laws (hE : Env' W R M) (hC : CallOk W R K M) (hH : HostOk W M) : Laws wr
         split
         · exact ev_cond hq h
         · obtain ⟨u, hu, hp⟩ := Option.bind_eq_some_iff.1 hi
-          have sd : ∀ {e : JE} {x : X}, Evals M σ x v → Evals M σ (side box e x) v := fun h => by
+          have sd : ∀ {c : Dyn.Tree.Cx} {e : JE} {x : X}, Evals M σ x v → Evals M σ (side c box e x) v := fun h => by
             unfold side; split
             · exact h
             · refine ev_cast h ?_

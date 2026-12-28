@@ -113,14 +113,17 @@ def part (c : Cx) (t : Ty) (d : Data) (e : JE) (x : X) (f : String) : X :=
 /-- Whether `<` of this number, whose sign Java looks at, is that of numbers without one. -/
 def unsigned (t : Ty) (x : X) : Bool := match t, x with | _, .int n _ => decide (n < 2 ^ 31) | .char, _ => true | .u w, _ => decide (w < 64) | _, _ => false
 def isNone : JE → Bool | .null => true | _ => false
-/-- `e`, that is `x`, as an object of the class `b`; what it is made of may be so already. -/
-def side (b : String) (e : JE) (x : X) : X := if ToJS.isCond e then x else .cast b x
+/-- Whether `x` is a method's call: that gives a number, and not an object that holds one, if its type is that of numbers. -/
+def isCall : X → Bool | .call (.id f) _ => f != "Rt.hostResult" | _ => false
+/-- `e`, that is `x`, as an object of the class `b`; what it is made of may be so already, and what a method gives, if that is what it says (javac's `-Xlint:cast` warns of
+a cast that does nothing). -/
+def side (c : Cx) (b : String) (e : JE) (x : X) : X := if ToJS.isCond e || (isCall x && ((ty c e).bind c.inner).isSome) then x else .cast b x
 /-- Of two numbers Java makes a number, which `null` is none of; of two objects, what they are. -/
 def cond (c : Cx) (t : Ty) (a b : JE) (q x y : X) : X :=
   if (prim t).isSome then .cast "there" (.cond q x y) else
   match (c.inner t).bind prim with
   | some (_, box) =>
-    if isNone a || isNone b then .cond q x y else .cond q (side box a x) (side box b y)
+    if isNone a || isNone b then .cond q x y else .cond q (side c box a x) (side c box b y)
   | none => .cond q x y
 def wr : Wr where
   yes := .id "true"
@@ -144,8 +147,6 @@ def wr : Wr where
   op := op
   unlike := unlike
 
-/-- Whether `x` is a method's call: that gives a number, and not an object that holds one, if its type is that of numbers. -/
-def isCall : X → Bool | .call (.id f) _ => f != "Rt.hostResult" | _ => false
 /-- What a variable of this type gets, or the caller: a number, where it is declared as one. -/
 def given (t : Ty) (x : X) : X := if isCall x then x else match prim t with | some (p, _) => .cast p x | none => x
 /-- The cases that a value which some constructor made is asked for, where `as` says what is done for these and `d` for the others. -/
