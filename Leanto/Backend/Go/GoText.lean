@@ -153,11 +153,11 @@ def worldOf (st : St) (roots : List Name) : MetaM (Option Check.World) := do
   discard <| moduleText st roots "p" (look := fun w _ _ _ => seen.set (some w))
   seen.get
 /-- Proves the theorems of the roots, about the file's functions: their names, and what of the file is not as the proofs say. -/
-def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (runtime : String := "leanto/rt") : MetaM (List Name × List String) := do
+def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (runtime : String := "leanto/rt") (look := false) : MetaM (List Name × List String) := do
   let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Go"
   let some w ← worldOf st pubRoots | return ([], ["no functions"])
   let found := lookAt runtime text cfg st w js pub deps
-  unless found.not.isEmpty do return ([], found.not)
+  if look || !found.not.isEmpty then return ([], found.not)
   let w := found.world
   let sp := toExpr found.spelling; let types := toExpr (Table.of w.types); let sigs := toExpr (Table.of w.sigs); let fns := toExpr (Table.of w.fns)
   let str := mkConst ``String

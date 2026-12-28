@@ -32,6 +32,8 @@ inductive Dep where
 def Dep.path : Dep → String | .mk p .. => p
 def Dep.text : Dep → String | .mk _ t .. => t
 partial def Dep.all (d : Dep) : List Dep := match d with | .mk _ _ _ _ _ ds => d :: ds.flatMap Dep.all
+/-- The file, and those that it imports, as ones that no function of the program is in. -/
+partial def Dep.typesOnly : Dep → Dep | .mk p t _ _ used ds => .mk p t [] [] used (ds.map typesOnly)
 /-- The files, each once. -/
 def allOf (deps : List Dep) : List Dep := (deps.flatMap Dep.all).foldl (fun ds d => if ds.any (·.path == d.path) then ds else ds ++ [d]) []
 

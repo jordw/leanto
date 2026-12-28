@@ -27,9 +27,10 @@ structure Stage where
 
 /-- Translates the module's functions together, prints them for each target, and proves as much as `depth` says. The translation and its
 proof depend only on whether the language has `forms`: targets that agree share them, and targets with one `cfgKey` share the kernel's
-check that the program translates. `contract`: by language, what the functions' comments say of their specs. `stage` is kept up to date. -/
+check that the program translates. `contract`: by language, what the functions' comments say of their specs. `stage` is kept up to date. `calls`:
+as for `pageOf`. -/
 def build (ts : List Target) (o : Opts) (x : Exports) (depth : Depth) (contract : String → List (Name × List String) := fun _ => [])
-    (withNames := false) (stage : Option (IO.Ref (Option Stage)) := none) : MetaM Built := do
+    (withNames := false) (stage : Option (IO.Ref (Option Stage)) := none) (calls := false) : MetaM Built := do
   let at_ (s : Stage) : MetaM Unit := do if let some r := stage then r.set (some s)
   let mut cores : List Core := []
   let mut out : Built := {}
@@ -40,7 +41,7 @@ def build (ts : List Target) (o : Opts) (x : Exports) (depth : Depth) (contract 
       | none => coreOf t.forms o x depth
     at_ { target := t, inLanguage := true }
     cores := core :: cores
-    let page ← pageOf t i o x core (contract t.code)
+    let page ← pageOf t i o x core (contract t.code) calls
     if i == 0 then out := { out with recursion := Deep.summary page.recursion }
     if withNames then out := { out with names := (t.code, ← page.names) :: out.names }
     if depth == .all then out := { out with kept.theorems := out.kept.theorems ++ [(t.code, ← page.prove)] }

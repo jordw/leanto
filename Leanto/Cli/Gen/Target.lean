@@ -116,6 +116,8 @@ structure Printed where
   pub : List (String × String)
   /-- The files that it calls. -/
   deps : List Text.Dep
+  /-- Only compares the text with the program, and proves nothing. -/
+  look : Bool := false
 
 /-- A language: all that `gen` asks of it. A question that has another answer in one language is a field here, not a comparison
 with its `code` in `gen`. -/

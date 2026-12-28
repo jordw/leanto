@@ -156,13 +156,13 @@ partial def declareFile (C P : Expr) (kb : Name) (tails : Array Expr) (t : Tree)
   return (FE, NE, Ns, mkConst (kb ++ `linked))
 
 /-- Proves the theorems of the roots, about the file's functions: their names, and what of the file is not as the proofs say. -/
-def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (key : Name := .anonymous) (deps : List Dep := []) (rt : String := "./rt.ts") : MetaM (List Name × List String) := do
+def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (key : Name := .anonymous) (deps : List Dep := []) (rt : String := "./rt.ts") (look := false) : MetaM (List Name × List String) := do
   let t0 ← IO.monoMsNow
   let kb := base ++ key
   let { tree, calls, checkers, not } := readFile text cfg st pubRoots deps rt
   let N := tree.names
   smallLog s!"typescript: read and compared in {(← IO.monoMsNow) - t0} ms"
-  if N.isEmpty then return ([], not)
+  if look || N.isEmpty then return ([], not)
   declareCfg cfg kb
   let P := mkConst (base ++ `prog); let C := mkConst (kb ++ `cfg)
   let tt := mkConst ``Bool.true

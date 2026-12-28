@@ -111,11 +111,11 @@ def lookAt (L : Language) (f : Files) (cfg : ToJS.Cfg) (st : St) (w : Check.Worl
 /-- Proves the theorems of the roots, about the file's functions: their names, and what of the file is not as the proofs say. `world`: what the
 printer was given. -/
 def prove (L : Language) (cfg : ToJS.Cfg) (base key : Name) (st : St) (roots : List Name) (pub : List (String × String)) (world : MetaM (Option Check.World))
-    (look : Check.World → JProg → Found) : MetaM (List Name × List String) := do
+    (look : Check.World → JProg → Found) (compareOnly := false) : MetaM (List Name × List String) := do
   let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no {L.code}"
   let some w ← world | return ([], ["no functions"])
   let found := look w js
-  unless found.not.isEmpty do return ([], found.not)
+  if compareOnly || !found.not.isEmpty then return ([], found.not)
   let w := found.world
   let sp := toExpr found.spelling; let types := toExpr (Table.of w.types); let sigs := toExpr (Table.of w.sigs); let fns := toExpr (Table.of w.fns)
   let words := toExpr (Table.of found.words); let str := mkConst ``String; let yes := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true)

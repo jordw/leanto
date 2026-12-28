@@ -63,6 +63,8 @@ structure Page where
   pub : List PublicFn
   /-- What its types' parameters stand for. -/
   ways : TypeParams.Ways
+  /-- It calls no other model's functions, and has its own in their place (`onItsOwn`). -/
+  copies : Bool := false
   /-- By exported function, the recursion that is no loop. -/
   recursion : List (Name × List Deep.Found)
 
@@ -78,8 +80,10 @@ def checkConverted (x : Exports) (st : St) : MetaM Unit := do
     throwError "{f}: its lists can't be converted for the host with a proof: {why}"
   throwError "{f}: its lists can't be converted for the host with a proof. A type that it takes or returns has an index, or a value as a parameter, beside a list: write the type out for the one that you use, or keep the list outside of it"
 
-/-- Prints the module's files for the target `t`, the `i`th. `contract`: what the functions' comments say of their specs. -/
-def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contract : List (Name × List String)) : MetaM Page := do
+/-- Prints the module's files for the target `t`, the `i`th. `contract`: what the functions' comments say of their specs. `copies`: they are
+of a program that calls no other model's functions (`onItsOwn`). `twice`: types that this file takes from one of the models, and that
+another of them declares too. -/
+def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contract : List (Name × List String)) (copies := false) (twice : List (DepInfo × Name) := []) : MetaM Page := do
   checkNameCollisions t core.st x.roots x.twinTypes
   let others := (closure o.cross).map (·.namesIn t.code)
   let deep ← Deep.found core.st x.roots t.stack
@@ -88,7 +92,7 @@ def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contra
     coreTypes := (others.flatMap (·.twoForms)).eraseDups.filter core.st.omitTypes.contains }
   let types := st.types.toList.map (·.lean)
   let ways ← if t.boxesOptions then TypeParams.waysOf types x.twinTypes (others.flatMap (·.ways)).eraseDups st.omitTypes else pure []
-  TypeParams.use ways types
+  TypeParams.use ways types (others := st.omitTypes)
   let start ← IO.monoMsNow
   checkConverted x st
   let m := x.parts
@@ -98,6 +102,12 @@ def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contra
     throwError "{(← e.toMessageData.toString).replace ", which is a bug in leanto" ""}\n{hint}"
   -- the models further down whose types this file names: it imports their files too (and no others: Go refuses an import that isn't used)
   let text := ((files.head?).map (·.2)).getD ""
+  -- (TypeScript's types are the same where what they hold is)
+  if t.code != "ts" then
+    for (d, c) in twice do
+      let o' := { o with deps := [{ d with ops := [], types := [c] }] }
+      if applyReplaces t.code text (replacesFor t o' st i text) (t.ownPath o m) != text then
+        throwError "`{c.getString!}` is a type that no model of yours has, so each model's generated file declares its own, and here values of two of them meet: {d.model}'s and another model's that this one uses. In {t.name} those are two types. Use the types of one of the models here, or declare in a model that all of them import a structure that holds it"
   let typesIn (model module : Name) : DepInfo := ⟨model, module, [], typesOf env st model⟩
   let named := (below o).filter fun b =>
     applyReplaces t.code text (replacesFor t { o with deps := [typesIn b.model b.module], cross := [b] } st i text) (t.ownPath o m) != text
@@ -110,7 +120,7 @@ def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contra
   -- the public names by the Lean function they are the code of (`st.plain`)
   let pub := pub.filterMap fun p => (st.plain.toList.find? (·.2 == p.fn)).map fun (l, _) => { p with fn := l.toString }
   smallLog s!"printed {t.name} in {(← IO.monoMsNow) - start} ms"
-  return { target := t, i, x, o, core, st, files, pub, ways, recursion := deep }
+  return { target := t, i, x, o, core, st, files, pub, ways, copies, recursion := deep }
 
 def Page.output (p : Page) : Output := { size := p.st.fns.size, files := p.files, pub := p.pub }
 
@@ -123,6 +133,89 @@ def Page.names (p : Page) : MetaM FileNames := do
     calls := ns.filterMap fun (f, n) => (p.st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)
     used, twoForms := coreTypes p.st p.x.roots, ways := p.ways }
 
+/-- What the proof about the page's text is given. -/
+def Page.printed (p : Page) (text : String) : Printed :=
+  let t := p.target
+  let pub := p.pub.filterMap fun q => (p.st.plain.toList.find? (·.1.toString == q.fn)).map fun (_, f) => (f, q.name)
+  { text, m := p.x.parts, o := p.o, cfg := t.cfg p.st, base := p.core.base, key := t.cfgKey, st := p.st, roots := p.x.all, pubRoots := p.x.roots, pub
+    -- (a function that nothing here calls is no part of what is proved: of those files there are the types)
+    deps := (t.deps p.o p.i p.x.parts p.o.cross).map fun d => if p.copies then d.typesOnly else d }
+
+/-- What of the text is not as the program says. It takes no proof, so that every gen of the module comes to the same. -/
+def Page.differs (p : Page) : MetaM (List String) := do
+  let some (_, text) := p.files.head? | return []
+  return (← p.target.prove { p.printed text with look := true }).2
+
+/-- The types in `types` that are no model's, and that the file of a model with the types `theirs` declares: a sum of Lean's own (`Except`), or a
+twin of leanto's (a map whose values hold lists). -/
+def sharedTypes (x : Exports) (st : St) (theirs : List Name) : MetaM (List Name) := do
+  let env ← getEnv
+  let mut seen := theirs ++ x.twinTypes.filterMap fun (c, tw) => if theirs.contains c then some tw else none
+  let mut todo := seen
+  while !todo.isEmpty do
+    let mut next : List Name := []
+    for c in todo do
+      let some (.inductInfo iv) := env.find? c | continue
+      for cn in iv.ctors do
+        for d in (← getConstInfo cn).type.getUsedConstants do
+          if !(seen ++ next).contains d && (env.find? d matches some (.inductInfo _)) then next := next ++ [d]
+    seen := seen ++ next; todo := next
+  let here := (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups
+  return here.filter fun c => seen.contains c && !theirs.contains c && (Leanto.declModel env c).isNone && (c == ``Except || !Leanto.Schema.builtin c) &&
+    !(x.twinTypes.any fun (o, tw) => tw == c && (Leanto.declModel env o).isSome)
+
+/-- The program with the types that those of the models it calls are made of (`sharedTypes`) taken from those models' files: one that this file
+declared would be another type than the one in their fields. -/
+def sharing (o : Opts) (x : Exports) (core : Core) : MetaM (Opts × Core × List (DepInfo × Name)) := do
+  let env ← getEnv
+  let mut deps := []
+  let each ← o.deps.mapM fun d => return (d, ← sharedTypes x core.st (typesOf env core.st d.model))
+  let all := each.flatMap (·.2)
+  -- (what two of the files declare is two types. A map that the host has in another form is one of them wherever it is named; a sum of
+  -- Lean's own can be one that has nothing to do with either, and is this file's then)
+  let several := all.eraseDups.filter fun c => all.count c > 1
+  let map (c : Name) : Bool := x.twinTypes.any (·.2 == c)
+  let mut shared : List Name := []
+  let mut twice := []
+  for (d, cs) in each do
+    let more := cs.filter fun c => !shared.contains c && (map c || !several.contains c)
+    shared := shared ++ more
+    twice := twice ++ (more.filter several.contains).map (d, ·)
+    deps := deps ++ [{ d with types := d.types ++ more }]
+  if shared.isEmpty then return (o, core, [])
+  return ({ o with deps }, { core with st := { core.st with omitTypes := (shared ++ core.st.omitTypes).eraseDups } }, twice)
+
+/-- The program with functions of its own in the place of those that it calls in other models' files, whose types alone it takes from there. -/
+def onItsOwn (o : Opts) (x : Exports) (core : Core) : MetaM (Opts × Core × List (DepInfo × Name)) := do
+  let env ← getEnv
+  let has (m : Name) : Bool := !(typesOf env core.st m).isEmpty
+  let st := forPrinters env { o with deps := [] } x core.st
+  let deps ← (o.deps.filter fun d => has d.model).mapM fun d => return { d with ops := [], types := typesOf env core.st d.model }
+  let deps ← deps.mapM fun d => return { d with types := d.types ++ (← sharedTypes x core.st d.types) }
+  let all := deps.flatMap (·.types)
+  let deps := deps.foldl (init := []) fun ds d => ds ++ [{ d with types := d.types.filter fun c => !ds.any (·.types.contains c) }]
+  let twice := deps.flatMap fun d => (d.types.filter fun c => all.count c > 1).map (d, ·)
+  let cross := o.cross.filter fun b => (b :: closure [b]).any (has ·.model)
+  let omitted := deps.flatMap (·.types) ++ core.st.omitTypes
+  return ({ o with deps, cross }, { core with st := { st with omitTypes := omitted.eraseDups, deps := deps.map fun d => (d.model, d.module) } }, twice)
+
+/-- The module's files for the target `t`. A file calls the functions of other models in their files. Where that can't be read back as the
+program (a type of Lean's own, that each file declares, comes back from the call; or a name there is another thing's here), it has
+functions of its own in their place, of the same Lean. `calls`: it calls them, or is refused. -/
+def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contract : List (Name × List String)) (calls := false) : MetaM Page := do
+  let (o', core', twice) ← sharing o x core
+  let page ← printed t i o' x core' contract (twice := twice)
+  if calls || o.deps.isEmpty || (← page.differs).isEmpty then return page
+  let (o, core, twice) ← onItsOwn o x core
+  let own ← try some <$> printed t i o x core contract (copies := true) (twice := twice) catch e =>
+    smallLog s!"with functions of its own: {← e.toMessageData.toString}"
+    pure none
+  let some own := own | return page
+  let not ← own.differs
+  unless not.isEmpty do smallLog s!"with functions of its own: not as proved: {", ".intercalate not}"
+  -- (if neither is as proved, what stands in the way of this one is what the refusal says)
+  return own
+
 /-- Proves that the file's text is the program, and that the program in this language means what the core does. The theorems of the first
 kind. -/
 def Page.prove (p : Page) : MetaM (List Name) := do
@@ -132,9 +225,7 @@ def Page.prove (p : Page) : MetaM (List Name) := do
   progress s!"proving to {t.name}..."
   -- (before the theorems about the tree: they use that the whole program translates, which this check works out as well)
   let some (_, text) := p.files.head? | throwError "no file"
-  let pub := p.pub.filterMap fun q => (p.st.plain.toList.find? (·.1.toString == q.fn)).map fun (_, f) => (f, q.name)
-  let (thms, not) ← t.prove { text, m := p.x.parts, o := p.o, cfg := t.cfg p.st, base := p.core.base, key := t.cfgKey, st := p.st, roots := p.x.all,
-                              pubRoots := p.x.roots, pub, deps := t.deps p.o p.i p.x.parts p.o.cross }
+  let (thms, not) ← t.prove (p.printed text)
   smallLog s!"proved {thms.length} of {all} functions to the file's text in {(← IO.monoMsNow) - start} ms; not covered: {", ".intercalate not}"
   let not := not ++ (p.x.roots.filter fun r => !(p.pub.any (·.fn == r.toString))).map (s!"{·}, which isn't exported")
   -- a function that isn't as the proofs say is no code to hand out

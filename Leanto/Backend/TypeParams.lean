@@ -29,6 +29,8 @@ structure Now where
   types : List String := []
   here : List Way := []
   idle : List Bool := []
+  /-- The names of other files' types, which are written over those here: no type parameter has one. -/
+  apart : List String := []
   deriving Inhabited
 initialize now : EnvExtension Now ← registerEnvExtension (pure {})
 
@@ -91,14 +93,15 @@ partial def waysOf (types : List Expr) (twins : List (Name × Name)) (theirs : W
   let mine := mine.filter (·.2.any (·.held))
   return theirs ++ mine ++ twins.filterMap fun (c, tw) => (mine.lookup c).map (tw, ·)
 
-/-- What the printers go by from here on, in a file with these types. -/
-def use (w : Ways) (types : List Expr) : MetaM Unit := do
+/-- What the printers go by from here on, in a file with these types, of which those in `others` are in other files. -/
+def use (w : Ways) (types : List Expr) (others : List Name := []) : MetaM Unit := do
   let env ← getEnv
-  let names := (types.filterMap (·.getAppFn.constName?)).eraseDups.flatMap fun c =>
+  let here := (types.filterMap (·.getAppFn.constName?)).eraseDups
+  let names (cs : List Name) := cs.flatMap fun c =>
     let n := exported c.getString!
     let ctors := match env.find? c with | some (.inductInfo iv) => iv.ctors.map fun k => exported k.getString! | _ => []
     [n, n ++ "Core"] ++ ctors ++ ctors.map (n ++ ·)
-  modifyEnv (now.setState · { ways := w, types := names })
+  modifyEnv (now.setState · { ways := w, types := names here, apart := names (here.filter others.contains) })
 partial def Sh.mentions (i : Nat) : Sh → Bool
   | .par j => i == j
   | .opt t => t.mentions i
@@ -125,6 +128,7 @@ def names (style : Style) (s : Now) (ps : List Name) : List String := ps.zipIdx.
   let n := (letters.lookup l).getD (clean p)
   if n == "_" && style == .unused && s.idle[i]?.getD false then out ++ [n] else
   let n := if n == "_" && !(style == .blank && !out.contains n) then free (fun x => s.types.contains x.toString) ((more.lookup l).getD "T") else n
+  let n := if s.apart.contains n then free (fun x => s.types.contains x.toString) n else n
   let n := if style != .capital then n else if n.startsWith "_" then "T" ++ n else n.capitalize
   out ++ [free (fun x => out.contains x.toString) n]
 /-- The parameters of the declaration that `declare` said: of `names`, and what an option of them holds. -/

@@ -189,7 +189,7 @@ def worldOf (st : St) (roots : List Name) : MetaM (Option Check.World) := do
   discard <| moduleText st roots fun w _ _ _ => seen.set (some w)
   seen.get
 /-- Proves the theorems of the roots, about the file's functions: their names, and what of the file is not as the proofs say. -/
-def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) : MetaM (List Name × List String) := do
+def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (look := false) : MetaM (List Name × List String) := do
   let t0 ← IO.monoMsNow
   let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Rust"
   let some w ← worldOf st pubRoots | return ([], ["no functions"])
@@ -198,7 +198,7 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
   let found := readFile text cfg st w js pub deps free
   let w := found.world
   smallLog s!"rust: read and compared in {(← IO.monoMsNow) - t0} ms"
-  unless found.not.isEmpty do return ([], found.not)
+  if look || !found.not.isEmpty then return ([], found.not)
   let sp := toExpr found.spelling; let types := toExpr (Table.of w.types); let sigs := toExpr (Table.of w.sigs); let fns := toExpr (Table.of w.fns)
   let thms ← Text.prove
     { code := `rust, lang := ``rustLang, val := ``Model.Val, holds := ``Tree.holds, world := ``Tree.W, worldOk := ``Tree.W.ok, fn := mkConst ``Read.Fn

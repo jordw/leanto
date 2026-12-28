@@ -64,7 +64,7 @@ def worldOf (st : St) (roots : List Name) (outer : String) : MetaM (Option Check
   discard <| moduleText st roots outer (look := fun w _ _ _ => seen.set (some w))
   seen.get
 /-- Proves the theorems of the roots, about the file's methods: their names, and what of the file is not as the proofs say. -/
-def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (at_ : String := "gen.P") : MetaM (List Name × List String) :=
-  Dyn.Text.prove ofText cfg base key st roots pub (worldOf st pubRoots ((at_.splitOn ".").getLastD "")) fun w js => lookAt at_ text cfg st w js pub deps
+def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (at_ : String := "gen.P") (look := false) : MetaM (List Name × List String) :=
+  Dyn.Text.prove (compareOnly := look) ofText cfg base key st roots pub (worldOf st pubRoots ((at_.splitOn ".").getLastD "")) fun w js => lookAt at_ text cfg st w js pub deps
 
 end Leanto.Backend.Java
