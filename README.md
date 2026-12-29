@@ -494,8 +494,7 @@ is just as provable.
 | Java | 21 or later | JDK 25, `-Xlint:all -Werror` |
 | Rust | 1.88 or later; `num-bigint`, `num-integer`, `num-traits` | Rust 1.99, Clippy |
 
-The runtime that generated code calls is written next to it, so there is no
-leanto package to install.
+The runtime is emitted alongside the generated code, with no leanto package to install.
 
 ### Call the generated code
 
@@ -531,9 +530,7 @@ use split_bill::{examples::split_bill::split, rt::Nat};
 split(Nat::from(10000), Nat::from(3))
 ```
 
-Whole numbers have no upper limit, so some languages need their own type for them:
-
-| | `Nat` | `List Nat` |
+| Language | `Nat` | `List Nat` |
 | --- | --- | --- |
 | TypeScript | `bigint` | `readonly bigint[]` |
 | Python | `int` | `tuple[int, ...]` |
