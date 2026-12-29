@@ -276,20 +276,6 @@ fn split_host(x0: Nat, x1: Nat) -> rt::Array<Nat> {
 
 </details>
 
-### A proof covers only what you state
-
-Charging one person the whole $100 and everyone else nothing still satisfies
-`split_sum`. You also need a fairness theorem:
-
-```lean
-/-- No two shares differ by more than a cent. -/
-theorem split_even (cents people : Nat) :
-    ∀ a ∈ split cents people, ∀ b ∈ split cents people, a ≤ b + 1
-```
-
-[Bill.lean](demo/Bill.lean) has the proof and the unfair split that passes
-`split_sum`. Always review the theorem statements themselves.
-
 ## Model checking
 
 Some bugs only show up after many steps in the wrong order. In
@@ -415,9 +401,9 @@ Lean's kernel checks every function's proof on every `leanto gen`; if anything
 cannot be translated or proved, nothing is written. `leanto verify` re-proves
 from scratch and compares every file on disk to the byte; `--independent`
 re-checks the proofs with two independent checkers shipped with Lean (`con-ron`
-and `nanoda`). We also test negative cases: [swapping `if`
+and `nanoda`). Negative tests check that [swapping `if`
 branches](tests/fixtures/small/Reject.lean) and [mutating generated
-text](tests/fixtures/small/MutantsGo.lean) must fail verification.
+text](tests/fixtures/small/MutantsGo.lean) fail verification.
 
 ### What you still have to trust
 
@@ -470,7 +456,7 @@ curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.12.8/init.sh | sh
 
 Or from a local checkout: `sh /path/to/leanto/init.sh --leanto-path /path/to/leanto`.
 
-[init.sh](init.sh) scaffolds a Lean project in `logic/`, wires up check/gen
+[init.sh](init.sh) creates a Lean project in `logic/`, adds check and gen
 commands (`npm run logic:check` / `logic:gen` for TypeScript, `bin/logic` for
 others), and adds coding-agent instructions ([guide](docs/guide.md#set-up-leanto-init)).
 
@@ -483,14 +469,14 @@ bin/dev --dev lake build -q Examples.SplitBill leanto
 bin/dev --dev lake env ../.lake/build/bin/leanto gen Examples.SplitBill --to ts --out ../.lake/readme/ts
 ```
 
-Swap `--to ts` for `py`, `rb`, `go`, `java` or `rs` (with a separate `--out`) to
-try another language.
+Change `--to ts` to `py`, `rb`, `go`, `java` or `rs` (with a separate `--out`)
+for another language.
 
 ## Specs and coding agents
 
-Humans own the specs (`Specs/`); coding agents can write the implementation and
-proofs, since Lean checks every proof. Always review spec changes: an agent can
-weaken a spec and prove the weaker version.
+Humans own `Specs/`; coding agents can write the implementation and proofs,
+and Lean checks them. Spec changes still need human review, since a weaker spec
+is just as provable.
 
 - `leanto gen --proofs` prints each exported function's specs and proof status
   in the generated file.
