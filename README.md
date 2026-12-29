@@ -2,26 +2,26 @@
 
 # leanto
 
-**Prove the rules your app depends on.**
+**Prove and model-check critical logic in Lean, with verified compilation to TypeScript, Rust, Go, Java, Python and Ruby.**
 
-With leanto you write a rule as a function in [Lean](https://lean-lang.org),
-say what must always be true of it, and prove it for every input. leanto turns
-the function into TypeScript, Python, Ruby, Go, Java or Rust, and proves that
-the generated code returns what the Lean function returns. Your application
-calls it like any other code. You need Lean to build, not to run.
+Write rules, protocols or workflows as pure functions in [Lean](https://lean-lang.org),
+model-check them for subtle bugs, and prove what must always hold for every input.
+leanto compiles them to standalone TypeScript, Rust, Go, Java, Python or Ruby, and
+proves in Lean's kernel that the generated code returns what the Lean function returns.
+Your application calls it like ordinary code. You need Lean to build, not to run.
 
 [Get started](#get-started) · [Guide](docs/guide.md) · [Demos](https://jordw.github.io/leanto/) · [Changelog](CHANGELOG.md)
 
-To see generated code run without installing anything, try the demos:
+Try the generated code in your browser:
 [disconnect a Raft leader](https://jordw.github.io/leanto/raft.html), [change a subscription
-mid-month](https://jordw.github.io/leanto/billing.html) or [replay a bug that the checker
+mid-month](https://jordw.github.io/leanto/billing.html) or [replay a bug the checker
 found](https://jordw.github.io/leanto/verification.html).
 
 ## Example
 
 [This function](Examples/SplitBill.lean) splits a bill between people. A test
-would try a few bills. The theorem says that the shares add up to the bill for
-any amount and any number of people above zero.
+checks a few inputs; the theorem proves the shares add up to the bill for any
+amount and any positive number of people.
 
 ```lean
 @[leanto] def split (cents people : Nat) : List Nat :=
@@ -41,18 +41,16 @@ theorem split_sum (cents others : Nat) :
     exact Nat.add_sub_cancel' (Nat.div_le_self ..)
 ```
 
-`@[leanto]` marks a function to export. `leanto gen` writes it in the
-languages you ask for, and your application calls `split`:
+`@[leanto]` exports a function. `leanto gen` compiles it to the languages you
+ask for ([calling it in each](#call-the-generated-code)):
 
 ```ts
 split(10000n, 3n) // [3333n, 3333n, 3334n]
 ```
 
-[Calling it from the other languages](#call-the-generated-code) is much the same.
-
-The rest of the file is what makes that work. The recursion became a loop, so a
-large number of people doesn't overflow the stack, and `split` refuses
-arguments that aren't whole numbers from zero up.
+Recursion becomes a loop (no stack overflow on large inputs), numbers keep
+arbitrary precision, and the generated wrapper rejects invalid arguments and
+converts internal linked lists to native arrays. That conversion is proved too.
 
 <details>
 <summary>TypeScript</summary>
@@ -278,15 +276,10 @@ fn split_host(x0: Nat, x1: Nat) -> rt::Array<Nat> {
 
 </details>
 
-Numbers have arbitrary precision, as they do in Lean. The function works on a
-linked list inside and returns an ordinary array or list; that conversion is
-proved too.
-
 ### A proof covers only what you state
 
-Charge one person the whole $100 and the others nothing, and the shares still
-add up. `split_sum` is true of that function too, so it can't be all that you
-ask for. A second theorem says that the split is fair:
+Charging one person the whole $100 and everyone else nothing still satisfies
+`split_sum`. You also need a fairness theorem:
 
 ```lean
 /-- No two shares differ by more than a cent. -/
@@ -294,16 +287,14 @@ theorem split_even (cents people : Nat) :
     ∀ a ∈ split cents people, ∀ b ∈ split cents people, a ≤ b + 1
 ```
 
-[Bill.lean](demo/Bill.lean) has its proof, and the unfair split that passes the
-first theorem. A proof covers what the theorem says and nothing else, so the
-theorems are what to review most carefully.
+[Bill.lean](demo/Bill.lean) has the proof and the unfair split that passes
+`split_sum`. Always review the theorem statements themselves.
 
 ## Model checking
 
-Some bugs need many steps in the wrong order. In
-[Paxos](Examples/Paxos.lean), nodes agree on one value by exchanging messages
-that can arrive late, twice or never. The rule is that no two nodes choose
-different values:
+Some bugs only show up after many steps in the wrong order. In
+[Paxos](Examples/Paxos.lean), nodes agree on one value over a network that can
+delay, duplicate or drop messages:
 
 ```lean
 def agreement (s : State) : Bool :=
@@ -313,13 +304,11 @@ def agreement (s : State) : Bool :=
     | _, _ => true
 ```
 
-A node that proposes a value has to ask the others first, and take over a value
-that one of them has already accepted.
-[This version](Examples/Model/PaxosMutant.lean) has a classic bug: it proposes
-its own value anyway. `leanto check` tries every order of events within the
-bounds you give it, here two nodes that each propose once and never time out,
-and prints the shortest run that breaks the rule. It takes 18 steps. These are
-the last nine, where `1.0` is node 0's ballot and `1.1` is node 1's:
+A proposer must adopt any value already accepted by an acceptor.
+[This mutant](Examples/Model/PaxosMutant.lean) proposes its own value anyway.
+`leanto check` exhaustively explores every event order within your bounds and
+prints the shortest counterexample: 18 steps here (last nine shown, where `1.0`
+is node 0's ballot and `1.1` is node 1's):
 
 ```text
 deliver n1→n0 prepare 1.1
@@ -333,25 +322,19 @@ deliver n1→n1 accept 1.1 v1
 deliver n1→n1 accepted 1.1
 ```
 
-Node 1 was told twice that `v0` had been accepted, and proposed `v1`. Node 0 has
-chosen `v0`, and node 1 now chooses `v1`.
-
-The correct version [passes the same check](Examples/PaxosTwoProposers.lean).
-That covers two nodes and one proposal each, and nothing larger. For any number
-of nodes and proposals there is [a proof](Proofs/Paxos.lean), which assumes that
-nodes don't lose their state. A check is quick to set up and shows you the bug;
-a proof covers every case. Both are about the function that leanto compiles,
-which you can [run in your browser](https://jordw.github.io/leanto/paxos.html).
-[The guide](docs/guide.md#state-machines) explains how to write a machine.
+Node 1 learned twice that `v0` was accepted, proposed `v1` anyway, and split
+consensus. The fixed version [passes the bounded check](Examples/PaxosTwoProposers.lean)
+and has [a general proof](Proofs/Paxos.lean) for any number of nodes and
+proposals. Both cover the exact function leanto compiles ([try it in your
+browser](https://jordw.github.io/leanto/paxos.html); see [the
+guide](docs/guide.md#state-machines)).
 
 ## Workflows
 
-A workflow is a state machine that asks your application to do things. A refund
-has to read a database, call a payment provider and send an email. Generated
-code does none of that itself. [The refund
-workflow](apps/refund/Refund/Workflow.lean) returns the next request for your
-application to carry out, with the state to go on from, and your application
-passes the answer back. Here the provider fails twice:
+Generated code is pure and never performs I/O. Instead, a workflow returns the
+next request for your application to run alongside the state to resume from, and
+your application feeds the response back. Here [the refund
+workflow](apps/refund/Refund/Workflow.lean) handles two provider failures:
 
 ```text
 load payment pay_1
@@ -364,27 +347,24 @@ record the refund
 email the customer
 ```
 
-After a timeout you can't tell whether the refund went through, so a retry has
-to be safe. If no answer arrives at all, the outcome is `unsettled`, not
-"failed", and a second workflow, `reconcile`, asks the provider later what
-became of the refund. [What is proved](apps/refund/Specs/Refund.lean), whatever
-the services answer and in whatever order:
+After a timeout you can't tell whether the refund went through, so retries keep
+the same idempotency key; if all attempts fail, the outcome is `unsettled` and a
+second workflow (`reconcile`) checks the provider later. [Proved](apps/refund/Specs/Refund.lean)
+for every sequence of responses:
 
-- every call to the provider has the same payment, amount and idempotency key;
-- there are at most three calls;
-- the outcome is "not refunded" only if the provider declined every call, or
-  answered later that it has no such refund;
-- it is "refunded" only once the refund is recorded.
+- every provider call uses the same payment, amount and idempotency key;
+- at most three provider calls are made;
+- "not refunded" is returned only if the provider declined every call or later
+  confirmed no refund exists;
+- "refunded" is returned only after the refund is recorded.
 
-That the customer is refunded only once also depends on the provider, which has
-to honor the key, and on your application, which has to carry out the requests
-as given, take refunds of the same payment one at a time, and reconcile only
-when no call can still be under way. The code that does this is [about 100 lines
-of TypeScript](apps/refund/host/ts/refunds.ts), with versions in
+Preventing double refunds still relies on the provider honoring the key and your
+host running requests faithfully, one refund per payment at a time (~100 lines
+in [TypeScript](apps/refund/host/ts/refunds.ts),
 [Python](apps/refund/host/py/refunds.py),
 [Ruby](apps/refund/host/rb/refund_jobs.rb), [Go](apps/refund/host/go/refunds.go),
 [Java](apps/refund/host/java/Refunds.java) and
-[Rust](apps/refund/host/rs/src/lib.rs).
+[Rust](apps/refund/host/rs/src/lib.rs)).
 
 ## How it works
 
@@ -419,30 +399,38 @@ of TypeScript](apps/refund/host/ts/refunds.ts), with versions in
                     └───────────────────────────┘
 ```
 
-1. **Translate.** Each function, and everything it calls, becomes
-   [Core](Leanto/Core/Core.lean), a small language with no loops and no
-   assignment. *Proved for each function:* Core gives Lean's answer.
-2. **Lower.** Core becomes [a tree of statements](Leanto/Verification/JS.lean)
-   that all six languages share. Recursion turns into loops here, where it can.
-   *Proved once, for every program:* the tree gives Core's answer.
-3. **Print.** Each language writes the tree in its own syntax. An operation of
-   Core becomes something the language has built in, or a call of the runtime
-   (`rt`) that gen writes next to your code. *Proved once for each language:*
-   each operation gives Lean's answer, and so does the language's own form of
-   the tree.
-4. **Read back.** gen parses the text it is about to write, and compares it with
-   the tree it should be. *Proved for each function,* so a bug in the printer is
-   an error, not wrong code.
+1. **Translate.** Each function and everything it calls becomes
+   [Core](Leanto/Core/Core.lean). *Proved per function:* Core returns Lean's answer.
+2. **Lower.** Core becomes [a shared imperative tree](Leanto/Verification/JS.lean)
+   with tail recursion turned into loops. *Proved once for all programs:* the
+   tree returns Core's answer.
+3. **Print.** Each backend emits native syntax calling built-ins or a small
+   shipped runtime (`rt`). *Proved once per language:* the runtime (parsed from
+   its real source files) and every operation match Core.
+4. **Read back.** `leanto gen` parses the text it is about to write and proves
+   it matches the lowered tree, so a printer bug fails the build instead of
+   emitting wrong code.
 
-**The models.** Lean can't run Go or Python, so each language has a model: a
-description in Lean of what the parts of it that leanto uses do.
-[Go's](Leanto/Backend/Go/GoModel.lean), for example, says what its statements,
-structs and integers do. The runtime is proved from its own source files, against
-[a model](Leanto/Backend/Go/GoRt.lean) of what it uses.
+Lean's kernel checks every function's proof on every `leanto gen`; if anything
+cannot be translated or proved, nothing is written. `leanto verify` re-proves
+from scratch and compares every file on disk to the byte; `--independent`
+re-checks the proofs with two independent checkers shipped with Lean (`con-ron`
+and `nanoda`). We also test negative cases: [swapping `if`
+branches](tests/fixtures/small/Reject.lean) and [mutating generated
+text](tests/fixtures/small/MutantsGo.lean) must fail verification.
 
-Together these give one theorem for each exported function: in the model of the
-language, the function in the file returns what the Lean function returns. That
-the real language does what its model says is tested, not proved.
+### What you still have to trust
+
+- **Lean's kernel** (or `con-ron` and `nanoda` under `leanto verify --independent`).
+- **Each language's semantic model** (~1,000 lines of Lean, e.g.
+  [Go](Leanto/Backend/Go/GoModel.lean) and [its runtime](Leanto/Backend/Go/GoRt.lean)),
+  validated by running random programs in the real compilers and comparing results.
+- **Each language's read-back parser**, cross-checked against the real compiler.
+
+Bugs in this boundary are possible: up to 0.11.1, a user type named `Pair` could
+collide with Lean's built-in pair and emit wrong code despite passing proofs
+(refused since 0.12; [changelog](CHANGELOG.md#0120---2026-12-25)). See
+[the guide](docs/guide.md#what-is-trusted) for the full trust boundary.
 
 ## Examples
 
@@ -461,20 +449,16 @@ the real language does what its model says is tested, not proved.
 
 ## Supported Lean
 
-leanto compiles pure functions: they take values and return values.
+leanto compiles pure functions (proofs can use all of Lean):
 
-- **Types:** whole numbers, strings, lists, options, and your own structures and
-  enums, including recursive ones. [`Leanto.Map` and
-  `Leanto.Set`](Leanto/Core/Lib.lean) for collections.
+- **Types:** `Nat`, `Int`, fixed-width uints, `String`, `Char`, `Bool`, `List`,
+  `Array`, `Option`, [`Leanto.Map` / `Leanto.Set`](Leanto/Core/Lib.lean), and
+  user-defined structures and inductive types (including recursive ones).
 - **Control flow:** `if`, `match`, recursion, folds and `for` loops.
-- **Not supported:** `Float`, `while`, I/O, and generic exported functions.
+- **Not supported:** `Float`, `while`, I/O, and polymorphic exported functions.
 
-The database, the network, concurrency and authentication stay in your
-application. leanto can prove that a refund never exceeds the balance it was
-given, but not that two requests didn't read the same balance.
-
-These limits don't apply to your proofs, which can use all of Lean.
-[The guide](docs/guide.md#write-the-rules) has the full list.
+I/O, databases, auth and concurrency stay in your app. See
+[the guide](docs/guide.md#write-the-rules) for the full list.
 
 ## Get started
 
@@ -484,46 +468,34 @@ From your application's root:
 curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.12.8/init.sh | sh
 ```
 
-or, from a local checkout of leanto:
+Or from a local checkout: `sh /path/to/leanto/init.sh --leanto-path /path/to/leanto`.
 
-```sh
-sh /path/to/leanto/init.sh --leanto-path /path/to/leanto
-```
-
-[The script](init.sh) creates a Lean project in `logic/` and adds commands to
-check the proofs and generate the code: `npm run logic:check` and
-`npm run logic:gen` in a TypeScript project, `bin/logic check` and
-`bin/logic gen` in others. It also adds instructions for coding agents.
-[The guide](docs/guide.md#set-up-leanto-init) has the details.
+[init.sh](init.sh) scaffolds a Lean project in `logic/`, wires up check/gen
+commands (`npm run logic:check` / `logic:gen` for TypeScript, `bin/logic` for
+others), and adds coding-agent instructions ([guide](docs/guide.md#set-up-leanto-init)).
 
 ### Try it without a project
 
-With Docker running, from a checkout of this repository:
+With Docker running, from a checkout of this repo:
 
 ```sh
 bin/dev --dev lake build -q Examples.SplitBill leanto
 bin/dev --dev lake env ../.lake/build/bin/leanto gen Examples.SplitBill --to ts --out ../.lake/readme/ts
 ```
 
-The first command also builds the development image. The second writes
-`.lake/readme/ts/Examples/SplitBill.ts`. For another language, change `--to` to
-`py`, `rb`, `go`, `java` or `rs`, and `--out` to another directory.
+Swap `--to ts` for `py`, `rb`, `go`, `java` or `rs` (with a separate `--out`) to
+try another language.
 
 ## Specs and coding agents
 
-A spec is a statement about your code that has to be proved, like `split_sum`
-above. A person should decide what the specs say. A coding agent can write the
-code and the proofs, because Lean checks every proof.
+Humans own the specs (`Specs/`); coding agents can write the implementation and
+proofs, since Lean checks every proof. Always review spec changes: an agent can
+weaken a spec and prove the weaker version.
 
-`init.sh` sets this up. Its instructions tell agents to propose new specs, to
-change approved ones only if you say so, and to take expected test values from
-Lean. Review every change to a spec yourself: an agent can still weaken one and
-prove the weaker version.
-
-- `leanto gen --proofs` lists the specs above each generated function, and
-  whether they are proved.
+- `leanto gen --proofs` prints each exported function's specs and proof status
+  in the generated file.
 - [`leanto schema diff`](docs/guide.md#models) fails if a guarantee is no longer
-  proved, or if a change would break the code that calls yours.
+  proved or a public signature breaks callers.
 
 ## Languages
 
@@ -584,41 +556,11 @@ Whole numbers have no upper limit, so some languages need their own type for the
 | Java | `BigInteger` | `List<BigInteger>` |
 | Rust | `Nat` or `&Nat` | `Vec<Nat>` |
 
-- **Python:** import the code as a package. A list is refused: pass `tuple(xs)`.
-- **Go:** `--module` sets the import path, which is `leanto.gen` otherwise.
-- **Rust:** a function borrows what it only reads, so check its signature.
+- **Python:** import as a package; pass `tuple(xs)` (lists are refused).
+- **Go:** `--module` sets the import path (default `leanto.gen`).
+- **Rust:** read-only parameters are borrowed (`&T`), so check the signature.
 
-[The guide](docs/guide.md#call-the-generated-code) has the other types.
-
-## How it is verified
-
-Lean's kernel checks the proof of every function each time you run `leanto gen`.
-If a function can't be translated or proved, you get an error and no files.
-
-`leanto verify` proves everything again and compares the files with the result.
-With `--independent`, two more proof checkers have to agree, con-ron and nanoda,
-which share no code with Lean's kernel.
-
-We also break things on purpose. [One test](tests/fixtures/small/Reject.lean)
-swaps the branches of an `if`, and the proof has to fail.
-[Others](tests/fixtures/small/MutantsGo.lean) change one word at a time in the
-generated text, and the change has to be refused.
-
-### What you still have to trust
-
-- Lean's kernel.
-- The model of each language, about a thousand lines of Lean. We test it by
-  running random programs in the real language and comparing the results.
-- The parser that reads the generated text back. We compare it with the
-  language's own.
-
-This can go wrong. Up to 0.11.1, a type of your own named `Pair` could be
-mistaken for Lean's built-in pair, and the generated code gave wrong answers with
-its proofs checked. Since 0.12 leanto [refuses it](CHANGELOG.md#0120---2026-12-25).
-
-The guide has [the full list](docs/guide.md#what-is-trusted). If generated code
-ever gives a different answer from Lean, please report it with the "Wrong output"
-issue template.
+See [the guide](docs/guide.md#call-the-generated-code) for the remaining types.
 
 ## Contributing
 
