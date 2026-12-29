@@ -354,21 +354,27 @@ in [TypeScript](apps/refund/host/ts/refunds.ts),
 
 ## How it works
 
+All six languages share one proved core pipeline instead of six separate
+compilers. Because every target is proved against the same Lean semantics,
+generated TypeScript, Rust, Go, Java, Python and Ruby agree on every edge case
+(arbitrary-precision arithmetic, Euclidean division, division by zero,
+code-point string order and sorted maps).
+
 ```text
                     ┌───────────────────────────┐
-                    │    Your Lean functions    │
-                    └─────────────┬─────────────┘
-                                  │  1. translate
+                    │    Your Lean functions    │  + verified loop & array-
+                    └─────────────┬─────────────┘    boundary rewrites in Lean
+                                  │  1. translate (proved per function)
                                   ▼
                     ┌───────────────────────────┐
                     │           Core            │  functional: calls, match,
                     │                           │  records, ~40 operations
                     └─────────────┬─────────────┘
-                                  │  2. lower
+                                  │  2. lower (proved once for all languages)
                                   ▼
                     ┌───────────────────────────┐
-                    │        Shared tree        │  imperative: statements,
-                    │                           │  loops, objects
+                    │   Shared imperative IR    │  statements, loops, shapes;
+                    │                           │  parameterized by language
                     └─────────────┬─────────────┘
                                   │  3. print
      ┌──────────┬──────────┬──────┴───┬──────────┬──────────┐
@@ -377,25 +383,38 @@ in [TypeScript](apps/refund/host/ts/refunds.ts),
 │  .ts    ││  .py    ││  .rb    ││  .go    ││  .java  ││  .rs    │
 │ + rt.ts ││ + rt.py ││ + rt.rb ││ + rt/   ││ + Rt    ││ + rt.rs │
 └─────────┘└─────────┘└─────────┘└─────────┘└─────────┘└─────────┘
-                                  │  4. read back and compare
+                                  │  4. read back and prove
                                   ▼
                     ┌───────────────────────────┐
-                    │   Model of the language   │  what the code and its
-                    │     (in Lean, one each)   │  runtime do when they run
+                    │   Per-language model &    │  parsed source + parsed
+                    │     verified runtime      │  runtime files (in Lean)
                     └───────────────────────────┘
 ```
 
-1. **Translate.** Each function and everything it calls becomes
-   [Core](Leanto/Core/Core.lean). *Proved per function:* Core returns Lean's answer.
-2. **Lower.** Core becomes [a shared imperative tree](Leanto/Verification/JS.lean)
-   with tail recursion turned into loops. *Proved once for all programs:* the
-   tree returns Core's answer.
-3. **Print.** Each backend emits native syntax calling built-ins or a small
-   shipped runtime (`rt`). *Proved once per language:* the runtime (parsed from
-   its real source files) and every operation match Core.
-4. **Read back.** `leanto gen` parses the text it is about to write and proves
-   it matches the lowered tree, so a printer bug fails the build instead of
-   emitting wrong code.
+1. **Rewrite and translate to Core.** Before codegen, Lean rewrites eligible
+   recursions into tail loops ([Loops.lean](Leanto/Frontend/Loops.lean)) and
+   generates twin types that convert internal linked lists to native arrays
+   ([HostTwin.lean](Leanto/Frontend/HostTwin.lean)), proving each rewrite equal
+   to your code. The frontend then translates everything into
+   [Core](Leanto/Core/Core.lean), a small first-order language of ~40
+   operations, and synthesizes a kernel-checked proof per function that Core
+   returns Lean's answer.
+2. **Lower once for all six targets.** Core lowers to a single
+   [shared imperative IR](Leanto/Verification/JS.lean) of statements, `while`
+   loops and data shapes, parameterized over how a target represents numbers
+   and operations. [One general proof](Leanto/Verification/ToJSProof.lean)
+   covers every program and every target language at once.
+3. **Print native code.** Each backend prints idiomatic syntax calling native
+   operators or a small shipped runtime (`rt`). Python, Ruby and Java share one
+   [parameterized language model](Leanto/Backend/Dyn/Model.lean); TypeScript,
+   [Go](Leanto/Backend/Go/GoModel.lean) and
+   [Rust](Leanto/Backend/Rust/RustModel.lean) have dedicated models for their
+   own type and memory rules. Each runtime is parsed from its real source files
+   into Lean and proved against Core once per language.
+4. **Read back the emitted text.** Before writing a file, `leanto gen` parses
+   the generated text back and proves the parsed AST matches the lowered IR.
+   Neither the frontend nor the pretty-printers are trusted: a printer bug
+   fails the build instead of emitting wrong code.
 
 Lean's kernel checks every function's proof on every `leanto gen`; if anything
 cannot be translated or proved, nothing is written. `leanto verify` re-proves
