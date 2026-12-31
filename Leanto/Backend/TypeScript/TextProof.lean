@@ -1,5 +1,6 @@
 import Leanto.Backend.TypeScript.FileProof
 import Leanto.Backend.TypeScript.TSPrint
+import Leanto.Backend.Text
 /-!
 # The theorem of each exported function, from Lean to the file
 
@@ -8,7 +9,7 @@ about (FileProof.lean). The theorem `f.typescript.file` is then about the functi
 -/
 namespace Leanto.Backend.TypeScript
 open Check.Read (Fun)
-open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification
+open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Backend.Text
 
 /-- Those of `N` that are written as the proofs say, and call no others. -/
 partial def covered (C : ToJS.Cfg) (P : Prog) (F : File) (Ns : List (String × Names')) (N : Names') : Names' :=
@@ -16,13 +17,6 @@ partial def covered (C : ToJS.Cfg) (P : Prog) (F : File) (Ns : List (String × N
     | some p => fnWritten C N Ns F (reserved F) p
     | none => false
   if N'.length == N.length then N else covered C P F Ns N'
-
-/-- A file that a file imports, as gen wrote it: where its `import` says that it is, the names there of the Lean functions that
-it has, what each function there calls, in order, and what the file imports itself. -/
-inductive Dep where
-  | mk (path text : String) (names : List (Name × String)) (calls : List (String × List String)) (deps : List Dep)
-  deriving Inhabited
-def Dep.path : Dep → String | .mk p _ _ _ _ => p
 
 /-- A file as it was read: its functions, those of the program that are written as the proofs say, there or in what it imports,
 with their names there, and what it imports. -/
@@ -43,15 +37,6 @@ def importOf (l : String) : Option (String × String) := match l.splitOn " " wit
 def importsOf (text : String) : List (String × String) :=
   (parts text).filterMap fun | .import_ l => importOf l | _ => none
 
-/-- `known`, and the functions that those call: the n-th call of one, here and in the other file, is of the same function. (That
-finds the names of those that have none in Lean, such as what was a `fold`. Whether each is right is for the check to say.) -/
-partial def pairUp (P : Prog) (calls : List (String × List String)) (known : Names') : Names' :=
-  let new := known.flatMap fun (f, n) => match P.find? (·.1 == f), calls.lookup n with
-    | some (_, _, e), some ns => let fs := callsOf e; if fs.length == ns.length then fs.zip ns else []
-    | _, _ => []
-  let all := new.foldl (fun all (f, n) => if (all.lookup f).isSome then all else all ++ [(f, n)]) known
-  if all.length == known.length then all else pairUp P calls all
-
 /-- Each function once, where `lookup` finds it: two files may have the same one. -/
 def firsts (N : Names') : Names' :=
   (N.foldl (fun (seen, out) (f, n) => if seen.contains f then (seen, out) else (seen.insert f, (f, n) :: out)) (({} : Std.HashSet String), [])).2.reverse
@@ -62,7 +47,7 @@ partial def readTree (C : ToJS.Cfg) (P : Prog) (lean : List (Name × String)) (t
   -- (`pairUp` also gives the functions that this file calls in another)
   let names := names.filter fun (_, n) => own.any (·.name == n)
   let files := (importsOf text).filterMap fun (g, p) => match deps.find? (·.path == p) with
-    | some (.mk _ t ns cs ds) => some (g, (readTree C P lean t (pairUp P cs (lean.filterMap fun (l, f) => (ns.lookup l).map (f, ·))) ds).1)
+    | some (.mk _ t ns cs _ ds _) => some (g, (readTree C P lean t (pairUp P cs (lean.filterMap fun (l, f) => (ns.lookup l).map (f, ·))) ds).1)
     | none => none
   let theirs : Names' := files.flatMap fun (g, t) => t.names.filterMap fun (f, m) =>
     if t.exports.contains m && (names.lookup f).isNone then some (f, s!"{g}.{m}") else none
@@ -96,7 +81,6 @@ def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (roots : List Name) (dep
   let known := all.map (·.2) ++ renamed ++ T.map (·.2)
   let imports := importsOf text
   let own := tree.own.map (·.name)
-  let twice (xs : List String) := xs.zipIdx.filterMap fun (x, i) => if (xs.take i).contains x then some s!"{x}, again" else none
   { tree, calls, checkers := T
     not := unread ++ (all.filterMap fun (f, _) => if (N.lookup f).isSome then none else some f) ++
       (renamed.filter fun f => !calls.any (·.2.1 == f)).map (s!"{·}, as the host calls it") ++
@@ -214,7 +198,6 @@ where
   /-- How values are held, given the types of the host's functions: what those return is `HostFns`'s to say. -/
   held (types : Expr) : Expr := mkApp2 (mkConst ``JHost.mk) types (mkLambda `k .default (mkConst ``Nat) (mkLambda `τ .default (mkConst ``Ty)
     (mkLambda `ws .default (mkApp (mkConst ``List [0]) (mkConst ``J)) (mkApp (mkConst ``Option.none [0]) (mkConst ``J)))))
-  noExt := mkLambda `k .default (mkConst ``Nat) (mkLambda `vs .default (mkApp (mkConst ``List [0]) (mkConst ``V)) (mkApp (mkConst ``Option.none [0]) (mkConst ``V)))
   noHost := mkLambda `k .default (mkConst ``Nat) (mkLambda `vs .default (mkApp (mkConst ``List [0]) (mkConst ``Val)) (mkApp (mkConst ``Option.none [0]) (mkConst ``Val)))
 
 end Leanto.Backend.TypeScript
