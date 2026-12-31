@@ -54,7 +54,7 @@ def parseDefaults (text : String) : Defaults := Id.run do
   let mut d : Defaults := {}
   let mut sect := ""
   for raw in text.splitOn "\n" do
-    let line := (Leanto.Cli.ModelsCmd.stripComment raw).trimAscii.toString
+    let line := (Leanto.Toml.stripComment raw).trimAscii.toString
     if line.startsWith "[" && line.endsWith "]" && line.length > 2 then
       sect := ((line.drop 1).dropEnd 1).toString.trimAscii.toString
     else if sect == "defaults" || sect == "machines" then

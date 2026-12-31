@@ -1,6 +1,7 @@
 import Leanto.Cli.Gen
 import Leanto.Cli.SchemaCmd
 import Leanto.ModelFiles
+import Leanto.Toml
 
 /-!
 # The model convention: `leanto models`, `leanto model new`
@@ -18,7 +19,7 @@ the convention; plain `leanto gen` is unaffected.
 -/
 namespace Leanto.Cli.ModelsCmd
 
-open Lean System
+open Lean System Leanto.Toml
 
 def usage : String :=
   "usage: leanto models                        each model, its dependencies, targets and require-spec level\n" ++
@@ -79,63 +80,7 @@ def Cfg.reasonOf (c : Cfg) (m : String) : String :=
 def Cfg.outOf (c : Cfg) (lang : String) : Option String :=
   ((c.outs.find? (·.1 == lang)).map (·.2))
 
-inductive TomlVal where
-  | s (v : String)
-  | arr (v : List String)
-  | b (v : Bool)
-  | n (v : Nat)
-
-def stripComment (line : String) : String :=
-  let rec go : List Char → Bool → List Char → List Char
-    | [], _, acc => acc.reverse
-    | '#' :: _, false, acc => acc.reverse
-    | '"' :: rest, inStr, acc => go rest (!inStr) ('"' :: acc)
-    | '\\' :: c :: rest, true, acc => go rest true (c :: '\\' :: acc)
-    | c :: rest, inStr, acc => go rest inStr (c :: acc)
-  String.ofList (go line.toList false [])
-
-/-- A TOML basic string token (already comment-stripped and trimmed). -/
-def parseStringLit (tok : String) : Except String String :=
-  let cs := tok.toList
-  let rec go : List Char → List Char → Except String String
-    | [], _ => .error s!"unterminated string {tok}"
-    | '"' :: rest, acc =>
-      if rest.all (·.isWhitespace) then .ok (String.ofList acc.reverse)
-      else .error s!"trailing characters after string {tok}"
-    | '\\' :: c :: rest, acc =>
-      let ch := match c with
-        | 'n' => some '\n' | 't' => some '\t' | '"' => some '"' | '\\' => some '\\' | _ => none
-      match ch with
-      | some ch => go rest (ch :: acc)
-      | none => .error s!"unsupported escape in string {tok}"
-    | c :: rest, acc => go rest (c :: acc)
-  match cs with
-  | '"' :: rest => go rest []
-  | _ => .error s!"expected a quoted string, got {tok}"
-
-def splitCommas (s : String) : List String :=
-  let rec go : List Char → Bool → List Char → List String → List String
-    | [], _, acc, done => (done ++ [String.ofList acc.reverse]).reverse
-    | ',' :: rest, false, acc, done => go rest false [] ((String.ofList acc.reverse) :: done)
-    | '"' :: rest, inStr, acc, done => go rest (!inStr) ('"' :: acc) done
-    | '\\' :: c :: rest, true, acc, done => go rest true (c :: '\\' :: acc) done
-    | c :: rest, inStr, acc, done => go rest inStr (c :: acc) done
-  (go s.toList false [] []).reverse
-
-def parseValue (tok : String) : Except String TomlVal :=
-  let t := tok.trimAscii.toString
-  if t.startsWith "\"" then (parseStringLit t).map TomlVal.s
-  else if t.toNat?.isSome then .ok (.n t.toNat?.get!)
-  else if t == "true" then .ok (.b true)
-  else if t == "false" then .ok (.b false)
-  else if t.startsWith "[" && t.endsWith "]" then
-    let inner := (t.drop 1).dropEnd 1 |>.toString.trimAscii.toString
-    if inner.isEmpty then .ok (.arr [])
-    else
-      let parts := (splitCommas inner).map (·.trimAscii.toString) |>.filter (· != "")
-      parts.foldl (fun acc p => acc.bind fun xs => (parseStringLit p).map fun x => xs ++ [x]) ((.ok [] : Except String (List String)))
-        |>.map TomlVal.arr
-  else .error s!"expected a string, boolean or array of strings, got {t}"
+abbrev TomlVal := Leanto.Toml.Value
 
 structure Raw where
   cfg : Cfg := {}
