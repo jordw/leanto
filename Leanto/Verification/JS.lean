@@ -1,8 +1,8 @@
 import Leanto.Core.Core
 import Leanto.Backend.TypeScript.TS
 import Leanto.Backend.TypeScript.TSString
-import Leanto.Backend.Go.Go
-import Leanto.Backend.Rust.Rust
+import Leanto.Backend.Go.GoNum
+import Leanto.Backend.Rust.RustNum
 /-!
 # The JavaScript that generated code uses, and its meaning
 
