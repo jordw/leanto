@@ -1,10 +1,6 @@
 import Leanto.Core.Lib
 import Leanto.ImplProofs
 import Leanto.Core.StringSplit
-set_option linter.deprecated false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
-set_option linter.unusedSectionVars false
 /-!
 # Lean's string functions as loops over characters
 
@@ -179,11 +175,11 @@ theorem splitOn_eq (s sep : String) : s.splitOn sep = splitOn s sep := by
 def joined (sep : String) (xs : List String) : List Char := sep.toList.intercalate (xs.map String.toList)
 theorem joined_cons (sep x y : String) (xs : List String) :
     joined sep (x :: y :: xs) = x.toList ++ (sep.toList ++ joined sep (y :: xs)) := by
-  simp [joined, List.intercalate, List.intersperse]
+  simp [joined, List.intercalate]
 theorem joined_pair (sep x y : String) (xs : List String) :
     joined sep (x :: y :: xs) = joined sep ((x ++ sep ++ y) :: xs) := by
   cases xs with
-  | nil => simp [joined, List.intercalate, List.intersperse]
+  | nil => simp [joined, List.intercalate]
   | cons z xs => rw [joined_cons, joined_cons, joined_cons]; simp
 theorem joined_append (sep : String) {xs ys : List String} (h : joined sep xs = joined sep ys) (hn : xs = [] ↔ ys = []) :
     ∀ l, joined sep (l ++ xs) = joined sep (l ++ ys)
@@ -254,9 +250,9 @@ theorem toInt_impl (s : String) : stringToInt? s = toInt? s := by
   | nil => simp [h, hs, toNatGo]
   | cons c cs =>
     by_cases hc : c = '-'
-    · subst hc; simp only [if_true, key]
+    · subst hc; simp only [ite_true, key]
       cases toNatGo 0 false cs <;> simp
-    · simp only [hc, if_false]
+    · simp only [hc, ite_false]
       split
       · simp_all
       · rw [h, hs]; cases toNatGo 0 false (c :: cs) <;> rfl
@@ -340,6 +336,7 @@ theorem toString_ (s : Slice) : s.toString = s.copy := rfl
 
 theorem map_ (f : Char → Char) (s : String) : s.map f = String.ofList (s.toList.map f) :=
   String.toList_injective (by rw [String.toList_map, String.toList_ofList])
+set_option linter.deprecated false in
 theorem mk_ (cs : List Char) : String.mk cs = String.ofList cs := rfl
 theorem push_ (s : String) (c : Char) : s.push c = s ++ String.ofList [c] := String.toList_injective (by simp)
 theorem singleton_ (c : Char) : String.singleton c = String.ofList [c] := String.singleton_eq_ofList
@@ -350,6 +347,7 @@ theorem intRepr (a : Int) : a.repr = if a < 0 then "-" ++ Nat.repr (0 - a).toNat
   | ofNat n => rw [ite_eq_right (by simp)]; rfl
   | negSucc n => rw [ite_eq_left (by omega)]; show "-" ++ _ = _; congr 2; omega
 
+set_option linter.deprecated false in
 /-- These equations, by the function they are for, as `asOp`. -/
 def table : List (Lean.Name × Option Lean.Name × Lean.Name) :=
   ([(``String.splitOn, [``splitOn_eq]), (``String.intercalate, [``intercalate_eq]),
