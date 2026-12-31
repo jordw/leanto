@@ -311,7 +311,8 @@ deliver n1→n1 accepted 1.1
 Node 1 learned twice that `v0` was accepted, proposed `v1` anyway, and split
 consensus. The fixed version [passes the bounded check](Examples/PaxosTwoProposers.lean)
 and has [a general proof](Proofs/Paxos.lean) for any number of nodes and
-proposals. Both cover the exact function leanto compiles ([try it in your
+proposals, which assumes that nodes don't lose their state. Both cover the exact
+function leanto compiles ([try it in your
 browser](https://jordw.github.io/leanto/paxos.html); see [the
 guide](docs/guide.md#state-machines)).
 
@@ -334,7 +335,7 @@ email the customer
 ```
 
 After a timeout you can't tell whether the refund went through, so retries keep
-the same idempotency key; if all attempts fail, the outcome is `unsettled` and a
+the same idempotency key. If no retry settles it, the outcome is `unsettled` and a
 second workflow (`reconcile`) checks the provider later. [Proved](apps/refund/Specs/Refund.lean)
 for every sequence of responses:
 
@@ -457,7 +458,7 @@ collide with Lean's built-in pair and emit wrong code despite passing proofs
 leanto compiles pure functions (proofs can use all of Lean):
 
 - **Types:** `Nat`, `Int`, fixed-width uints, `String`, `Char`, `Bool`, `List`,
-  `Array`, `Option`, [`Leanto.Map` / `Leanto.Set`](Leanto/Core/Lib.lean), and
+  `Array`, `Option`, [`Leanto.Map` / `Leanto.Set`](Leanto/Core/Collections.lean), and
   user-defined structures and inductive types (including recursive ones).
 - **Control flow:** `if`, `match`, recursion, folds and `for` loops.
 - **Not supported:** `Float`, `while`, I/O, and polymorphic exported functions.
