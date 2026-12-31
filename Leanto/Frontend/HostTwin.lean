@@ -167,6 +167,8 @@ partial def twinType (c : Name) : GM Name := do
   -- named after the module that declares the type: a model that uses another model's type
   -- names the same twin as that model's own gen (and the printers omit it, as the type)
   let home := ((env.getModuleIdxFor? c).bind fun i => env.header.moduleNames[i.toNat]?).getD (← get).mod
+  -- (`Leanto.Map` and `Set` were declared in Leanto/Core/Lib.lean, and TypeScript's files have the twin's name in them: it stays)
+  let home := if home == `Leanto.Core.Collections then `Leanto.Core.Lib else home
   let twinOf (c : Name) : Name := home ++ `host ++ .str .anonymous c.getString!
   let now := (← get).now
   -- (a type that isn't made of itself is named once its twin is there, after those of its fields)
