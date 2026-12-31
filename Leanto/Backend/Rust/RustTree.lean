@@ -1,6 +1,7 @@
 import Leanto.Backend.Rust.RustAgree
 import Leanto.Backend.TypeScript.TSTree
 import Leanto.Backend.Flow.BodyWrite
+import Leanto.Backend.Typed.Ops
 /-!
 # JavaScript trees to trees of Rust
 
@@ -113,12 +114,15 @@ variable (r : Rec) (c : Cx)
 def on (e : JE) : Option RE := do r c (← ty c e) e
 def orNot (no : Bool) (x : RE) : RE := if no then .un "!" x else x
 /-- An operand of type `t`; `lit`: the other one says what type a literal is of. -/
-def side (t : Ty) (e : JE) (lit : Bool) : Option RE := match (if lit then small e else none) with | some x => some x | none => r c t e
+def side1 (r : Ty → JE → Option RE) (t : Ty) (e : JE) (lit : Bool) : Option RE := match (if lit then small e else none) with | some x => some x | none => r t e
 /-- An operator on two values of type `t`. -/
-def arith (s : String) (t : Ty) (a b : JE) : Option RE := do some (.bin s (← side r c t a (small b).isNone) (← side r c t b true))
-def strEq (no : Bool) (a b : JE) : Option RE := do
-  if b matches .str "" then some (orNot no (.method (← r c .str a) "is_empty" []))
-  else some (.bin (if no then "!=" else "==") (← r c .str a) (← r c .str b))
+def arith1 (r : Ty → JE → Option RE) (s : String) (t : Ty) (a b : JE) : Option RE := do some (.bin s (← side1 r t a (small b).isNone) (← side1 r t b true))
+def strEq1 (r : Ty → JE → Option RE) (no : Bool) (a b : JE) : Option RE := do
+  if b matches .str "" then some (orNot no (.method (← r .str a) "is_empty" []))
+  else some (.bin (if no then "!=" else "==") (← r .str a) (← r .str b))
+def side (t : Ty) (e : JE) (lit : Bool) : Option RE := side1 (r c) t e lit
+def arith (s : String) (t : Ty) (a b : JE) : Option RE := arith1 (r c) s t a b
+def strEq (no : Bool) (a b : JE) : Option RE := strEq1 (r c) no a b
 def tyN (e : JE) : Option Ty := match e with | .num _ false => none | .num _ true => some .char | e => ty c e
 /-- One of two characters, or numbers of fixed width, of type `t`; `wide`: as `u64`, for they are of two types. -/
 def exNum (t : Ty) (wide : Bool) (e : JE) : Option RE := match e with
@@ -243,66 +247,69 @@ def exCond (t : Ty) (q a b : JE) : Option RE :=
     else some (.ifLet (c.pattern d k fs) (← on r c x) (one a') (some (one (← r (c.learn (!yes) q) t (if yes then b else a)))))
   | none => exIf r c t q a b
 /-- A number whose width its text says. -/
-def exWide (w : Nat) (e : JE) : Option RE := match e with
+def exWide1 (r : Ty → JE → Option RE) (w : Nat) (e : JE) : Option RE := match e with
   | .prim (.uOfNat v) [.big n _] => if v = w then some (.int (n.toNat % 2 ^ w) (some w)) else none
-  | e => r c (.u w) e
-def exOfNat (w : Nat) (e : JE) : Option RE := match e with
-  | .big n _ => some (.int (n.toNat % 2 ^ w) (some w))
-  | .prim (.uToNat v) [x] => do let x ← r c (.u v) x; some (if v == w then x else .cast x ("u" ++ toString w))
-  | .prim .charToNat [x] => do let x := RE.cast (← r c .char x) "u32"; some (if w == 32 then x else .cast x ("u" ++ toString w))
-  | a => do some (.method (← r c .nat a) ("to_u" ++ toString w ++ "_wrapping") [])
-def exBy (w : Nat) (e : JE) : Option RE := match e with
-  | .prim (.uOfNat v) [.big n _] => if v = w then some (num (n.toNat % 2 ^ w % w)) else none
-  | e => do some (.bin "&" (← r c (.u w) e) (num (w - 1)))
-def exOp (t : Ty) (o : Op) (es : List JE) : Option RE :=
-  let fn (f : String) (ts : List Ty) (es : List JE) : Option RE := do some (rt f (← all (r c) ts es))
-  match o, es with
-  | .natAdd, [a, b] => arith r c "+" .nat a b | .intAdd, [a, b] => arith r c "+" .int a b
-  | .natMul, [a, b] => arith r c "*" .nat a b | .intMul, [a, b] => arith r c "*" .int a b
-  | .natSub, [a, b] => arith r c "-" .nat a b | .intSub, [a, b] => arith r c "-" .int a b
-  | .natDiv, [a, b] => arith r c "/" .nat a b | .intDiv, [a, b] => arith r c "/" .int a b
-  | .natMod, [a, b] => arith r c "%" .nat a b | .intMod, [a, b] => arith r c "%" .int a b
-  | .natLt, [a, b] => arith r c "<" .nat a b | .intLt, [a, b] => arith r c "<" .int a b
-  | .natLe, [a, b] => arith r c "<=" .nat a b | .intLe, [a, b] => arith r c "<=" .int a b
-  | .natEq, [a, b] => arith r c "==" .nat a b | .intEq, [a, b] => arith r c "==" .int a b
-  | .strEq, [a, b] => strEq r c false a b
-  | .strLt, es => fn "str_lt" [.str, .str] es
-  | .strAppend, [a, b] => do some (.bin "+" (← r c .str a) (← r c .str b))
-  | .intOfNat, [.big i _] => if 0 ≤ i then r c .int (.big i false) else none
-  | .intOfNat, [a] => do some (call ["Int", "from"] [← r c .nat a])
-  | .charToNat, [a] => do some (call ["Nat", "from"] [.cast (← r c .char a) "u64"])
-  | .uToNat w, [a] => do
-    let x ← if width w then r c (.u w) a else none
-    some (call ["Nat", "from"] [if w == 64 then x else .cast x "u64"])
-  | .intToNat, [a] => do some (.method (← r c .int a) "to_nat" [])
-  | .uOfNat w, [a] => if width w then exOfNat r c w a else none
-  | .uAdd w, [a, b] => if width w then do some (.method (← exWide r c w a) "wrapping_add" [← r c (.u w) b]) else none
-  | .uSub w, [a, b] => if width w then do some (.method (← exWide r c w a) "wrapping_sub" [← r c (.u w) b]) else none
-  | .uMul w, [a, b] => if width w then do some (.method (← exWide r c w a) "wrapping_mul" [← r c (.u w) b]) else none
-  | .uXor w, [a, b] => do some (.bin "^" (← r c (.u w) a) (← r c (.u w) b))
-  | .uShr w, [a, b] => if width w then do some (.bin ">>" (← exWide r c w a) (← exBy r c w b)) else none
-  | .strChars, es => if elemOf c t = some .char then fn "chars" [.str] es else none
-  | .strOfChars, es => if elemOf c (listOf .char) = some .char then fn "string" [listOf .char] es else none
-  | .natRepr, [a] => do some (.method (← r c .nat a) "to_string" [])
-  | .charOfNat, es => fn "char_of_nat" [.nat] es
-  | .arrEmpty _, [] => some (call ["rt", "Array", "new"] [])
-  | .arrSize, [a] => do
+  | e => r (.u w) e
+def exWide (w : Nat) (e : JE) : Option RE := exWide1 (r c) w e
+
+/-- Rust's leaf operation builders for `Typed.exOp`. -/
+@[reducible] def rustOpWr : Typed.OpWr Typed.Eff.opt (List (String × String)) RE where
+  natBin r o a b := match o with
+    | .natAdd => arith1 r "+" .nat a b | .natMul => arith1 r "*" .nat a b
+    | .natSub => arith1 r "-" .nat a b | .natDiv => arith1 r "/" .nat a b
+    | .natMod => arith1 r "%" .nat a b | .natLt => arith1 r "<" .nat a b
+    | .natLe => arith1 r "<=" .nat a b | .natEq => arith1 r "==" .nat a b
+    | _ => none
+  intBin r o a b := match o with
+    | .intAdd => arith1 r "+" .int a b | .intMul => arith1 r "*" .int a b
+    | .intSub => arith1 r "-" .int a b | .intDiv => arith1 r "/" .int a b
+    | .intMod => arith1 r "%" .int a b | .intLt => arith1 r "<" .int a b
+    | .intLe => arith1 r "<=" .int a b | .intEq => arith1 r "==" .int a b
+    | _ => none
+  strEq r a b := strEq1 r false a b
+  strLt r es := do some (rt "str_lt" (← all r [.str, .str] es))
+  strAppend x y := .bin "+" x y
+  intOfNat r a := match a with
+    | .big i _ => if 0 ≤ i then r .int (.big i false) else none
+    | a => do some (call ["Int", "from"] [← r .nat a])
+  intToNat x := .method x "to_nat" []
+  uLit w n := .int n (some w)
+  uCastU v w x := if v == w then x else .cast x ("u" ++ toString w)
+  uCastChar w x := let x := RE.cast x "u32"; if w == 32 then x else .cast x ("u" ++ toString w)
+  uFromNat w x := .method x ("to_u" ++ toString w ++ "_wrapping") []
+  checkUToNatWidth := true
+  uToNat w x := call ["Nat", "from"] [if w == 64 then x else .cast x "u64"]
+  charToNat x := call ["Nat", "from"] [.cast x "u64"]
+  uBin r w o a b := match o with
+    | .uAdd _ => if width w then do some (.method (← exWide1 r w a) "wrapping_add" [← r (.u w) b]) else none
+    | .uSub _ => if width w then do some (.method (← exWide1 r w a) "wrapping_sub" [← r (.u w) b]) else none
+    | .uMul _ => if width w then do some (.method (← exWide1 r w a) "wrapping_mul" [← r (.u w) b]) else none
+    | .uXor _ => do some (.bin "^" (← r (.u w) a) (← r (.u w) b))
+    | _ => none
+  shrLeft r w a := exWide1 r w a
+  shrLit _ m := num m
+  shrMask w y := .bin "&" y (num (w - 1))
+  shrJoin _ x y := .bin ">>" x y
+  strChars r c t es := if elemOf c t = some .char then do some (rt "chars" (← all r [.str] es)) else none
+  strOfChars r c es := if elemOf c (listOf .char) = some .char then do some (rt "string" (← all r [listOf .char] es)) else none
+  natRepr x := .method x "to_string" []
+  charOfNat x := rt "char_of_nat" [x]
+  arrEmpty := call ["rt", "Array", "new"] []
+  arrSize x := .method x "size" []
+  arrGet r c a i := do
+    let i ← match i with | .big i _ => (if i < 2 ^ 64 then some (num i.toNat) else none) | i => do some (rt "index" [← r .nat i])
     let t ← ty c a
-    if (arrOf t).isSome then some (.method (← r c t a) "size" []) else none
-  | .arrGet, [a, i] => do
-    let i ← match i with | .big i _ => (if i < 2 ^ 64 then some (num i.toNat) else none) | i => do some (rt "index" [← r c .nat i])
-    let t ← ty c a
-    if (arrOf t).isSome then some (.index (← r c t a) i) else none
-  | .arrSet, [a, i, x] => do fn "set" [.nat, ← arrOf t, t] [i, x, a]
-  | .arrPush, [a, x] => do fn "push" [← arrOf t, t] [x, a]
-  | .arrAppend, es => if (arrOf t).isSome then fn "append" [t, t] es else none
-  | .arrSlice, es => if (arrOf t).isSome then fn "slice" [t, .nat, .nat] es else none
-  | .arrOfList, es => do
-    let u ← arrOf t
-    if elemOf c (listOf u) = some u then fn "array" [listOf u] es else none
-  | .arrToList, es => do fn "list_of" [.arr (← elemOf c t)] es
-  | .listRevAppend, [a, b] => if (elemOf c t).isNone then none else if b matches .null then fn "reverse" [t] [a] else fn "reverse_onto" [t, t] [a, b]
-  | _, _ => none
+    if (arrOf t).isSome then some (.index (← r t a) i) else none
+  arrSet r t u es := match es with | [a, i, x] => do some (rt "set" (← all r [.nat, u, t] [i, x, a])) | _ => none
+  arrPush r t u es := match es with | [a, x] => do some (rt "push" (← all r [u, t] [x, a])) | _ => none
+  arrAppend r t es := do some (rt "append" (← all r [t, t] es))
+  arrSlice r t es := do some (rt "slice" (← all r [t, .nat, .nat] es))
+  arrOfList r _ u es := do some (rt "array" (← all r [listOf u] es))
+  arrToList r _ _ u es := do some (rt "list_of" (← all r [.arr u] es))
+  listRev r _ t a := do some (rt "reverse" (← all r [t] [a]))
+  listRevOnto r _ t a b := do some (rt "reverse_onto" (← all r [t, t] [a, b]))
+
+def exOp (t : Ty) (o : Op) (es : List JE) : Option RE := Typed.exOp Typed.Eff.opt rustOpWr (r c) c t o es
 def exForm (t : Ty) (e : JE) : Option RE := match e with
   | .var x => if c.unset.contains x then none else (c.vars.lookup x).map fun y => .path [y.1]
   | .big i nat =>

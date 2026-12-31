@@ -415,13 +415,8 @@ theorem quiet_not (e) : Quiet (exNot r c false e) := by
   have q5 := quiet_arith (c := c) hq; have q6 := quiet_calls (c := c) hq
   unfold exNot; quiet [hq, q1, q2, q3, q4, q5, q6]
 theorem quiet_op (t o es) : Quiet (exOp r c false t o es) := by
-  have q1 := quiet_on (c := c) hq; have q2 := quiet_arith (c := c) hq; have q3 := quiet_calls (c := c) hq
-  have h1 : ∀ w o a b, Quiet (exWrap r c false w o a b) := by intros; unfold exWrap; quiet [hq, q1, q2, q3]
-  have h2 : ∀ w e, Quiet (exOfNat r c false w e) := by intros; unfold exOfNat; quiet [hq, q1, q2, q3]
-  have h3 : ∀ w e, Quiet (exBy r c false w e) := by intros; unfold exBy; quiet [hq, q1, q2, q3]
-  have h4 : ∀ w a b, Quiet (exShr r c false w a b) := by intros; unfold exShr; quiet [hq, q1, q2, q3, h3]
-  have h5 : ∀ e, Quiet (exIndex r c false e) := by intros; unfold exIndex; quiet [hq, q1, q2, q3]
-  unfold exOp; dsimp only; quiet [hq, q1, q2, q3, h1, h2, h3, h4, h5]
+  unfold exOp Typed.exOp Typed.exOfNat Typed.exShr Typed.exBy goOpWr exIndex1
+  dsimp only; quiet [hq]
 theorem quiet_form (t e) : Quiet (exForm r c false t e) := by
   have q1 := @quiet_str c; have q2 := quiet_obj (c := c) hq; have q3 := quiet_tuple (c := c) hq; have q4 := quiet_mem (c := c) hq; have q5 := quiet_idx (c := c) hq
   have q6 := quiet_null (c := c) hq; have q7 := quiet_tag (c := c) hq; have q8 := quiet_is (c := c) hq; have q9 := quiet_cmp (c := c) hq

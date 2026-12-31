@@ -1,6 +1,5 @@
 import Leanto.Backend.Rust.RustNameProof
 import Leanto.Backend.Rust.RustFieldProof
-import Leanto.Backend.Typed.File
 /-!
 # Every expression means what the proved tree means
 
@@ -306,19 +305,6 @@ theorem cmp_does (hr : Good W K M r) (hs : State W c ρ σ) {o no a b x m n} (h 
 
 /-! ## Calls -/
 
-/-- Rust's `ModSpec` for `Typed.File`. -/
-@[reducible] def rustModSpec : Typed.ModSpec Val (List String) (List (String × String)) where
-  state := rustStateSpec
-  Fn := Read.Fn
-  fnName := Read.Fn.name
-  Mod := Module
-  modFns := Module.fns
-  modHost := Module.host
-  modCall := Model.call
-  builtins := ["Some"]
-
-/-- The functions of the file, and those of the host, do what those of the proved tree do. -/
-abbrev World (W : Tree.W) (K : Calls) (M : Module) : Prop := Typed.World rustModSpec W K M
 theorem call_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) {f es x} (ht : ty c (.call f es) = some t)
     (h : (do some (call [← c.fns.lookup f] (← all (r c) (← c.sigs.lookup f).1 es))) = some x) : Does W K M ρ σ t (.call f es) x := by
   intro w hw; cases hw with | call hd hk =>

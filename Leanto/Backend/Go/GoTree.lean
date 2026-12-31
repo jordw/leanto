@@ -2,6 +2,7 @@ import Leanto.Backend.Go.GoModel
 import Leanto.Backend.Known
 import Leanto.Backend.Check.Same
 import Leanto.Backend.TypeScript.TSTree
+import Leanto.Backend.Typed.Ops
 /-!
 # JavaScript trees to trees of Go
 
@@ -220,64 +221,93 @@ def exNot (e : JE) : G X := match e with
 def same (k : Bool) (x : X) : X := if k then rt "Same" [x] else x
 def exWrap (w : Nat) (o : String) (a b : JE) : G X := do
   let x ← r c sure (.u w) a; let y ← r c sure (.u w) b; pure (.bin o (same (isConst a && isConst b) x) y)
-def exOfNat (w : Nat) (e : JE) : G X := match e with
-  | .big n _ => pure (conv (uint w) (.int (n.toNat % 2 ^ w)))
-  | .prim .charToNat [a] => do let x ← r c sure .char a; pure (conv (uint w) x)
-  | .prim (.uToNat v) [a] => do let x ← r c sure (.u v) a; pure (conv (uint w) x)
-  | a => do let x ← r c sure .nat a; pure (if w == 64 then meth x "Low64" else conv (uint w) (meth x "Low64"))
-/-- What a number of `w` bits is shifted by. -/
-def exBy (w : Nat) (b : JE) : G X := match b with
-  | .prim (.uOfNat v) [.big n _] => if v = w then pure (.int (n.toNat % 2 ^ w % w)) else G.none
-  | b => do let y ← r c sure (.u w) b; pure (.bin "&" y (.int (w - 1)))
-def exShr (w : Nat) (a b : JE) : G X := do let x ← r c sure (.u w) a; let y ← exBy r c sure w b; pure (.bin ">>" (same (isConst a) x) y)
-def exIndex (i : JE) : G X := match i with
+def exIndex1 (r' : Ty → JE → G X) (i : JE) : G X := match i with
   | .big n _ => if 0 ≤ n then pure (.int n.toNat) else G.none
-  | i => do let x ← r c sure .nat i; pure (meth x "Int")
-def exOp (t : Ty) (o : Op) (es : List JE) : G X :=
-  let fn (f : String) (ts : List Ty) (es : List JE) : G X := do let xs ← all (r c sure) ts es; pure (rt f xs)
-  let isChars (t : Ty) : Bool := kindOf c t == some .chars
-  match o, es with
-  | .natAdd, [a, b] => calls r c sure "Add" .nat a b | .intAdd, [a, b] => calls r c sure "Add" .int a b
-  | .natSub, [a, b] => calls r c sure "Sub" .nat a b | .intSub, [a, b] => calls r c sure "Sub" .int a b
-  | .natMul, [a, b] => calls r c sure "Mul" .nat a b | .intMul, [a, b] => calls r c sure "Mul" .int a b
-  | .natDiv, [a, b] => calls r c sure "Div" .nat a b | .intDiv, [a, b] => calls r c sure "Div" .int a b
-  | .natMod, [a, b] => calls r c sure "Mod" .nat a b | .intMod, [a, b] => calls r c sure "Mod" .int a b
-  | .natLt, [a, b] => calls r c sure "Lt" .nat a b | .intLt, [a, b] => calls r c sure "Lt" .int a b
-  | .natLe, [a, b] => calls r c sure "Le" .nat a b | .intLe, [a, b] => calls r c sure "Le" .int a b
-  | .natEq, [a, b] => arith r c sure "==" .nat a b | .intEq, [a, b] => arith r c sure "==" .int a b
-  | .strEq, [a, b] => arith r c sure "==" .str a b
-  | .intOfNat, [a] => do let x ← r c sure .nat a; pure (meth x "ToInt")
-  | .intToNat, [a] => do let x ← r c sure .int a; pure (meth x "ToNat")
-  | .uOfNat w, [a] => if ToJS.width w then exOfNat r c sure w a else G.none
-  | .uToNat w, [a] => do let x ← r c sure (.u w) a; pure (rt "NatOf" [if w == 64 then x else conv "uint64" x])
-  | .charToNat, [a] => do let x ← r c sure .char a; pure (rt "NatOf" [conv "uint64" x])
-  | .uAdd w, [a, b] => exWrap r c sure w "+" a b
-  | .uSub w, [a, b] => exWrap r c sure w "-" a b
-  | .uMul w, [a, b] => exWrap r c sure w "*" a b
-  | .uXor w, [a, b] => exWrap r c sure w "^" a b
-  | .uShr w, [a, b] => if ToJS.width w then exShr r c sure w a b else G.none
-  | .strLt, es => fn "StrLt" [.str, .str] es
-  | .strAppend, [a, b] => arith r c sure "+" .str a b
-  | .strChars, es => if isChars t then fn "StrChars" [.str] es else G.none
-  | .strOfChars, es => if isChars (listOf .char) then fn "StrOfChars" [listOf .char] es else G.none
-  | .natRepr, [a] => do let x ← r c sure .nat a; pure (meth x "String")
-  | .charOfNat, es => fn "CharOfNat" [.nat] es
-  | .arrEmpty _, [] => pure (.obj "[]" [])
-  | .arrSize, [a] => do let u ← of ((ty c a).bind arrOf); fn "Len" [.arr u] [a]
-  | .arrGet, [a, i] => do let y ← exIndex r c sure i; let x ← on r c sure a; pure (.idx x y)
-  | .arrSet, es => do fn "SetAt" [t, .nat, ← of (arrOf t)] es
-  | .arrPush, es => do fn "Push" [t, ← of (arrOf t)] es
-  | .arrAppend, es => if (arrOf t).isSome then fn "Append" [t, t] es else G.none
-  | .arrSlice, es => if (arrOf t).isSome then fn "Slice" [t, .nat, .nat] es else G.none
-  | .listRevAppend, [a, b] => let f := if isChars t then "ReverseChars" else "Reverse"
-    if (elemOf c t).isNone then G.none else if b matches .null then fn f [t] [a] else fn (f ++ "Onto") [t, t] [a, b]
-  | .arrOfList, es => do
-    let u ← of (arrOf t)
-    if elemOf c (listOf u) = some u then fn (if isChars (listOf u) then "SliceOfChars" else "OfList") [listOf u] es else G.none
-  | .arrToList, [a] => do
-    let u ← of (elemOf c t)
-    if isChars t then do let x ← r c sure (.arr u) a; pure (rt "CharsOf" [.dots x]) else fn "ToList" [.arr u] [a]
-  | _, _ => G.none
+  | i => do let x ← r' .nat i; pure (meth x "Int")
+def exIndex (i : JE) : G X := exIndex1 (r c sure) i
+
+/-- Go's `Eff` for `Typed.Ops` / `Typed.Expr`. -/
+@[reducible] def goEff : Typed.Eff where
+  M := G
+  pure := Pure.pure
+  fail := G.none
+  bind := Bind.bind
+  ofOpt := Tree.of
+
+/-- Go's leaf operation builders for `Typed.exOp`. -/
+@[reducible] def goOpWr : Typed.OpWr goEff String X where
+  natBin r o a b := match o with
+    | .natAdd => do let x ← r .nat a; let y ← r .nat b; pure (meth x "Add" [y])
+    | .natSub => do let x ← r .nat a; let y ← r .nat b; pure (meth x "Sub" [y])
+    | .natMul => do let x ← r .nat a; let y ← r .nat b; pure (meth x "Mul" [y])
+    | .natDiv => do let x ← r .nat a; let y ← r .nat b; pure (meth x "Div" [y])
+    | .natMod => do let x ← r .nat a; let y ← r .nat b; pure (meth x "Mod" [y])
+    | .natLt => do let x ← r .nat a; let y ← r .nat b; pure (meth x "Lt" [y])
+    | .natLe => do let x ← r .nat a; let y ← r .nat b; pure (meth x "Le" [y])
+    | .natEq => do let x ← r .nat a; let y ← r .nat b; pure (.bin "==" x y)
+    | _ => G.none
+  intBin r o a b := match o with
+    | .intAdd => do let x ← r .int a; let y ← r .int b; pure (meth x "Add" [y])
+    | .intSub => do let x ← r .int a; let y ← r .int b; pure (meth x "Sub" [y])
+    | .intMul => do let x ← r .int a; let y ← r .int b; pure (meth x "Mul" [y])
+    | .intDiv => do let x ← r .int a; let y ← r .int b; pure (meth x "Div" [y])
+    | .intMod => do let x ← r .int a; let y ← r .int b; pure (meth x "Mod" [y])
+    | .intLt => do let x ← r .int a; let y ← r .int b; pure (meth x "Lt" [y])
+    | .intLe => do let x ← r .int a; let y ← r .int b; pure (meth x "Le" [y])
+    | .intEq => do let x ← r .int a; let y ← r .int b; pure (.bin "==" x y)
+    | _ => G.none
+  strEq r a b := do let x ← r .str a; let y ← r .str b; pure (.bin "==" x y)
+  strLt r es := do let xs ← all r [.str, .str] es; pure (rt "StrLt" xs)
+  strAppend x y := .bin "+" x y
+  intOfNat r a := do let x ← r .nat a; pure (meth x "ToInt")
+  intToNat x := meth x "ToNat"
+  uLit w n := conv (uint w) (.int n)
+  uCastU _ w x := conv (uint w) x
+  uCastChar w x := conv (uint w) x
+  uFromNat w x := if w == 64 then meth x "Low64" else conv (uint w) (meth x "Low64")
+  checkUToNatWidth := false
+  uToNat w x := rt "NatOf" [if w == 64 then x else conv "uint64" x]
+  charToNat x := rt "NatOf" [conv "uint64" x]
+  uBin r w o a b := match o with
+    | .uAdd _ => do let x ← r (.u w) a; let y ← r (.u w) b; pure (.bin "+" (same (isConst a && isConst b) x) y)
+    | .uSub _ => do let x ← r (.u w) a; let y ← r (.u w) b; pure (.bin "-" (same (isConst a && isConst b) x) y)
+    | .uMul _ => do let x ← r (.u w) a; let y ← r (.u w) b; pure (.bin "*" (same (isConst a && isConst b) x) y)
+    | .uXor _ => do let x ← r (.u w) a; let y ← r (.u w) b; pure (.bin "^" (same (isConst a && isConst b) x) y)
+    | _ => G.none
+  shrLeft r w a := do let x ← r (.u w) a; pure (same (isConst a) x)
+  shrLit _ m := .int m
+  shrMask w y := .bin "&" y (.int (w - 1))
+  shrJoin _ x y := .bin ">>" x y
+  strChars r c t es := if kindOf c t == some .chars then do let xs ← all r [.str] es; pure (rt "StrChars" xs) else G.none
+  strOfChars r c es := if kindOf c (listOf .char) == some .chars then do let xs ← all r [listOf .char] es; pure (rt "StrOfChars" xs) else G.none
+  natRepr x := meth x "String"
+  charOfNat x := rt "CharOfNat" [x]
+  arrEmpty := .obj "[]" []
+  arrSize x := rt "Len" [x]
+  arrGet r c a i := do
+    let y ← exIndex1 r i
+    let x ← do r (← of (ty c a)) a
+    pure (.idx x y)
+  arrSet r t u es := do let xs ← all r [t, .nat, u] es; pure (rt "SetAt" xs)
+  arrPush r t u es := do let xs ← all r [t, u] es; pure (rt "Push" xs)
+  arrAppend r t es := do let xs ← all r [t, t] es; pure (rt "Append" xs)
+  arrSlice r t es := do let xs ← all r [t, .nat, .nat] es; pure (rt "Slice" xs)
+  arrOfList r c u es := do
+    let f := if kindOf c (listOf u) == some .chars then "SliceOfChars" else "OfList"
+    let xs ← all r [listOf u] es; pure (rt f xs)
+  arrToList r c t u es := match es with
+    | [a] =>
+      if kindOf c t == some .chars then do let x ← r (.arr u) a; pure (rt "CharsOf" [.dots x])
+      else do let xs ← all r [.arr u] [a]; pure (rt "ToList" xs)
+    | _ => G.none
+  listRev r c t a := do
+    let f := if kindOf c t == some .chars then "ReverseChars" else "Reverse"
+    let xs ← all r [t] [a]; pure (rt f xs)
+  listRevOnto r c t a b := do
+    let f := if kindOf c t == some .chars then "ReverseCharsOnto" else "ReverseOnto"
+    let xs ← all r [t, t] [a, b]; pure (rt f xs)
+
+def exOp (t : Ty) (o : Op) (es : List JE) : G X := Typed.exOp goEff goOpWr (r c sure) c t o es
 def exForm (t : Ty) (e : JE) : G X := match e with
   | .var x => if c.unset.contains x then G.none else of ((c.vars.lookup x).map fun y => .id y.1)
   | .big i true => if i < 0 then G.none else pure (if i.toNat < 2 ^ 64 then rt "NatOf" [int i] else rt "NatFromString" [.str (toString i)])

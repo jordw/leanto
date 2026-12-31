@@ -1,5 +1,5 @@
 import Leanto.Backend.Go.GoOpProof
-import Leanto.Backend.Typed.File
+import Leanto.Backend.Typed.Build
 /-!
 # Calls, and the operations' trees
 
@@ -28,6 +28,37 @@ variable [JHost] {W : W} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv}
 
 /-- The functions of the file, and those of the host, do what those of the proved tree do; no function of the file has a name of the runtime's. -/
 abbrev World (W : Tree.W) (K : Calls) (M : Module) : Prop := Typed.World goModSpec W K M
+
+/-- Go's `Typed.Sem` for `Typed.OpsProof` / `Typed.ExprProof`. -/
+@[reducible] def goSem : Typed.Sem goEff goModSpec X where
+  Ctx := Out
+  Ok c s := ∀ y ∈ c.taken, y ∈ s.taken
+  Gets := Gets
+  GetsL := GetsL
+  Has := Has
+  HasL := HasL
+  Step := Step
+  gets_pure := Gets.pure
+  gets_fail := Gets.none
+  gets_ofOpt := Gets.of
+  gets_imp := Gets.imp
+  gets_bind := Gets.bind
+  getsL_bind := GetsL.bind
+  getsL_nil := fun _ _ e => by obtain ⟨rfl, rfl⟩ := pure_eq.1 e; exact ⟨_, [], .refl _ _, .nil, rfl⟩
+  getsL_fail := fun _ _ e => by cases e
+  getsL_cons hp hps := fun xs s' e => by
+    obtain ⟨x, s₁, e1, e⟩ := bind_eq.1 e
+    obtain ⟨xs', s₂, e2, e⟩ := bind_eq.1 e
+    obtain ⟨rfl, rfl⟩ := pure_eq.1 e
+    obtain ⟨σ₁, v, st1, hx, pv⟩ := hp _ _ e1
+    obtain ⟨σ₂, vs, st2, hxs, pvs⟩ := hps x v s₁ σ₁ st1 hx pv _ _ e2
+    exact ⟨σ₂, v :: vs, st1.trans st2, .cons (hx.step st2) hxs, v, vs, rfl, pv, pvs⟩
+  getsL_imp h hi := fun xs s' e => by
+    obtain ⟨σ', vs, st, hx, pv⟩ := h xs s' e; exact ⟨σ', vs, st, hx, hi vs pv⟩
+  step_state hs hl st := State.step hs hl st
+  has_step hx st := hx.step st
+  hasL_nil := HasL.nil
+  hasL_cons := HasL.cons
 
 /-! ## Calls of names -/
 
@@ -114,12 +145,9 @@ theorem fn_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (h
     obtain ⟨v, hv, hq⟩ := h vs sx
     exact .pure (has_rt hs₁ hl₁ hM hf hc hx hv) hq
 
-theorem prim_inv {o es} (h : DEv K ρ (.prim o es) w) : ∃ ws, DEvs K ρ es ws ∧ gop o ws = some w := by
-  cases h with | prim h ho => exact ⟨_, h, ho⟩
-theorem des1 {a ws} (h : DEvs K ρ [a] ws) : ∃ j, ws = [j] ∧ DEv K ρ a j := by
-  cases h with | cons h1 h => cases h; exact ⟨_, rfl, h1⟩
-theorem des2 {a b ws} (h : DEvs K ρ [a, b] ws) : ∃ j j', ws = [j, j'] ∧ DEv K ρ a j ∧ DEv K ρ b j' := by
-  cases h with | cons h1 h => obtain ⟨_, rfl, h2⟩ := des1 h; exact ⟨_, _, rfl, h1, h2⟩
+theorem prim_inv {o es} (h : DEv K ρ (.prim o es) w) : ∃ ws, DEvs K ρ es ws ∧ gop o ws = some w := Typed.prim_inv h
+theorem des1 {a ws} (h : DEvs K ρ [a] ws) : ∃ j, ws = [j] ∧ DEv K ρ a j := Typed.des1 h
+theorem des2 {a b ws} (h : DEvs K ρ [a, b] ws) : ∃ j j', ws = [j, j'] ∧ DEv K ρ a j ∧ DEv K ρ b j' := Typed.des2 h
 
 /-- `v.m(u)` is what `o` gives of two values of type `t`. -/
 def OpIs (m : String) (o : Op) (t u : Ty) : Prop :=

@@ -1,5 +1,6 @@
 import Leanto.Backend.Rust.RustState
 import Leanto.Backend.Rust.RustUnused
+import Leanto.Backend.Typed.Build
 /-!
 # The Rust tree means what the proved tree means
 
@@ -18,11 +19,73 @@ attribute [local instance] rustLang
 
 variable [JHost] {W : W} {K : Calls} {M : Module}
 
+/-- Rust's `ModSpec` for `Typed.File` / `Typed.Build`. -/
+@[reducible] def rustModSpec : Typed.ModSpec Val (List String) (List (String × String)) where
+  state := rustStateSpec
+  Fn := Read.Fn
+  fnName := Read.Fn.name
+  Mod := Module
+  modFns := Module.fns
+  modHost := Module.host
+  modCall := Model.call
+  builtins := ["Some"]
+
+/-- The functions of the file, and those of the host, do what those of the proved tree do. -/
+abbrev World (W : Tree.W) (K : Calls) (M : Module) : Prop := Typed.World rustModSpec W K M
+
+/-- Rust's `Typed.Sem` for `Typed.OpsProof` / `Typed.ExprProof`. -/
+@[reducible] def rustSem : Typed.Sem Typed.Eff.opt rustModSpec RE where
+  Ctx := Unit
+  Ok _ _ := True
+  Gets M m _ σ Q := ∀ x, m = some x → ∃ v, Evals M σ x v ∧ Q v
+  GetsL M m _ σ Q := ∀ xs, m = some xs → ∃ vs, EvalsL M σ xs vs ∧ Q vs
+  Has M _ σ x v := Evals M σ x v
+  HasL M _ σ xs vs := EvalsL M σ xs vs
+  Step _ _ _ σ σ' := σ' = σ
+  gets_pure hx hq := fun _ h => by cases h; exact ⟨_, hx, hq⟩
+  gets_fail := fun _ h => by cases h
+  gets_ofOpt h := fun x hm => by
+    obtain ⟨a, ha, hq⟩ := Option.bind_eq_some_iff.1 hm
+    exact h a ha x hq
+  gets_imp h hi := fun x hm => by
+    obtain ⟨v, hx, hp⟩ := h x hm; exact ⟨v, hx, hi v hp⟩
+  gets_bind hp hq := fun y hm => by
+    obtain ⟨x, hx, hy⟩ := Option.bind_eq_some_iff.1 hm
+    obtain ⟨v, hv, pv⟩ := hp x hx
+    exact hq x v () _ rfl hv pv y hy
+  getsL_bind hp hq := fun y hm => by
+    obtain ⟨xs, hxs, hy⟩ := Option.bind_eq_some_iff.1 hm
+    obtain ⟨vs, hvs, pvs⟩ := hp xs hxs
+    exact hq xs vs () _ rfl hvs pvs y hy
+  getsL_nil := fun _ h => by cases h; exact ⟨[], evl_nil, rfl⟩
+  getsL_fail := fun _ h => by cases h
+  getsL_cons hp hps := fun xs hm => by
+    obtain ⟨x, hx, hm⟩ := Option.bind_eq_some_iff.1 hm
+    obtain ⟨xs', hxs, hm⟩ := Option.bind_eq_some_iff.1 hm
+    cases hm
+    obtain ⟨v, hv, pv⟩ := hp x hx
+    obtain ⟨vs, hvs, pvs⟩ := hps x v () _ rfl hv pv xs' hxs
+    exact ⟨v :: vs, evl_cons hv hvs, v, vs, rfl, pv, pvs⟩
+  getsL_imp h hi := fun xs hm => by
+    obtain ⟨vs, hvs, hp⟩ := h xs hm; exact ⟨vs, hvs, hi vs hp⟩
+  step_state hs hl h := h ▸ ⟨hs, hl⟩
+  has_step hx h := h ▸ hx
+  hasL_nil := evl_nil
+  hasL_cons := evl_cons
+
 /-- `x` gives what `e` gives, a value of type `t`. -/
 def Does (W : Tree.W) (K : Calls) (M : Module) (ρ : JEnv) (σ : Model.Env) (t : Ty) (e : JE) (x : RE) : Prop :=
   ∀ w, DEv K ρ e w → ∃ v, Evals M σ x v ∧ Same W t w v
 def Good (W : Tree.W) (K : Calls) (M : Module) (r : Rec) : Prop :=
   ∀ c t e x ρ σ, State W c ρ σ → r c t e = some x → Does W K M ρ σ t e x
+
+/-- Lift a single-context `rustSem.Good1` translator to `Good` at context `c`. -/
+theorem good1_at {r' : Ty → JE → Option RE} {c : Cx} (hr : rustSem.Good1 W K M c r')
+    {t e x ρ σ} (hs : State W c ρ σ) (hx : r' t e = some x) : Does W K M ρ σ t e x :=
+  fun w hw => hr t e () ρ σ w hs trivial hw x hx
+
+theorem good_to_good1 {r : Rec} {c : Cx} (hr : Good W K M r) : rustSem.Good1 W K M c (r c) :=
+  fun t e _ ρ σ w hs _ hw x hx => hr c t e x ρ σ hs hx w hw
 
 variable {r : Rec} {c : Cx} {ρ : JEnv} {σ : Model.Env}
 
@@ -125,9 +188,10 @@ inductive Num : Bool → J → Val → Prop where
   | natL {n : Nat} : n < 2 ^ 64 → Num true (.rnat (natOf n)) (.lit n)
   | intL {i : Int} : -(2 ^ 63) ≤ i → i < 2 ^ 63 → Num true (.rint (intOf i)) (.lit i)
 
-theorem side_does (hr : Good W K M r) (hs : State W c ρ σ) {t e lit x w} (ht : t = .nat ∨ t = .int) (h : side r c t e lit = some x)
+theorem side_does1 {r' : Ty → JE → Option RE} (hr : rustSem.Good1 W K M c r') (hs : State W c ρ σ)
+    {t e lit x w} (ht : t = .nat ∨ t = .int) (h : side1 r' t e lit = some x)
     (he : DEv K ρ e w) : ∃ v, Evals M σ x v ∧ Num (lit && (small e).isSome) w v := by
-  unfold side at h
+  unfold side1 at h
   split at h
   · rename_i y hy
     cases lit <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hy; · cases hy
@@ -135,11 +199,15 @@ theorem side_does (hr : Good W K M r) (hs : State W c ρ σ) {t e lit x w} (ht :
     obtain ⟨n, rfl, hn, hv⟩ | ⟨i, rfl, h1, h2, hv⟩ := small_does (M := M) (σ := σ) hy he
     · exact ⟨_, hv, .natL hn⟩
     · exact ⟨_, hv, .intL h1 h2⟩
-  · obtain ⟨v, hv, hw⟩ := hr _ _ _ _ _ _ hs h w he
+  · obtain ⟨v, hv, hw⟩ := hr t e () ρ σ w hs trivial he x h
     refine ⟨v, hv, ?_⟩
     rcases ht with rfl | rfl
     · obtain ⟨n, rfl, rfl⟩ := same_nat hw; exact .nat
     · obtain ⟨n, rfl, rfl⟩ := same_int hw; exact .int
+
+theorem side_does (hr : Good W K M r) (hs : State W c ρ σ) {t e lit x w} (ht : t = .nat ∨ t = .int) (h : side r c t e lit = some x)
+    (he : DEv K ρ e w) : ∃ v, Evals M σ x v ∧ Num (lit && (small e).isSome) w v :=
+  side_does1 (good_to_good1 hr) hs ht h he
 
 omit [JHost] in
 theorem like_nat {n m : Nat} (h : n < 2 ^ 64) : like (.nat m) (.lit n) = some (.nat n) := by
@@ -175,9 +243,9 @@ def OpIs (s : String) (o : Op) (Q : J → Val → Prop) : Prop :=
   (∀ m n j, rsop o [.rint (intOf m), .rint (intOf n)] = some j → ∃ u, binop s (.int m) (.int n) = some u ∧ Q j u) ∧
   ∀ a b, rsop o [.rnat a, .rint b] = none ∧ rsop o [.rint b, .rnat a] = none
 
-theorem arith_does (hr : Good W K M r) (hs : State W c ρ σ) {s t a b x o j} {Q : J → Val → Prop} (ht : t = .nat ∨ t = .int)
+theorem arith_does1 {r' : Ty → JE → Option RE} (hr : rustSem.Good1 W K M c r') (hs : State W c ρ σ) {s t a b x o j} {Q : J → Val → Prop} (ht : t = .nat ∨ t = .int)
     (hs' : s ≠ "&&" ∧ s ≠ "||") (ho : OpIs s o Q)
-    (h : (do some (.bin s (← side r c t a (small b).isNone) (← side r c t b true))) = some x) (hd : DEv K ρ (.prim o [a, b]) j) :
+    (h : (do some (.bin s (← side1 r' t a (small b).isNone) (← side1 r' t b true))) = some x) (hd : DEv K ρ (.prim o [a, b]) j) :
     ∃ u, Evals M σ x u ∧ Q j u := by
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨x1, h1, x2, h2, rfl⟩ := h
@@ -185,8 +253,8 @@ theorem arith_does (hr : Good W K M r) (hs : State W c ρ σ) {s t a b x o j} {Q
   cases hd with | cons d1 hd =>
   cases hd with | cons d2 hd =>
   cases hd
-  obtain ⟨v1, e1, n1⟩ := side_does hr hs ht h1 d1
-  obtain ⟨v2, e2, n2⟩ := side_does hr hs ht h2 d2
+  obtain ⟨v1, e1, n1⟩ := side_does1 hr hs ht h1 d1
+  obtain ⟨v2, e2, n2⟩ := side_does1 hr hs ht h2 d2
   have hl : ((small b).isNone && (small a).isSome) = false ∨ (true && (small b).isSome) = false := by cases small b <;> simp
   have key : ∀ {l l' g g' v v'}, Num l g v → Num l' g' v' → (∃ n n', g = .rnat n ∧ g' = .rnat n') ∨ (∃ n n', g = .rint n ∧ g' = .rint n') ∨
       (∃ n n', g = .rnat n ∧ g' = .rint n') ∨ ∃ n n', g = .rint n ∧ g' = .rnat n' := by
@@ -200,6 +268,12 @@ theorem arith_does (hr : Good W K M r) (hs : State W c ρ σ) {s t a b x o j} {Q
     exact ⟨u, ev_bin hs' e1 e2 (hb.trans hu), hq⟩
   · have h := (ho.2.2 n n').1; rw [show Lang.op = rsop from rfl, h] at hop; cases hop
   · have h := (ho.2.2 n' n).2; rw [show Lang.op = rsop from rfl, h] at hop; cases hop
+
+theorem arith_does (hr : Good W K M r) (hs : State W c ρ σ) {s t a b x o j} {Q : J → Val → Prop} (ht : t = .nat ∨ t = .int)
+    (hs' : s ≠ "&&" ∧ s ≠ "||") (ho : OpIs s o Q)
+    (h : (do some (.bin s (← side r c t a (small b).isNone) (← side r c t b true))) = some x) (hd : DEv K ρ (.prim o [a, b]) j) :
+    ∃ u, Evals M σ x u ∧ Q j u :=
+  arith_does1 (good_to_good1 hr) hs ht hs' ho h hd
 
 /-- The opposite of a `bool`. -/
 def Opp (j : J) (v : Val) : Prop := ∃ b, j = .bool b ∧ v = .bool !b
