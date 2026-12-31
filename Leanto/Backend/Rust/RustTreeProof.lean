@@ -96,11 +96,6 @@ theorem ev_bool (hs : State W c ρ σ) (b : Bool) : Evals M σ (bool b) (.bool b
   cases b
   · exact ev_name (hs.unbound (by simp [Tree.W.reserved])) (by simp [global])
   · exact ev_name (hs.unbound (by simp [Tree.W.reserved])) (by simp [global])
-theorem var_does (hs : State W c ρ σ) {x y t t'} (hx : c.vars.lookup x = some (y, t)) (hu : c.unset.contains x = false) (ht : t' = t) :
-    Does W K M ρ σ t' (.var x) (.path [y]) := by
-  intro w h; cases h with | var h =>
-  obtain ⟨v, hv, hw⟩ := hs.vars x y t w hx hu h
-  exact ⟨v, ev_var hv, ht ▸ hw⟩
 
 omit [JHost] in
 theorem ev_lit (i : Int) : Evals M σ (if i < 0 then .un "-" (num i.natAbs) else num i.natAbs) (.lit i) := by
@@ -140,44 +135,36 @@ theorem small_does {e x w} (h : small e = some x) (he : DEv K ρ e w) :
       · have := ev_lit (M := M) (σ := σ) i; rwa [ite_eq_right (by omega)] at this
   · cases h
 
-theorem big_does {i nat x} (h : exForm r c (if nat then .nat else .int) (.big i nat) = some x) :
-    Does W K M ρ σ (if nat then .nat else .int) (.big i nat) x := by
-  intro w hw
-  have hw' := hw; cases hw'
-  unfold exForm at h; dsimp only at h
-  split at h; · cases h
-  rename_i hn
-  split at h
-  · rename_i h0; cases h; simp at h0; subst h0
-    cases nat
-    · exact ⟨.int 0, ev_global (by simp [global]), .int⟩
-    · exact ⟨.nat 0, ev_global (by simp [global]), .nat⟩
-  · split at h <;> cases h
-    · rename_i n hsm
-      cases nat
-      · obtain ⟨_, e, _⟩ | ⟨j, e, h1, h2, hv⟩ := small_does (M := M) (σ := σ) hsm hw
-        · simp at e
-        · replace e : J.rint (intOf i) = J.rint (intOf j) := e
-          rw [J.rint.injEq] at e
-          have : i = j := by rw [← (intOf_spec i).2, ← (intOf_spec j).2]; exact congrArg _ e
-          subst this
-          exact ⟨.int i, ev_static (evl_one hv) (by simp [static]), .int⟩
-      · obtain ⟨j, e, h1, hv⟩ | ⟨_, e, _⟩ := small_does (M := M) (σ := σ) hsm hw
-        · replace e : J.rnat (natOf i.toNat) = J.rnat (natOf j) := e
-          rw [J.rnat.injEq] at e
-          have : i.toNat = j := by rw [← (natOf_spec i.toNat).2, ← (natOf_spec j).2]; exact congrArg _ e
-          subst this
-          exact ⟨.nat i.toNat, ev_static (evl_one hv) (by simp [static, like]; omega), .nat⟩
-        · simp at e
-    · cases nat
-      · exact ⟨.int i, ev_static (evl_one ev_str) (by
-          simp only [static]; simp only [show ("lit" = "from") = False by simp, ite_false, ite_true, show ("Int" = "Nat") = False by simp, Bool.false_eq_true]
-          rw [signed_repr]; rfl), .int⟩
-      · simp at hn
-        exact ⟨.nat i.toNat, ev_static (evl_one ev_str) (by
-          simp only [static]; simp only [show ("lit" = "from") = False by simp, ite_false, ite_true]
-          obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le hn
-          rw [show toString (n : Int) = Nat.repr n from rfl, decimal_repr]; rfl), .nat⟩
+omit [JHost] in
+theorem big_ev {i nat} (hn : nat = true → 0 ≤ i) :
+    Evals M σ (rustBig i nat) (if nat then .nat i.toNat else .int i) := by
+  unfold rustBig; dsimp only
+  split
+  · rename_i h0; simp at h0; subst h0
+    cases nat <;> exact ev_global (by simp [global])
+  · cases nat
+    · simp only [Bool.false_eq_true, ite_false]
+      unfold small; dsimp only
+      split
+      · rename_i x hx
+        split at hx <;> cases hx
+        exact ev_static (evl_one (ev_lit i)) (by simp [static])
+      · exact ev_static (evl_one ev_str) (by
+          simp only [static, show ("lit" = "from") = False by simp, ite_false, ite_true, show ("Int" = "Nat") = False by simp]
+          rw [signed_repr]; rfl)
+    · simp only [ite_true]
+      have hi := hn rfl
+      unfold small; dsimp only
+      split
+      · rename_i x hx
+        split at hx <;> cases hx
+        rename_i hb
+        simp only [Bool.true_and, Bool.not_true, Bool.false_and, Bool.or_false, Bool.and_eq_true, decide_eq_true_eq] at hb
+        exact ev_static (evl_one (ev_lit i)) (by simp [static, like]; omega)
+      · exact ev_static (evl_one ev_str) (by
+          simp only [static, show ("lit" = "from") = False by simp, ite_false, ite_true]
+          obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le hi
+          rw [show toString (n : Int) = Nat.repr n from rfl, decimal_repr]; rfl)
 
 /-! ## Arithmetic -/
 

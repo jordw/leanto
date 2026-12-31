@@ -2,7 +2,7 @@ import Leanto.Backend.Go.GoModel
 import Leanto.Backend.Known
 import Leanto.Backend.Check.Same
 import Leanto.Backend.TypeScript.TSTree
-import Leanto.Backend.Typed.Ops
+import Leanto.Backend.Typed.Expr
 /-!
 # JavaScript trees to trees of Go
 
@@ -36,6 +36,14 @@ def _root_.Leanto.Backend.Tree.Cx.other (c : Cx) (l : List String) (x : String) 
 def fresh (c : Cx) (x : String) : G String := fun s => let y := c.other s.taken x; some (y, { s with taken := y :: s.taken })
 def put (ss : List S) : G Unit := fun s => some ((), { s with before := s.before ++ ss })
 
+/-- Go's `Eff` for `Typed.Ops` / `Typed.Expr`. -/
+@[reducible] def goEff : Typed.Eff where
+  M := G
+  pure := Pure.pure
+  fail := G.none
+  bind := Bind.bind
+  ofOpt := Tree.of
+
 /-! ## Expressions -/
 
 def rt (f : String) (es : List X) : X := .call (.id ("rt." ++ f)) es
@@ -46,8 +54,13 @@ def int (i : Int) : X := if i < 0 then .un "-" (.int i.natAbs) else .int i.natAb
 def runeOf (n : Nat) : X := if 32 ≤ n ∧ n < 127 then .chr n else conv "rune" (.int n)
 /-- The structure of constructor `k`. -/
 def Cx.ctor (c : Cx) (d : Data) (k : String) : String := d.base ++ c.variant k
-def sign (o : Cmp) (no : Bool) : String :=
-  match o, no with | .eq, false => "==" | .eq, true => "!=" | .lt, false => "<" | .lt, true => ">=" | .le, false => "<=" | .le, true => ">"
+/-- Go's string and enum leaf builders for `Typed.Expr`. -/
+@[reducible] def goEnumWr : Typed.EnumWr String X where
+  strLit := .str
+  enumCtor c d s := .id (Cx.ctor c d s)
+  eqStr no x y := .bin (if no then "!=" else "==") x y
+  isAllowsStr := true
+abbrev sign := Typed.sign
 /-- What Go's compiler works out itself. -/
 def isConst : JE → Bool
   | .num .. | .prim (.uOfNat _) [.big ..] => true
@@ -100,7 +113,7 @@ def operand (e : JE) : G X := match e with
   | e => on r c sure e
 def arith (o : String) (t : Ty) (a b : JE) : G X := do let x ← r c sure t a; let y ← r c sure t b; pure (.bin o x y)
 def calls (m : String) (t : Ty) (a b : JE) : G X := do let x ← r c sure t a; let y ← r c sure t b; pure (meth x m [y])
-def isNum : JE → Bool | .num .. => true | _ => false
+abbrev isNum := Typed.isNum
 /-- Whether `uint64` has every value. -/
 def narrow : Ty → Bool | .char => true | .u w => decide (w ≤ 64) | _ => false
 /-- One of two characters, or numbers of fixed width; `wide`: as `uint64`, for they are of two types. -/
@@ -126,9 +139,7 @@ def exNull (e : JE) (no : Bool) : G X := do
   if d.kind == .chars then do let x ← operand r c sure e; pure (orNot no (meth x "IsEmpty"))
   else if d.shape == .nul then do let x ← r c sure t e; pure (.bin (if no then "!=" else "==") x (.id "nil"))
   else G.none
-def exStr (t : Ty) (s : String) : G X := match t with
-  | .str => pure (.str s)
-  | t => do let d ← of (c.data t); if d.shape == .enum && (d.ctors.lookup s).isSome then pure (.id (c.ctor d s)) else G.none
+def exStr (t : Ty) (s : String) : G X := Typed.exStr goEff goEnumWr c t s
 /-- The fields `ts` at `es`. -/
 def exFields (ts : List (String × Ty)) (es : List JE) : G (List (String × X)) := do
   let xs ← all (r c sure) (ts.map (·.2)) es; pure ((ts.map (c.field ·.1)).zip xs)
@@ -177,11 +188,7 @@ def exObj (t : Ty) (fs : List String) (es : List JE) : G X := do
       if fs == "tag" :: ts.map (·.1) then do let xs ← exFields r c sure ts es; pure (.obj (c.ctor d k) xs) else G.none
     | _ => G.none
   | _, _, _ => G.none
-def exTuple (t : Ty) (es : List JE) : G X := do
-  let d ← of (c.data t)
-  match d.shape, d.ctors with
-  | .pair, [(_, ts)] => do let xs ← all (r c sure) (ts.map (·.2)) es; pure (rt "PairOf" xs)
-  | _, _ => G.none
+def exTuple (t : Ty) (es : List JE) : G X := Typed.exTuple goEff (rt "PairOf") (r c sure) c t es
 def exMem (e : JE) (f : String) : G X := do
   let t ← of (ty c e); let d ← of (c.data t)
   match d.kind with
@@ -202,8 +209,7 @@ def exTag (e : JE) (s : String) (no : Bool) : G X := do
   -- (what is written of `e` isn't needed: that it can be says that `e` has a value of its type)
   | some (k, _) => do let _ ← r c false t e; pure (orNot no (.id (if k == s then "true" else "false")))
   | none => do let x ← r c sure t e; pure (orNot no (.isA x [c.ctor d s] none))
-def exIs (e : JE) (s : String) (no : Bool) : G X := do
-  let t ← of (ty c e); let x ← r c sure t e; let y ← exStr c t s; pure (.bin (if no then "!=" else "==") x y)
+def exIs (e : JE) (s : String) (no : Bool) : G X := Typed.exIs goEff goEnumWr (r c sure) c e s no
 def exNot (e : JE) : G X := match e with
   | .isNull e => exNull r c sure e true
   | .eqs (.mem e "tag") s => exTag r c sure e s true
@@ -225,14 +231,6 @@ def exIndex1 (r' : Ty → JE → G X) (i : JE) : G X := match i with
   | .big n _ => if 0 ≤ n then pure (.int n.toNat) else G.none
   | i => do let x ← r' .nat i; pure (meth x "Int")
 def exIndex (i : JE) : G X := exIndex1 (r c sure) i
-
-/-- Go's `Eff` for `Typed.Ops` / `Typed.Expr`. -/
-@[reducible] def goEff : Typed.Eff where
-  M := G
-  pure := Pure.pure
-  fail := G.none
-  bind := Bind.bind
-  ofOpt := Tree.of
 
 /-- Go's leaf operation builders for `Typed.exOp`. -/
 @[reducible] def goOpWr : Typed.OpWr goEff String X where
@@ -307,35 +305,41 @@ def exIndex (i : JE) : G X := exIndex1 (r c sure) i
     let f := if kindOf c t == some .chars then "ReverseCharsOnto" else "ReverseOnto"
     let xs ← all r [t, t] [a, b]; pure (rt f xs)
 
-def exOp (t : Ty) (o : Op) (es : List JE) : G X := Typed.exOp goEff goOpWr (r c sure) c t o es
-def exForm (t : Ty) (e : JE) : G X := match e with
-  | .var x => if c.unset.contains x then G.none else of ((c.vars.lookup x).map fun y => .id y.1)
-  | .big i true => if i < 0 then G.none else pure (if i.toNat < 2 ^ 64 then rt "NatOf" [int i] else rt "NatFromString" [.str (toString i)])
-  | .big i false => pure (if -(2 ^ 63) ≤ i ∧ i < 2 ^ 63 then rt "IntOf" [int i] else rt "IntFromString" [.str (toString i)])
-  | .num n _ => if n.isValidChar then pure (runeOf n) else G.none
-  | .str s => exStr c t s
-  | .bool b => pure (.id (if b then "true" else "false"))
-  | .null => do let d ← of (c.data t); if d.shape != .nul then G.none else pure (if d.kind == .chars then .obj "rt.Chars" [] else .id "nil")
-  | .obj fs es => exObj r c sure t fs es
-  | .arr es => exTuple r c sure t es
-  | .mem e f => exMem r c sure e f
-  | .idx e i => exIdx r c sure e i
-  | .isNull e => exNull r c sure e false
-  | .eqs (.mem e "tag") s => exTag r c sure e s false
-  | .eqs e s => exIs r c sure e s false
-  | .ncmp o a b => exCmp r c sure o false a b
-  | .not e => exNot r c sure e
-  | .and a b => do let x ← r c sure boolTy a; let y ← r (c.learn true a) false boolTy b; pure (.bin "&&" x y)
-  | .or a b => do let x ← r c sure boolTy a; let y ← r (c.learn false a) false boolTy b; pure (.bin "||" x y)
-  | .call f es => do let g ← of (c.fns.lookup f); let s ← of (c.sigs.lookup f); let xs ← all (r c sure) s.1 es; pure (.call (.id g) xs)
-  | .host (.var f) _ es => if c.unset.contains f then G.none else do
-    let (y, t) ← of (c.vars.lookup f)
-    let xs ← all (r c sure) t.uncurry.1 es
+/-- Go's leaf expression builders for `Typed.exForm`. -/
+@[reducible] def goExprWr : Typed.ExprWr goEff String X where
+  opWr := goOpWr
+  enumWr := goEnumWr
+  var := .id
+  big i nat :=
+    if nat then
+      if i.toNat < 2 ^ 64 then rt "NatOf" [int i] else rt "NatFromString" [.str (toString i)]
+    else
+      if -(2 ^ 63) ≤ i ∧ i < 2 ^ 63 then rt "IntOf" [int i] else rt "IntFromString" [.str (toString i)]
+  requireCharFlag := false
+  charLit := runeOf
+  bool b := .id (if b then "true" else "false")
+  null c t := do
+    let d ← of (c.data t)
+    if d.shape != .nul then G.none else pure (if d.kind == .chars then .obj "rt.Chars" [] else .id "nil")
+  obj := exObj
+  pair := rt "PairOf"
+  spread _ _ _ _ _ _ _ := G.none
+  mem := exMem
+  idx := exIdx
+  isNull r c sure e := exNull r c sure e false
+  tag r c sure e s := exTag r c sure e s false
+  cmp r c sure o a b := exCmp r c sure o false a b
+  not := exNot
+  andBin := .bin "&&"
+  orBin := .bin "||"
+  cond _ _ _ _ _ _ _ := G.none
+  callFn g xs := .call (.id g) xs
+  callHost ret y xs :=
     let x := X.call (.id y) xs
-    -- what the host gave is checked
-    pure (match t.uncurry.2 with | .str => rt "HostStr" [x] | .char => rt "HostChar" [x] | _ => x)
-  | .host .. | .cond .. | .spread .. => G.none
-  | .prim o es => exOp r c sure t o es
+    match ret with | .str => rt "HostStr" [x] | .char => rt "HostChar" [x] | _ => x
+
+def exOp (t : Ty) (o : Op) (es : List JE) : G X := Typed.exOp goEff goOpWr (r c sure) c t o es
+def exForm (t : Ty) (e : JE) : G X := Typed.exForm goEff goExprWr r c sure t e
 end
 def ex : Nat → Rec
   | 0 => fun _ _ _ _ => G.none

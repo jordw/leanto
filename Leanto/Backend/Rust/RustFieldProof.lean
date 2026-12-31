@@ -1,4 +1,5 @@
 import Leanto.Backend.Rust.RustDataProof
+import Leanto.Backend.Typed.ExprProof
 /-!
 # Reading and building values
 
@@ -200,44 +201,39 @@ theorem tag_does (hr : Good W K M r) (hs : State W c ρ σ) {s no x b} (h : exTa
     · exact ev_is hv (r := some (binds W v [])) (by simp [anyPat, h1 (hi.1 rfl)])
 
 omit [JHost] in
-theorem enum_does (hs : State W c ρ σ) (hd : W.data t = some d) {s x} (h : c.enum d s = some x) :
-    plain d ∧ d.shape = .enum ∧ s ∈ d.ctors.map (·.1) ∧ Evals M σ x (.data (W.ctor d s) []) := by
+theorem enumCtor_ev (hs : State W c ρ σ) (hd : W.data t = some d) (hsh : d.shape = .enum) {k} (hk : k ∈ d.ctors.map (·.1)) :
+    Evals M σ (.path (c.ctor d k)) (.data (W.ctor d k) []) := by
   have F := W.fine hs.ok hd
-  unfold Cx.enum at h; split at h <;> cases h
-  rename_i hs'; simp only [Bool.and_eq_true, beq_iff_eq] at hs'
-  obtain ⟨h1, h2⟩ := hs'
-  obtain ⟨fs, hl⟩ := Option.isSome_iff_exists.1 h2
-  have hp : plain d := plain_of hs.ok hd (by rw [h1]; nofun)
-  have hm := lookup_mem hl
-  refine ⟨hp, h1, List.mem_map_of_mem (f := (·.1)) hm, ?_⟩
-  rw [ctor_eq hs]; exact ev_ctor hs (F.own (.inl h1) _ (F.enum h1 _ _ hm ▸ hm))
+  obtain ⟨⟨k', fs⟩, hm, rfl⟩ := List.mem_map.1 hk
+  rw [ctor_eq hs]; exact ev_ctor hs (F.own (.inl hsh) _ (F.enum hsh _ _ hm ▸ hm))
+omit [JHost] in
+theorem strs_eq (hW : W.ok = true) {a b : String} {v v'} (h : Same W t (.str a) v) (h' : Same W t (.str b) v') (no : Bool) :
+    binop (if no then "!=" else "==") v v' = some (.bool (decide (a = b) != no)) := by
+  generalize hj : J.str a = j at h
+  generalize hj' : J.str b = j' at h'
+  cases h with
+  | str => cases h' with
+    | str => cases hj; cases hj'; cases no <;> simp [binop, like, plainEq]
+    | enum hd => cases hd
+    | _ => cases hj'
+  | enum hd _ _ h1 => cases h' with
+    | str => cases hd
+    | enum hd' _ _ h2 =>
+      rw [hd] at hd'; cases hd'; cases hj; cases hj'
+      have : decide (W.ctor _ a = W.ctor _ b) = decide (a = b) := decide_eq_decide.2 ⟨ctor_inj hW hd h1 h2, fun e => by rw [e]⟩
+      cases no <;> simp only [binop, like, Option.bind_eq_bind] <;> simpa [plainEq] using this
+    | _ => cases hj'
+  | _ => cases hj
 theorem str_does (hs : State W c ρ σ) {s x} (h : exStr c t s = some x) : Does W K M ρ σ t (.str s) x := by
   intro w hw; cases hw
-  unfold exStr at h; split at h
-  · cases h; exact ⟨_, ev_str, .str⟩
-  · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, hs.data] at h
-    obtain ⟨d, hd, h⟩ := h
-    obtain ⟨hp, h1, h2, h3⟩ := enum_does (M := M) hs hd h
-    exact ⟨_, h3, .enum hd hp h1 h2⟩
+  exact Typed.str_does (Sm := rustSem) (M := M) (s := ()) ev_str (fun hd hsh hk => enumCtor_ev hs hd hsh hk) hs x h
 theorem is_does (hr : Good W K M r) (hs : State W c ρ σ) {s no x b} (h : exIs r c e s no = some x) (he : DEv K ρ (.eqs e s) (.bool b)) :
     Evals M σ x (.bool (b != no)) := by
-  simp only [exIs, Option.bind_eq_bind, Option.bind_eq_some_iff, hs.data, Option.some.injEq] at h
-  obtain ⟨t, ht, x, hx, d, hd, y, hy, rfl⟩ := h
-  generalize hj : J.bool b = j at he
-  cases he with | eqs he =>
-  cases hj
-  obtain ⟨v, hv, hw⟩ := hr _ _ _ _ _ _ hs hx _ he
-  obtain ⟨hp, h1, h2, h3⟩ := enum_does (M := M) hs hd hy
-  rename_i s'
-  rcases same_plain hw hd hp (W.fine hs.ok hd).noChars (not_bool hs.ok hd (by rw [h1]; nofun)) with ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, h4, e, rfl⟩ | ⟨_, _, _, _, _, _, _, e, _⟩ | ⟨_, _, _, _, _, _, _, e, _⟩
-  · cases e
-  · cases e
-    refine ev_bin (by cases no <;> simp) hv h3 ?_
-    have : decide (W.ctor d s' = W.ctor d s) = decide (s' = s) := by
-      rw [decide_eq_decide]; exact ⟨ctor_inj hs.ok hd h4 h2, fun e => by rw [e]⟩
-    cases no <;> simp only [binop, like, Option.bind_eq_bind, Option.bind_some, this] <;> simp [plainEq]
-  · cases e
-  · cases e
+  have ⟨v, hv, e'⟩ := Typed.is_does (Sm := rustSem) (s := ()) (fun _ _ => ev_str)
+    (fun hs₁ _ hd hsh hk => enumCtor_ev hs₁ hd hsh hk)
+    (fun {_ _ _ _ _ _ _ _ _ no'} hok hx hy sx sy => ev_bin (by cases no' <;> simp) hx hy (strs_eq hok sx sy no'))
+    (good_to_good1 hr) hs trivial he x h
+  dsimp only [Held.bool] at e'; subst e'; exact hv
 
 /-! ## Values made of others -/
 
@@ -344,16 +340,7 @@ theorem obj_does (hM : M.fns.find? (·.name == "Some") = none) (hr : Good W K M 
     have := pair_own (F.own (.inr hsh) _ (List.map_eq_nil_iff.1 a2.symm ▸ lookup_mem hl))
     exact ⟨this.1, fun x e => absurd e (this.2 x)⟩
   · cases h
-theorem tuple_does (hr : Good W K M r) (hs : State W c ρ σ) {es x} (h : exTuple r c t es = some x) : Does W K M ρ σ t (.arr es) x := by
-  intro w hw; cases hw with | arr hw =>
-  simp only [exTuple, Option.bind_eq_bind, Option.bind_eq_some_iff, hs.data] at h
-  obtain ⟨d, hd, h⟩ := h
-  have F := W.fine hs.ok hd
-  split at h <;> try cases h
-  rename_i k ts hsh hc
-  simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
-  obtain ⟨xs, hx, rfl⟩ := h
-  obtain ⟨vs, h1, h2⟩ := all_does hr hs hx hw
-  exact ⟨_, ev_tuple h1, .pair hd (plain_of hs.ok hd (by rw [hsh]; nofun)) hsh hc h2⟩
+theorem tuple_does (hr : Good W K M r) (hs : State W c ρ σ) {es x} (h : exTuple r c t es = some x) : Does W K M ρ σ t (.arr es) x :=
+  fun _ hw => Typed.tuple_does (Sm := rustSem) (s := ()) (fun _ _ _ hx => ev_tuple hx) (good_to_good1 hr) hs trivial hw x h
 
 end Leanto.Backend.Rust.Tree

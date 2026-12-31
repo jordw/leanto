@@ -11,7 +11,7 @@ open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
 open Leanto.Backend.Tree
 open Read Model
-attribute [local instance] rustLang
+attribute [local instance] rustLang rustOps
 
 variable [JHost] {W : W} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv} {σ : Model.Env} {t : Ty} {d : Data} {e : JE} {w : J} {v : Val}
 
@@ -257,10 +257,10 @@ theorem side_bin {l l' m n wide t v v'} (o : Cmp) (no : Bool) (hl : l = false �
     binop (sign o no) v v' = some (.bool (o.run m n != no)) := by
   have u : ∀ k, binop (sign o no) (.u k m) (.u k n) = some (.bool (o.run m n != no)) := by
     intro k
-    cases o <;> cases no <;> simp [binop, like, sign, Model.compare, Cmp.run] <;> (try rw [Bool.eq_iff_iff]; simp; omega)
+    cases o <;> cases no <;> simp [binop, like, Typed.sign, Model.compare, Cmp.run] <;> (try rw [Bool.eq_iff_iff]; simp; omega)
   cases h with
   | chr => cases h' with
-    | chr => cases o <;> cases no <;> simp [binop, like, sign, Model.compare, Cmp.run] <;> (try rw [Bool.eq_iff_iff]; simp; omega)
+    | chr => cases o <;> cases no <;> simp [binop, like, Typed.sign, Model.compare, Cmp.run] <;> (try rw [Bool.eq_iff_iff]; simp; omega)
   | u => cases h' with
     | u => exact u _
     | lit _ h => rw [← u]; unfold binop; rw [like_u' h]; rfl
@@ -301,47 +301,27 @@ theorem cmp_does (hr : Good W K M r) (hs : State W c ρ σ) {o no a b x m n} (h 
       simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hw; rw [hw.1]
   obtain ⟨v, e1, s1⟩ := num_does hr hs h1 ha fun _ => ta
   obtain ⟨v', e2, s2⟩ := num_does hr hs h2 hb tb
-  exact ev_bin (by cases o <;> cases no <;> simp [sign]) e1 e2 (side_bin o no hnn s1 s2)
+  exact ev_bin (by cases o <;> cases no <;> simp [Typed.sign]) e1 e2 (side_bin o no hnn s1 s2)
 
 /-! ## Calls -/
 
 theorem call_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) {f es x} (ht : ty c (.call f es) = some t)
-    (h : (do some (call [← c.fns.lookup f] (← all (r c) (← c.sigs.lookup f).1 es))) = some x) : Does W K M ρ σ t (.call f es) x := by
-  intro w hw; cases hw with | call hd hk =>
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-  obtain ⟨g, hg, ⟨ts, t'⟩, hsig, xs, hx, rfl⟩ := h
-  rw [ty.eq_def] at ht; simp only [hsig, Option.map_some, Option.some.injEq] at ht; subst ht
-  obtain ⟨vs, h1, h2⟩ := all_does hr hs hx hd
-  have e1 : c.fns = W.fns := by rw [← hs.w]; rfl
-  have e2 : c.sigs = W.sigs := by rw [← hs.w]; rfl
-  obtain ⟨h3, v, h4, h5⟩ := hM.call _ _ _ _ _ _ _ hk (e1 ▸ hg) (e2 ▸ hsig) h2
-  have hn := hs.unbound (y := g) (by
-    simp only [Tree.W.reserved, List.mem_append]; exact .inl (.inr (List.mem_map_of_mem (f := (·.2)) (Table.mem (e1 ▸ hg)))))
-  refine ⟨v, ev_step (andL h1 (k := fun n (vs, σ') => (Model.call n M g vs).map (Ctl.val · σ')) ?_) fun _ => ?_, h5⟩
-  · obtain ⟨n, h4⟩ := h4; exact ⟨n, fun i hi => by have := h4 i hi; dsimp only at this ⊢; rw [this]; rfl⟩
-  · rw [call, eval.eq_def]; simp only [hn, h3, ite_true]
+    (h : Typed.exCall Typed.Eff.opt rustExprWr.callFn (r c) c f es = some x) : Does W K M ρ σ t (.call f es) x :=
+  fun _ hw => Typed.call_does (Sm := rustSem) (s := ()) (fun {s₁ σ₁ f g ts ws xs vs v} hs₁ _ hg h3 hx _ h4 => by
+    have hn := hs₁.unbound (y := g) (by
+      simp only [Tree.W.reserved, List.mem_append]; exact .inl (.inr (List.mem_map_of_mem (f := (·.2)) (Table.mem hg))))
+    refine ev_step (andL hx (k := fun n (vs, σ') => (Model.call n M g vs).map (Ctl.val · σ')) ?_) fun _ => ?_
+    · obtain ⟨n, h4⟩ := h4; exact ⟨n, fun i hi => by have := h4 i hi; dsimp only at this ⊢; rw [this]; rfl⟩
+    · dsimp only [rustExprWr]; rw [call, eval.eq_def]; simp only [hn, h3, ite_true])
+    hM (good_to_good1 hr) hs trivial ht hw x h
 omit [JHost] in
 theorem ev_host {y k xs vs} (h : σ.lookup y = some (.fn k)) (hs : EvalsL M σ xs vs) (hv : M.host k vs = some v) : Evals M σ (.call (.path [y]) xs) v :=
   ev_step (andL hs (k := fun _ (vs, σ') => (M.host k vs).map (Ctl.val · σ')) (.const (by dsimp only; rw [hv]; rfl))) fun _ => by
     rw [eval.eq_def]; simp only [h]
 theorem host_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) {f u es x} (ht : ty c (.host (.var f) u es) = some t)
-    (h : (do
-      if c.unset.contains f then none
-      let (y, t) ← c.vars.lookup f
-      some (.call (.path [y]) (← all (r c) t.uncurry.1 es))) = some x) : Does W K M ρ σ t (.host (.var f) u es) x := by
-  intro w hw; cases hw with | host hf hd hh _ =>
-  split at h; · cases h
-  rename_i hu
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-  obtain ⟨⟨y, τ⟩, hv, xs, hx, rfl⟩ := h
-  have hv' : ty c (.var f) = some τ := by rw [ty.eq_def]; simp only [hv, Option.map_some, narrow_eq hs.noOpt]
-  rw [ty.eq_def] at ht; simp only [hv', Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at ht; subst ht
-  cases hf with | var hf =>
-  obtain ⟨v, a, b⟩ := hs.vars _ _ _ _ hv (by simpa using hu) hf
-  cases b with | fn =>
-  obtain ⟨vs, h1, h2⟩ := all_does hr hs hx hd
-  obtain ⟨v, h3, h4⟩ := hM.host _ _ _ _ _ hh h2
-  exact ⟨v, ev_host a h1 h3, h4⟩
+    (h : Typed.exHost Typed.Eff.opt rustExprWr.callHost (r c) c f es = some x) : Does W K M ρ σ t (.host (.var f) u es) x :=
+  fun _ hw => Typed.host_does (Sm := rustSem) (s := ()) (fun h => by cases h; exact ⟨rfl, rfl⟩)
+    (fun _ _ _ a1 hx _ h3 _ => ev_host a1 hx h3) hM (good_to_good1 hr) hs trivial ht hw x h
 
 /-! ## All of them -/
 
@@ -392,77 +372,54 @@ theorem not_ok (hr : Good W K M r) (hs : State W c ρ σ) {x} (h : exNot r c e =
     obtain ⟨_, e, rfl⟩ := same_boolTy hs.ok h3
     cases e; exact ⟨_, rfl, h2⟩
 
+private theorem rustGoodR {r : Cx → Bool → Ty → JE → Option RE} (hr : rustSem.GoodR W K M r) :
+    Good W K M (fun c' => r c' true) :=
+  fun c' t' e' x ρ σ hs hx w hw => hr c' true t' e' () ρ σ w hs trivial hw x hx
+
+theorem rustExprLaws (hM : World W K M) :
+    Typed.ExprLaws rustSem rustExprWr (fun k m v => v = .u k m ∨ v = .lit m) (fun _ => True) W K M where
+  opLaws := rustOpLaws
+  var_ok := fun _ _ _ a _ => ev_var a
+  bigNat_ok := fun _ _ hi => by simpa [rustExprWr] using big_ev (nat := true) (fun _ => hi)
+  bigInt_ok := fun _ _ => by simpa [rustExprWr] using big_ev (nat := false) nofun
+  charLit_ok := fun _ _ _ => ev_chr
+  strLit_ok := fun _ _ => ev_str
+  enumCtor_ok := fun hs _ hd hsh hk => enumCtor_ev hs hd hsh hk
+  bool_ok := fun hs _ => ev_bool hs _
+  null_ok := fun hs _ x h => empty_does (K := K) hs h .null .null
+  obj_ok := fun hr hs _ hw x h => obj_does (hM.builtin "Some" (.head _)) (rustGoodR hr) hs h _ hw
+  pair_ok := fun _ _ _ hx => ev_tuple hx
+  spread_ok := fun hr hs _ hw x h => spread_does (rustGoodR hr) hs h _ hw
+  mem_ok := fun hr hs _ ht hw x h => mem_does (rustGoodR hr) hs ht h _ hw
+  idx_ok := fun hr hs _ ht hw x h => idx_does (rustGoodR hr) hs ht h _ hw
+  isNull_ok := fun hr hs _ hw x h => ⟨_, by simpa using null_does (rustGoodR hr) hs h hw, rfl⟩
+  tag_ok := fun hr hs _ ht x h => ⟨_, by simpa using tag_does (rustGoodR hr) hs h ht, rfl⟩
+  eqStr_ok := fun {_ _ _ _ _ _ _ _ _ no'} hok hx hy sx sy => ev_bin (by cases no' <;> simp) hx hy (strs_eq hok sx sy no')
+  cmp_ok := fun hr hs _ hw x h => by
+    cases hw with | ncmp h1 h2 => exact ⟨_, by simpa using cmp_does (rustGoodR hr) hs h h1 h2, rfl⟩
+  not_ok := fun hr hs _ hm x h => by
+    obtain ⟨b, rfl, h1⟩ := not_ok (rustGoodR hr) hs h hm; exact ⟨_, h1, .bool⟩
+  and_ok := fun _ hr hs _ hw x h => by
+    simp only [Typed.Eff.opt, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨x1, h1, x2, h2, rfl⟩ := h
+    exact and_does hs.ok (good1_at (hr _ _) hs h1) (fun ha => good1_at (hr _ _) (learn_ok hs ha) h2) _ hw
+  or_ok := fun _ hr hs _ hw x h => by
+    simp only [Typed.Eff.opt, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨x1, h1, x2, h2, rfl⟩ := h
+    exact or_does hs.ok (good1_at (hr _ _) hs h1) (fun ha => good1_at (hr _ _) (learn_ok hs ha) h2) _ hw
+  cond_ok := fun hr hs _ hw x h => cond_does (rustGoodR hr) hs h _ hw
+  callFn_ok := fun {c s ρ σ f g ts ws xs vs v} hs _ hg h3 hx _ h4 => by
+    have hn := hs.unbound (y := g) (by
+      simp only [Tree.W.reserved, List.mem_append]; exact .inl (.inr (List.mem_map_of_mem (f := (·.2)) (Table.mem hg))))
+    refine ev_step (andL hx (k := fun n (vs, σ') => (Model.call n M g vs).map (Ctl.val · σ')) ?_) fun _ => ?_
+    · obtain ⟨n, h4⟩ := h4; exact ⟨n, fun i hi => by have := h4 i hi; dsimp only at this ⊢; rw [this]; rfl⟩
+    · dsimp only [rustExprWr]; rw [call, eval.eq_def]; simp only [hn, h3, ite_true]
+  callHost_ok := fun _ _ _ a1 hx _ h3 _ => ev_host a1 hx h3
+  same_fn := fun h => by cases h; exact ⟨rfl, rfl⟩
+
 theorem form_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) {x} (ht : loose e = true ∨ ty c e = some t) (h : exForm r c t e = some x)
-    (hw : Means K c ρ e w) : ∃ v, Evals M σ x v ∧ Same W t w v := by
-  have dev : (∀ e0 s, e ≠ .eqs (.mem e0 "tag") s) → (∀ e', e ≠ .not e') → DEv K ρ e w := by
-    intro h1 h2
-    rcases hw with hw | ⟨_, _, _, e, _⟩ | ⟨_, _, _, e, _⟩
-    · exact hw
-    · exact absurd e (h1 _ _)
-    · exact absurd e (h2 _)
-  have bl : ∀ {b}, w = .bool b → t = boolTy → Evals M σ x (.bool b) → ∃ v, Evals M σ x v ∧ Same W t w v := by
-    rintro b rfl rfl h; exact ⟨_, h, .bool⟩
-  have hty : loose e = false → ty c e = some t := fun h => by rcases ht with h' | h'; rw [h] at h'; cases h'; exact h'
-  unfold exForm at h; split at h
-  · have hw := dev nofun nofun
-    split at h; · cases h
-    rename_i hu
-    simp only [Option.map_eq_some_iff] at h
-    obtain ⟨⟨y, t'⟩, hv, rfl⟩ := h
-    have := hty rfl; rw [ty.eq_def] at this; simp only [hv, Option.map_some, narrow_eq hs.noOpt, Option.some.injEq] at this
-    exact var_does hs hv (by simpa using hu) this.symm w hw
-  · rename_i i nat
-    have hw := dev nofun nofun
-    have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this; subst this
-    exact big_does (r := r) (c := c) h w hw
-  · have hw := dev nofun nofun
-    split at h <;> cases h
-    rename_i hv; simp at hv
-    have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this; subst this
-    cases hw; exact ⟨_, ev_chr, .chr hv.2⟩
-  · exact str_does hs h w (dev nofun nofun)
-  · cases h
-    have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this; subst this
-    cases dev nofun nofun; exact ⟨_, ev_bool hs _, .bool⟩
-  · exact empty_does hs h w (dev nofun nofun)
-  · exact obj_does (hM.builtin "Some" (.head _)) hr hs h w (dev nofun nofun)
-  · exact tuple_does hr hs h w (dev nofun nofun)
-  · exact spread_does hr hs h w (dev nofun nofun)
-  · exact mem_does hr hs (hty rfl) h w (dev nofun nofun)
-  · exact idx_does hr hs (hty rfl) h w (dev nofun nofun)
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this
-    cases dev nofun nofun with | isNull h7 =>
-    exact bl rfl this.symm (by simpa using null_does hr hs h h7)
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this
-    rcases hw with hw | ⟨_, _, b, e, hT, rfl⟩ | ⟨_, _, _, e, _⟩
-    · have hw' := hw
-      cases hw' with | eqs => exact bl rfl this.symm (by simpa using tag_does hr hs h (.tag hw))
-    · cases e; exact bl rfl this.symm (by simpa using tag_does hr hs h hT)
-    · cases e
-  · rename_i hne
-    have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this
-    have hw := dev (fun e0 s e => by cases e; exact hne _ rfl) nofun
-    have hw' := hw
-    cases hw' with | eqs => exact bl rfl this.symm (by simpa using is_does hr hs h hw)
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this
-    cases dev nofun nofun with | ncmp h1 h2 =>
-    exact bl rfl this.symm (by simpa using cmp_does hr hs h h1 h2)
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this
-    obtain ⟨b, e, h1⟩ := not_ok hr hs h hw
-    exact bl e this.symm h1
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this; subst this
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨x, h1, y, h2, rfl⟩ := h
-    exact and_does hs.ok (hr _ _ _ _ _ _ hs h1) (fun ha => hr _ _ _ _ _ _ (learn_ok hs ha) h2) w (dev nofun nofun)
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this; subst this
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨x, h1, y, h2, rfl⟩ := h
-    exact or_does hs.ok (hr _ _ _ _ _ _ hs h1) (fun ha => hr _ _ _ _ _ _ (learn_ok hs ha) h2) w (dev nofun nofun)
-  · exact cond_does hr hs h w (dev nofun nofun)
-  · exact call_does hM hr hs (hty rfl) h w (dev nofun nofun)
-  · exact host_does hM hr hs (hty rfl) h w (dev nofun nofun)
-  · cases h
-  · exact op_does hr hs ht h w (dev nofun nofun)
+    (hw : Means K c ρ e w) : ∃ v, Evals M σ x v ∧ Same W t w v :=
+  Typed.form_does (s := ()) hM (rustExprLaws hM) trivial (fun _ _ => good_to_good1 hr) hs trivial ht hw x h
 
 /-- An expression's Rust gives what the expression gives. -/
 theorem ex_does (hM : World W K M) : ∀ n, Good W K M (ex n)

@@ -1,7 +1,7 @@
 import Leanto.Backend.Rust.RustAgree
 import Leanto.Backend.TypeScript.TSTree
 import Leanto.Backend.Flow.BodyWrite
-import Leanto.Backend.Typed.Ops
+import Leanto.Backend.Typed.Expr
 /-!
 # JavaScript trees to trees of Rust
 
@@ -24,8 +24,7 @@ def call (p : List String) (es : List RE) : RE := .call (.path p) es
 def rt (f : String) (es : List RE) : RE := call ["rt", f] es
 def num (n : Nat) : RE := .int n none
 def bool (b : Bool) : RE := .path [if b then "true" else "false"]
-def sign (o : Cmp) (no : Bool) : String :=
-  match o, no with | .eq, false => "==" | .eq, true => "!=" | .lt, false => "<" | .lt, true => ">=" | .le, false => "<=" | .le, true => ">"
+abbrev sign := Typed.sign
 /-- A literal of the operators' own small numbers. -/
 def small : JE → Option RE
   | .big i nat => if nat && 0 ≤ i && i < 2 ^ 64 || !nat && -2 ^ 63 ≤ i && i < 2 ^ 63 then some (if i < 0 then .un "-" (num i.natAbs) else num i.natAbs) else none
@@ -38,6 +37,12 @@ def tails : JE → JE × Nat
 
 def base (d : Data) : List String := if d.base = "rt::Set" then ["rt", "Set"] else [d.base]
 def Cx.ctor (c : Cx) (d : Data) (k : String) : List String := base d ++ [c.variant k]
+/-- Rust's string and enum leaf builders for `Typed.Expr`. -/
+@[reducible] def rustEnumWr : Typed.EnumWr (List (String × String)) RE where
+  strLit := .str
+  enumCtor c d s := .path (Cx.ctor c d s)
+  eqStr no x y := .bin (if no then "!=" else "==") x y
+  isAllowsStr := false
 /-- A pattern of constructor `k` that names the fields `fs`. -/
 def Cx.pattern (c : Cx) (d : Data) (k : String) (fs : List (String × String)) : Pat :=
   if d.kind == .opt then (if d.ctors.head?.map (·.1) == some k then .path ["None"] else .tuple ["Some"] (fs.head?.map (·.2))) else
@@ -133,7 +138,7 @@ def exNum (t : Ty) (wide : Bool) (e : JE) : Option RE := match e with
     let t ← ty c e
     let x ← r c t e
     if wide then match t with | .char => some (.cast x "u64") | .u w => if w ≤ 64 then some (.cast x "u64") else none | _ => none else some x
-def isNum : JE → Bool | .num .. => true | _ => false
+abbrev isNum := Typed.isNum
 /-- Whether two numbers, the first of a known type `t`, are compared as `u64`s. -/
 def wideOf (t : Ty) (a b : JE) : Bool :=
   let bad : JE → Bool | .num n _ => !decide n.isValidChar | _ => false
@@ -154,12 +159,7 @@ def exNull (e : JE) (no : Bool) : Option RE := do
     else some (orNot no (.method (← r c t (tails e).1) "ends_at" [num (tails e).2]))
   | .map => some (orNot no (.method (← r c t e) "is_empty" []))
   | _ => none
-/-- A constructor of `d` without fields, that a name says. -/
-def Cx.enum (c : Cx) (d : Data) (s : String) : Option RE :=
-  if d.shape == .enum && (d.ctors.lookup s).isSome then some (.path (c.ctor d s)) else none
-def exStr (t : Ty) (s : String) : Option RE := match t with
-  | .str => some (.str s)
-  | t => do c.enum (← c.data t) s
+def exStr (t : Ty) (s : String) : Option RE := Typed.exStr Typed.Eff.opt rustEnumWr c t s
 def exEmpty (t : Ty) : Option RE := do
   match (← c.data t).kind with
   | .list => some (call ["rt", "List", "new"] []) | .map => some (call ["rt", "Map", "new"] []) | .opt => some (.path ["None"]) | _ => none
@@ -180,11 +180,7 @@ def exObj (t : Ty) (fs : List String) (es : List JE) : Option RE := do
       if fs == "tag" :: ts.map (·.1) then some (struct (c.ctor d k) (← exFields r c ts es)) else none
     | _ => none
   | _, _, _ => none
-def exTuple (t : Ty) (es : List JE) : Option RE := do
-  let d ← c.data t
-  match d.shape, d.ctors with
-  | .pair, [(_, ts)] => do some (.tuple (← all (r c) (ts.map (·.2)) es))
-  | _, _ => none
+def exTuple (t : Ty) (es : List JE) : Option RE := Typed.exTuple Typed.Eff.opt .tuple (r c) c t es
 def exSpread (t : Ty) (e : JE) (fs : List String) (es : List JE) : Option RE := do
   let d ← c.data t
   match d.shape, d.ctors with
@@ -218,9 +214,7 @@ def exTag (e : JE) (s : String) (no : Bool) : Option RE := do
   if (d.ctors.lookup s).isNone then none
   else if d.kind == .opt then some (.method (← r c t e) (if (d.ctors.head?.map (·.1) == some s) != no then "is_none" else "is_some") [])
   else some (orNot no (.isMatch (← r c t e) [c.pattern d s []]))
-def exIs (e : JE) (s : String) (no : Bool) : Option RE := do
-  let t ← ty c e
-  some (.bin (if no then "!=" else "==") (← r c t e) (← c.enum (← c.data t) s))
+def exIs (e : JE) (s : String) (no : Bool) : Option RE := Typed.exIs Typed.Eff.opt rustEnumWr (r c) c e s no
 def exNot (e : JE) : Option RE := match e with
   | .isNull e => exNull r c e true
   | .eqs (.mem e "tag") s => exTag r c e s true
@@ -309,38 +303,40 @@ def exWide (w : Nat) (e : JE) : Option RE := exWide1 (r c) w e
   listRev r _ t a := do some (rt "reverse" (← all r [t] [a]))
   listRevOnto r _ t a b := do some (rt "reverse_onto" (← all r [t, t] [a, b]))
 
+/-- Arbitrary-precision `Nat` or `Int` literal in Rust. -/
+def rustBig (i : Int) (nat : Bool) : RE :=
+  let t := if nat then "Nat" else "Int"
+  if i == 0 then .path [t, "ZERO"] else match small (.big i nat) with
+    | some n => call [t, "from"] [n]
+    | none => call [t, "lit"] [.str (toString i)]
+
+/-- Rust's leaf expression builders for `Typed.exForm`. -/
+@[reducible] def rustExprWr : Typed.ExprWr Typed.Eff.opt (List (String × String)) RE where
+  opWr := rustOpWr
+  enumWr := rustEnumWr
+  var y := .path [y]
+  big := rustBig
+  requireCharFlag := true
+  charLit := .chr
+  bool := bool
+  null := exEmpty
+  obj r c _ t fs es := exObj (fun c' => r c' true) c t fs es
+  pair := .tuple
+  spread r c _ t e fs es := exSpread (fun c' => r c' true) c t e fs es
+  mem r c _ e f := exMem (fun c' => r c' true) c e f
+  idx r c _ e i := do some (.field (← on (fun c' => r c' true) c e) (toString i))
+  isNull r c _ e := exNull (fun c' => r c' true) c e false
+  tag r c _ e s := exTag (fun c' => r c' true) c e s false
+  cmp r c _ o a b := exCmp (fun c' => r c' true) c o false a b
+  not r c _ e := exNot (fun c' => r c' true) c e
+  andBin := .bin "&&"
+  orBin := .bin "||"
+  cond r c _ t q a b := exCond (fun c' => r c' true) c t q a b
+  callFn g xs := call [g] xs
+  callHost _ y xs := .call (.path [y]) xs
+
 def exOp (t : Ty) (o : Op) (es : List JE) : Option RE := Typed.exOp Typed.Eff.opt rustOpWr (r c) c t o es
-def exForm (t : Ty) (e : JE) : Option RE := match e with
-  | .var x => if c.unset.contains x then none else (c.vars.lookup x).map fun y => .path [y.1]
-  | .big i nat =>
-    let t := if nat then "Nat" else "Int"
-    if nat && i < 0 then none else some (if i == 0 then .path [t, "ZERO"] else match small (.big i nat) with
-      | some n => call [t, "from"] [n]
-      | none => call [t, "lit"] [.str (toString i)])
-  | .num n char => if char && decide n.isValidChar then some (.chr n) else none
-  | .str s => exStr c t s
-  | .bool b => some (bool b)
-  | .null => exEmpty c t
-  | .obj fs es => exObj r c t fs es
-  | .arr es => exTuple r c t es
-  | .spread e fs es => exSpread r c t e fs es
-  | .mem e f => exMem r c e f
-  | .idx e i => do some (.field (← on r c e) (toString i))
-  | .isNull e => exNull r c e false
-  | .eqs (.mem e "tag") s => exTag r c e s false
-  | .eqs e s => exIs r c e s false
-  | .ncmp o a b => exCmp r c o false a b
-  | .not e => exNot r c e
-  | .and a b => do some (.bin "&&" (← r c boolTy a) (← r (c.learn true a) boolTy b))
-  | .or a b => do some (.bin "||" (← r c boolTy a) (← r (c.learn false a) boolTy b))
-  | .cond q a b => exCond r c t q a b
-  | .call f es => do some (call [← c.fns.lookup f] (← all (r c) (← c.sigs.lookup f).1 es))
-  | .host (.var f) _ es => do
-    if c.unset.contains f then none
-    let (y, t) ← c.vars.lookup f
-    some (.call (.path [y]) (← all (r c) t.uncurry.1 es))
-  | .host .. => none
-  | .prim o es => exOp r c t o es
+def exForm (t : Ty) (e : JE) : Option RE := Typed.exForm Typed.Eff.opt rustExprWr (fun c _ => r c) c true t e
 end
 /-- `e`, a value of type `t`. -/
 def ex : Nat → Rec

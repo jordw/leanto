@@ -1,4 +1,5 @@
 import Leanto.Backend.Go.GoOpTree
+import Leanto.Backend.Typed.ExprProof
 /-!
 # Fields, and what tests ask
 
@@ -318,19 +319,11 @@ theorem ctor_name (hW : W.ok = true) (hd : W.data t = some d) (hs : d.shape = .e
     simp [isOwn] at this
     simp [global, this]
 omit [JHost] in
-theorem str_does (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {k} : Gets M (exStr c t k) s σ (Same W t (.str k)) := by
-  unfold exStr; split
-  · exact .pure (fun _ _ => ev_str) .str
-  · refine .of fun d hd => ?_
-    rw [hs.data] at hd
-    split
-    · rename_i h; simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨fs, h2⟩ := Option.isSome_iff_exists.1 h.2
-      have hk := List.mem_map_of_mem (f := (·.1)) (lookup_mem h2)
-      obtain ⟨h3, h4⟩ := ctor_name hs.ok hd h.1 hk
-      rw [hs.ctor]
-      exact .pure (has_name hs hl h3 h4) (.enum hd (plain_of hs.ok hd (by rw [h.1]; nofun)) h.1 hk)
-    · exact .none
+theorem str_does (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {k} : Gets M (exStr c t k) s σ (Same W t (.str k)) :=
+  Typed.str_does (Sm := goSem) (M := M) (s := s) (fun _ _ => ev_str)
+    (fun hd hsh hk => by
+      obtain ⟨h3, h4⟩ := ctor_name hs.ok hd hsh hk
+      dsimp only [goEnumWr]; rw [State.ctor hs]; exact has_name hs hl h3 h4) hs
 omit [JHost] in
 theorem strs_eq (hW : W.ok = true) {a b : String} {v v'} (h : Same W t (.str a) v) (h' : Same W t (.str b) v') (no : Bool) :
     binop (if no then "!=" else "==") v v' = some (.bool (decide (a = b) != no)) := by
@@ -350,15 +343,13 @@ theorem strs_eq (hW : W.ok = true) {a b : String} {v v'} (h : Same W t (.str a) 
     | _ => cases hj'
   | _ => cases hj
 theorem is_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {k no b} (hw : DEv K ρ (.eqs e k) (.bool b)) :
-    Gets M (exIs r c sure e k no) s σ (· = .bool (b != no)) := by
-  generalize hj : J.bool b = j at hw
-  cases hw with | eqs he =>
-  cases hj
-  unfold exIs
-  refine .of fun t ht => (hr _ _ _ _ _ _ _ _ hs hl he).bind fun x v s₁ σ₁ h1 hx sx => ?_
-  obtain ⟨hs₁, hl₁⟩ := hs.step hl h1
-  refine (str_does hs₁ hl₁).bind fun y v' s₂ σ₂ h2 hy sy => ?_
-  exact .pure (has_bin (by cases no <;> simp) (hx.step h2) hy (strs_eq hs.ok sx sy no)) rfl
+    Gets M (exIs r c sure e k no) s σ (· = .bool (b != no)) :=
+  Typed.is_does (Sm := goSem) (fun _ _ => fun _ _ => ev_str)
+    (fun hs₁ hl₁ hd hsh hk => by
+      obtain ⟨h3, h4⟩ := ctor_name hs₁.ok hd hsh hk
+      dsimp only [goEnumWr]; rw [State.ctor hs₁]; exact has_name hs₁ hl₁ h3 h4)
+    (fun {_ _ _ _ _ _ _ _ _ no'} hok hx hy sx sy => has_bin (by cases no' <;> simp) hx hy (strs_eq hok sx sy no'))
+    (hr c sure) hs hl hw
 
 /-! ## `nil` -/
 
@@ -408,14 +399,14 @@ theorem side_bin {l l' m n wide t v v'} (o : Cmp) (no : Bool) (hl : l = false �
     binop (sign o no) v v' = some (.bool (o.run m n != no)) := by
   have u : ∀ k, binop (sign o no) (.u k m) (.u k n) = some (.bool (o.run m n != no)) := by
     intro k
-    cases o <;> cases no <;> simp [binop, like, sign, Model.compare, plainEq, Cmp.run] <;> (try rw [Bool.eq_iff_iff]; simp; omega)
+    cases o <;> cases no <;> simp [binop, like, Typed.sign, Model.compare, plainEq, Cmp.run] <;> (try rw [Bool.eq_iff_iff]; simp; omega)
   have l1 : ∀ k, m < 2 ^ k → binop (sign o no) (.lit m) (.u k n) = some (.bool (o.run m n != no)) := fun k h => by
     rw [← u k]; unfold binop; rw [like_u' h]; rfl
   have l2 : ∀ k, n < 2 ^ k → binop (sign o no) (.u k m) (.lit n) = some (.bool (o.run m n != no)) := fun k h => by
     rw [← u k]; unfold binop; rw [like_u' h]; rfl
   cases h with
   | chr => cases h' with
-    | chr => cases o <;> cases no <;> simp [binop, like, sign, Model.compare, plainEq, Cmp.run] <;> (try rw [Bool.eq_iff_iff]; simp; omega)
+    | chr => cases o <;> cases no <;> simp [binop, like, Typed.sign, Model.compare, plainEq, Cmp.run] <;> (try rw [Bool.eq_iff_iff]; simp; omega)
   | u => cases h' with
     | u => exact u _
     | lit _ h => exact l2 _ h
@@ -483,7 +474,7 @@ theorem cmp_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (
   cases hw with | ncmp ha hb =>
   rename_i m n
   cases hj
-  have hsign : sign o no ≠ "&&" ∧ sign o no ≠ "||" := by cases o <;> cases no <;> simp [sign]
+  have hsign : sign o no ≠ "&&" ∧ sign o no ≠ "||" := by cases o <;> cases no <;> simp [Typed.sign]
   unfold exCmp; split
   · cases ha; cases hb
     split

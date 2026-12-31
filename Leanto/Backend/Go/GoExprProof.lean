@@ -11,7 +11,7 @@ open Leanto.Backend.Go (Data Kind)
 open Leanto.Backend.Tree
 open RuntimeGo
 open Check.Read Model
-attribute [local instance] goLang
+attribute [local instance] goLang goOps
 
 variable [JHost] {W : W} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv} {σ : Model.Env} {t u : Ty} {d : Data} {e : JE} {w : J} {v : Val}
   {s : Out} {sure : Bool}
@@ -167,23 +167,11 @@ theorem obj_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (
     · exact .none
   · exact .none
 theorem tuple_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {es} (hw : DEv K ρ (.arr es) w) :
-    Gets M (exTuple r c sure t es) s σ (Same W t w) := by
-  cases hw with | arr hw =>
-  unfold exTuple
-  refine .of fun d hd => ?_
-  rw [hs.data] at hd
-  split
-  · rename_i k ts hsh hc
-    have hp : plain d := plain_of hs.ok hd (by rw [hsh]; nofun)
-    obtain ⟨_, a, b, hc'⟩ := (W.fine hs.ok hd).pair hsh
-    refine fn_does hM hr hs hl (f := "PairOf") (by decide) (by decide) hw fun vs sv => ?_
-    have := Same.pair hd hp hsh hc sv
-    rw [hc] at hc'; cases hc'
-    cases sv with | cons s1 sv =>
-    cases sv with | cons s2 sv =>
-    cases sv
-    exact ⟨_, by simp [Model.rt], this⟩
-  · exact .none
+    Gets M (exTuple r c sure t es) s σ (Same W t w) :=
+  Typed.tuple_does (Sm := goSem)
+    (fun {s₁ σ₁ xs vs} hs₁ hl₁ hlen hx => match vs, hlen with
+      | [_, _], _ => has_rt hs₁ hl₁ hM (by decide) (by decide) hx (by simp [Model.rt]))
+    (hr c sure) hs hl hw
 
 /-! ## Numbers that are written out -/
 
@@ -219,51 +207,33 @@ theorem int_does (hM : World W K M) (hs : State W c ρ σ) (hl : ∀ y ∈ c.tak
 
 theorem call_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {f es} (ht : ty c (.call f es) = some t)
     (hw : DEv K ρ (.call f es) w) :
-    Gets M (do let g ← of (c.fns.lookup f); let s ← of (c.sigs.lookup f); let xs ← all (r c sure) s.1 es; pure (.call (.id g) xs)) s σ (Same W t w) := by
-  cases hw with | call hd hk =>
-  refine .of fun g hg => .of fun sg hsig => ?_
-  obtain ⟨ts, t'⟩ := sg
-  rw [ty.eq_def] at ht; simp only [hsig, Option.map_some, Option.some.injEq] at ht; subst ht
-  have e1 : c.fns = W.fns := by rw [← hs.w]; rfl
-  have e2 : c.sigs = W.sigs := by rw [← hs.w]; rfl
-  refine (all_does hr hs hl hd).bind fun xs vs s₁ σ₁ h1 hx sx => ?_
-  obtain ⟨hs₁, hl₁⟩ := hs.step hl h1
-  obtain ⟨h3, v, h4, h5⟩ := hM.call _ _ _ _ _ _ _ hk (e1 ▸ hg) (e2 ▸ hsig) sx
-  have hn : g ∈ W.reserved := by
-    simp only [Tree.W.reserved, List.mem_append]; exact .inl (.inr (List.mem_map_of_mem (f := (·.2)) (Table.mem (e1 ▸ hg))))
-  refine .pure (fun σ' hm => ?_) h5
-  have hy := ((hs₁.more (hm.less hl₁)).unbound hn)
-  refine ev_call (hx _ hm).dots (hx _ hm) (h4.imp fun n h m hm' => ?_)
-  simp only [callId, hy, h3, ite_true, sx.held, Option.bind_some]; exact h m hm'
+    Gets M (Typed.exCall goEff goExprWr.callFn (r c sure) c f es) s σ (Same W t w) :=
+  Typed.call_does (Sm := goSem) (fun {s₁ σ₁ f g ts ws xs vs v} hs₁ hl₁ hg h3 hx sx h4 σ' hm => by
+    have hn : g ∈ W.reserved := by
+      simp only [Tree.W.reserved, List.mem_append]; exact .inl (.inr (List.mem_map_of_mem (f := (·.2)) (Table.mem hg)))
+    have hy := (hs₁.more (hm.less hl₁)).unbound hn
+    refine ev_call (hx _ hm).dots (hx _ hm) (h4.imp fun n h m hm' => ?_)
+    simp only [callId, hy, h3, ite_true, SameL.held sx, Option.bind_some]; exact h m hm')
+    hM (hr c sure) hs hl ht hw
 theorem host_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken) {f u es} (ht : ty c (.host (.var f) u es) = some t)
-    (hw : DEv K ρ (.host (.var f) u es) w) : Gets M (exForm r c sure t (.host (.var f) u es)) s σ (Same W t w) := by
-  cases hw with | host hf hd hh hrep =>
-  unfold exForm; dsimp only
-  split; · exact .none
-  rename_i hu
-  refine .of fun p hv => ?_
-  obtain ⟨y, τ⟩ := p
-  have hv' : ty c (.var f) = some τ := by rw [ty.eq_def]; simp only [hv, Option.map_some, narrow_eq hs.noOpt]
-  rw [ty.eq_def] at ht; simp only [hv', Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at ht; subst ht
-  cases hf with | var hf =>
-  obtain ⟨v0, a, b⟩ := hs.vars _ _ _ _ hv (by simpa using hu) hf
-  cases b with | fn =>
-  refine (all_does hr hs hl hd).bind fun xs vs s₁ σ₁ h1 hx sx => ?_
-  obtain ⟨hs₁, hl₁⟩ := hs.step hl h1
-  obtain ⟨v, h3, h4⟩ := hM.host _ _ _ _ _ hh sx
-  have hc : Has M s₁ σ₁ (.call (.id y) xs) v := fun σ' hm => by
-    have hy := a
-    rw [← h1.more.lookup (hl _ (hs.used _ _ _ hv)), ← hm.lookup (hl₁ _ (hs.used _ _ _ hv))] at hy
-    refine ev_call (hx _ hm).dots (hx _ hm) ⟨0, fun m _ => ?_⟩
-    simp only [callId, hy, sx.held, Option.bind_some]; exact h3
-  dsimp only at h4 ⊢
-  generalize (Ty.fn _ _).uncurry.2 = t' at h4 ⊢
-  split
-  · obtain ⟨z, rfl, rfl⟩ := same_str h4
-    exact .pure (has_rt hs₁ hl₁ hM (by decide) (by decide) (.cons hc .nil) (by simp [Model.rt])) h4
-  · obtain ⟨n, hn, rfl, rfl⟩ := same_chr h4
-    exact .pure (has_rt hs₁ hl₁ hM (by decide) (by decide) (.cons hc .nil) (by simp [Model.rt, hn])) h4
-  · exact .pure hc h4
+    (hw : DEv K ρ (.host (.var f) u es) w) : Gets M (Typed.exHost goEff goExprWr.callHost (r c sure) c f es) s σ (Same W t w) :=
+  Typed.host_does (Sm := goSem) (fun h => by cases h; exact ⟨rfl, rfl⟩)
+    (fun {s₁ σ₁ f y τ k ts ws xs vs w v} hs₁ hl₁ hv a1 hx sx h3 h4 => by
+      have hc : Has M s₁ σ₁ (.call (.id y) xs) v := fun σ' hm => by
+        have hy := a1
+        dsimp only [Held.fn] at hy
+        rw [← hm.lookup (hl₁ _ (hs₁.used _ _ _ hv))] at hy
+        refine ev_call (hx _ hm).dots (hx _ hm) ⟨0, fun m _ => ?_⟩
+        simp only [callId, hy, SameL.held sx, Option.bind_some]; exact h3
+      dsimp only [goExprWr]
+      generalize τ.uncurry.2 = t' at h4 ⊢
+      split
+      · obtain ⟨z, rfl, rfl⟩ := same_str h4
+        exact has_rt hs₁ hl₁ hM (by decide) (by decide) (.cons hc .nil) (by simp [Model.rt])
+      · obtain ⟨n, hn, rfl, rfl⟩ := same_chr h4
+        exact has_rt hs₁ hl₁ hM (by decide) (by decide) (.cons hc .nil) (by simp [Model.rt, hn])
+      · exact hc)
+    hM (hr c sure) hs hl ht hw
 
 /-! ## Truth -/
 
@@ -385,10 +355,15 @@ theorem Quiet.all {f : Ty → JE → G X} (h : ∀ t e, Quiet (f t e)) : ∀ {ts
   | [], [] => .pure _
   | t :: _ts, e :: _es => .bind (h t e) fun _ => .bind (Quiet.all h) fun _ => .pure _
   | [], _ :: _ | _ :: _, [] => .none
+theorem Quiet.effAll {f : Ty → JE → G X} (h : ∀ t e, Quiet (f t e)) : ∀ {ts es}, Quiet (Typed.Eff.all goEff f ts es)
+  | [], [] => .pure _
+  | t :: _ts, e :: _es => .bind (h t e) fun _ => .bind (Quiet.effAll h) fun _ => .pure _
+  | [], _ :: _ | _ :: _, [] => .none
 /-- Goes through what a tree's writer does, with what is known of its parts. -/
 macro "quiet" "[" ls:term,* "]" : tactic => `(tactic| repeat' first
     | with_reducible exact Quiet.pure _ | with_reducible exact Quiet.of _ | with_reducible exact Quiet.none
     | with_reducible refine Quiet.bind ?_ fun _ => ?_ | with_reducible refine Quiet.all fun _ _ => ?_
+    | with_reducible refine Quiet.effAll fun _ _ => ?_
     $[| with_reducible apply $ls]* | split)
 variable (hq : ∀ c t e, Quiet (r c false t e))
 include hq
@@ -398,16 +373,19 @@ theorem quiet_num (t b e) : Quiet (exNum r c false t b e) := by unfold exNum; qu
 theorem quiet_cmp (o no a b) : Quiet (exCmp r c false o no a b) := by have q1 := quiet_num (c := c) hq; unfold exCmp; quiet [hq, q1]
 theorem quiet_null (e no) : Quiet (exNull r c false e no) := by have q1 := quiet_operand (c := c) hq; unfold exNull; quiet [hq, q1]
 omit hq in
-theorem quiet_str (t k) : Quiet (exStr c t k) := by unfold exStr; quiet []
+theorem quiet_enum (t k) : Quiet (Typed.exEnum goEff goEnumWr c t k) := by unfold Typed.exEnum; quiet []
+omit hq in
+theorem quiet_str (t k) : Quiet (exStr c t k) := by unfold exStr Typed.exStr Typed.exEnum; quiet []
 theorem quiet_fields (ts es) : Quiet (exFields r c false ts es) := by unfold exFields; quiet [hq]
 theorem quiet_obj (t fs es) : Quiet (exObj r c false t fs es) := by
   have q1 := quiet_fields (c := c) hq
   unfold exObj; simp only [Bool.false_eq_true, ite_false]; quiet [hq, q1]
-theorem quiet_tuple (t es) : Quiet (exTuple r c false t es) := by unfold exTuple; quiet [hq]
+theorem quiet_tuple (t es) : Quiet (exTuple r c false t es) := by unfold exTuple Typed.exTuple; quiet [hq]
 theorem quiet_mem (e f) : Quiet (exMem r c false e f) := by have q1 := quiet_operand (c := c) hq; unfold exMem; quiet [hq, q1]
 theorem quiet_idx (e i) : Quiet (exIdx r c false e i) := by have q1 := quiet_operand (c := c) hq; unfold exIdx; quiet [hq, q1]
 theorem quiet_tag (e k no) : Quiet (exTag r c false e k no) := by unfold exTag; quiet [hq]
-theorem quiet_is (e k no) : Quiet (exIs r c false e k no) := by have q1 := @quiet_str c; unfold exIs; quiet [hq, q1]
+theorem quiet_is (e k no) : Quiet (exIs r c false e k no) := by
+  unfold exIs Typed.exIs Typed.exStr Typed.exEnum; dsimp only [goEnumWr]; quiet [hq]
 theorem quiet_arith (o t a b) : Quiet (arith r c false o t a b) := by unfold arith; quiet [hq]
 theorem quiet_calls (o t a b) : Quiet (calls r c false o t a b) := by unfold calls; quiet [hq]
 theorem quiet_not (e) : Quiet (exNot r c false e) := by
@@ -418,10 +396,18 @@ theorem quiet_op (t o es) : Quiet (exOp r c false t o es) := by
   unfold exOp Typed.exOp Typed.exOfNat Typed.exShr Typed.exBy goOpWr exIndex1
   dsimp only; quiet [hq]
 theorem quiet_form (t e) : Quiet (exForm r c false t e) := by
-  have q1 := @quiet_str c; have q2 := quiet_obj (c := c) hq; have q3 := quiet_tuple (c := c) hq; have q4 := quiet_mem (c := c) hq; have q5 := quiet_idx (c := c) hq
-  have q6 := quiet_null (c := c) hq; have q7 := quiet_tag (c := c) hq; have q8 := quiet_is (c := c) hq; have q9 := quiet_cmp (c := c) hq
-  have q10 := quiet_not (c := c) hq; have q11 := quiet_op (c := c) hq
-  unfold exForm; quiet [hq, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11]
+  have q1 : ∀ t k, Quiet (Typed.exStr goEff goEnumWr c t k) := @quiet_str c
+  have q2 := quiet_obj (c := c) hq
+  have q3 : ∀ t es, Quiet (Typed.exTuple goEff (rt "PairOf") (r c false) c t es) := quiet_tuple (c := c) hq
+  have q4 := quiet_mem (c := c) hq; have q5 := quiet_idx (c := c) hq
+  have q6 := quiet_null (c := c) hq; have q7 := quiet_tag (c := c) hq
+  have q8 : ∀ e k no, Quiet (Typed.exIs goEff goEnumWr (r c false) c e k no) := quiet_is (c := c) hq
+  have q9 := quiet_cmp (c := c) hq
+  have q10 := quiet_not (c := c) hq
+  have q11 : ∀ t o es, Quiet (Typed.exOp goEff goOpWr (r c false) c t o es) := quiet_op (c := c) hq
+  unfold exForm Typed.exForm Typed.exVar Typed.exCall Typed.exHost
+  dsimp only [goExprWr]
+  quiet [hq, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11]
 end
 omit [JHost] in
 theorem ex_quiet : ∀ n c t e, Quiet (ex n c false t e)
@@ -430,38 +416,21 @@ theorem ex_quiet : ∀ n c t e, Quiet (ex n c false t e)
 
 /-! ## All of them -/
 
-theorem form_does (hq : ∀ c t e, Quiet (r c false t e)) (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken)
-    (ht : loose e = true ∨ ty c e = some t) (hw : DEv K ρ e w) : Gets M (exForm r c sure t e) s σ (Same W t w) := by
-  have hty : loose e = false → ty c e = some t := fun h => by rcases ht with h' | h'; rw [h] at h'; cases h'; exact h'
-  -- a test
-  have bl : ∀ {p : G X} {b}, w = .bool b → t = boolTy → Gets M p s σ (· = .bool b) → Gets M p s σ (Same W t w) := by
-    rintro p b rfl rfl h; exact h.imp fun v e => e ▸ .bool
-  unfold exForm; split
-  · split; · exact .none
-    rename_i x hu
-    refine fun z s' e' => ?_
-    obtain ⟨e1, rfl⟩ := of_eq.1 e'
-    obtain ⟨⟨y, t'⟩, hv, rfl⟩ := Option.map_eq_some_iff.1 e1
-    have := hty rfl; rw [ty.eq_def] at this; simp only [hv, Option.map_some, narrow_eq hs.noOpt, Option.some.injEq] at this; subst this
-    cases hw with | var hw =>
-    obtain ⟨v, a, b⟩ := hs.vars _ _ _ _ hv (by simpa using hu) hw
-    exact ⟨σ, v, .refl _ _, fun _ hm => ev_var (by rw [hm.lookup (hl _ (hs.used _ _ _ hv))]; exact a) (Same.held b), b⟩
-  · split; · exact .none
-    rename_i i hi
-    have := hty rfl; rw [ty.eq_def] at this; simp only [ite_true, Option.some.injEq] at this; subst this
-    cases hw; exact .pure (nat_does hM hs hl (by omega)) .nat
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Bool.false_eq_true, ite_false, Option.some.injEq] at this; subst this
-    cases hw; exact .pure (int_does hM hs hl) .int
-  · split
-    · rename_i hv
-      have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this; subst this
-      cases hw; exact .pure (rune_does hs hl hM (by unfold Nat.isValidChar at hv; omega)) (.chr hv)
-    · exact .none
-  · cases hw; exact str_does hs hl
-  · rename_i b
-    have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this; subst this
-    cases hw; exact .pure (has_bool hs hl b) .bool
-  · cases hw
+theorem goExprLaws (hM : World W K M) :
+    Typed.ExprLaws goSem goExprWr (fun k m v => v = .u k m ∨ v = .lit m)
+      (fun r => ∀ c t e, Quiet (r c false t e)) W K M where
+  opLaws := goOpLaws hM
+  var_ok := fun hs hl hv a b _ hm => ev_var (by rw [hm.lookup (hl _ (hs.used _ _ _ hv))]; exact a) (Same.held b)
+  bigNat_ok := fun hs hl hi => by dsimp only [goExprWr, ite_true]; exact nat_does hM hs hl hi
+  bigInt_ok := fun hs hl => by dsimp only [goExprWr, Bool.false_eq_true, ite_false]; exact int_does hM hs hl
+  charLit_ok := fun hs hl hv => rune_does hs hl hM (by unfold Nat.isValidChar at hv; omega)
+  strLit_ok := fun _ _ _ _ => ev_str
+  enumCtor_ok := fun hs hl hd hsh hk => by
+    obtain ⟨h3, h4⟩ := ctor_name hs.ok hd hsh hk
+    dsimp only [goExprWr, goEnumWr]; rw [State.ctor hs]; exact has_name hs hl h3 h4
+  bool_ok := fun hs hl => has_bool hs hl _
+  null_ok := fun {c s ρ σ t} hs hl => by
+    dsimp only [goExprWr]
     refine .of fun d hd => ?_
     rw [hs.data] at hd
     split; · exact .none
@@ -476,34 +445,67 @@ theorem form_does (hq : ∀ c t e, Quiet (r c false t e)) (hM : World W K M) (hr
       · exact .nil hd h
       · exact .leaf hd h
       · rw [h] at hk; exact absurd rfl hk
-  · exact obj_does hM hr hs hl hw
-  · exact tuple_does hM hr hs hl hw
-  · exact mem_does hr hs hl (hty rfl) hw
-  · exact idx_does hr hs hl (hty rfl) hw
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this
-    cases hw with | isNull hw => exact bl rfl this.symm (by simpa using null_does (no := false) hr hs hl hw)
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this
-    have hw' := hw
-    cases hw' with | eqs => exact bl rfl this.symm (by simpa using tag_does (no := false) hr hs hl hw)
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this
-    have hw' := hw
-    cases hw' with | eqs => exact bl rfl this.symm (by simpa using is_does (no := false) hr hs hl hw)
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this
-    have hw' := hw
-    cases hw' with | ncmp => exact bl rfl this.symm (by simpa using cmp_does (no := false) hM hr hs hl hw)
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this
-    cases hw with | not hw => exact bl rfl this.symm (not_does hM hr hs hl hw)
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this; subst this
-    exact and_does hq hr hs hl hw
-  · have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this; subst this
-    exact or_does hq hr hs hl hw
-  · exact call_does hM hr hs hl (hty rfl) hw
-  · have := host_does (sure := sure) hM hr hs hl (hty rfl) hw
-    unfold exForm at this; exact this
-  · exact .none
-  · exact .none
-  · exact .none
-  · exact op_does hM hr hs hl ht hw
+  obj_ok := fun hr hs hl hw => obj_does hM hr hs hl hw
+  pair_ok := fun {c s ρ σ xs vs} hs hl hlen hx => match vs, hlen with
+    | [_, _], _ => has_rt hs hl hM (by decide) (by decide) hx (by simp [Model.rt])
+  spread_ok := fun _ _ _ _ => .none
+  mem_ok := fun hr hs hl ht hw => mem_does hr hs hl ht hw
+  idx_ok := fun hr hs hl ht hw => idx_does hr hs hl ht hw
+  isNull_ok := fun hr hs hl hw => by simpa using null_does (no := false) hr hs hl hw
+  tag_ok := fun hr hs hl ht => by
+    cases ht with
+    | tag hw => simpa using tag_does (no := false) hr hs hl hw
+    | opt hty hd hk _ _ =>
+      dsimp only [goExprWr]; unfold exTag; refine .of fun t' ht' => .of fun d' hd' => ?_
+      rw [hty] at ht'; cases ht'; rw [hd] at hd'; cases hd'
+      rw [hs.data] at hd; have hsh := (W.fine hs.ok hd).shape.2 (.inl hk)
+      simp [hsh]; exact .none
+  eqStr_ok := fun {_ _ _ _ _ _ _ _ _ no'} hok hx hy sx sy => has_bin (by cases no' <;> simp) hx hy (strs_eq hok sx sy no')
+  cmp_ok := fun hr hs hl hw => by simpa using cmp_does (no := false) hM hr hs hl hw
+  not_ok := fun hr hs hl hm => by
+    rcases hm with hw | ⟨_, _, _, h, _⟩ | ⟨e0, k, b, he, ht, rfl⟩
+    · cases hw with | not hw =>
+      exact (not_does hM hr hs hl hw).imp fun _ h => h ▸ .bool
+    · cases h
+    · cases he
+      dsimp only [goExprWr]; unfold exNot
+      cases ht with
+      | tag hw =>
+        exact (tag_does (no := true) hr hs hl hw).imp fun _ h => by simp only [Bool.bne_true] at h; rw [h]; exact .bool
+      | opt hty hd hk _ _ =>
+        unfold exTag; refine .of fun t' ht' => .of fun d' hd' => ?_
+        rw [hty] at ht'; cases ht'; rw [hd] at hd'; cases hd'
+        rw [hs.data] at hd; have hsh := (W.fine hs.ok hd).shape.2 (.inl hk)
+        simp [hsh]; exact .none
+  and_ok := fun hq hr hs hl hw => and_does hq hr hs hl hw
+  or_ok := fun hq hr hs hl hw => or_does hq hr hs hl hw
+  cond_ok := fun _ _ _ _ => .none
+  callFn_ok := fun {c s ρ σ f g ts ws xs vs v} hs hl hg h3 hx sx h4 σ' hm => by
+    have hn : g ∈ W.reserved := by
+      simp only [Tree.W.reserved, List.mem_append]; exact .inl (.inr (List.mem_map_of_mem (f := (·.2)) (Table.mem hg)))
+    have hy := (hs.more (hm.less hl)).unbound hn
+    refine ev_call (hx _ hm).dots (hx _ hm) (h4.imp fun n h m hm' => ?_)
+    simp only [callId, hy, h3, ite_true, SameL.held sx, Option.bind_some]; exact h m hm'
+  callHost_ok := fun {c s ρ σ f y τ k ts ws xs vs w v} hs hl hv a1 hx sx h3 h4 => by
+    have hc : Has M s σ (.call (.id y) xs) v := fun σ' hm => by
+      have hy := a1
+      dsimp only [Held.fn] at hy
+      rw [← hm.lookup (hl _ (hs.used _ _ _ hv))] at hy
+      refine ev_call (hx _ hm).dots (hx _ hm) ⟨0, fun m _ => ?_⟩
+      simp only [callId, hy, SameL.held sx, Option.bind_some]; exact h3
+    dsimp only [goExprWr]
+    generalize τ.uncurry.2 = t' at h4 ⊢
+    split
+    · obtain ⟨z, rfl, rfl⟩ := same_str h4
+      exact has_rt hs hl hM (by decide) (by decide) (.cons hc .nil) (by simp [Model.rt])
+    · obtain ⟨n, hn, rfl, rfl⟩ := same_chr h4
+      exact has_rt hs hl hM (by decide) (by decide) (.cons hc .nil) (by simp [Model.rt, hn])
+    · exact hc
+  same_fn := fun h => by cases h; exact ⟨rfl, rfl⟩
+
+theorem form_does (hq : ∀ c t e, Quiet (r c false t e)) (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.taken, y ∈ s.taken)
+    (ht : loose e = true ∨ ty c e = some t) (hw : DEv K ρ e w) : Gets M (exForm r c sure t e) s σ (Same W t w) :=
+  Typed.form_does hM (goExprLaws hM) hq hr hs hl ht (.inl hw)
 
 /-- An expression's Go gives what the expression gives, after the statements that it needs. -/
 theorem ex_does (hM : World W K M) : ∀ n, Good W K M (ex n)
