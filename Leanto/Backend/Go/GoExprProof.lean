@@ -253,7 +253,7 @@ theorem host_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) 
   obtain ⟨v, h3, h4⟩ := hM.host _ _ _ _ _ hh sx
   have hc : Has M s₁ σ₁ (.call (.id y) xs) v := fun σ' hm => by
     have hy := a
-    rw [← h1.more.lookup (hl _ (hs.used _ _ _ hv).1), ← hm.lookup (hl₁ _ (hs.used _ _ _ hv).1)] at hy
+    rw [← h1.more.lookup (hl _ (hs.used _ _ _ hv)), ← hm.lookup (hl₁ _ (hs.used _ _ _ hv))] at hy
     refine ev_call (hx _ hm).dots (hx _ hm) ⟨0, fun m _ => ?_⟩
     simp only [callId, hy, sx.held, Option.bind_some]; exact h3
   dsimp only at h4 ⊢
@@ -450,7 +450,7 @@ theorem form_does (hq : ∀ c t e, Quiet (r c false t e)) (hM : World W K M) (hr
     have := hty rfl; rw [ty.eq_def] at this; simp only [hv, Option.map_some, narrow_eq hs.noOpt, Option.some.injEq] at this; subst this
     cases hw with | var hw =>
     obtain ⟨v, a, b⟩ := hs.vars _ _ _ _ hv (by simpa using hu) hw
-    exact ⟨σ, v, .refl _ _, fun _ hm => ev_var (by rw [hm.lookup (hl _ (hs.used _ _ _ hv).1)]; exact a) b.held, b⟩
+    exact ⟨σ, v, .refl _ _, fun _ hm => ev_var (by rw [hm.lookup (hl _ (hs.used _ _ _ hv))]; exact a) (Same.held b), b⟩
   · split; · exact .none
     rename_i i hi
     have := hty rfl; rw [ty.eq_def] at this; simp only [ite_true, Option.some.injEq] at this; subst this

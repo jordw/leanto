@@ -31,8 +31,8 @@ variable {r : Rec} {c : Cx} {ρ : JEnv} {σ : Model.Env}
 omit [JHost] in
 theorem ev_bool (hs : State W c ρ σ) (b : Bool) : Evals M σ (bool b) (.bool b) := by
   cases b
-  · exact ev_name (hs.reserved _ (by simp [Tree.W.reserved])).2 (by simp [global])
-  · exact ev_name (hs.reserved _ (by simp [Tree.W.reserved])).2 (by simp [global])
+  · exact ev_name (hs.unbound (by simp [Tree.W.reserved])) (by simp [global])
+  · exact ev_name (hs.unbound (by simp [Tree.W.reserved])) (by simp [global])
 theorem var_does (hs : State W c ρ σ) {x y t t'} (hx : c.vars.lookup x = some (y, t)) (hu : c.unset.contains x = false) (ht : t' = t) :
     Does W K M ρ σ t' (.var x) (.path [y]) := by
   intro w h; cases h with | var h =>

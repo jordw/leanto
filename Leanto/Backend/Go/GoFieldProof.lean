@@ -218,7 +218,7 @@ theorem mem_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.ta
         obtain ⟨z, h1, h2⟩ := named_ok hs hd he hkn
         refine get hkn h2 (has_state hs hl fun σ' _ hy => ev_var ?_ h2.held)
         obtain ⟨p, hp⟩ := known_named hkn
-        rw [hy _ (hs.still _ _ _ _ hp).1, h1]
+        rw [hy _ (hs.still _ _ _ _ hp _ (.head _)).1, h1]
       · rename_i k0 hkn
         refine (operand_does hr hs hl he ht).bind fun x v s₁ σ₁ _ hx sx => ?_
         replace sx : Same W t (.obj o) v := by

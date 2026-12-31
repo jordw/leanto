@@ -1,5 +1,6 @@
 import Leanto.Backend.Go.GoRun
 import Leanto.Backend.Flow.Body
+import Leanto.Backend.Typed.Scope
 /-!
 # How Go puts code together, as the general proof of statements has it
 
@@ -18,14 +19,10 @@ variable {M : Module} {σ σ' σ1 σ2 τ : Model.Env} {y : String} {v : Val} {r 
 
 theorem news_cons {s : S} : news (s :: ss) = news ss ++ news [s] := by
   unfold news; rw [List.filterMap_cons, List.filterMap_cons]; split <;> simp
-theorem pop_names {A : List String} (h : σ1.map (·.1) = A ++ σ.map (·.1)) : (Model.pop σ σ1).map (·.1) = σ.map (·.1) := by
-  have hl := congrArg List.length h
-  simp only [List.length_append, List.length_map] at hl
-  rw [Model.pop, List.map_drop, h, show σ1.length - σ.length = A.length by omega, List.drop_left]
-theorem pop_look {A : List String} (h : σ1.map (·.1) = A ++ σ.map (·.1)) {z} (hz : z ∉ A) : (Model.pop σ σ1).lookup z = σ1.lookup z := by
-  obtain ⟨new, old, rfl, h1, h2⟩ := List.map_eq_append_iff.1 h
-  have hl : old.length = σ.length := by simpa using congrArg List.length h2
-  rw [show Model.pop σ (new ++ old) = old by simp [Model.pop, hl], look_app (by rw [h1]; exact hz)]
+theorem pop_names {A : List String} (h : σ1.map (·.1) = A ++ σ.map (·.1)) : (Model.pop σ σ1).map (·.1) = σ.map (·.1) :=
+  Typed.pop_names h
+theorem pop_look {A : List String} (h : σ1.map (·.1) = A ++ σ.map (·.1)) {z} (hz : z ∉ A) : (Model.pop σ σ1).lookup z = σ1.lookup z :=
+  Typed.pop_look h hz
 theorem run_names : ∀ n, (∀ {σ σ' : Model.Env} {s}, stmt n M σ s = some (.next σ') → σ'.map (·.1) = news [s] ++ σ.map (·.1)) ∧
     ∀ {σ σ' : Model.Env} {ss}, stmts n M σ ss = some (.next σ') → σ'.map (·.1) = news ss ++ σ.map (·.1)
   | 0 => ⟨fun h => by simp [stmt] at h, fun h => by simp [stmts] at h⟩

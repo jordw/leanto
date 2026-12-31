@@ -51,7 +51,7 @@ theorem ev_own {p : List String} (h : isOwn p = true) (hl : ∀ x, p = [x] → x
   | [x], _ =>
     have ⟨h1, h2⟩ := hl x rfl
     simp at h2
-    exact ev_name (hs.reserved _ h1).2 (by simp [global, h2])
+    exact ev_name (hs.unbound h1) (by simp [global, h2])
   | [t, k], h =>
     simp [isOwn] at h
     refine ev_global ?_
@@ -80,7 +80,7 @@ theorem empty_does (hs : State W c ρ σ) {x} (h : exEmpty c t = some x) : Does 
   split at h <;> cases h
   · rename_i hk; exact ⟨.list [], ev_static evl_nil (by simp [static]), .nil hd hk⟩
   · rename_i hk; exact ⟨.leaf, ev_static evl_nil (by simp [static]), .leaf hd hk⟩
-  · rename_i hk; exact ⟨.none, ev_name (hs.reserved _ (by simp [Tree.W.reserved])).2 (by simp [global]), .none hd hk⟩
+  · rename_i hk; exact ⟨.none, ev_name (hs.unbound (by simp [Tree.W.reserved])) (by simp [global]), .none hd hk⟩
 
 omit [JHost] in
 theorem list_same (hW : W.ok = true) (hd : W.data t = some d) (hk : d.kind = .list) (v0) (h : Same W t w v0) :

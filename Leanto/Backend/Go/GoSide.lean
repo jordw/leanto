@@ -13,42 +13,16 @@ open Flow.Body (Left After Then)
 attribute [local instance] goLang
 
 /-- What the proof of statements asks of Go, and Go's values. -/
-def goSide (W : W) (M : Module) (cx : Cx) : Body.Side Val String where
-  toLang := body (· ∈ W.reserved) (lits (by simp)) M
-  Same := Same W
-  cx := cx
-  Of (c : Cx) := c.w = W
-  of h := (congrArg Cx.w h).trans
-  Keep l := ∀ y ∈ W.reserved, y ∈ l
-  keep h k y hy := h y (k y hy)
-  Named t _ σ _ w y := ∃ v, σ.lookup y = some v ∧ Same W t w v
-  called y := [y]
-  named h := fun ⟨v, a, b⟩ => ⟨v, (h _ (.head _)).trans a, b⟩
+def goSide (W : W) (M : Module) (cx : Cx) : Body.Side Val String :=
+  goStateSpec.side W (body (· ∈ W.reserved) (lits (by simp)) M) cx
 
 variable [JHost] {W : W} {K : Calls} {M : Module} {cx c c0 c' : Cx} {ρ : JEnv} {σ σ0 σ1 : Model.Env} {y n : String} {t : Ty} {d : Data} {e : JE} {w : J} {v : Val} {r : Rec}
 
 omit [JHost] in
 theorem side_data (hW : W.ok = true ∧ cx.w = W) (h : Body.State (goSide W M cx) c ρ σ) : c.data = (goSide W M cx).cx.data := funext fun t => (data_w h.w t).trans (data_w hW.2 t).symm
 omit [JHost] in
-theorem side_state (hW : W.ok = true ∧ cx.w = W) (h : Body.State (goSide W M cx) c ρ σ) : State W c ρ σ where
-  w := h.w
-  ok := hW.1
-  free l x := (h.free l x).1
-  reserved := h.keeps
-  names y hy hr := by
-    have := h.reserved y hr; have hs := isSome_names.2 hy
-    rw [this] at hs; cases hs
-  used x y t hx := ⟨h.used x y t hx, fun hr => by
-    have := h.reserved y hr; have hs := h.bound x y t hx
-    rw [this] at hs; cases hs⟩
-  once := h.once
-  only := h.only
-  apart := h.apart
-  vars := h.vars
-  facts p t k ns m w v d a b := h.facts p t k ns m w v d a ((data_w hW.2 t).trans b)
-  named p t k ns m w d a b := h.named p t k ns m w d a ((data_w hW.2 t).trans b)
-  still p t k ns m := h.still p t k ns m ns (.head _)
-  nots p t k m w v d a b := h.nots p t k m w v d a ((data_w hW.2 t).trans b)
+theorem side_state (hW : W.ok = true ∧ cx.w = W) (h : Body.State (goSide W M cx) c ρ σ) : State W c ρ σ :=
+  Typed.State.ofBody rfl hW h
 omit [JHost] in
 theorem side_kinds (hW : W.ok = true ∧ cx.w = W) (h : Body.State (goSide W M cx) c ρ σ) : Kinds (goSide W M cx).cx.data fun t w => ∃ v, (goSide W M cx).Same t w v :=
   side_data hW h ▸ (side_state hW h).kinds

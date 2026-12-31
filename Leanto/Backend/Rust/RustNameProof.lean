@@ -155,8 +155,9 @@ theorem name_state (hs : State W c ρ σ) {k ns c'} (h : c.name e k = some (ns, 
     intro y hy
     rw [lookup_append, binds_none fun h => (h3 y h).1 hy]; rfl
   have hnk : (ns.map (·.1)).Nodup := h1 ▸ ((W.fine hs.ok hd).names k fs (lookup_mem hl)).1
-  refine { hs with reserved := ?_, bound := ?_, used := ?_, vars := ?_, facts := ?_, named := ?_, still := ?_ }
-  · intro y hy; have := hs.reserved y hy; exact ⟨h4 _ this.1, by rw [old y this.1]; exact this.2⟩
+  refine { hs with reserved := ?_, unbound := ?_, bound := ?_, used := ?_, vars := ?_, facts := ?_, named := ?_, still := ?_ }
+  · intro y hy; exact h4 _ (hs.reserved y hy)
+  · intro y hy; rw [old y (hs.reserved y hy)]; exact hs.unbound hy
   · intro x y t h; have := hs.bound x y t h; rw [old y (hs.used x y t h)]; exact this
   · intro x y t h; exact h4 _ (hs.used x y t h)
   · intro x y t w h hu hl'
@@ -179,13 +180,12 @@ theorem name_state (hs : State W c ρ σ) {k ns c'} (h : c.name e k = some (ns, 
       exact ⟨u, j, _, hf, h5, by rw [lookup_append, binds_get h2 hm]; rfl, h6⟩
     · intro fs' hl' f y hy
       obtain ⟨u, j, v', a1, a2, a3, a4⟩ := hs.named _ _ _ _ hm _ _ hw' hd' fs' hl' f y hy
-      exact ⟨u, j, v', a1, a2, by rw [old y (hs.still _ _ _ _ hm f y (lookup_mem hy)).1]; exact a3, a4⟩
-  · intro p' t' k' ns' hm f y hy
+      exact ⟨u, j, v', a1, a2, by rw [old y (hs.still _ _ _ _ hm y (List.mem_map_of_mem (f := (·.2)) (lookup_mem hy))).1]; exact a3, a4⟩
+  · intro p' t' k' ns' hm y hy
     rcases List.mem_cons.1 hm with e | hm
     · cases e
-      have hy := List.mem_map_of_mem (f := (·.2)) hy
       exact ⟨(h3 _ hy).2, fun x t' h => (h3 _ hy).1 (hs.used _ _ _ h)⟩
-    · have := hs.still _ _ _ _ hm f y hy; exact ⟨h4 _ this.1, this.2⟩
+    · have := hs.still _ _ _ _ hm y hy; exact ⟨h4 _ this.1, this.2⟩
 
 /-! ## Names that nothing uses -/
 

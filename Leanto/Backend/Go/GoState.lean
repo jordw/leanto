@@ -1,5 +1,5 @@
 import Leanto.Backend.Go.GoData
-import Leanto.Backend.Flow.Learn
+import Leanto.Backend.Typed.State
 /-!
 # What is known where an expression is
 
@@ -14,120 +14,27 @@ open Check.Read Model
 
 attribute [local instance] goLang
 
-structure State (W : W) (c : Cx) (ρ : JEnv) (σ : Model.Env) : Prop where
-  w : c.w = W
-  ok : W.ok = true
-  free : ∀ l x, c.free l x ∉ l
-  reserved : ∀ y ∈ W.reserved, y ∈ c.taken
-  /-- No variable of Go's has a name that means something else. -/
-  names : ∀ y ∈ σ.map (·.1), y ∉ W.reserved
-  used : ∀ x y t, c.vars.lookup x = some (y, t) → y ∈ c.taken ∧ y ∉ W.reserved
-  /-- No variable of the proved tree hides another, and each is declared in Go or will be. -/
-  once : (ρ.map (·.1)).Nodup
-  only : ∀ x ∈ ρ.map (·.1), c.has x = true
-  apart : ∀ x x' y t t', c.vars.lookup x = some (y, t) → c.vars.lookup x' = some (y, t') → x = x'
-  /-- The variables of the proved tree and of Go hold the same values. -/
-  vars : ∀ x y t w, c.vars.lookup x = some (y, t) → c.unset.contains x = false → ρ.lookup x = some w → ∃ v, σ.lookup y = some v ∧ Same W t w v
-  facts : ∀ p t k y, (p, t, k, y) ∈ c.facts → ∀ w v d, look ρ p = some w → W.data t = some d → Same W t w v → Is d k w
-  /-- A name for a value whose constructor is known holds that value. -/
-  named : ∀ p t k y, (p, t, k, some y) ∈ c.facts → ∀ w d, look ρ p = some w → W.data t = some d → ∃ v, σ.lookup y = some v ∧ Same W t w v
-  /-- (It is no variable's, so it doesn't change.) -/
-  still : ∀ p t k y, (p, t, k, some y) ∈ c.facts → y ∈ c.taken ∧ ∀ x t', c.vars.lookup x ≠ some (y, t')
-  nots : ∀ p t k, (p, t, k) ∈ c.nots → ∀ w v d, look ρ p = some w → W.data t = some d → Same W t w v → ¬ Is d k w
+/-- Go's `StateSpec`: reserved names and single-variable constructor narrowing. -/
+@[reducible] def goStateSpec : Typed.StateSpec Val String String where
+  reserved := W.reserved
+  Named W t _ σ _ w y := ∃ v, σ.lookup y = some v ∧ Same W t w v
+  called y := [y]
+  named_congr h := fun ⟨v, a, b⟩ => ⟨v, (h _ (.head _)).trans a, b⟩
+
+abbrev State (W : W) (c : Cx) (ρ : JEnv) (σ : Model.Env) : Prop := Typed.State goStateSpec W c ρ σ
+abbrev More (l : List String) (σ σ' : Model.Env) : Prop := Typed.More l σ σ'
+abbrev Typed (W : Tree.W) := Backend.Tree.Typed Val W
 
 variable [JHost] {W : W} {K : Calls} {M : Module} {c : Cx} {ρ : JEnv} {σ : Model.Env} {t : Ty} {d : Data} {e : JE} {w : J} {v : Val}
 
-omit [JHost] in
-theorem State.data (hs : State W c ρ σ) (t : Ty) : c.data t = W.data t := by rw [← hs.w]; cases t <;> rfl
-omit [JHost] in
-theorem State.unbound (hs : State W c ρ σ) {y} (hy : y ∈ W.reserved) : σ.lookup y = none := by
-  rw [List.lookup_eq_none_iff]; intro p hp
-  exact bne_iff_ne.2 fun e => hs.names p.1 (List.mem_map_of_mem hp) (e ▸ hy)
-omit [JHost] in
-/-- No option is the value itself. -/
-theorem State.noOpt (hs : State W c ρ σ) : ∀ t d, c.data t = some d → d.shape ≠ .opt := by
-  intro t d hd; rw [hs.data] at hd; exact (W.fine hs.ok hd).noOpt
-/-- What the proofs of Known.lean ask of values. -/
-abbrev Typed (W : Tree.W) := Backend.Tree.Typed Val W
-omit [JHost] in
-theorem State.kinds (hs : State W c ρ σ) : Kinds c.data (Typed W) := (funext hs.data : c.data = W.data) ▸ same_kinds hs.ok
-omit [JHost] in
-theorem State.knows (hs : State W c ρ σ) : Knows (Typed W) c ρ where
-  facts := fun p t k y hm w d hw hd ⟨v, hv⟩ => hs.facts p t k y hm w v d hw (by rwa [hs.data] at hd) hv
-  nots := fun p t k hm w d hw hd ⟨v, hv⟩ => hs.nots p t k hm w v d hw (by rwa [hs.data] at hd) hv
 /-- What is known of a value's constructor is so. -/
 theorem known_ok (hs : State W c ρ σ) (hd : W.data t = some d) (ht : tagged d) (h : Same W t w v) (he : DEv K ρ e w) {k y}
-    (hk : c.known t d e = some (k, y)) : Is d k w := hs.knows.known hs.kinds (by rwa [hs.data]) ht ⟨v, h⟩ he hk
+    (hk : c.known t d e = some (k, y)) : Is d k w := hs.known_ok hd ht h he hk
 /-- The name of a value whose constructor is known holds it. -/
-theorem named_ok (hs : State W c ρ σ) (hd : W.data t = some d) (he : DEv K ρ e w) {k y} (hk : c.known t d e = some (k, some y)) : ∃ v, σ.lookup y = some v ∧ Same W t w v := by
-  simp only [Cx.known, Option.bind_eq_bind, Option.bind_eq_some_iff] at hk
-  obtain ⟨p, hp, hk⟩ := hk
-  have hl := (key_look he hp).2
-  split at hk
-  · rename_i f hf
-    have hm := List.mem_of_find?_eq_some hf
-    have e' := List.find?_some hf
-    obtain ⟨q, t', k', y'⟩ := f
-    cases hk
-    simp at e'; obtain ⟨rfl, rfl⟩ := e'
-    exact hs.named _ _ _ _ hm _ _ hl hd
-  · split at hk <;> cases hk
-
-theorem learn_ok {e : JE} {b} (hs : State W c ρ σ) (h : DEv K ρ e (.bool b)) : State W (c.learn b e) ρ σ := by
-  obtain ⟨a, a', a''⟩ := learn_rest (e := e) (c := c) (b := b)
-  obtain ⟨f, _, g⟩ := Flow.learn_named (e := e) (c := c) (b := b)
-  have hw : Cx.w (c.learn b e) = W := (congrArg Cx.w f).trans hs.w
-  have hd : ∀ t, (c.learn b e).data t = W.data t := fun t => by rw [← hw]; cases t <;> rfl
-  have hk := Flow.learn_knows hs.kinds hs.knows h
-  exact { hs with
-    w := hw
-    free := by rw [show (c.learn b e).free = c.free from congrArg (a₁ := Flow.Cx.fixed (c.learn b e)) (a₂ := Flow.Cx.fixed c) (fun c : Cx => c.free) f]; exact hs.free
-    reserved := by rw [a']; exact hs.reserved
-    used := by rw [a, a']; exact hs.used
-    only := by unfold Cx.has; rw [a, a'']; exact hs.only
-    apart := by rw [a]; exact hs.apart
-    vars := by rw [a, a'']; exact hs.vars
-    facts := fun p t k y hm w v d hw hd' hv => hk.facts p t k y hm w d hw ((hd t).trans hd') ⟨v, hv⟩
-    named := fun p t k y hm => hs.named _ _ _ _ (g _ _ _ _ hm)
-    still := fun p t k y hm => by rw [a, a']; exact hs.still _ _ _ _ (g _ _ _ _ hm)
-    nots := fun p t k hm w v d hw hd' hv => hk.nots p t k hm w d hw ((hd t).trans hd') ⟨v, hv⟩ }
-
-/-! ## Names given to copies -/
-
-/-- `σ'` is `σ` with more variables, whose names aren't in `l`. -/
-def More (l : List String) (σ σ' : Model.Env) : Prop := ∃ new : Model.Env, σ' = new ++ σ ∧ ∀ y ∈ new.map (·.1), y ∉ l
-omit [JHost] in
-theorem More.refl {l} (σ : Model.Env) : More l σ σ := ⟨[], rfl, by simp⟩
-omit [JHost] in
-theorem More.trans {l l' σ σ' σ''} (h : More l σ σ') (h' : More l' σ' σ'') (hl : ∀ y ∈ l, y ∈ l') : More l σ σ'' := by
-  obtain ⟨a, rfl, ha⟩ := h; obtain ⟨b, rfl, hb⟩ := h'
-  refine ⟨b ++ a, by simp, fun y hy => ?_⟩
-  rw [List.map_append] at hy
-  rcases List.mem_append.1 hy with hy | hy
-  · exact fun h => hb y hy (hl y h)
-  · exact ha y hy
-omit [JHost] in
-theorem More.less {l l' σ σ'} (h : More l' σ σ') (hl : ∀ y ∈ l, y ∈ l') : More l σ σ' :=
-  h.imp fun _ h => ⟨h.1, fun y hy hm => h.2 y hy (hl y hm)⟩
-omit [JHost] in
-theorem More.lookup {l σ σ'} (h : More l σ σ') {y} (hy : y ∈ l) : σ'.lookup y = σ.lookup y := by
-  obtain ⟨new, rfl, hn⟩ := h
-  have : new.lookup y = none := by
-    rw [List.lookup_eq_none_iff]; intro p hp
-    exact bne_iff_ne.2 fun e => hn p.1 (List.mem_map_of_mem hp) (e ▸ hy)
-  rw [List.lookup_append, this]; rfl
-omit [JHost] in
-/-- More variables change nothing that is known. -/
-theorem State.more (hs : State W c ρ σ) {σ'} (h : More c.taken σ σ') : State W c ρ σ' :=
-  { hs with
-    names := fun y hy hr => by
-      obtain ⟨new, rfl, ha⟩ := h
-      rw [List.map_append] at hy
-      rcases List.mem_append.1 hy with hy | hy
-      · exact ha y hy (hs.reserved y hr)
-      · exact hs.names y hy hr
-    vars := fun x y t w hx hu hw => by rw [h.lookup (hs.used _ _ _ hx).1]; exact hs.vars x y t w hx hu hw
-    named := fun p t k y hm w d hw hd => by rw [h.lookup (hs.still _ _ _ _ hm).1]; exact hs.named p t k y hm w d hw hd }
+theorem named_ok (hs : State W c ρ σ) (hd : W.data t = some d) (he : DEv K ρ e w) {k y} (hk : c.known t d e = some (k, some y)) : ∃ v, σ.lookup y = some v ∧ Same W t w v :=
+  hs.named_ok hd he hk
+theorem learn_ok {e : JE} {b} (hs : State W c ρ σ) (h : DEv K ρ e (.bool b)) : State W (c.learn b e) ρ σ :=
+  hs.learn_ok h
 
 /-! ## What is written of an expression -/
 

@@ -182,7 +182,7 @@ theorem cases_ok (hW : W.ok = true ∧ cx.w = W) {la key more b} {P : Flow.Body.
       refine List.mem_filter.2 ⟨hC.mem, ?_⟩
       simp only [Bool.not_eq_true', List.any_eq_false, beq_iff_eq]
       exact fun a ha => h a (List.mem_filter.1 ha).1 (List.mem_filter.1 ha).2
-    have rs := fun a : Bool => hA.state.reserved (if a then "true" else "false") (by cases a <;> simp [Tree.W.reserved])
+    have rs := fun a : Bool => hA.state.unbound (y := if a then "true" else "false") (by cases a <;> simp [Tree.W.reserved])
     refine matchOf_ok (D := names γ) (v := v) (fun hf => evals_there hf ghost_rel hv) hf hb (fun g hg => ?_) ?_ (fun a => ?_) (fun a => ?_) fun l g l' new h1 h2 h3 => ?_
     · rcases List.mem_append.1 hg with hg | hg
       · exact (m1 g hg).total
@@ -190,8 +190,8 @@ theorem cases_ok (hW : W.ok = true ∧ cx.w = W) {la key more b} {P : Flow.Body.
     · by_cases h : ∃ g ∈ merge ((all.filter (kept' other)).map (·.2)), Hit v g
       · obtain ⟨g, hg, h⟩ := h; exact ⟨g, List.mem_append_left _ hg, h⟩
       · obtain ⟨g, hg, h⟩ := l2 (hin (hnone fun g hg hh => h ⟨g, hg, hh⟩)); exact ⟨g, List.mem_append_right _ hg, h⟩
-    · have := (rs a).2; rw [lookup_append] at this; exact (Option.or_eq_none_iff.1 this).2
-    · have := (rs a).2; rw [lookup_append] at this
+    · have := rs a; rw [lookup_append] at this; exact (Option.or_eq_none_iff.1 this).2
+    · have := rs a; rw [lookup_append] at this
       have := (Option.or_eq_none_iff.1 this).1
       rw [Bool.eq_false_iff]; intro h
       have h := in_vnames.1 (List.contains_iff_mem.1 h); rw [this] at h; cases h

@@ -18,17 +18,6 @@ variable {W : W} {c c' c0 : Cx} {ρ ρ' ρ0 ρ1 : JEnv} {σ σ' σ0 σ1 : Model.
 
 /-! ## The state, by what is looked up -/
 
-theorem Named.congr {d k ns} (h : ∀ f y, ns.lookup f = some y → σ'.lookup y = σ.lookup y) (hn : Named W d σ k w ns) : Named W d σ' k w ns := by
-  intro fs hl f y hy
-  obtain ⟨u, j, v, a, b, e, g⟩ := hn fs hl f y hy
-  exact ⟨u, j, v, a, b, by rw [h f y hy]; exact e, g⟩
-theorem State.congr (h : ∀ y, σ'.lookup y = σ.lookup y) (hs : State W c ρ σ) : State W c ρ σ' := by
-  refine { hs with reserved := ?_, bound := ?_, vars := ?_, named := ?_ }
-  · intro y hy; rw [h]; exact hs.reserved y hy
-  · intro x y t hx; rw [h]; exact hs.bound x y t hx
-  · intro x y t w a b d; rw [h]; exact hs.vars x y t w a b d
-  · intro p t k ns a w d b e; exact (hs.named p t k ns a w d b e).congr fun _ y _ => h y
-
 /-- The state, but for the names of `γ`, which nothing uses. -/
 structure Ghost (W : Tree.W) (c : Cx) (ρ : JEnv) (σ γ : Model.Env) : Prop where
   state : State W c ρ (γ ++ σ)
