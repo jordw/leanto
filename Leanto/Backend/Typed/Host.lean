@@ -28,7 +28,7 @@ theorem text_ok {V P β : Type} [Held V P] {T : ModSpec V P β}
     (hB : ∀ u f, Base T.state (W.names u.fns) (cx u f))
     (hM : W.fns ∈ files.map (·.fns))
     (hN : (T.builtins ++ (T.modFns M).map T.fnName).Nodup)
-    (H : ∀ p ∈ Pr, fnWritten C (fnAgrees T fn agrees cx (T.modFns M)) files p = true)
+    (H : ∀ p ∈ Pr, fnWritten C (fnAgrees T.fnName fn agrees cx (T.modFns M)) files p = true)
     {f g ps b ts r vs v}
     (hf : Pr.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r))
     (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, r))

@@ -32,7 +32,7 @@ abbrev findN (M : List Read.Fn) (n : String) : Option Read.Fn := Typed.findN Rea
 theorem findN_eq (M n) : findN M n = M.find? (·.name == n) := Typed.findN_eq Read.Fn.name M n
 /-- What is asked of a function of the proved program that a file has: it agrees with the tree that `fn` writes. -/
 def fnAgrees (cx : Unit' → Cx) (M : List Read.Fn) : Agrees :=
-  Typed.fnAgrees rustModSpec fn agreesFn (fun u _ => cx u) M
+  Typed.fnAgrees Read.Fn.name fn agreesFn (fun u _ => cx u) M
 
 theorem file_of {C : ToJS.Cfg} {P : Prog} {JP : JProg} {cx : Unit' → Cx} {files} {W : Tree.W} {M : Module} (hB : ∀ u, Base (W.names u.fns) (cx u)) (hJ : ToJS.toJS C P = some JP)
     (hS : (["Some"] ++ M.fns.map Read.Fn.name).Nodup) (H : ∀ p ∈ P, fnWritten C (fnAgrees cx M.fns) files p = true) : File W (files.map (·.fns)) JP M :=

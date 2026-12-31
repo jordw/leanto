@@ -29,11 +29,11 @@ def holds (W : Tree.W) : Holds Val := Typed.holds isData W
 /-- A call in a file of the core program's functions, with host functions that are as `HostFns` says: `core_to_go`, where nothing
 is left of the proved tree. -/
 theorem text_ok [J0 : JHost] [O : Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → String → Cx} {files} {W : Tree.W} {fns : List Fun} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D (holds W) h)
-    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u f, Base (W.names u.fns) (cx u f)) (_hC : ∀ u f, (cx u f).sigs = W.sigs)
+    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u f, Base (W.names u.fns) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs)
     (hM : W.fns ∈ files.map (·.fns)) (hN : (builtins ++ fns.map Fun.name).Nodup) (H : ∀ p ∈ P, fnWritten C (fnAgrees cx fns) files p = true)
     {f g ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, r)) (hv : Ev P (ps.zip vs) b v) :
     ∀ us, AreHeld C.D (holds W) ts vs us → ∃ u, IsHeld C.D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ g us) u :=
-  Typed.text_ok (T := goModSpec) (M := ⟨fns, h⟩) (fun [_] => goOK) (fun [_] => callStep) hT hh hJ hW hB hM hN H hf hS hg hsig hv
+  let _ := hC; Typed.text_ok (T := goModSpec) (M := ⟨fns, h⟩) (fun [_] => goOK) (fun [_] => callStep) hT hh hJ hW hB hM hN H hf hS hg hsig hv
 
 /-! ## What the host calls
 

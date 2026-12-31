@@ -41,12 +41,12 @@ abbrev findN (M : List Fun) (n : String) : Option Fun := Typed.findN Fun.name M 
 theorem findN_eq (M n) : findN M n = M.find? (·.name == n) := Typed.findN_eq Fun.name M n
 /-- What is asked of a function of the proved program that a file has: it agrees with the tree that `fn` writes. -/
 def fnAgrees (cx : Unit' → String → Cx) (M : List Fun) : Agrees :=
-  Typed.fnAgrees goModSpec fn agreesFn cx M
+  Typed.fnAgrees Fun.name fn agreesFn cx M
 
 theorem file_of {C : ToJS.Cfg} {P : Prog} {JP : JProg} {cx : Unit' → String → Cx} {files} {W : Tree.W} {M : Module}
-    (hB : ∀ u f, Base (W.names u.fns) (cx u f)) (_hC : ∀ u f, (cx u f).sigs = W.sigs) (hJ : ToJS.toJS C P = some JP)
+    (hB : ∀ u f, Base (W.names u.fns) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs) (hJ : ToJS.toJS C P = some JP)
     (hS : (builtins ++ M.fns.map Fun.name).Nodup) (H : ∀ p ∈ P, fnWritten C (fnAgrees cx M.fns) files p = true) : File W (files.map (·.fns)) JP M :=
-  Typed.file_of hB hJ hS H
+  let _ := hC; Typed.file_of hB hJ hS H
 
 /-- From Lean to Go: what `f` gives in the core language, a call of it in the file gives. -/
 theorem core_to_go [JHost] [Oracle] {C : ToJS.Cfg} {P : Prog} {JP : JProg} {Fs} {W : Tree.W} {M : Module} (hT : C.TypesOK) (hh : ToJS.HostOK C.D) (hJ : ToJS.toJS C P = some JP)

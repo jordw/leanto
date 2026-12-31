@@ -126,14 +126,14 @@ theorem call_ok {V P β : Type} [Held V P] {T : ModSpec V P β}
   ((world_ok hStep hF hH d _ hW).call f ws w g ts t vs h hg hsig hv).2
 
 /-- Kernel-decidable check that one function of a file agrees with `fn`. -/
-def fnAgrees {V P β : Type} [Held V P] (T : ModSpec V P β)
-    (fn : Nat → Cx β → String → JFn → List Ty → Ty → Option T.Fn)
-    (agrees : T.Fn → T.Fn → Bool)
-    (cx : Unit' → String → Cx β) (M : List T.Fn) : Agrees := fun u f fn' g =>
+def fnAgrees {β Fn : Type} (fnName : Fn → String)
+    (fn : Nat → Cx β → String → JFn → List Ty → Ty → Option Fn)
+    (agrees : Fn → Fn → Bool)
+    (cx : Unit' → String → Cx β) (M : List Fn) : Agrees := fun u f fn' g =>
   let c := cx u f
   match c.sigs.lookup f with
   | none => false
-  | some (ts, t) => match fn 1000 c g fn' ts t, entry T.fnName M (u.own.lookup g) g with
+  | some (ts, t) => match fn 1000 c g fn' ts t, entry fnName M (u.own.lookup g) g with
     | some tr, some gf => decide fn'.params.Nodup && agrees tr gf
     | _, _ => false
 
@@ -144,7 +144,7 @@ theorem file_of {V P β : Type} [Held V P] {T : ModSpec V P β} [Verification.La
     (hB : ∀ u f, Base T.state (W.names u.fns) (cx u f))
     (hJ : ToJS.toJS C Pr = some JP)
     (hS : (T.builtins ++ (T.modFns M).map T.fnName).Nodup)
-    (H : ∀ p ∈ Pr, fnWritten C (fnAgrees T fn agrees cx (T.modFns M)) files p = true) :
+    (H : ∀ p ∈ Pr, fnWritten C (fnAgrees T.fnName fn agrees cx (T.modFns M)) files p = true) :
     File T fn agrees W (files.map (·.fns)) JP M := by
   refine ⟨absent hS, fun fs hfs f fn' g ts t hf hg hsig => ?_⟩
   obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hfs
