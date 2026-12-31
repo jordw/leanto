@@ -561,20 +561,6 @@ def intMul (a b : GoInt) : GoInt :=
     else intOwned (bigMul a.view b.view)
   else intOwned (bigMul a.view b.view)
 
-/-- rt.go:735 `Int.Neg`. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (a Int) Neg() Int {
-	if a.big == "" && a.small != math.MinInt64 {
-		return Int{small: -a.small}
-	}
-	var x, z big.Int
-	return intOwned(z.Neg(a.view(&x)))
-}
--/
-def intNeg (a : GoInt) : GoInt :=
-  if a.big = none ∧ a.small ≠ -2 ^ 63 then ⟨-a.small, none⟩
-  else intOwned (bigNeg a.view)
-
 /-- rt.go:745 `b == (Int{})`. -/
 def intIsZero (b : GoInt) : Bool := b.small == 0 && b.big == none
 

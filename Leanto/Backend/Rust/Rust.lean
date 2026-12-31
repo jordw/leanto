@@ -34,7 +34,7 @@ Method (as `Go.lean`):
 -/
 
 namespace Correctness.Runtime.Rust
-open HostRust Correctness.Runtime.HostTS
+open HostRust
 
 /-! ## Nat -/
 

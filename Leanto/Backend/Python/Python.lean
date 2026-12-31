@@ -1,4 +1,3 @@
-import Leanto.Bounded
 import Leanto.Backend.Dyn.Floor
 
 /-!

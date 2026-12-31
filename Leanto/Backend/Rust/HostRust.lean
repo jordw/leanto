@@ -64,11 +64,10 @@ def bigUToU64 (x : Nat) : Option Nat := if x < 2 ^ 64 then some x else none
 -- model: num-bigint `BigUint::iter_u64_digits().next()`: the least significant 64-bit digit (none for zero).
 def bigULowDigit (x : Nat) : Option Nat := if x = 0 then none else some (x % 2 ^ 64)
 
--- model: num-bigint `BigInt` `+ - * neg`: exact.
+-- model: num-bigint `BigInt` `+ - *`: exact.
 def bigAdd (x y : Int) : Int := x + y
 def bigSub (x y : Int) : Int := x - y
 def bigMul (x y : Int) : Int := x * y
-def bigNeg (x : Int) : Int := -x
 -- model: num-bigint `BigInt::abs`: |x|.
 def bigAbs (x : Int) : Int := (x.natAbs : Int)
 -- model: num-integer `Integer::div_rem` on `BigInt`: truncated division, `(x / y, x % y)` with the sign of x (the remainder has the dividend's sign, like Rust's `/` and `%`).

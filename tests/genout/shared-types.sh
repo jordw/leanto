@@ -59,7 +59,7 @@ end Rv.Three
 L
 cat > "$d/p/Proofs/One.lean" <<'L'
 import Rv.One.Api
-def Correctness.Runtime.HostTS.max53 : Nat := 7
+def Correctness.Runtime.TS.natSub : Nat := 7
 namespace Rv.One.Spec
 /-- The proved: Rv.One.Spec.nextGrows. -/
 def nextGrows : Prop := ∀ n, n < next n

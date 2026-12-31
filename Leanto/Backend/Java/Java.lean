@@ -1,30 +1,17 @@
 import Leanto.Backend.Java.HostJava
 import Leanto.Backend.TypeScript.TS
-import Leanto.Bounded
-set_option linter.deprecated false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
-set_option linter.unusedSectionVars false
 
 /-!
-# `Leanto/Backend/Java/Rt.java`: the arithmetic cores equal Lean's primitives (M4)
+# `Leanto/Backend/Java/Rt.java`: the arithmetic cores equal Lean's primitives
 
 Each method is transcribed line by line (its source quoted verbatim above its
-definition, checked by `tests/fixtures/small/quotes.py`) over the host model in
-`Leanto/Backend/Java/HostJava.lean` (J1 to J7) and `HostTS.lean` (H3). The
-trusted part is those H-clauses. Lean's targets: `Nat.sub`, `Nat.div`, `Nat.mod`,
-`Int.ediv`, `Int.emod`, `UInt32`/`UInt8`/`UInt64` division and remainder,
-`Leanto.Nat53`/`Leanto.Int53` (saturating).
-
-Covered: `Nat` and `Int` on `BigInteger`; `UInt8`..`UInt32` (as `long`) and
-`UInt64` (unsigned `long`); `Nat53`/`Int53` (`n53`, `i53`, the `add`/`sub`/`mul`/`div`/`mod`
-families and `sat53`). Not covered: the `IntN` (`sint*`) methods, see the
-report: they need the `BitVec` lemmas of Lean's `Int8`..`Int64`.
+definition, checked by `tests/runtime-quotes/run.sh`) over the host model in
+`Leanto/Backend/Java/HostJava.lean`. Covers `natSub`, `natDiv`, `natMod`,
+`intDiv`, and `intMod` on `BigInteger`.
 -/
 
 namespace Correctness.Runtime.Java
 
-open Correctness.Runtime.HostTS
 open Correctness.Runtime.HostJava
 
 /-- J1 corollary: a `long` already in range is its own value. -/
@@ -66,15 +53,15 @@ theorem natDiv_correct (a b : Nat) : natDiv a b = ((a / b : Nat) : Int) := by
   unfold natDiv
   by_cases hb : b = 0
   · subst hb; simp
-  · rw [if_neg (show ¬ ((b : Int) = 0) by omega)]
+  · rw [ite_eq_right (show ¬ ((b : Int) = 0) by omega)]
     by_cases hf : (a : Int) < 9223372036854775808 ∧ (b : Int) < 9223372036854775808
-    · rw [if_pos hf]
+    · rw [ite_eq_left hf]
       unfold jdiv
       rw [← Int.ofNat_tdiv]
       have hq : a / b ≤ a := Nat.div_le_self _ _
       generalize a / b = q at hq ⊢
       exact jlong_of_range _ (by omega) (by omega)
-    · rw [if_neg hf, Int.ofNat_tdiv]
+    · rw [ite_eq_right hf, Int.ofNat_tdiv]
 
 /- source: Leanto/Backend/Java/Rt.java
   public static BigInteger natMod(BigInteger a, BigInteger b) {
@@ -93,12 +80,12 @@ theorem natMod_correct (a b : Nat) : natMod a b = ((a % b : Nat) : Int) := by
   unfold natMod
   by_cases hb : b = 0
   · subst hb; simp
-  · rw [if_neg (show ¬ ((b : Int) = 0) by omega)]
+  · rw [ite_eq_right (show ¬ ((b : Int) = 0) by omega)]
     by_cases hf : (a : Int) < 9223372036854775808 ∧ (b : Int) < 9223372036854775808
-    · rw [if_pos hf]
+    · rw [ite_eq_left hf]
       unfold jrem
       rw [← Int.ofNat_tmod]
-    · rw [if_neg hf]
+    · rw [ite_eq_right hf]
       norm_cast
 
 /- source: Leanto/Backend/Java/Rt.java
@@ -134,26 +121,11 @@ theorem intMod_correct (a b : Int) : intMod a b = a % b := by
   unfold intMod
   by_cases hb : b = 0
   · subst hb; simp
-  · rw [if_neg hb]
+  · rw [ite_eq_right hb]
     by_cases h : b < 0
     · have h' : (b.natAbs : Int) = -b := by omega
       rw [h', Int.emod_neg]
     · have h' : (b.natAbs : Int) = b := by omega
       rw [h']
-
-/-! ## `Nat53` and `Int53` (`number`-free: `long` values, `BigInteger` in `n53`/`i53`) -/
-
-/-! ## `IntN` (`sint8`..`sint64`) as Java `long`s
-
-The printer wraps each signed result with `Rt.sintSignExtend(…, bits)` (Leanto/Backend/Java.lean:640).
-Widths are the four literal ones `8, 16, 32, 64` (`hb`), so the wrap arithmetic is
-literal and `omega` decides it. Division and remainder reuse `TS.sintDiv_correct`
-and the BitVec facts of `TS.lean`: the Java and TS methods are the same arithmetic.
-Not covered here: `sintShiftCount` and `sintPow` (see the report). -/
-
-/-! ## `sintPow` (Java): the same loop with `sintMul` for each product
-
-`sintMulJ` is the `long` product narrowed to `bits` (`sintSignExtend`), so the
-loop's products equal the TS loop's `asIntN` products (`sintMulJ_eq`). -/
 
 end Correctness.Runtime.Java

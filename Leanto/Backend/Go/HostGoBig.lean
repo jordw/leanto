@@ -24,9 +24,6 @@ def bigSub (x y : Int) : Int := x - y
 -- model: math/big `Int.Mul`: z = x * y, exact.
 def bigMul (x y : Int) : Int := x * y
 
--- model: math/big `Int.Neg`: z = -x.
-def bigNeg (x : Int) : Int := -x
-
 -- model: math/big `Int.Quo`: truncated division, "implements truncated division (like Go)".
 def bigQuo (x y : Int) : Int := x.tdiv y
 
