@@ -16,6 +16,18 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - Regenerate your code whenever you change the leanto version, and review the
   diff: it is the change in your generated code.
 
+## [0.12.9] - 2026-12-31
+
+An internal release: generated code is the same as with 0.12.8, and so are the commands and what is proved.
+
+### Changed
+
+- The proofs for Go and Rust share one layer (`Leanto/Backend/Typed/`) where each had its own.
+- `leanto`'s own sources are in smaller files, and proofs about runtime functions that no longer exist are gone. If you import leanto's
+  modules by name: `Leanto.Backend.TypeScript.HostTS` and `TSString{Split,Find,FindStr,Pos,Utf8}` were removed. `Leanto.Core.Lib` still
+  has `Leanto.Map` and `Leanto.Set`.
+- The README is shorter.
+
 ## [0.12.8] - 2026-12-28
 
 gen said "proved" of files that didn't compile: what is proved is what the code computes, and no compiler had read it. Now
