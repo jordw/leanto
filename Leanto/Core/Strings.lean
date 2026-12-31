@@ -1,6 +1,6 @@
 import Leanto.Core.Lib
 import Leanto.ImplProofs
-import Leanto.Backend.TypeScript.TSStringSplit
+import Leanto.Core.StringSplit
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -141,22 +141,21 @@ theorem skip_eq (sep parts part) : ∀ (w : List Char) (k : Nat), splitGo sep pa
     rw [List.drop_succ_cons, ← skip_eq sep parts part cs k]
     conv => lhs; unfold splitGo
     simp
-open Correctness.Runtime in
 theorem splitGo_eq (sep : List Char) (hne : sep ≠ []) : ∀ (n : Nat) (w : List Char) (parts part), w.length ≤ n →
-    splitGo sep parts part 0 w = parts.reverse ++ (Correctness.Runtime.TSString.spl sep part w).map String.ofList := by
+    splitGo sep parts part 0 w = parts.reverse ++ (spl sep part w).map String.ofList := by
   intro n
   induction n with
   | zero =>
     intro w parts part h
     have : w = [] := List.length_eq_zero_iff.mp (by omega)
     subst this
-    unfold Correctness.Runtime.TSString.spl splitGo; cases sep <;> simp_all
+    unfold spl splitGo; cases sep <;> simp_all
   | succ n ih =>
     intro w parts part h
     cases w with
-    | nil => unfold Correctness.Runtime.TSString.spl splitGo; cases sep <;> simp_all
+    | nil => unfold spl splitGo; cases sep <;> simp_all
     | cons c cs =>
-      unfold Correctness.Runtime.TSString.spl splitGo
+      unfold spl splitGo
       rw [isPrefix_eq]
       by_cases hp : sep.isPrefixOf (c :: cs) = true
       · have hd : (c :: cs).drop sep.length = cs.drop (sep.length - 1) := by
@@ -173,7 +172,7 @@ theorem splitOn_eq (s sep : String) : s.splitOn sep = splitOn s sep := by
   · next h =>
     have hne : sep.toList ≠ [] := fun x => h (by rw [← String.ofList_toList (s := sep), x])
     rw [splitGo_eq _ hne s.toList.length _ _ _ (Nat.le_refl _)]
-    have := Correctness.Runtime.TSString.splitOn_spl s.toList sep.toList hne
+    have := splitOn_spl s.toList sep.toList hne
     simpa using this
 
 /-- What `sep.intercalate xs` says. -/
