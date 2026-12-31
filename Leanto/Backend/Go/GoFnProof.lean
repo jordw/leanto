@@ -14,22 +14,10 @@ open Flow.Body (Left)
 attribute [local instance] goLang
 
 /-- What a function is written with, before its first name. -/
-structure Base (W : Tree.W) (c : Cx) : Prop where
-  w : c.w = W
-  ok : W.ok = true
-  free : ∀ l x, c.free l x ∉ l
-  reserved : ∀ y ∈ W.reserved, y ∈ c.taken
-  vars : c.vars = []
-  unset : c.unset = []
-  facts : c.facts = []
-  nots : c.nots = []
+abbrev Base (W : Tree.W) (c : Cx) : Prop := Typed.Base goStateSpec W c
 
 variable [JHost] {W : W} {K : Calls} {M : Module} {c cx : Cx}
 
-omit [JHost] in
-theorem sames : ∀ {ts ws vs}, SameL W ts ws vs → Body.Sames (goSide W M cx) ts ws vs
-  | [], _, _, h => by cases h; exact .nil
-  | _ :: _, _, _, h => by cases h with | cons a b => exact .cons a (sames b)
 omit [JHost] in
 theorem loops : Body.Loops (goSide W M cx) fun σ b P => ∃ v, Gives (loop · M σ b) v ∧ P v where
   done := fun {σ} {b : List S} {P} h => by
@@ -53,8 +41,7 @@ theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c n
     g.params.length = vs.length ∧ ∃ v, Gives (stmts · M ((g.params.map (·.1)).zip vs).reverse g.body) (.ret v) ∧ Same W r w v := by
   have hG := write_ok (cx := c) ⟨hB.ok, hB.w⟩ (fun n => ⟨ex_does hM n, ex_quiet n⟩) r n
   obtain ⟨⟨ps, b⟩, hb, rfl⟩ := Option.map_eq_some_iff.1 h
-  have hB' : Body.Base (goSide W M c) c := ⟨hB.w, fun l x => ⟨hB.free l x, fun k h => hB.free l x (k _ h)⟩, hB.reserved, hB.vars, ⟨hB.unset, hB.facts, hB.nots⟩⟩
-  obtain ⟨hl, _, _, hg⟩ := Body.fn_ok loops hG (fun _ => rfl) hB' hb hn (sames hv) hr
+  obtain ⟨hl, _, _, hg⟩ := Body.fn_ok loops hG (fun _ => rfl) (hB.toBody rfl) hb hn (Typed.sames hv) hr
   have names : (ps.map (·, "")).map (·.1) = ps := by simp [Function.comp_def]
   refine ⟨by simpa using hl, ?_⟩
   dsimp only; rw [names]
@@ -68,33 +55,28 @@ theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c n
 
 /-! ## Files -/
 
-/-- What the check of the files says, where `Fs` has the names of the functions in each: a function of the proved program that a file
-names is there, and agrees with the tree that `fn` writes in the file that has it. -/
-structure File (W : Tree.W) (Fs : List (Table String)) (P : JProg) (M : Module) : Prop where
-  builtin : ∀ b ∈ builtins, M.fns.find? (·.name == b) = none
-  fns : ∀ fs ∈ Fs, ∀ f fn' g ts t, P.lookup f = some fn' → fs.lookup f = some g → W.sigs.lookup f = some (ts, t) → fn'.params.Nodup ∧
-    ∃ fs' ∈ Fs, ∃ c, Base (W.names fs') c ∧ ∃ n tr gf, fn n c g fn' ts t = some tr ∧ M.fns.find? (·.name == g) = some gf ∧ gf.params.map (·.1) = tr.params.map (·.1) ∧ agreesS tr.body gf.body = true
-/-- Callbacks give what the host's functions do. -/
-def HostOk (W : Tree.W) (M : Module) : Prop :=
-  ∀ k τ ws w vs, JHost.host k τ ws = some w → SameL W τ.uncurry.1 ws vs → ∃ v, M.host k vs = some v ∧ Same W τ.uncurry.2 w v
-theorem HostOk.at {W : Tree.W} {M : Module} (h : HostOk W M) (fs) : HostOk (W.names fs) M := fun k τ ws w vs e s =>
-  let ⟨v, a, b⟩ := h k τ ws w vs e (s.at W.fns); ⟨v, a, b.at fs⟩
-/-- Every call that goes `d` deep in the proved program gives the same in the file. -/
-theorem world_ok {P : JProg} {Fs} (hF : File W Fs P M) (hH : HostOk W M) : ∀ d, ∀ fs ∈ Fs, World (W.names fs) (Depth P d) M
-  | 0, fs, _ => ⟨hF.builtin, fun _ _ _ _ _ _ _ h => h.elim, hH.at fs⟩
-  | d + 1, fs, hfs => by
-    refine ⟨hF.builtin, fun f ws w g ts t vs h hg hsig hv => ?_, hH.at fs⟩
-    obtain ⟨fn', hP, hr⟩ := h
-    obtain ⟨hn, fs', hfs', c, hB, n, tr, gf, h1, h2, h3, h4⟩ := hF.fns fs hfs f fn' g ts t hP hg hsig
-    obtain ⟨hl, v, ⟨m, hm⟩, sv⟩ := fn_ok (world_ok hF hH d fs' hfs') hB h1 hn (hv.at fs') hr
-    refine ⟨by rw [h2]; rfl, v, once_gives (n := m + 1) (fun n => (up n).cl _ _) ?_, sv.at fs⟩
-    have hm := hm m (Nat.le_refl _); dsimp only at hm
-    have hl' : gf.params.length = vs.length := by rw [← hl]; simpa using congrArg List.length h3
-    rw [call, h2]; dsimp only
-    rw [ite_eq_right (by simp [hl']), h3, ← (agree M m).stmts h4, hm]
+/-- Whether a read Go function agrees with the proved tree's `fn`. -/
+def agreesFn (tr gf : Fun) : Bool :=
+  decide (gf.params.map (·.1) = tr.params.map (·.1)) && agreesS tr.body gf.body
+
+abbrev File (W : Tree.W) (Fs : List (Table String)) (P : JProg) (M : Module) : Prop :=
+  Typed.File goModSpec fn agreesFn W Fs P M
+
+abbrev HostOk (W : Tree.W) (M : Module) : Prop := Typed.HostOk goModSpec W M
+
+theorem callStep : Typed.CallStep goModSpec fn agreesFn := by
+  intro W K M c n g fn' ts t tr gf ws vs w hM hB h1 hn h2 h3 hv hr
+  simp only [agreesFn, Bool.and_eq_true, decide_eq_true_eq] at h3
+  obtain ⟨hl, v, ⟨m, hm⟩, sv⟩ := fn_ok hM hB h1 hn hv hr
+  refine ⟨v, once_gives (n := m + 1) (fun n => (up n).cl _ _) ?_, sv⟩
+  have hm := hm m (Nat.le_refl _); dsimp only at hm
+  have hl' : gf.params.length = vs.length := by rw [← hl]; simpa using congrArg List.length h3.1
+  rw [call, h2]; dsimp only
+  rw [ite_eq_right (by simp [hl']), h3.1, ← (agree M m).stmts h3.2, hm]
+
 /-- **Every function of the files gives, for every arguments for which the proved program gives something, the same.** -/
 theorem call_ok {P : JProg} {Fs} (hF : File W Fs P M) (hH : HostOk W M) (hW : W.fns ∈ Fs) {f g ts t d ws w vs} (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, t))
     (hv : SameL W ts ws vs) (h : Depth P d f ws w) : ∃ v, Gives (Model.call · M g vs) v ∧ Same W t w v :=
-  ((world_ok hF hH d _ hW).call f ws w g ts t vs h hg hsig hv).2
+  Typed.call_ok callStep hF hH hW hg hsig hv h
 
 end Leanto.Backend.Go.Tree

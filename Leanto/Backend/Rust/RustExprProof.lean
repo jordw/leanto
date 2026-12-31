@@ -1,5 +1,6 @@
 import Leanto.Backend.Rust.RustNameProof
 import Leanto.Backend.Rust.RustFieldProof
+import Leanto.Backend.Typed.File
 /-!
 # Every expression means what the proved tree means
 
@@ -305,12 +306,19 @@ theorem cmp_does (hr : Good W K M r) (hs : State W c ρ σ) {o no a b x m n} (h 
 
 /-! ## Calls -/
 
+/-- Rust's `ModSpec` for `Typed.File`. -/
+@[reducible] def rustModSpec : Typed.ModSpec Val (List String) (List (String × String)) where
+  state := rustStateSpec
+  Fn := Read.Fn
+  fnName := Read.Fn.name
+  Mod := Module
+  modFns := Module.fns
+  modHost := Module.host
+  modCall := Model.call
+  builtins := ["Some"]
+
 /-- The functions of the file, and those of the host, do what those of the proved tree do. -/
-structure World (W : Tree.W) (K : Calls) (M : Module) : Prop where
-  noSome : M.fns.find? (·.name == "Some") = none
-  call : ∀ f ws w g ts t vs, K f ws w → W.fns.lookup f = some g → W.sigs.lookup f = some (ts, t) → SameL W ts ws vs →
-    (M.fns.find? (·.name == g)).isSome ∧ ∃ v, Gives (Model.call · M g vs) v ∧ Same W t w v
-  host : ∀ k τ ws w vs, JHost.host k τ ws = some w → SameL W τ.uncurry.1 ws vs → ∃ v, M.host k vs = some v ∧ Same W τ.uncurry.2 w v
+abbrev World (W : Tree.W) (K : Calls) (M : Module) : Prop := Typed.World rustModSpec W K M
 theorem call_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) {f es x} (ht : ty c (.call f es) = some t)
     (h : (do some (call [← c.fns.lookup f] (← all (r c) (← c.sigs.lookup f).1 es))) = some x) : Does W K M ρ σ t (.call f es) x := by
   intro w hw; cases hw with | call hd hk =>
@@ -431,7 +439,7 @@ theorem form_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) 
     have := hty rfl; rw [ty.eq_def] at this; simp only [Option.some.injEq] at this; subst this
     cases dev nofun nofun; exact ⟨_, ev_bool hs _, .bool⟩
   · exact empty_does hs h w (dev nofun nofun)
-  · exact obj_does hM.noSome hr hs h w (dev nofun nofun)
+  · exact obj_does (hM.builtin "Some" (.head _)) hr hs h w (dev nofun nofun)
   · exact tuple_does hr hs h w (dev nofun nofun)
   · exact spread_does hr hs h w (dev nofun nofun)
   · exact mem_does hr hs (hty rfl) h w (dev nofun nofun)

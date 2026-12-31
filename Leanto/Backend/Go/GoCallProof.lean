@@ -1,4 +1,5 @@
 import Leanto.Backend.Go.GoOpProof
+import Leanto.Backend.Typed.File
 /-!
 # Calls, and the operations' trees
 
@@ -14,12 +15,19 @@ attribute [local instance] goLang
 
 variable [JHost] {W : W} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv} {σ : Model.Env} {t : Ty} {w : J} {s : Out} {sure : Bool}
 
+/-- Go's `ModSpec` for `Typed.File`. -/
+@[reducible] def goModSpec : Typed.ModSpec Val String String where
+  state := goStateSpec
+  Fn := Fun
+  fnName := Fun.name
+  Mod := Module
+  modFns := Module.fns
+  modHost := Module.host
+  modCall := Model.call
+  builtins := builtins
+
 /-- The functions of the file, and those of the host, do what those of the proved tree do; no function of the file has a name of the runtime's. -/
-structure World (W : Tree.W) (K : Calls) (M : Module) : Prop where
-  builtin : ∀ b ∈ builtins, M.fns.find? (·.name == b) = none
-  call : ∀ f ws w g ts t vs, K f ws w → W.fns.lookup f = some g → W.sigs.lookup f = some (ts, t) → SameL W ts ws vs →
-    (M.fns.find? (·.name == g)).isSome ∧ ∃ v, Gives (Model.call · M g vs) v ∧ Same W t w v
-  host : ∀ k τ ws w vs, JHost.host k τ ws = some w → SameL W τ.uncurry.1 ws vs → ∃ v, M.host k vs = some v ∧ Same W τ.uncurry.2 w v
+abbrev World (W : Tree.W) (K : Calls) (M : Module) : Prop := Typed.World goModSpec W K M
 
 /-! ## Calls of names -/
 

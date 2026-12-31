@@ -1,6 +1,6 @@
 import Leanto.Backend.Go.GoFile
 import Leanto.Backend.Go.GoChecksProof
-import Leanto.Backend.Host
+import Leanto.Backend.Typed.Host
 /-!
 # What a call of a function in a file gives
 
@@ -24,21 +24,16 @@ def isDataL : List Val → Bool | [] => true | v :: vs => isData v && isDataL vs
 def isDataF : List (String × Val) → Bool | [] => true | (_, v) :: fs => isData v && isDataF fs
 end
 /-- How Go holds values, where names are as `W` says. -/
-def holds (W : Tree.W) : Holds Val := ⟨Same W, SameL W, isData⟩
+def holds (W : Tree.W) : Holds Val := Typed.holds isData W
 
 /-- A call in a file of the core program's functions, with host functions that are as `HostFns` says: `core_to_go`, where nothing
 is left of the proved tree. -/
 theorem text_ok [J0 : JHost] [O : Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → String → Cx} {files} {W : Tree.W} {fns : List Fun} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D (holds W) h)
-    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u f, Base (W.names u.fns) (cx u f)) (hC : ∀ u f, (cx u f).sigs = W.sigs)
+    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u f, Base (W.names u.fns) (cx u f)) (_hC : ∀ u f, (cx u f).sigs = W.sigs)
     (hM : W.fns ∈ files.map (·.fns)) (hN : (builtins ++ fns.map Fun.name).Nodup) (H : ∀ p ∈ P, fnWritten C (fnAgrees cx fns) files p = true)
     {f g ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, r)) (hv : Ev P (ps.zip vs) b v) :
-    ∀ us, AreHeld C.D (holds W) ts vs us → ∃ u, IsHeld C.D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ g us) u := by
-  intro us ⟨ws, hr, hs⟩
-  obtain ⟨JP, hJ⟩ := Option.isSome_iff_exists.1 hJ
-  obtain ⟨host, hosted, ok⟩ := hosts (S := holds W) (fun a b _ => Same.unique hW a b) hh
-  letI J1 : JHost := ⟨J0.ty, host⟩
-  obtain ⟨w, u, a, b, d⟩ := core_to_go (M := ⟨fns, h⟩) hT ok hJ (file_of hB hC hJ hN H) hosted hM hf hS (RepL.types (J := J0) (J' := J1) rfl hr) hg hsig hs hv
-  exact ⟨u, ⟨w, Rep.types (J := J1) (J' := J0) rfl a, b⟩, d⟩
+    ∀ us, AreHeld C.D (holds W) ts vs us → ∃ u, IsHeld C.D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ g us) u :=
+  Typed.text_ok (T := goModSpec) (M := ⟨fns, h⟩) (fun [_] => goOK) (fun [_] => callStep) hT hh hJ hW hB hM hN H hf hS hg hsig hv
 
 /-! ## What the host calls
 

@@ -13,13 +13,7 @@ open Model
 attribute [local instance] rustLang
 
 /-- What a file is written with, before the first name of a function. -/
-structure Base (W : Tree.W) (c : Cx) : Prop where
-  w : c.w = W
-  ok : W.ok = true
-  free : ∀ l x, c.free l x ∉ l
-  reserved : ∀ y ∈ W.reserved, y ∈ c.taken
-  vars : c.vars = []
-  plain : Body.Plain c
+abbrev Base (W : Tree.W) (c : Cx) : Prop := Typed.Base rustStateSpec W c
 
 /-- The body of a function that gives a `T`, or some statements of it. -/
 def write (n : Nat) (T : Ty) : Body.GoOf (List (String × String)) code := Body.sts T ex (Body.branches (fun _ => splits) ex Body.nothing) n
@@ -54,17 +48,12 @@ theorem loops {cx} : Body.Loops (bodySide W M cx) fun σ b P => ∃ v, (∃ n, l
     have h1 : Model.block (m + 1) M σ (.mk ss e) = some (r.leave σ) := by simp only [Model.block]; rw [show stmts m M σ ss e = _ from hm]; rfl
     simp only [loop]; rw [block_more (Nat.le_max_left _ _) _ h1]
     rcases hq.imp told.2.1 told.2.2 with rfl | rfl <;> exact loop_more (Nat.le_max_right _ _) _ h2
-omit [JHost] in
-theorem sames {cx} : ∀ {ts ws vs}, SameL W ts ws vs → Body.Sames (bodySide W M cx) ts ws vs
-  | [], _, _, h => by cases h; exact .nil
-  | _ :: _, _, _, h => by cases h with | cons a b => exact .cons a (sames b)
 
 /-- A function's body, where its calls and those of its callbacks do what they should. -/
 theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c name f ts r = some g) (hn : f.params.Nodup) {ws vs w} (hv : SameL W ts ws vs) (hr : DRuns K f ws w) :
     g.params.length = vs.length ∧ ∃ v, (∃ n, runFn n M g.loop (g.params.zip vs).reverse g.body = some v) ∧ Same W r w v := by
   obtain ⟨⟨ps, b⟩, hb, rfl⟩ := Option.map_eq_some_iff.1 h
-  have hB' : Body.Base (bodySide W M c) c := ⟨hB.w, fun l x => ⟨hB.free l x, fun hk hr => hB.free l x (hk _ hr)⟩, hB.reserved, hB.vars, hB.plain⟩
-  obtain ⟨h1, _, _, h4⟩ := Body.fn_ok loops (write_ok hM ⟨hB.ok, hB.w⟩ n r) (fun _ _ h => by cases h) hB' hb hn (sames hv) hr
+  obtain ⟨h1, _, _, h4⟩ := Body.fn_ok loops (write_ok hM ⟨hB.ok, hB.w⟩ n r) (fun _ _ h => by cases h) (hB.toBody rfl) hb hn (Typed.sames hv) hr
   refine ⟨h1, ?_⟩
   unfold runFn
   split at h4 <;> rename_i hlp <;> simp only [hlp, ite_true, Bool.false_eq_true, ite_false]
@@ -76,43 +65,38 @@ theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c n
     simp only [Model.block]; rw [show stmts m M _ ss e = _ from hm]
     rcases hq.imp told.1 (Exists.imp fun _ => told.2.2) with rfl | ⟨_, rfl⟩ <;> rfl
 
-/-- What the check of a crate's files says, where `Fs` has the names of the functions in each: a function of the proved program that
-a file names is there, and agrees with the tree that `fn` writes in the file that has it. -/
-structure File (W : Tree.W) (Fs : List (Table String)) (P : JProg) (M : Module) : Prop where
-  noSome : M.fns.find? (·.name == "Some") = none
-  fns : ∀ fs ∈ Fs, ∀ f fn' g ts t, P.lookup f = some fn' → fs.lookup f = some g → W.sigs.lookup f = some (ts, t) → fn'.params.Nodup ∧
-    ∃ fs' ∈ Fs, ∃ c, Base (W.names fs') c ∧ ∃ n tr gf, fn n c g fn' ts t = some tr ∧ M.fns.find? (·.name == g) = some gf ∧ gf.params = tr.params ∧ gf.loop = tr.loop ∧ agreesB tr.body gf.body = true
-/-- Callbacks give what the host's functions do. -/
-def HostOk (W : Tree.W) (M : Module) : Prop :=
-  ∀ k τ ws w vs, JHost.host k τ ws = some w → SameL W τ.uncurry.1 ws vs → ∃ v, M.host k vs = some v ∧ Same W τ.uncurry.2 w v
-theorem HostOk.at {W : Tree.W} {M : Module} (h : HostOk W M) (fs) : HostOk (W.names fs) M := fun k τ ws w vs e s =>
-  let ⟨v, a, b⟩ := h k τ ws w vs e (s.at W.fns); ⟨v, a, b.at fs⟩
-/-- Every call that goes `d` deep in the proved program gives the same in the file. -/
-theorem world_ok {P : JProg} {Fs} (hF : File W Fs P M) (hH : HostOk W M) : ∀ d, ∀ fs ∈ Fs, World (W.names fs) (Depth P d) M
-  | 0, fs, _ => ⟨hF.noSome, fun _ _ _ _ _ _ _ h => h.elim, hH.at fs⟩
-  | d + 1, fs, hfs => by
-    refine ⟨hF.noSome, fun f ws w g ts t vs h hg hsig hv => ?_, hH.at fs⟩
-    obtain ⟨fn', hP, hr⟩ := h
-    obtain ⟨hn, fs', hfs', c, hB, n, tr, gf, h1, h2, h3, h4, h5⟩ := hF.fns fs hfs f fn' g ts t hP hg hsig
-    obtain ⟨hl, v, ⟨m, hm⟩, sv⟩ := fn_ok (world_ok hF hH d fs' hfs') hB h1 hn (hv.at fs') hr
-    refine ⟨by rw [h2]; rfl, v, ?_, sv.at fs⟩
-    have : ∃ m, runFn m M gf.loop (gf.params.zip vs).reverse gf.body = some v := by
-      rw [h4, h3]; unfold runFn at hm ⊢
-      split at hm
-      · rename_i hlp; simp only [hlp, ite_true]
-        obtain ⟨m', h⟩ := loop_agrees h5 m hm; exact ⟨m', h m' (Nat.le_refl _)⟩
-      · rename_i hlp; simp only [hlp, Bool.false_eq_true, ite_false]
-        split at hm <;> cases hm
-        all_goals (rename_i hb; obtain ⟨m', h⟩ := block_agrees m _ _ h5 hb; exact ⟨m', by have h := h m' (Nat.le_refl _); dsimp only at h; rw [h]⟩)
-    obtain ⟨m', h⟩ := this
-    refine Gives.of (fun n => (step n).call M g vs) ⟨m' + 1, ?_⟩
-    simp only [Model.call, h2]
-    rw [ite_eq_right (by rw [h3, hl]; simp)]
-    unfold runFn at h; split at h <;> rename_i hlp
-    · rw [ite_eq_left hlp]; exact h
-    · rw [ite_eq_right hlp]; exact h
+/-- Whether a read Rust function agrees with the proved tree's `fn`. -/
+def agreesFn (tr gf : Read.Fn) : Bool :=
+  decide (gf.params = tr.params) && gf.loop == tr.loop && agreesB tr.body gf.body
+
+abbrev File (W : Tree.W) (Fs : List (Table String)) (P : JProg) (M : Module) : Prop :=
+  Typed.File rustModSpec fn agreesFn W Fs P M
+
+abbrev HostOk (W : Tree.W) (M : Module) : Prop := Typed.HostOk rustModSpec W M
+
+theorem callStep : Typed.CallStep rustModSpec fn agreesFn := by
+  intro W K M c n g fn' ts t tr gf ws vs w hM hB h1 hn h2 h3 hv hr
+  simp only [agreesFn, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h3
+  obtain ⟨⟨h3a, h3b⟩, h3c⟩ := h3
+  obtain ⟨hl, v, ⟨m, hm⟩, sv⟩ := fn_ok hM hB h1 hn hv hr
+  have : ∃ m, runFn m M gf.loop (gf.params.zip vs).reverse gf.body = some v := by
+    rw [h3b, h3a]; unfold runFn at hm ⊢
+    split at hm
+    · rename_i hlp; simp only [hlp, ite_true]
+      obtain ⟨m', h⟩ := loop_agrees h3c m hm; exact ⟨m', h m' (Nat.le_refl _)⟩
+    · rename_i hlp; simp only [hlp, Bool.false_eq_true, ite_false]
+      split at hm <;> cases hm
+      all_goals (rename_i hb; obtain ⟨m', h⟩ := block_agrees m _ _ h3c hb; exact ⟨m', by have h := h m' (Nat.le_refl _); dsimp only at h; rw [h]⟩)
+  obtain ⟨m', h⟩ := this
+  refine ⟨v, Gives.of (fun n => (step n).call M g vs) ⟨m' + 1, ?_⟩, sv⟩
+  simp only [Model.call, h2]
+  rw [ite_eq_right (by rw [h3a, hl]; simp)]
+  unfold runFn at h; split at h <;> rename_i hlp
+  · rw [ite_eq_left hlp]; exact h
+  · rw [ite_eq_right hlp]; exact h
+
 /-- **Every function of the file gives, for every arguments for which the proved program gives something, the same.** -/
 theorem call_ok {P : JProg} {Fs} (hF : File W Fs P M) (hH : HostOk W M) (hW : W.fns ∈ Fs) {f g ts t d ws w vs} (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, t))
     (hv : SameL W ts ws vs) (h : Depth P d f ws w) : ∃ v, Gives (Model.call · M g vs) v ∧ Same W t w v :=
-  ((world_ok hF hH d _ hW).call f ws w g ts t vs h hg hsig hv).2
+  Typed.call_ok callStep hF hH hW hg hsig hv h
 end Leanto.Backend.Rust.Tree
