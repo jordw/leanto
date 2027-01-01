@@ -400,7 +400,7 @@ def asOp? (e : Expr) : MetaM (Option (Expr × Expr)) := do
     for a in args.extract 0 k do
       if !a.isLambda && countSub a r' > 1 then if hasHostCall a || (← hasRecCall a) then r' ← nameFirst r' a
     return some (r', pf)
-  let tyArg ← if h == ``ForIn.forIn then args[1]?.mapM whnfR else if c == ``Decidable.decide || h ∈ [``Neg.neg, ``Ord.compare, ``Nat.cast, ``BEq.beq, ``GetElem?.getElem!, ``HDiv.hDiv, ``HMod.hMod, ``HAnd.hAnd, ``HOr.hOr, ``HShiftLeft.hShiftLeft] then
+  let tyArg ← if h == ``ForIn.forIn then args[1]?.mapM whnfR else if c == ``Decidable.decide || h ∈ [``Neg.neg, ``Complement.complement, ``Ord.compare, ``Nat.cast, ``BEq.beq, ``GetElem?.getElem!, ``HDiv.hDiv, ``HMod.hMod, ``HAnd.hAnd, ``HOr.hOr, ``HShiftLeft.hShiftLeft] then
       match t.getAppArgs[0]? with | some a => pure (some (← whnf a)) | none => pure none
     else pure none
   for (h', ty, thm) in asOp ++ Str.table do

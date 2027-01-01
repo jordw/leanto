@@ -347,10 +347,21 @@ theorem intRepr (a : Int) : a.repr = if a < 0 then "-" ++ Nat.repr (0 - a).toNat
   | ofNat n => rw [ite_eq_right (by simp)]; rfl
   | negSucc n => rw [ite_eq_left (by omega)]; show "-" ++ _ = _; congr 2; omega
 
+theorem front_ (s : String) : s.front = s.toList.head?.getD 'A' := by rw [String.front, String.Slice.front, String.Slice.front?_eq]; simp
+theorem frontS (s : Slice) : s.front = s.copy.toList.head?.getD 'A' := by rw [String.Slice.front, String.Slice.front?_eq]; rfl
+theorem back_ (s : String) : s.back = s.toList.getLast?.getD 'A' := by rw [String.back, String.Slice.back, String.Slice.back?_eq]; simp
+theorem backS (s : Slice) : s.back = s.copy.toList.getLast?.getD 'A' := by rw [String.Slice.back, String.Slice.back?_eq]; rfl
+theorem frontO (s : String) : s.front? = s.toList.head? := String.front?_eq
+theorem frontOS (s : Slice) : s.front? = s.copy.toList.head? := String.Slice.front?_eq
+theorem backO (s : String) : s.back? = s.toList.getLast? := String.back?_eq
+theorem backOS (s : Slice) : s.back? = s.copy.toList.getLast? := String.Slice.back?_eq
+
 set_option linter.deprecated false in
 /-- These equations, by the function they are for, as `asOp`. -/
 def table : List (Lean.Name × Option Lean.Name × Lean.Name) :=
-  ([(``String.splitOn, [``splitOn_eq]), (``String.intercalate, [``intercalate_eq]),
+  ([(``String.front, [``front_]), (``Slice.front, [``frontS]), (``String.back, [``back_]), (``Slice.back, [``backS]),
+    (``String.front?, [``frontO]), (``Slice.front?, [``frontOS]), (``String.back?, [``backO]), (``Slice.back?, [``backOS]),
+    (``String.splitOn, [``splitOn_eq]), (``String.intercalate, [``intercalate_eq]),
     (``String.toNat?, [``toNat_eq]), (``Slice.toNat?, [``toNatS]), (``String.toInt?, [``toInt_eq]), (``Slice.toInt?, [``toIntS]),
     (``String.startsWith, [``starts, ``startsChar]), (``Slice.startsWith, [``startsS, ``startsCharS]), (``String.isPrefixOf, [``isPrefixOf_]),
     (``String.endsWith, [``ends_, ``endsChar]), (``Slice.endsWith, [``endsS, ``endsCharS]),

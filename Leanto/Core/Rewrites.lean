@@ -594,6 +594,52 @@ theorem u64Or (a b : UInt64) : a ||| b = UInt64.ofNat (a.toNat ||| b.toNat) := b
 theorem u64Shl (a b : UInt64) : a <<< b = UInt64.ofNat (a.toNat * 2 ^ (b.toNat % 64)) := by apply UInt64.toNat_inj.mp; simp [Nat.shiftLeft_eq]
 end Arith
 
+/-! ## Lean's functions by their own names, as the operations that they are; and what has none of its own
+
+(Not `Nat.beq`, `Nat.ble` and `Nat.blt`: `a == b` and `decide (a < b)` unfold to them, and that would have no end.) -/
+namespace Named
+theorem natAdd (a b : Nat) : Nat.add a b = a + b := rfl
+theorem natSub (a b : Nat) : Nat.sub a b = a - b := rfl
+theorem natMul (a b : Nat) : Nat.mul a b = a * b := rfl
+theorem natDiv (a b : Nat) : Nat.div a b = a / b := rfl
+theorem natMod (a b : Nat) : Nat.mod a b = a % b := rfl
+theorem natPred (a : Nat) : Nat.pred a = a - 1 := rfl
+theorem intAdd (a b : Int) : Int.add a b = a + b := rfl
+theorem intSub (a b : Int) : Int.sub a b = a - b := rfl
+theorem intMul (a b : Int) : Int.mul a b = a * b := rfl
+theorem intEdiv (a b : Int) : Int.ediv a b = a / b := rfl
+theorem intEmod (a b : Int) : Int.emod a b = a % b := rfl
+theorem intSubNatNat (a b : Nat) : Int.subNatNat a b = Int.ofNat a - Int.ofNat b := Int.subNatNat_eq_coe
+theorem intNegSucc (a : Nat) : Int.negSucc a = 0 - Int.ofNat a - 1 := by have := Int.negSucc_eq a; simp only [Int.ofNat_eq_natCast]; omega
+theorem intSign (a : Int) : Int.sign a = if 0 < a then 1 else if a = 0 then 0 else 0 - 1 := by
+  split
+  · exact Int.sign_eq_one_of_pos ‹_›
+  · split
+    · subst_vars; rfl
+    · rw [Int.sign_eq_neg_one_of_neg (by omega)]; rfl
+theorem intCases {β : Type} (i : Int) (p n : Nat → β) :
+    @Int.casesOn (fun _ => β) i p n = if 0 ≤ i then p i.toNat else n (0 - i - 1).toNat := by
+  cases i with
+  | ofNat k => simp
+  | negSucc k => rw [ite_eq_right (by omega)]; show n k = _; congr 1; omega
+theorem w8_16 (x : UInt8) : x.toUInt16 = UInt16.ofNat x.toNat := by apply UInt16.toNat_inj.mp; simp
+theorem w8_32 (x : UInt8) : x.toUInt32 = UInt32.ofNat x.toNat := by apply UInt32.toNat_inj.mp; simp
+theorem w8_64 (x : UInt8) : x.toUInt64 = UInt64.ofNat x.toNat := by apply UInt64.toNat_inj.mp; simp
+theorem w16_32 (x : UInt16) : x.toUInt32 = UInt32.ofNat x.toNat := by apply UInt32.toNat_inj.mp; simp
+theorem w16_64 (x : UInt16) : x.toUInt64 = UInt64.ofNat x.toNat := by apply UInt64.toNat_inj.mp; simp
+theorem w32_64 (x : UInt32) : x.toUInt64 = UInt64.ofNat x.toNat := by apply UInt64.toNat_inj.mp; simp
+theorem u8Neg (x : UInt8) : -x = 0 - x := by simp
+theorem u16Neg (x : UInt16) : -x = 0 - x := by simp
+theorem u32Neg (x : UInt32) : -x = 0 - x := by simp
+theorem u64Neg (x : UInt64) : -x = 0 - x := by simp
+theorem u8Not (x : UInt8) : ~~~x = 0 - x - 1 := by rw [UInt8.zero_sub, UInt8.neg_eq_not_add]; simp
+theorem u16Not (x : UInt16) : ~~~x = 0 - x - 1 := by rw [UInt16.zero_sub, UInt16.neg_eq_not_add]; simp
+theorem u32Not (x : UInt32) : ~~~x = 0 - x - 1 := by rw [UInt32.zero_sub, UInt32.neg_eq_not_add]; simp
+theorem u64Not (x : UInt64) : ~~~x = 0 - x - 1 := by rw [UInt64.zero_sub, UInt64.neg_eq_not_add]; simp
+theorem strAppend (a b : String) : String.append a b = a ++ b := rfl
+theorem arrReverse {α} (xs : Array α) : xs.reverse = xs.toList.reverse.toArray := by apply Array.ext'; simp
+end Named
+
 /-! ## The sizes of lists, for recursion on what is in one -/
 namespace Smaller
 theorem append {α} [SizeOf α] (xs ys : List α) : sizeOf (xs ++ ys) + 1 = sizeOf xs + sizeOf ys := by
@@ -657,6 +703,15 @@ def asOp : List (Lean.Name × Option Lean.Name × Lean.Name) := [
   (``HDiv.hDiv, some ``UInt16, ``Arith.u16Div), (``HMod.hMod, some ``UInt16, ``Arith.u16Mod), (``HAnd.hAnd, some ``UInt16, ``Arith.u16And), (``HOr.hOr, some ``UInt16, ``Arith.u16Or), (``HShiftLeft.hShiftLeft, some ``UInt16, ``Arith.u16Shl),
   (``HDiv.hDiv, some ``UInt32, ``Arith.u32Div), (``HMod.hMod, some ``UInt32, ``Arith.u32Mod), (``HAnd.hAnd, some ``UInt32, ``Arith.u32And), (``HOr.hOr, some ``UInt32, ``Arith.u32Or), (``HShiftLeft.hShiftLeft, some ``UInt32, ``Arith.u32Shl),
   (``HDiv.hDiv, some ``UInt64, ``Arith.u64Div), (``HMod.hMod, some ``UInt64, ``Arith.u64Mod), (``HAnd.hAnd, some ``UInt64, ``Arith.u64And), (``HOr.hOr, some ``UInt64, ``Arith.u64Or), (``HShiftLeft.hShiftLeft, some ``UInt64, ``Arith.u64Shl),
+  (``Nat.add, none, ``Named.natAdd), (``Nat.sub, none, ``Named.natSub), (``Nat.mul, none, ``Named.natMul), (``Nat.div, none, ``Named.natDiv),
+  (``Nat.mod, none, ``Named.natMod), (``Nat.pred, none, ``Named.natPred),
+  (``Int.add, none, ``Named.intAdd), (``Int.sub, none, ``Named.intSub), (``Int.mul, none, ``Named.intMul),
+  (``Int.ediv, none, ``Named.intEdiv), (``Int.emod, none, ``Named.intEmod), (``Int.subNatNat, none, ``Named.intSubNatNat), (``Int.negSucc, none, ``Named.intNegSucc),
+  (``Int.sign, none, ``Named.intSign), (``Int.casesOn, none, ``Named.intCases), (``UInt8.toUInt16, none, ``Named.w8_16), (``UInt8.toUInt32, none, ``Named.w8_32),
+  (``UInt8.toUInt64, none, ``Named.w8_64), (``UInt16.toUInt32, none, ``Named.w16_32), (``UInt16.toUInt64, none, ``Named.w16_64), (``UInt32.toUInt64, none, ``Named.w32_64),
+  (``String.append, none, ``Named.strAppend), (``Array.reverse, none, ``Named.arrReverse), (``Neg.neg, some ``UInt8, ``Named.u8Neg), (``Complement.complement, some ``UInt8, ``Named.u8Not),
+  (``Neg.neg, some ``UInt16, ``Named.u16Neg), (``Complement.complement, some ``UInt16, ``Named.u16Not), (``Neg.neg, some ``UInt32, ``Named.u32Neg), (``Complement.complement, some ``UInt32, ``Named.u32Not),
+  (``Neg.neg, some ``UInt64, ``Named.u64Neg), (``Complement.complement, some ``UInt64, ``Named.u64Not),
   (``Nat.casesOn, none, ``AsOp.natCases), (``Eq.ndrec_symm, none, ``AsOp.ndrecSymm), (``Eq.ndrec, none, ``AsOp.ndrec),
   (``Eq.rec, none, ``AsOp.eqRec), (``Eq, some ``Bool, ``AsOp.boolEq), (``Eq, some ``List, ``AsOp.listEq),
   (``Eq, some ``Option, ``AsOp.optionEq), (``Eq, some ``Prod, ``AsOp.pairEq), (``Eq, some ``Array, ``AsOp.arrayEq),

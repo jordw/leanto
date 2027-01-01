@@ -140,7 +140,7 @@ partial def smaller (t : Expr) : MetaM Expr := do
 where asItIs : MetaM Expr := do
   let log ← Core.getMessageLog
   Term.TermElabM.run' do
-    let pf ← Term.elabTermEnsuringType (← `(by first | decreasing_tactic | (simp at *; omega) | omega | (simp [Smaller.reverse, Smaller.toList, Smaller.toArray] at * <;> omega) | (simp_all [Smaller.toList, Smaller.pair] <;> omega) | (subst_vars; simp; done) | (subst_vars; simp; omega) | (simp_all; done) | (simp_all; omega))) t
+    let pf ← Term.elabTermEnsuringType (← `(by first | decreasing_tactic | (simp at *; omega) | omega | exact Nat.mod_lt _ (by first | omega | (simp at *; omega)) | (simp [Smaller.reverse, Smaller.toList, Smaller.toArray] at * <;> omega) | (simp_all [Smaller.toList, Smaller.pair] <;> omega) | (subst_vars; simp; done) | (subst_vars; simp; omega) | (simp_all; done) | (simp_all; omega))) t
     Term.synthesizeSyntheticMVarsNoPostponing
     let pf ← instantiateMVars pf
     Core.setMessageLog log
