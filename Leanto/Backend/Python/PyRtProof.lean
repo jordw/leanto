@@ -527,11 +527,11 @@ theorem fn_returns {f g : String} {vs : List Val} {v : Val} (e : Model.fn f vs =
     | (rename_i hf; exact absurd (congrArg (·.toList.take 3) hf) (by simp [String.toList_append]))
 /-- And those that are given a check, which the host's function `k` is here. -/
 theorem given_returns {f g : String} {k : Nat} {v w : Val} {vs us : List Val} (rest : List Val) (hr : rest.length = if f = "rt.host_result" then 1 else 0)
-    (hp : Model.parts f v = some vs) (hu : vs.mapM (fun v => h k [v]) = some us) (hw : Model.whole f v us = some w) (hg : own f = some g) : Returns h g (v :: .fn k :: rest) w := by
+    (hp : Model.parts f v = some vs) (hu : vs.mapM (fun v => h k [v]) = some us) (hw : Model.whole f v us = some w) (hg : own f = some g) (no : f ≠ "rt.bad_map") : Returns h g (v :: .fn k :: rest) w := by
   have hf := own_eq hg; subst hf; clear hg
   have known : ∀ {x : String}, "rt." ++ g = "rt." ++ x → g = x := fun e => (String.append_right_inj _).1 e
   have cases3 : "rt." ++ g = "rt.host_result" ∨ "rt." ++ g = "rt.bad_array" ∨ "rt." ++ g = "rt.bad_list" := by
-    unfold Model.parts at hp; split at hp <;> first | (exact .inl ‹_›) | (exact .inr (.inl ‹_›)) | (exact .inr (.inr ‹_›)) | cases hp
+    unfold Model.parts at hp; split at hp <;> first | (exact .inl ‹_›) | (exact .inr (.inl ‹_›)) | (exact .inr (.inr ‹_›)) | (exact absurd ‹_› no) | cases hp
   rcases cases3 with e | e | e
   · obtain rfl := known (x := "host_result") e
     match rest, hr with

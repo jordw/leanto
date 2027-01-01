@@ -35,8 +35,8 @@ def args : List (String × List T) := [("nat_sub", [.nat, .nat]), ("nat_div", [.
   ("array", [.list]), ("list_of", [.tup]), ("reverse", [.list]), ("reverse_onto", [.list, .list]), ("untyped", [.any]), ("bad_str", [.any]), ("bad_char", [.int]), ("bad_char", [.any]),
   ("bad_nats", [.tup]), ("bad_nats", [.any]), ("bad_types", [.any, .cls]), ("bad_types", [.tup, .cls]), ("bad_array", [.any, .fn]), ("bad_array", [.tup, .fn]), ("bad_list", [.any, .fn]), ("bad_list", [.list, .fn]),
   ("list_of_map", [.tup, .fn]), ("tuple_of_list_map", [.list, .fn]), ("host_result", [.any, .fn, .str])]
-/-- What raises, or changes a class, and is said nothing of. -/
-def notRead : List String := ["record", "refused", "from_host"]
+/-- What raises, changes a class, or remembers something (tests/genout/held-maps.sh), and is said nothing of. -/
+def notRead : List String := ["record", "refused", "from_host", "bad_map"]
 
 def quote (s : String) := "\"" ++ String.join (s.toList.map fun c => if c == '"' || c == '\\' then s!"\\{c}" else if c.toNat < 32 then s!"\\{String.ofList ((Nat.toDigits 8 (512 + c.toNat)).drop 1)}" else c.toString) ++ "\""
 /-- Python that gives a value; `cls`: a string is a class's name. -/

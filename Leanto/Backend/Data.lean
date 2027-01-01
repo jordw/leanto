@@ -33,6 +33,8 @@ structure Data where
   /-- Those that a constructor looks at in one that a field of its own holds: not what a field of the type's parameter holds, if it can't tell
   which type that is. -/
   made : List String := []
+  /-- What a map that was gone through and found to be of this type is remembered by (`bad_map`, in Python, Ruby and Java). -/
+  mark : String := ""
   /-- The fields, by constructor, that Rust has behind a pointer. -/
   boxed : List (String × String) := []
   deriving Inhabited

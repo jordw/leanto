@@ -122,7 +122,8 @@ def functions (text : String) : List Func × List String :=
 
 /-- The classes of a file, by their names in generated code, and why others can't be read. (`@record` is trusted to make them classes whose objects have those fields.) -/
 def classesIn (text : String) : List Dyn.Cls × List String :=
-  (((plainText text).splitOn "@record\n").drop 1).foldr (fun t (cs, no) => match Check.Read.run Read.lang Read.cls ((startsOf "class " t).headD "") with
+  -- (`Checked` gives a class a place that only `bad_map` reads)
+  ((((plainText text).replace "](Checked):" "]:").splitOn "@record\n").drop 1).foldr (fun t (cs, no) => match Check.Read.run Read.lang Read.cls ((startsOf "class " t).headD "") with
     | .ok c => ({ c with name := "rt." ++ c.name } :: cs, no) | .error e => (cs, s!"{(t.splitOn "\n").headD ""}: {e}" :: no)) ([], [])
 
 /-! ## As a term -/

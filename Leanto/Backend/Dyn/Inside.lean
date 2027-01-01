@@ -1,12 +1,13 @@
 import Leanto.Backend.Dyn.Tree
-import Leanto.Frontend.Translate
+import Leanto.Backend.Types
 /-!
 # Where what is in a list or an array of an object is checked
 
 A constructor checks its fields: the host calls it. What is in a list or an array it checks too, unless generated code makes objects of
 that type: a loop would go through the whole array each time around. A function that is given such an object looks at those fields itself
 (`Data.inside`). Of an object made of others of its type (a tree) it looks at what is in the first alone, and not in the
-others: going through all of them would make a function that looks up one key read the whole tree. A type that holds lists has a twin for the host, which only the host and the conversions make: it checks all.
+others: going through all of them would make a function that looks up one key read the whole tree. What a map holds is checked in its nodes, each once: the runtime
+remembers those that it has gone through. A type that holds lists has a twin for the host, which only the host and the conversions make: it checks all.
 -/
 namespace Leanto.Backend.Dyn.Tree
 open Lean Leanto.Core Leanto.Frontend Leanto.Verification.ToJS
@@ -26,7 +27,7 @@ partial def made : E → List String
 partial def holds? (data : List (String × Data)) (t : Ty) : Bool := match t with
   | .arr _ => true
   | .data l => match data.lookup l with
-    | some d => d.kind == .list || !d.inside.isEmpty || ((d.shape == .opt || d.shape == .pair) && d.ctors.any fun (_, fs) => fs.any (holds? data ·.2))
+    | some d => d.kind == .list || d.kind == .map || !d.inside.isEmpty || ((d.kind == .opt || d.shape == .pair) && d.ctors.any fun (_, fs) => fs.any (holds? data ·.2))
     | none => false
   | _ => false
 
@@ -94,6 +95,8 @@ where
 /-- `data`, of `st.types` in their order, with the fields that a function looks at: as a constructor goes by it, and as a function does;
 and whether the constructors of a type check all that their fields hold. -/
 def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String × Data) × List (String × Data) × (Name → Bool)) := do
+  let env ← getEnv
+  let data := data.map fun (l, d) => (l, if d.kind == .map then { d with mark := markOf env st l } else d)
   let types := (st.types.toList.zip data).map fun (t, (l, d)) => (t.lean.getAppFn.constName?.getD .anonymous, !t.lean.getAppArgs.isEmpty, l, d)
   let makes := (st.fns.toList.flatMap (made ·.code)).eraseDups
   let twin (c : Name) : Bool := c.getPrefix matches .str _ "host"
@@ -116,6 +119,8 @@ def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String ×
   let fields (d : Data) (which : Nat → Nat → Ty → Bool) : List String :=
     (d.ctors.zipIdx.flatMap fun ((_, fs), k) => fs.zipIdx.filterMap fun ((f, t), i) => if which k i t then some f else none).eraseDups
   let inside (data : List (String × Data)) (c : Name) (params : Bool) (l : String) (d : Data) : List String :=
+    -- (a set's constructor is the runtime's, for any elements)
+    if d.kind == .set then fields d fun _ _ _ => true else
     if looks c l d then fields d fun k i t => (params && differ c k i t) || ((making c || generic data c) && holds? data t) else []
   let step (data : List (String × Data)) : List (String × Data) := types.map fun (c, params, l, d) => (l, { d with inside := inside data c params l d })
   let data := (List.range (data.length + 1)).foldl (fun data _ => step data) data

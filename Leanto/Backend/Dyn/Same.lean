@@ -315,6 +315,42 @@ theorem same_bool (hW : W.okTypes = true) (h : Same W boolTy w v) : ∃ b, w = .
   exact key h rfl
 /-- Of the fields `fs`, those that are looked at: a function goes by `Data.inside`, a constructor by `Data.made`. -/
 def looked (is : List String) (fs : List (String × Ty)) : List (String × Ty) := fs.filter fun (f, _) => Names.has is f
+/-- The nodes of a map whose class is `c`, and whether it is made of nothing else. -/
+def nodes (c : String) : Val → List Val × Bool
+  | .nil => ([], true)
+  | .data b [s, k, v, (l, x), (r, y)] =>
+    if b = c ∧ l = "left" ∧ r = "right" then (.data b [s, k, v, (l, x), (r, y)] :: ((nodes c x).1 ++ (nodes c y).1), (nodes c x).2 && (nodes c y).2) else ([], false)
+  | _ => ([], false)
+/-- Whether `fs` are the fields of a node of the map `t`. -/
+def isNode (W : Dyn.W) (t : Ty) (fs : List (String × Ty)) : Bool := match fs with
+  | [_, _, _, (l, a), (r, b)] => W.field l == "left" && W.field r == "right" && decide (a = t) && decide (b = t)
+  | _ => false
+/-- A map of the type `t` is made of nodes, which are maps of this type. -/
+theorem nodes_same (hW : W.okTypes = true) (hd : W.data t = some d) (hb : boxed d) {n k fs} (hc : d.ctors = [n, (k, fs)]) (hn : isNode W t fs = true) :
+    ∀ (m : Nat) {w v}, sizeOf v < m → Same W t w v → ∃ us, nodes d.base v = (us, true) ∧ ∀ u ∈ us, ∃ j, Same W t j u ∧ u ≠ .nil := by
+  intro m
+  induction m with | zero => exact fun h => absurd h (Nat.not_lt_zero _) | succ m ih => ?_
+  intro w v hm hv
+  rcases same_boxed hW hv hd hb with ⟨_, rfl⟩ | ⟨_, _, _, js, vs, hc', e, rfl, sv⟩
+  · exact ⟨[], by rw [nodes], nofun⟩
+  · rw [hc] at hc'; cases hc'
+    unfold isNode at hn; split at hn
+    · rename_i s k v l a r b
+      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hn
+      obtain ⟨⟨⟨hl, hr⟩, rfl⟩, rfl⟩ := hn
+      match js, vs, sv with
+      | _, [v1, v2, v3, v4, v5], .cons h1 (.cons h2 (.cons h3 (.cons h4 (.cons h5 .nil)))) =>
+        obtain ⟨xs, ex, hx⟩ := ih (by simp at hm ⊢; omega) h4
+        obtain ⟨ys, ey, hy⟩ := ih (by simp at hm ⊢; omega) h5
+        refine ⟨.data d.base [(W.field s.1, v1), (W.field k.1, v2), (W.field v.1, v3), ("left", v4), ("right", v5)] :: (xs ++ ys), ?_, fun u hu => ?_⟩
+        · simp only [List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right, hl, hr]
+          rw [nodes, ite_eq_left ⟨rfl, rfl, rfl⟩, ex, ey]; rfl
+        · rcases List.mem_cons.1 hu with rfl | hu
+          · exact ⟨_, by have := hv; simpa only [List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right, hl, hr] using this, nofun⟩
+          · rcases List.mem_append.1 hu with h | h
+            · exact hx u h
+            · exact hy u h
+    · cases hn
 /-- They are the value's. -/
 theorem looked_at {fs : List (String × Ty)} {js vs k} (F : Fine W t d) (hm : (k, fs) ∈ d.ctors) (h : SameL W (fs.map (·.2)) js vs) {is f u} (hf : (f, u) ∈ looked is fs) :
     ∃ j v, ((fs.map (W.field ·.1)).zip vs).lookup (W.field f) = some v ∧ Same W u j v := by

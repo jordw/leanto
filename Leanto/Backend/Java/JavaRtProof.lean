@@ -843,7 +843,7 @@ theorem heads_is : ∀ {v : Val}, (heads v).2 = true → v = ofItems (heads v).1
   | case3 => intro e; cases e
 /-- And those that are given a check. -/
 theorem given_returns {f g : String} {k : Nat} {v w : Val} {vs us : List Val} (p : Val)
-    (hp : Model.parts f v = some vs) (hu : vs.mapM (fun v => h k [v]) = some us) (hw : Model.whole f v us = some w) (hg : own f = some g) (fv : Fits v) : Returns (rtMod mine h) g (args g v k p) w := by
+    (hp : Model.parts f v = some vs) (hu : vs.mapM (fun v => h k [v]) = some us) (hw : Model.whole f v us = some w) (hg : own f = some g) (fv : Fits v) (no : f ≠ "Rt.badMap") : Returns (rtMod mine h) g (args g v k p) w := by
   have hf := own_eq hg; subst hf; clear hg
   have known : ∀ {x : String}, "Rt." ++ g = "Rt." ++ x → g = x := fun e => (String.append_right_inj _).1 e
   obtain ⟨bs, hb, hw⟩ := Option.bind_eq_some_iff.1 hw
@@ -877,5 +877,6 @@ theorem given_returns {f g : String} {k : Nat} {v w : Val} {vs us : List Val} (p
     have := badList_is (mine := mine) hs
     rw [← heads_is he] at this
     exact this
-  case h_5 => cases hp
+  case h_5 hf _ => exact absurd hf no
+  case h_6 => cases hp
 end Leanto.Backend.Java.Rt

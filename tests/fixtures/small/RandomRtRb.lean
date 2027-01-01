@@ -39,7 +39,7 @@ def args : List (String × List T) := [("nat_sub", [.nat, .nat]), ("nat_div", [.
   ("is", [.tup, .cls, .str]), ("is", [.int, .cls, .str]), ("is", [.list, .cls, .str]), ("optional", [.any, .cls, .str]), ("one_of", [.sym, .syms, .str]), ("nats", [.tup, .str]), ("all", [.tup, .cls, .str]),
   ("pair", [.two, .str, .fn]), ("array_of", [.tup, .str, .fn]), ("list_of", [.list, .str, .fn])]
 /-- What raises, or is for tests of the host's, and is said nothing of. -/
-def notRead : List String := ["refuse", "from_host", "list_map", "array_map"]
+def notRead : List String := ["map_of", "refuse", "from_host", "list_map", "array_map"]
 
 def quote (s : String) := "\"" ++ String.join (s.toList.map fun c => if c == '"' || c == '\\' || c == '#' then s!"\\{c}" else if c.toNat < 32 then s!"\\u\{{String.ofList (Nat.toDigits 16 c.toNat)}}" else c.toString) ++ "\""
 /-- Ruby that gives a value. -/

@@ -49,7 +49,17 @@ def bad (W : W) (I : Data → List String) : Nat → Bool → Bool → X → Ty 
         | .nul, cs => if d.kind = .list then match cs with
             | [_, (_, (_, u) :: _)] => if deep then do some (rt "bad_list" [e, lam (← bad W Data.made n un deep (.id "v") u)]) else some (.bin "&&" (some? e) (.un "!" (.isA e ["tuple"] none)))
             | _ => none
-          else some (.bin "&&" (some? e) (.un "!" (.isA e [d.base] none)))
+          else if d.kind = .map then
+            if deep then match cs with
+              -- (of what is in a node, but for the nodes below it)
+              | [_, (_, fs)] => if d.base = "rt.Node" ∧ isNode W t fs = true then match fieldsBad W (fun _ => ["size", "key", "val"]) (bad W Data.made n true true) d (.id "v") fs with
+                  | q :: qs => some (rt "bad_map" [e, lam (ors q qs), .str d.mark]) | [] => none
+                else none
+              | _ => none
+            else some (.bin "&&" (some? e) (.un "!" (.isA e [d.base] none)))
+          else match cs with
+            | [_, (_, [(f, u)])] => do some (.bin "&&" (some? e) (ors (.un "!" (.isA e [d.base] none)) [← bad W I n un deep (.mem (known un d e) (W.field f)) u]))
+            | _ => none
         | .opt, [_, (_, [(_, u)])] => do some (.bin "&&" (some? e) (← bad W I n un deep e u))
         | .pair, [(_, fs)] => some (ors (.un "!" (.isA e ["tuple"] none)) (.bin "!=" (.call (.id "len") [e]) (.int fs.length) :: partsBad (bad W I n un deep) e 0 fs))
         | .enum, cs => some (.un "!" (.call (.id "in") (e :: cs.map fun (k, _) => .str (W.word k))))
@@ -92,6 +102,14 @@ theorem no_any {α} (l : List α) : bools? (l.map fun _ => Val.bool false) = som
   induction l with | nil => rfl | cons a l ih => simp only [List.map_cons, bools?, ih, Option.map_some]
 omit [JHost] in
 theorem no_any' {α} (l : List α) : (l.map fun _ => false).any id = false := by induction l with | nil => rfl | cons a l ih => simp
+omit [JHost] in
+theorem fields_no (hE : Env0 W R M) {f : X → Ty → Option X} (hf : ∀ {x t q w v}, f x t = some q → Evals M σ x v → Same W t w v → Evals M σ q (.bool false))
+    (hx : Evals M σ x v) (hd : W.data t = some d) {k fs js vs cl} (hm : (k, fs) ∈ d.ctors) (sv : SameL W (fs.map (·.2)) js vs) (e : v = .data cl ((fs.map (W.field ·.1)).zip vs)) :
+    ∀ q ∈ fieldsBad W I f d x fs, Evals M σ q (.bool false) := by
+  intro q hq
+  obtain ⟨⟨g, u⟩, hg, hq⟩ := List.mem_filterMap.1 hq
+  obtain ⟨j, z, hl, s⟩ := looked_at (W.fine hE.types hd) hm sv hg
+  exact hf hq (ev_field hx (by subst e; exact hl)) s
 omit [JHost] in
 /-- No check of its fields refuses an object. -/
 theorem inside_no (hE : Env0 W R M) {f : X → Ty → Option X} (hf : ∀ {x t q w v}, f x t = some q → Evals M σ x v → Same W t w v → Evals M σ q (.bool false))
@@ -199,11 +217,47 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n I un deep x t q σ w v}, bad W I n un 
                 | nil => exact absurd rfl hn
                 | cons v vs => rfl
             · cases h
-          · rename_i hk; cases h
-            refine opt fun hn => isn_ok hx ?_
-            rcases same_boxed hE.types hv hd ⟨hsh, hk⟩ with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, rfl, _⟩
-            · exact absurd rfl hn
-            · simp [isOf]
+          · rename_i hk
+            have is : v ≠ .nil → Evals M σ (.un "!" (.isA x [d.base] none)) (.bool false) := fun hn => isn_ok hx (by
+              rcases same_boxed hE.types hv hd ⟨hsh, hk⟩ with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, rfl, _⟩
+              · exact absurd rfl hn
+              · simp [isOf])
+            split at h
+            · split at h
+              · split at h
+                · rename_i fs hct
+                  split at h
+                  · rename_i hn
+                    split at h
+                    · rename_i q0 qs hqs; cases h
+                      obtain ⟨us, hu, all⟩ := nodes_same hE.types hd ⟨hsh, hk⟩ hct hn.2 _ (Nat.lt_succ_self _) hv
+                      refine ev_with hx (us := us) (by show some (nodes _ _).1 = _; rw [← hn.1, hu]) (maps_all (f := fun _ => .bool false) fun u hm => ?_) ?_
+                      · obtain ⟨_, s, no⟩ := all u hm
+                        rcases same_boxed hE.types s hd ⟨hsh, hk⟩ with ⟨_, rfl⟩ | ⟨_, _, _, _, _, hct', _, rfl, sv⟩
+                        · exact absurd rfl no
+                        · rw [hct] at hct'; cases hct'
+                          have := fields_no (I := fun _ => ["size", "key", "val"]) (f := bad W Data.made n true true) hE (σ := ("v", _) :: σ) (fun h hx hs => ih h (hc.add (y := "v") (by decide)) hx hs) (ev_var look_cons_eq (same_held s)) hd (by rw [hct]; exact .tail _ (.head _)) sv rfl
+                          rw [hqs] at this
+                          exact ors_no (this _ (.head _)) fun q hq => this q (.tail _ hq)
+                      · show (bools? _).bind _ = _
+                        rw [no_any, Option.bind_some]; rw [← hn.1]; simp only [no_any', hu]; rfl
+                    · cases h
+                  · cases h
+                · cases h
+              · cases h; exact opt is
+            · split at h
+              · rename_i f u hct
+                simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+                obtain ⟨q, hq, rfl⟩ := h
+                refine opt fun hn => ors_no (is hn) fun q' hq' => ?_
+                obtain rfl := List.mem_singleton.1 hq'
+                have hk' : Evals M σ (known un d x) v := by unfold known; split; exact hE.call hc (by decide) args rfl; exact hx
+                rcases same_boxed hE.types hv hd ⟨hsh, hk⟩ with ⟨_, rfl⟩ | ⟨_, _, _, _, _, hct', _, rfl, sv⟩
+                · exact absurd rfl hn
+                · rw [hct] at hct'; cases hct'
+                  obtain _ | ⟨h1, _ | _⟩ := sv
+                  exact ih hq hc (ev_field hk' (show List.lookup (W.field f) [(W.field f, _)] = _ from look_cons_eq)) h1
+              · cases h
         · rename_i u hsh hct
           simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
           obtain ⟨q, hq, rfl⟩ := h

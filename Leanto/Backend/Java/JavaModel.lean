@@ -123,18 +123,21 @@ def fn (f : String) (vs : List Val) : Option Val := match f, vs with
 /-- The names of these, and of the values that have one. -/
 def builtins : List String := ["true", "false", "null", "long", "int", "boolean", "BigInteger.valueOf", "Rt.natSub", "Rt.natDiv", "Rt.natMod", "Rt.intDiv", "Rt.intMod", "Rt.intToNat", "Rt.ofU64",
   "Rt.charOfNat", "Rt.strLt", "Rt.chars", "Rt.string", "Rt.empty", "Rt.set", "Rt.push", "Rt.append", "Rt.slice", "Rt.array", "Rt.listOf", "Rt.reverse", "Rt.reverseOnto", "Rt.Array.copyOf",
-  "Rt.badNat", "Rt.badChar", "Rt.badString", "Rt.hostResult", "Rt.badArray", "Rt.badList"]
+  "Rt.badNat", "Rt.badChar", "Rt.badString", "Rt.hostResult", "Rt.badArray", "Rt.badList", "Rt.badMap"]
 /-- The functions of Rt.java that are given a check. -/
 def parts : String → Val → Option (List Val)
   | "Rt.hostResult", v => some [v]
   | "Rt.badArray", .tup vs => some vs | "Rt.badArray", .nil => some []
   | "Rt.badList", v => some (heads v).1
+  -- (that it doesn't ask again about a node that has passed isn't said: `Runtime.ofModel`)
+  | "Rt.badMap", v => some (nodes "Rt.Map" v).1
   | _, _ => none
 def whole (f : String) (v : Val) (us : List Val) : Option Val := (bools? us).bind fun bs => match f with
   -- (it throws)
   | "Rt.hostResult" => if bs.any id then none else some v
   | "Rt.badArray" => some (.bool (isNil v || bs.any id))
   | "Rt.badList" => if (heads v).2 then some (.bool (bs.any id)) else none
+  | "Rt.badMap" => if (nodes "Rt.Map" v).2 then some (.bool (bs.any id)) else none
   | _ => none
 /-- `there`: not `null`, which is of any class. The class of a record is asked of the object; to be an `Object` is asked of none. -/
 def cast (t : String) (v : Val) : Option Val := match t, v with

@@ -24,9 +24,12 @@ def Room (f : String) (vs : List Val) : Prop := (∀ u ∈ vs, Fits u) ∧ ∀ v
 noncomputable def fn (f : String) (vs : List Val) : Option Val := match own f with
   | some g => if Room f vs then the fun v => ∀ mine h, Returns (rtMod mine h) g vs v else Model.fn f vs
   | none => if (f.toList.take 3) = ['R', 't', '.'] then none else Model.fn f vs
+/-- What the model says of a function that remembers what it has checked. That it remembers only that isn't proved: a node has a mark if
+all its parts passed the check that the mark is named for. -/
+def ofModel (f : String) : Bool := f == "Rt.badMap"
 /-- A call of `f`, of Rt.java, with `v` and a check: what it returns with any that answers `us` on the values that `Model.parts` names
 (what it answers on others isn't asked), and any text for an error. -/
-noncomputable def whole (f : String) (v : Val) (us : List Val) : Option Val := match own f, Model.parts f v with
+noncomputable def whole (f : String) (v : Val) (us : List Val) : Option Val := if ofModel f then Model.whole f v us else match own f, Model.parts f v with
   | some g, some vs => if Fits v then the fun w => ∀ mine h k p, vs.mapM (fun v => h k [v]) = some us → Returns (rtMod mine h) g (args g v k p) w else Model.whole f v us
   | _, _ => none
 /-- Java, with Rt.java. -/
@@ -49,13 +52,15 @@ theorem fn_le (f : String) (vs : List Val) : Le (Model.fn f vs) (fn f vs) := fun
     · exact e
   · rename_i ho; rw [ite_eq_right (read_all e ho)]; exact e
 theorem whole_le (f : String) (v : Val) (vs us : List Val) (hp : Model.parts f v = some vs) (hq : ∃ q : Val → Option Val, vs.mapM q = some us) : Le (Model.whole f v us) (whole f v us) := fun w e => by
+  by_cases hm : ofModel f = true
+  · unfold whole; rw [ite_eq_left hm]; exact e
   obtain ⟨g, hg⟩ : ∃ g, own f = some g := by
-    unfold Model.parts at hp; split at hp <;> first | exact ⟨_, rfl⟩ | cases hp
+    unfold Model.parts at hp; split at hp <;> first | exact ⟨_, rfl⟩ | exact absurd rfl hm | cases hp
   obtain ⟨q, hq⟩ := hq
-  unfold whole; rw [hg, hp]; dsimp only
+  unfold whole; rw [ite_eq_right hm, hg, hp]; dsimp only
   split
   · rename_i r
-    refine the_eq (fun mine h k p hu => given_returns p hp hu e hg r) fun a b ha hb => ?_
+    refine the_eq (fun mine h k p hu => given_returns p hp hu e hg r fun e => hm (by rw [e]; rfl)) fun a b ha hb => ?_
     let h : Nat → List Val → Option Val := fun _ l => match l with | [v] => q v | _ => none
     exact (ha true h 0 .nil hq).one (hb true h 0 .nil hq)
   · exact e

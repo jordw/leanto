@@ -109,12 +109,14 @@ def fn (is : Val → String → Bool) (f : String) (vs : List Val) : Option Val 
 /-- The names of these, and of the values that have one. -/
 def builtins : List String := ["true", "false", "nil", "Rt.nat_sub", "Rt.nat_div", "Rt.nat_mod", "Rt.int_div", "Rt.int_mod", "Rt.int_to_nat", "Rt.chars", "Rt.str",
   "Rt.char_of_nat", "Rt.arr_set", "Rt.arr_slice", "Rt.array", "Rt.list", "Rt.reverse", "Rt.reverse_onto", "Rt.nat", "Rt.int", "Rt.bool", "Rt.string", "Rt.char", "Rt.unsigned",
-  "Rt.is", "Rt.optional", "Rt.one_of", "Rt.nats", "Rt.all", "Rt.pair", "Rt.array_of", "Rt.list_of"]
+  "Rt.is", "Rt.optional", "Rt.one_of", "Rt.nats", "Rt.all", "Rt.pair", "Rt.array_of", "Rt.list_of", "Rt.map_of"]
 /-- What is given a block, which checks a part, and gives what it is given: these functions of rt.rb, and `tap`. -/
 def parts : String → Val → Option (List Val)
   | "Rt.pair", .tup vs => if vs.length = 2 then some [.tup vs] else none
   | "Rt.array_of", .tup vs => some vs
   | "Rt.list_of", v => items v
+  -- (that it doesn't ask again about a node that has passed isn't said: `Runtime.ofModel`)
+  | "Rt.map_of", v => if (nodes "Rt::Node" v).2 then some (nodes "Rt::Node" v).1 else none
   -- (`a.tap { |v| … }`, as RbRead.lean has it)
   | ".tap", v => some [v]
   | _, _ => none

@@ -357,12 +357,17 @@ partial def check (types : List (String × Data)) (deep box : Bool) (k : Nat) (x
     let d ← types.lookup l
     match d.kind, d.shape, d.ctors with
     | .list, _, [_, (_, (_, t) :: _)] => if deep then let (f, w) ← fn t; some ((s!"Rt.badList({x}, {f})", 12), s!"a list of: {w}") else none
-    | .map, _, _ => none
+    | .map, _, [_, (_, fs)] =>
+      if !deep then none else do
+      let of (f : String) := (fs.lookup f).bind fun t => check (Dyn.Tree.inArray types) deep true (k + 1) s!"{v}.{safe f}()" t
+      let (a, _) ← of "size"; let (b, wk) ← of "key"; let (c, wv) ← of "val"
+      some ((s!"Rt.badMap({x}, {v} -> {" || ".intercalate ([a, b, c].map (paren 2))}, {quote d.mark})", 12), s!"a map, each key {wk}; each value {wv}")
     | _, .opt, [_, (_, [(_, t)])] =>
       let (b, w) ← check types deep true k x t
       if b.1 == missing.1 then none else
       let b : Text := if b.1.startsWith (missing.1 ++ " || ") then ((b.1.drop (missing.1.length + 4)).toString, 1) else b
       some ((s!"{x} != null && {paren 3 b}", 2), s!"{w}, or null")
+    | .opt, .nul, [_, (_, [(f, t)])] => let (b, w) ← check types deep true k s!"{x}.{safe f}()" t; some ((s!"{x} != null && {paren 3 b}", 2), s!"{d.base}, or null; {safe f}: {w}")
     | _, .nul, _ => none
     | _, .pair, [(_, [(_, a), (_, b)])] =>
       let parts := [(a, "first"), (b, "second")].filterMap fun (t, f) => check types deep true k s!"{x}.{f}()" t

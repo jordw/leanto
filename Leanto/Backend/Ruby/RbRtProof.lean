@@ -412,7 +412,7 @@ theorem fn_returns (K : Kinds is) {f g : String} {vs : List Val} {v : Val} (e : 
   all_goals (cases e; done)
 /-- And those that are given a block, which the host's function `k` is here. -/
 theorem given_returns (K : Kinds is) {f g : String} {k : Nat} {v : Val} {vs us : List Val} (p : Val)
-    (hp : Model.parts f v = some vs) (hu : vs.mapM (fun v => h k [v]) = some us) (hg : own f = some g) : Returns (rtMod is h) g [v, p, .fn k] v := by
+    (hp : Model.parts f v = some vs) (hu : vs.mapM (fun v => h k [v]) = some us) (hg : own f = some g) (no : f ≠ "Rt.map_of") : Returns (rtMod is h) g [v, p, .fn k] v := by
   have hf := own_eq hg; subst hf; clear hg
   have known : ∀ {x : String}, "Rt." ++ g = "Rt." ++ x → g = x := fun e => (String.append_right_inj _).1 e
   unfold Model.parts at hp
@@ -425,7 +425,8 @@ theorem given_returns (K : Kinds is) {f g : String} {k : Nat} {v : Val} {vs us :
     exact pair_check K ‹_› h1 p
   case h_2 vs' hf => obtain rfl := known (x := "array_of") hf; cases hp; exact array_of_check K hu p
   case h_3 v' hf => obtain rfl := known (x := "list_of") hf; rw [items_is hp]; exact list_of_check K hu p
+  case h_4 hf => exact absurd hf no
   -- (`tap` isn't rt.rb's)
-  case h_4 hf => exact absurd (congrArg String.toList hf) (by simp)
-  case h_5 => cases hp
+  case h_5 hf => exact absurd (congrArg String.toList hf) (by simp)
+  case h_6 => cases hp
 end Leanto.Backend.Ruby.Rt

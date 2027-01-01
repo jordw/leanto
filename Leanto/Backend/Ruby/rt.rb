@@ -69,6 +69,14 @@ module Leanto
         @left = left
         @right = right
       end
+
+      # What `map_of` remembers, which is no part of the value.
+      attr_accessor :passed
+
+      def to_h = { size: @size, key: @key, val: @val, left: @left, right: @right }
+
+      def marshal_dump = to_h.values
+      def marshal_load(values) = initialize(*values)
     end
 
     # A set: a map's keys, in order.
@@ -140,6 +148,24 @@ module Leanto
           yield l.head
           l = l.tail
         end
+        x
+      end
+
+      # A map, each node of which the block lets pass. One that has passed as `type`, with all below it, isn't looked at
+      # again: a map that differs from another in an entry has most of its nodes. (Of a frozen one nothing is remembered.)
+      def map_of(x, type, place)
+        todo = [x]
+        seen = []
+        until todo.empty?
+          n = todo.pop
+          next if n.nil? || (n.is_a?(Node) && n.passed == type)
+
+          yield is(n, Node, place)
+          seen << n
+          todo.push(n.left, n.right)
+        end
+        # only now: one below may have been refused
+        seen.each { |n| n.passed = type unless n.frozen? }
         x
       end
 

@@ -182,24 +182,6 @@ partial def madeOf (st : St) (taken : List Ty) (path : List String) (t : Ty) (n 
       | .union, cs => me ++ cs.flatMap fun (c, fs) => if c.any fun x => x == '.' || x == '/' then [] else at_ path (fs.map fun (f, a) => (s!"{c}/{f}", a))
       | _, _ => me
   | _, _ => []
-/-- What `rt.made` and `rt.asked` call the type `l`. Models that know nothing of each other can share one rt.ts, and each can have a type of
-its own of that name, in a namespace or not: so each type that a module of the user's declares is followed by that module, where it stands in
-`l`. A type that several models take from one module has one name in all of them. (A host twin is declared by gen, and has its module in its name.) -/
-def markOf (env : Environment) (st : St) (l : String) : String :=
-  let from? (word : String) : Option Name := st.types.toList.findSome? fun ti => do
-    let c ← ti.lean.getAppFn.constName?
-    guard (toString c == word)
-    let m := env.header.moduleNames[(← env.getModuleIdxFor? c).toNat]!
-    guard !([`Init, `Std, `Lean, `Leanto].contains m.getRoot)
-    return m
-  let said (word : List Char) : List Char :=
-    let w := String.ofList word.reverse
-    match from? w with | some m => s!"{w} of {m}".toList | none => w.toList
-  -- (what is between the names in a `Ty.key`)
-  let rec go (word : List Char) : List Char → List Char
-    | [] => said word
-    | c :: r => if "<>, ".contains c then said word ++ c :: go [] r else go (c :: word) r
-  String.ofList (go [] l.toList)
 /-- What a type's values are, in words. -/
 def inWords (st : St) : Nat → Ty → String
   | 0, _ => "a value of its type"

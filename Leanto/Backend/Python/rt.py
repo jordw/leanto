@@ -10,7 +10,7 @@ the operation of Leanto/Core/Core.lean.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from typing import Any, dataclass_transform
 
 # A list: `None` is empty, `(head, tail)` is not.
@@ -34,8 +34,19 @@ class Some[A]:
     val: A
 
 
+class Checked:
+    """A place for what `bad_map` remembers, which no constructor sets."""
+
+    __slots__ = ("_passed",)
+    _passed: str
+
+    def __reduce__(self) -> Any:
+        # a copy, and what is read from a file, is checked again
+        return type(self), tuple(getattr(self, f.name) for f in fields(self))  # type: ignore[arg-type]
+
+
 @record
-class Node[K, V]:
+class Node[K, V](Checked):
     """A map that is not empty, a balanced tree."""
 
     size: int
@@ -205,6 +216,31 @@ def bad_list[A](x: List[A] | None, bad: Callable[[A], bool]) -> bool:
         if len(cell) != 2 or bad(cell[0]):
             return True
         x = cell[1]
+    return False
+
+
+def bad_map(x: Any, bad: Callable[[Any], bool], type_: str) -> bool:
+    """Not a map, each node of which `bad` lets pass.
+
+    A node that has passed as one of the type `type_`, with all below it, is not looked at again:
+    a map that differs from another in an entry has most of its nodes.
+    """
+    todo: list[Any] = [x]
+    new: list[Node[Any, Any]] = []
+    while todo:
+        n = todo.pop()
+        if n is None:
+            continue
+        if type(n) is not Node:
+            return True
+        if getattr(n, "_passed", None) == type_:
+            continue
+        if bad(n):
+            return True
+        new.append(n)
+        todo += (n.left, n.right)
+    for n in new:  # only now: one below may have been bad
+        n._passed = type_
     return False
 
 

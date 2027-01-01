@@ -140,8 +140,10 @@ theorem classes_again {cs} (h : classesOk W cs = true) (fs) : classesOk (W.names
     | zero => intros; rfl
     | succ n ih =>
       intro ys deep box x t
-      have : bad (W.names fs) I n ys true true = bad W I n ys true true := by funext x t; exact ih _ _ _ _ _ _
-      unfold bad; simp only [ih, this]; rfl
+      have : ∀ I ys, bad (W.names fs) I n ys true true = bad W I n ys true true := fun _ _ => by funext x t; exact ih _ _ _ _ _ _
+      have node : isNode (W.names fs) = isNode W := rfl
+      have fb : ∀ I, fieldsBad (W.names fs) I = fieldsBad W I := fun _ => rfl
+      unfold bad; simp only [ih, this, node, fb]; rfl
   have c : castBad (W.names fs) = castBad W := by funext I deep x t q c; unfold castBad; cases c <;> simp only [e]
   have el : elemsBad (W.names fs) = elemsBad W := by funext I x q u c; unfold elemsBad; cases c <;> simp only [e]
   have e' : badArg (W.names fs) = badArg W := by funext I deep x t s; unfold badArg; rw [c, el]; simp only [e]; rfl

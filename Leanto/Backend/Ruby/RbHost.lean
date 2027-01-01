@@ -64,8 +64,10 @@ theorem classes_again {cs} (h : classesOk W cs = true) (fs) : classesOk (W.names
     | zero => intros; rfl
     | succ n ih =>
       intro deep x t
-      have : chk (W.names fs) I p n true = chk W I p n true := by funext x t; exact ih _ _ _ _
-      unfold chk; simp only [ih, this]; rfl
+      have : ∀ I, chk (W.names fs) I p n true = chk W I p n true := fun _ => by funext x t; exact ih _ _ _ _
+      have node : isNode (W.names fs) = isNode W := rfl
+      have fb : ∀ I, fieldChks (W.names fs) I = fieldChks W I := fun _ => rfl
+      unfold chk; simp only [ih, this, node, fb]; rfl
   have e' : ∀ is ts, initsOk (W.names fs) is ts = initsOk W is ts := by
     intro is
     induction is with

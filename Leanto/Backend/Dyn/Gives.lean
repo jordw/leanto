@@ -254,6 +254,11 @@ theorem maps_all {y q} {f : Val → Val} : ∀ {us : List Val}, (∀ u ∈ us, E
   | [], _ => (Gives.const rfl).succ fun _ => by rw [maps]; rfl
   | u :: us, h => ((h u (.head _)).bind (k := fun n v => (maps n M σ y q us).map (v :: ·)) (Gives.map (maps_all fun u hu => h u (.tail _ hu)))).succ fun _ => by
     rw [maps]
+theorem maps_some {y q} : ∀ us : List Val, (∀ u ∈ us, ∃ z, Evals M ((y, u) :: σ) q z) → ∃ zs, Gives (maps · M σ y q us) zs
+  | [], _ => ⟨_, maps_all (f := id) nofun⟩
+  | u :: us, h => by
+    obtain ⟨z, hz⟩ := h u (.head _); obtain ⟨zs, hs⟩ := maps_some us fun u hu => h u (.tail _ hu)
+    exact ⟨_, (hz.bind (k := fun n v => (maps n M σ y q us).map (v :: ·)) (Gives.map hs)).succ fun _ => by rw [maps]⟩
 /-- A function that is given another, written out. -/
 theorem ev_with {f x y q es v us rs w} (h : Evals M σ x v) (hp : Dy.parts f v = some us) (hq : Gives (maps · M σ y q us) rs) (hw : Dy.whole f v rs = some w) :
     Evals M σ (.call (.id f) (x :: .obj "lambda" [(y, q)] :: es)) w :=

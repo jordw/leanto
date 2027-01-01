@@ -196,6 +196,16 @@ def functions (text : String) : List Func × List String :=
     return { f with name := pre ++ f.name }
   ((methods 2 (text.splitOn "\n")).map (("", ·)) ++ (methods 4 (linesOf "  public static final class Array<A>" text)).map (("Array.", ·))).foldr (fun (pre, t) (fs, no) => match read pre t with
     | .ok f => (f :: fs, no) | .error e => (fs, s!"{pre}{(t.splitOn "\n").headD ""}: {e}" :: no)) ([], [])
+/-- A class that keeps what it is made with and gives it, as a record does, by its name in generated code. -/
+def recordLike (text name : String) : Except String Dyn.Cls := do
+  let ls := linesOf s!"  public static final class {name}<" text
+  let new := ls.dropWhile (!·.startsWith s!"    public {name}(")
+  let some l := new.head? | throw s!"no class {name}"
+  let ps := ((((l.splitOn "(").getD 1 "").splitOn ")").headD "").splitOn ", " |>.filterMap fun p => match p.splitOn " " with | [_, x] => some x | _ => none
+  unless (new.drop 1).takeWhile (· != "    }") == ps.map (fun p => s!"      this.{p} = {p};") do throw s!"{name} makes something of what it is given"
+  for p in ps do
+    unless (ls.zip (ls.drop 1)).any fun (a, b) => a.startsWith "    public " && a.endsWith s!" {p}() \{" && b == s!"      return {p};" do throw s!"{name} doesn't give its {p}"
+  return { name := "Rt." ++ name, params := ps, inits := ps.map fun p => (p, .id p) }
 /-- A record, by its name in generated code. Where it has something inside, that isn't what makes one. -/
 def classIn (text name : String) : Except String Dyn.Cls := do
   let some l := (text.splitOn "\n").find? (·.startsWith s!"  public record {name}<") | throw s!"no record {name}"
@@ -209,7 +219,7 @@ def classIn (text name : String) : Except String Dyn.Cls := do
 deriving instance ToExpr for Dyn.Cls
 
 elab "java_rt_classes" : term => do
-  match ["List", "Pair", "Some", "Map", "Set"].mapM (classIn rtText) with | .ok cs => return toExpr cs | .error e => throwError "Rt.java: {e}"
+  match ["List", "Pair", "Some", "Map", "Set"].mapM (fun n => if n == "Map" then recordLike rtText n else classIn rtText n) with | .ok cs => return toExpr cs | .error e => throwError "Rt.java: {e}"
 elab "java_rt_functions" : term => do
   -- what is taken for granted of `Array` and `TWO_64`
   for t in ["    private Array(Object[] xs) {\n      this.xs = xs;\n    }\n", "    public A get(int i) {\n      return (A) xs[i];\n    }\n", "    public int size() {\n      return xs.length;\n    }\n",

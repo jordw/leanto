@@ -18,9 +18,12 @@ attribute [local instance] rbLang rbHold
 noncomputable def fn (is : Val → String → Bool) (f : String) (vs : List Val) : Option Val := match own f with
   | some g => the fun v => ∀ h, Returns (rtMod is h) g vs v
   | none => if (f.toList.take 3) = ['R', 't', '.'] then none else Model.fn is f vs
+/-- What the model says of a function that remembers what it has checked. That it remembers only that isn't proved: a node has a mark if
+all its parts passed the check that the mark is named for. -/
+def ofModel (f : String) : Bool := f == "Rt.map_of"
 /-- A call of `f`, of rt.rb, with `v` and a block: what it returns with any that answers `us` on the values that `Model.parts` names
 (what it answers on others isn't asked), and any text for an error. -/
-noncomputable def whole (f : String) (v : Val) (us : List Val) : Option Val := match own f, Model.parts f v with
+noncomputable def whole (f : String) (v : Val) (us : List Val) : Option Val := if ofModel f then some v else match own f, Model.parts f v with
   | some g, some vs => the fun w => ∀ is h k p, Kinds is → vs.mapM (fun v => h k [v]) = some us → Returns (rtMod is h) g [v, p, .fn k] w
   -- (Ruby's own `tap`)
   | none, some _ => if (f.toList.take 3) = ['R', 't', '.'] then none else some v
@@ -43,13 +46,15 @@ theorem fn_le {is} (K : Kinds is) (f : String) (vs : List Val) : Le (Model.fn is
   · rename_i ho; rw [ite_eq_right (read_all e ho)]; exact e
 theorem whole_le (f : String) (v : Val) (vs us : List Val) (hp : Model.parts f v = some vs) (hq : ∃ q : Val → Option Val, vs.mapM q = some us) : Le (some v) (whole f v us) := fun w e => by
   cases e
+  by_cases hm : ofModel f = true
+  · unfold whole; rw [ite_eq_left hm]
   have hf : (∃ g, own f = some g) ∨ own f = none ∧ ¬ f.toList.take 3 = ['R', 't', '.'] := by
-    unfold Model.parts at hp; split at hp <;> first | exact .inl ⟨_, rfl⟩ | exact .inr ⟨rfl, by decide⟩ | cases hp
+    unfold Model.parts at hp; split at hp <;> first | exact .inl ⟨_, rfl⟩ | exact .inr ⟨rfl, by decide⟩ | exact absurd rfl hm | cases hp
   rcases hf with ⟨g, hg⟩ | ⟨hg, no⟩
-  case inr => unfold whole; rw [hg, hp]; exact ite_eq_right no
+  case inr => unfold whole; rw [ite_eq_right hm, hg, hp]; exact ite_eq_right no
   obtain ⟨q, hq⟩ := hq
-  unfold whole; rw [hg, hp]
-  refine the_eq (fun is h k p K hu => given_returns K p hp hu hg) fun a b ha hb => ?_
+  unfold whole; rw [ite_eq_right hm, hg, hp]
+  refine the_eq (fun is h k p K hu => given_returns K p hp hu hg fun e => hm (by rw [e]; rfl)) fun a b ha hb => ?_
   let h : Nat → List Val → Option Val := fun _ l => match l with | [v] => q v | _ => none
   exact (ha _ h 0 .nil (kinds ⟨[], [], fun _ _ => none⟩) hq).one (hb _ h 0 .nil (kinds ⟨[], [], fun _ _ => none⟩) hq)
 

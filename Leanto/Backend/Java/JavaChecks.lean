@@ -47,7 +47,17 @@ def bad (W : W) (I : Data → List String) : Nat → List String → Bool → Bo
       | none => if t = boolTy then missing else []
       | some d => match d.shape, d.ctors with
         | .bool, _ => missing
-        | .nul, cs => if d.kind = .list then match cs with | [_, (_, (_, u) :: _)] => (of "badList" u).toList | _ => [] else []
+        | .nul, cs => if d.kind = .list then match cs with | [_, (_, (_, u) :: _)] => (of "badList" u).toList | _ => []
+          else if d.kind = .map then
+            if deep then match ys, cs with
+              -- (of what is in a node, but for the nodes below it)
+              | y :: ys, [_, (_, fs)] => if d.base = "Rt.Map" ∧ isNode W t fs = true then
+                  ((orAll (fieldsBad W (fun _ => ["size", "key", "val"]) (bad W Data.made n ys true true) d (.id y) fs)).map fun q => rt "badMap" [e, .obj "lambda" [(y, q)], .str d.mark]).toList else []
+              | _, _ => []
+            else []
+          else match cs with
+            | [_, (_, [(f, u)])] => ((orAll (bad W I n ys deep true (dot e (W.field f)) u)).map (.bin "&&" (.un "!" (.isNull e)))).toList
+            | _ => []
         | .opt, [_, (_, [(_, u)])] =>
           match orAll (match bad W I n ys deep true e u with | .isNull _ :: qs => qs | qs => qs) with
           | some q => [.bin "&&" (.un "!" (.isNull e)) q]
@@ -104,6 +114,14 @@ omit [JHost] in
 theorem free_each {y} (hy : y ∈ eachs) (h : Free σ) : Free ((y, v) :: σ) := fun f hf => by
   have no : ∀ y ∈ eachs, ∀ f ∈ builtins, f ≠ y := by decide
   rw [look_cons_ne (no y hy f hf)]; exact h f hf
+omit [JHost] in
+theorem fields_no (hE : Env0 W R M) {f : X → Ty → List X} (hf : ∀ {x t w v}, Evals M σ x v → Same W t w v → ∀ q ∈ f x t, Evals M σ q (.bool false))
+    (hx : Evals M σ x v) (hd : W.data t = some d) {k fs js vs cl} (hm : (k, fs) ∈ d.ctors) (sv : SameL W (fs.map (·.2)) js vs) (e : v = .data cl ((fs.map (W.field ·.1)).zip vs)) :
+    ∀ q ∈ fieldsBad W I f d x fs, Evals M σ q (.bool false) := by
+  intro q hq
+  obtain ⟨⟨g, u⟩, hg, hq⟩ := List.mem_filterMap.1 hq
+  obtain ⟨j, z, hl, s⟩ := looked_at (W.fine hE.types hd) hm sv hg
+  exact all_no hq (hf (get_ev hx (fun _ h => by rw [e] at h; cases h) (by subst e; exact hl)) s)
 omit [JHost] in
 /-- No check of its fields refuses an object. -/
 theorem inside_no (hE : Env0 W R M) {f : X → Ty → List X} (hf : ∀ {x t w v}, Evals M σ x v → Same W t w v → ∀ q ∈ f x t, Evals M σ q (.bool false))
@@ -193,7 +211,8 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n I ys deep box x t σ w v}, (∀ y ∈ 
         have F := W.fine hE.types hd
         split
         · rename_i hsh; obtain ⟨b, _, rfl⟩ := same_bool hE.types (F.bool.2 hsh ▸ hv); exact miss nofun
-        · split
+        · rename_i _ _ hsh
+          split
           · rename_i hk
             obtain ⟨n0, k0, u0, hc0⟩ := (F.list hk).2
             split
@@ -205,7 +224,39 @@ theorem bad_no (hE : Env0 W R M) : ∀ {n I ys deep box x t σ w v}, (∀ y ∈ 
               show (bools? _).bind _ = _
               rw [no_any, Option.bind_some]; simp only [no_any', heads_of]; rfl
             · nofun
-          · nofun
+          · rename_i hk
+            split
+            · split
+              · split
+                · rename_i y ys _ _ fs hct
+                  split
+                  · rename_i hn
+                    intro q' hq'
+                    obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.1 (Option.mem_toList.1 hq')
+                    obtain ⟨us, hu, all⟩ := nodes_same hE.types hd ⟨hsh, hk⟩ hct hn.2 _ (Nat.lt_succ_self _) hv
+                    refine ev_with hx (us := us) (by show some (nodes _ _).1 = _; rw [← hn.1, hu]) (maps_all (f := fun _ => .bool false) fun u hm => ?_) ?_
+                    · obtain ⟨_, s, no⟩ := all u hm
+                      rcases same_boxed hE.types s hd ⟨hsh, hk⟩ with ⟨_, rfl⟩ | ⟨_, _, _, _, _, hct', _, rfl, sv⟩
+                      · exact absurd rfl no
+                      · rw [hct] at hct'; cases hct'
+                        exact all_no hq (fields_no (I := fun _ => ["size", "key", "val"]) (f := bad W Data.made n ys true true) hE
+                          (fun hx hs => ih (fun y hy' => hy y (.tail _ hy')) (free_each (hy y (.head _)) hc) hx hs) (ev_var look_cons_eq (same_held s)) hd (by rw [hct]; exact .tail _ (.head _)) sv rfl)
+                    · show (bools? _).bind _ = _
+                      rw [no_any, Option.bind_some, ← hn.1]; simp only [no_any', hu]; rfl
+                  · nofun
+                · nofun
+              · nofun
+            · split
+              · rename_i f u hct
+                intro q' hq'
+                obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.1 (Option.mem_toList.1 hq')
+                refine ev_and (ev_un (o := "!") (ev_null hx) rfl) (fun h => ?_) fun _ => rfl
+                rcases same_boxed hE.types hv hd ⟨hsh, hk⟩ with ⟨_, rfl⟩ | ⟨_, _, _, _, _, hct', _, rfl, sv⟩
+                · cases h
+                · rw [hct] at hct'; cases hct'
+                  obtain _ | ⟨h1, _ | _⟩ := sv
+                  exact all_no hq (ih hy hc (get_ev hx (fun _ h => by cases h) (show List.lookup (W.field f) [(W.field f, _)] = _ from look_cons_eq)) h1)
+              · nofun
         · -- an option
           rename_i u hsh hct
           split

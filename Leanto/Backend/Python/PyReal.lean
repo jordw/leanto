@@ -18,9 +18,12 @@ attribute [local instance] pyLang pyHold
 noncomputable def fn (f : String) (vs : List Val) : Option Val := match own f with
   | some g => the fun v => ∀ h, Returns h g vs v
   | none => if (f.toList.take 3) = ['r', 't', '.'] then none else Model.fn f vs
+/-- What the model says of a function that remembers what it has checked. That it remembers only that isn't proved: a node has a mark if
+all its parts passed the check that the mark is named for. -/
+def ofModel (f : String) : Bool := f == "rt.bad_map"
 /-- A call of `f`, of rt.py, with `v` and a check: what it returns with any that answers `us` on the values that `Model.parts` names
 (what it answers on others isn't asked), and any text of an error. -/
-noncomputable def whole (f : String) (v : Val) (us : List Val) : Option Val := match own f, Model.parts f v with
+noncomputable def whole (f : String) (v : Val) (us : List Val) : Option Val := if ofModel f then Model.whole f v us else match own f, Model.parts f v with
   | some g, some vs => the fun w => ∀ h k rest, rest.length = (if f = "rt.host_result" then 1 else 0) → vs.mapM (fun v => h k [v]) = some us → Returns h g (v :: .fn k :: rest) w
   | _, _ => none
 /-- Python, with rt.py. -/
@@ -40,11 +43,13 @@ theorem fn_le (f : String) (vs : List Val) : Le (Model.fn f vs) (fn f vs) := fun
     exact the_eq (fun h => fn_returns e hg) fun a b ha hb => (ha fun _ _ => none).one (hb fun _ _ => none)
   · rename_i ho; rw [ite_eq_right (read_all e ho)]; exact e
 theorem whole_le (f : String) (v : Val) (vs us : List Val) (hp : Model.parts f v = some vs) (hq : ∃ q : Val → Option Val, vs.mapM q = some us) : Le (Model.whole f v us) (whole f v us) := fun w e => by
+  by_cases hm : ofModel f = true
+  · unfold whole; rw [ite_eq_left hm]; exact e
   obtain ⟨g, hg⟩ : ∃ g, own f = some g := by
-    unfold Model.parts at hp; split at hp <;> first | exact ⟨_, rfl⟩ | cases hp
+    unfold Model.parts at hp; split at hp <;> first | exact ⟨_, rfl⟩ | exact absurd rfl hm | cases hp
   obtain ⟨q, hq⟩ := hq
-  unfold whole; rw [hg, hp]
-  refine the_eq (fun h k rest hr hu => given_returns rest hr hp hu e hg) fun a b ha hb => ?_
+  unfold whole; rw [ite_eq_right hm, hg, hp]
+  refine the_eq (fun h k rest hr hu => given_returns rest hr hp hu e hg fun e => hm (by rw [e]; rfl)) fun a b ha hb => ?_
   let h : Nat → List Val → Option Val := fun _ l => match l with | [v] => q v | _ => none
   exact (ha h 0 _ (List.length_replicate (a := Val.nil)) hq).one (hb h 0 _ (List.length_replicate (a := Val.nil)) hq)
 

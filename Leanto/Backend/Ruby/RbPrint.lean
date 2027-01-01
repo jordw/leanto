@@ -236,7 +236,10 @@ partial def check (types : List (String × Data)) (deep : Bool) (place x : Strin
       | .list, _, [_, (_, (_, t) :: _)] =>
         if deep then s!"Rt.list_of({x}, {w}) \{ |v| {check (Dyn.Tree.inArray types) deep place "v" t} }" else s!"Rt.optional({x}, Rt::Cons, {w})"
       | _, .opt, [_, (_, [(_, t)])] => s!"({check types deep place x t} unless {x}.nil?)"
-      | _, .nul, _ => s!"Rt.optional({x}, {d.base}, {w})"
+      | .map, _, [_, (_, fs)] =>
+        if !deep then s!"Rt.optional({x}, {d.base}, {w})" else
+        s!"Rt.map_of({x}, {quote d.mark}, {w}) \{ |v| [{", ".intercalate ((fs.take 3).map fun (f, t) => check (Dyn.Tree.inArray types) deep place s!"v.{fieldName f}" t)}] }"
+      | _, .nul, [_, (_, [(f, t)])] => s!"(Rt.is({x}, {d.base}, {w}).tap \{ |v| {check types deep place s!"v.{fieldName f}" t} } unless {x}.nil?)"
       | _, .pair, [(_, fs)] =>
         s!"Rt.pair({x}, {w}) \{ |v| [{", ".intercalate (fs.zipIdx.map fun ((_, t), i) => check types deep place s!"v[{i}]" t)}] }"
       | _, .enum, _ => s!"Rt.one_of({x}, {d.base}::VALUES, {w})"

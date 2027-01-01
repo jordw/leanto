@@ -41,7 +41,16 @@ def chk (W : W) (I : Data → List String) (place : String) : Nat → Bool → X
         | .nul, cs => if d.kind = .list then match cs with
             | [_, (_, (_, u) :: _)] => if deep then do some (rt "list_of" [e, lam (← chk W Data.made place n deep (.id "v") u), .str place]) else some (rt "optional" [e, .cls "Rt::Cons", .str place])
             | _ => none
-          else some (rt "optional" [e, .cls d.base, .str place])
+          else if d.kind = .map then
+            if deep then match cs with
+              -- (of what is in a node, but for the nodes below it)
+              | [_, (_, fs)] => if d.base = "Rt::Node" ∧ isNode W t fs = true then
+                  some (rt "map_of" [e, lam (several (fieldChks W (fun _ => ["size", "key", "val"]) (chk W Data.made place n true) d fs)), .str d.mark, .str place]) else none
+              | _ => none
+            else some (rt "optional" [e, .cls d.base, .str place])
+          else match cs with
+            | [_, (_, [(f, u)])] => do some (.cond (.isNull e) (.id "nil") (.call (.id ".tap") [rt "is" [e, .cls d.base, .str place], lam (← chk W I place n deep (.mem (.id "v") (W.field f)) u)]))
+            | _ => none
         | .opt, [_, (_, [(_, u)])] => do some (.cond (.isNull e) (.id "nil") (← chk W I place n deep e u))
         | .pair, [(_, [(_, t), (_, u)])] => do some (rt "pair" [e, lam (.arr [← chk W I place n deep (.idx (.id "v") (.int 0)) t, ← chk W I place n deep (.idx (.id "v") (.int 1)) u]), .str place])
         | .enum, cs => some (rt "one_of" [e, .arr (cs.map fun (k, _) => .sym (W.word k)), .str place])
@@ -92,6 +101,14 @@ theorem several_ev {qs : List X} (h : ∀ q ∈ qs, ∃ z, Evals M σ q z) : ∃
   unfold several; split
   · exact h _ (.head _)
   · obtain ⟨zs, hs⟩ := all h; exact ⟨_, ev_arr hs⟩
+omit [JHost] in
+theorem fields_ok (hE : Env0 W R M) {f : X → Ty → Option X} (hf : ∀ {x t q w v}, f x t = some q → Evals M σ x v → Same W t w v → Evals M σ q v)
+    (hx : Evals M σ (.id "v") v) (hd : W.data t = some d) {k fs js vs cl} (hm : (k, fs) ∈ d.ctors) (sv : SameL W (fs.map (·.2)) js vs) (e : v = .data cl ((fs.map (W.field ·.1)).zip vs)) :
+    ∀ q ∈ fieldChks W I f d fs, ∃ z, Evals M σ q z := by
+  intro q hq
+  obtain ⟨⟨g, u⟩, hg, hq⟩ := List.mem_filterMap.1 hq
+  obtain ⟨j, z, hl, s⟩ := looked_at (W.fine hE.types hd) hm sv hg
+  exact ⟨z, hf hq (ev_field hx (by subst e; exact hl)) s⟩
 omit [JHost] in
 /-- The checks of its fields let an object pass. -/
 theorem inside_ok (hE : Env0 W R M) (hc : Free σ) {f : X → Ty → Option X} (hf : ∀ {x t q w v}, f x t = some q → Evals M σ x v → Same W t w v → Evals M σ q v)
@@ -181,11 +198,41 @@ theorem chk_ok (hE : Env0 W R M) : ∀ {p n I deep x t q σ w v}, chk W I p n de
                 | nil => exact .inl rfl
                 | cons v vs => exact .inr is_self
             · cases h
-          · rename_i hk; cases h
-            refine opt_ok hE hc hx ?_
-            rcases same_boxed hE.types hv hd ⟨hsh, hk⟩ with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, rfl, _⟩
-            · exact .inl rfl
-            · exact .inr is_self
+          · rename_i hk
+            split at h
+            · split at h
+              · split at h
+                · rename_i fs hct
+                  split at h
+                  · rename_i hn; cases h
+                    obtain ⟨us, hu, all⟩ := nodes_same hE.types hd ⟨hsh, hk⟩ hct hn.2 _ (Nat.lt_succ_self _) hv
+                    obtain ⟨_, hz⟩ := maps_some (M := M) (σ := σ) (y := "v") (q := several (fieldChks W (fun _ => ["size", "key", "val"]) (chk W Data.made p n true) d fs)) us fun u hm => by
+                      obtain ⟨_, s, no⟩ := all u hm
+                      rcases same_boxed hE.types s hd ⟨hsh, hk⟩ with ⟨_, rfl⟩ | ⟨_, _, _, _, _, hct', _, rfl, sv⟩
+                      · exact absurd rfl no
+                      · rw [hct] at hct'; cases hct'
+                        exact several_ev (fields_ok (I := fun _ => ["size", "key", "val"]) (f := chk W Data.made p n true) hE (fun h hx hs => ih h (hc.add (y := "v") (by decide)) hx hs)
+                          (ev_var look_cons_eq (same_held s)) hd (by rw [hct]; exact .tail _ (.head _)) sv rfl)
+                    exact ev_with hx (us := us) (by show (if (nodes "Rt::Node" v).2 then some (nodes "Rt::Node" v).1 else none) = _; rw [← hn.1, hu]; rfl) hz rfl
+                  · cases h
+                · cases h
+              · cases h
+                refine opt_ok hE hc hx ?_
+                rcases same_boxed hE.types hv hd ⟨hsh, hk⟩ with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, rfl, _⟩
+                · exact .inl rfl
+                · exact .inr is_self
+            · split at h
+              · rename_i f u hct
+                simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+                obtain ⟨q, hq, rfl⟩ := h
+                rcases same_boxed hE.types hv hd ⟨hsh, hk⟩ with ⟨_, rfl⟩ | ⟨_, _, _, _, _, hct', _, rfl, sv⟩
+                · exact ev_cond (t := true) (ev_null hx) (ev_name (hc _ (by decide)) rfl)
+                · rw [hct] at hct'; cases hct'
+                  obtain _ | ⟨h1, _ | _⟩ := sv
+                  refine ev_cond (t := false) (ev_null hx) (ev_with (is_ok hE hc hx is_self) (us := [_]) rfl (maps_all (f := fun _ => _) fun u hu => by
+                    cases List.mem_singleton.1 hu
+                    exact ih hq (hc.add (y := "v") (by decide)) (ev_field (ev_var look_cons_eq rfl) (show List.lookup (W.field f) [(W.field f, _)] = _ from look_cons_eq)) h1) rfl)
+              · cases h
         · rename_i u hsh hct
           simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
           obtain ⟨q, hq, rfl⟩ := h

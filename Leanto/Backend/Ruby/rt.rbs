@@ -41,7 +41,10 @@ module Leanto
       attr_reader val: V
       attr_reader left: Node[K, V]?
       attr_reader right: Node[K, V]?
+      attr_accessor passed: String?
       def initialize: (Integer size, K key, V val, Node[K, V]? left, Node[K, V]? right) -> void
+      def marshal_dump: () -> Array[untyped]
+      def marshal_load: (Array[untyped] values) -> void
     end
 
     # A set: a map's keys, in order.
@@ -66,6 +69,7 @@ module Leanto
     def self.all: (untyped x, Module type, String place) -> untyped
     def self.nats: (untyped x, String place) -> untyped
     def self.list_of: (untyped x, String place) { (untyped) -> untyped } -> untyped
+    def self.map_of: (untyped x, String type, String place) { (untyped) -> untyped } -> untyped
     def self.refuse: (untyped x, untyped want, String place) -> bot
     def self.from_host: [T] (untyped x, String place) { () -> T } -> T
 

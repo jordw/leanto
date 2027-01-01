@@ -268,7 +268,14 @@ partial def check (types : List (String × Data)) (deep : Bool) (x : String) (t 
       if deep then let (f, w) ← fn t un; some ((s!"rt.bad_list({x}, {f})", 12), s!"a list of: {w}")
       else some ((s!"{x} is not None and type({x}) is not tuple", 2), "a list")
     | _, .opt, [_, (_, [(_, t)])] => let (b, w) ← check types deep x t un; some ((s!"{x} is not None and {paren 3 b}", 2), s!"{w}, or None")
-    | _, .nul, _ => some ((s!"{x} is not None and type({x}) is not {d.base}", 2), s!"{d.base}, or None")
+    | .map, _, [_, (_, fs)] =>
+      if !deep then some ((s!"{x} is not None and type({x}) is not {d.base}", 2), s!"{d.base}, or None") else
+      let of (f : String) := (fs.lookup f).bind fun t => check (Dyn.Tree.inArray types) deep s!"v.{safe f}" t true
+      let (k, wk) ← of "key"; let (v, wv) ← of "val"
+      some ((s!"rt.bad_map({x}, lambda v: {" or ".intercalate ((← of "size").1.1 :: [paren 2 k, paren 2 v])}, {quote d.mark})", 12), s!"a map, each key {wk}; each value {wv}")
+    | _, .nul, [_, (_, [(f, t)])] =>
+      let (b, w) ← check types deep s!"{if un && !d.args.isEmpty then s!"rt.untyped({x})" else x}.{safe f}" t un
+      some ((s!"{x} is not None and (type({x}) is not {d.base} or {paren 2 b})", 2), s!"{d.base}, or None; {safe f}: {w}")
     | _, .pair, [(_, fs)] =>
       let parts := fs.zipIdx.filterMap fun ((_, t), i) => check types deep s!"{x}[{i}]" t un
       some ((" or ".intercalate (s!"type({x}) is not tuple or len({x}) != {fs.length}" :: parts.map fun p => paren 2 p.1), 1),

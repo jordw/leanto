@@ -118,7 +118,65 @@ public final class Rt {
   public record Some<A>(A val) {}
 
   /** A map that is not empty, a balanced tree; `null` is the empty map. */
-  public record Map<K, V>(BigInteger size, K key, V val, Map<K, V> left, Map<K, V> right) {}
+  public static final class Map<K, V> {
+    private final BigInteger size;
+    private final K key;
+    private final V val;
+    private final Map<K, V> left;
+    private final Map<K, V> right;
+
+    /** What `badMap` remembers, which is no part of the value (and why this is no record). */
+    private String passed;
+
+    public Map(BigInteger size, K key, V val, Map<K, V> left, Map<K, V> right) {
+      this.size = size;
+      this.key = key;
+      this.val = val;
+      this.left = left;
+      this.right = right;
+    }
+
+    public BigInteger size() {
+      return size;
+    }
+
+    public K key() {
+      return key;
+    }
+
+    public V val() {
+      return val;
+    }
+
+    public Map<K, V> left() {
+      return left;
+    }
+
+    public Map<K, V> right() {
+      return right;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+      return this == o
+          || (o instanceof Map<?, ?> m
+              && Objects.equals(size, m.size)
+              && Objects.equals(key, m.key)
+              && Objects.equals(val, m.val)
+              && Objects.equals(left, m.left)
+              && Objects.equals(right, m.right));
+    }
+
+    @Override
+    public int hashCode() {
+      return Objects.hash(size, key, val, left, right);
+    }
+
+    @Override
+    public String toString() {
+      return "Map[size=" + size + ", key=" + key + ", val=" + val + ", left=" + left + ", right=" + right + "]";
+    }
+  }
 
   /** A set: a map's keys, in order. */
   public record Set<A>(Map<A, Boolean> tree) {}
@@ -301,6 +359,25 @@ public final class Rt {
 
   public static <A> boolean badList(List<A> l, Predicate<A> bad) {
     for (; l != null; l = l.tail) if (bad.test(l.head)) return true;
+    return false;
+  }
+
+  /**
+   * Not a map, each node of which `bad` lets pass. One that has passed as `type`, with all below it, isn't looked at
+   * again: a map that differs from another in an entry has most of its nodes.
+   */
+  public static <K, V> boolean badMap(Map<K, V> x, Predicate<Map<K, V>> bad, String type) {
+    if (x == null || type.equals(x.passed)) return false;
+    java.util.ArrayList<Map<K, V>> nodes = new java.util.ArrayList<>();
+    nodes.add(x);
+    for (int i = 0; i < nodes.size(); i++) {
+      Map<K, V> n = nodes.get(i);
+      if (bad.test(n)) return true;
+      if (n.left != null && !type.equals(n.left.passed)) nodes.add(n.left);
+      if (n.right != null && !type.equals(n.right.passed)) nodes.add(n.right);
+    }
+    // only now: one below may have been bad
+    for (Map<K, V> n : nodes) n.passed = type;
     return false;
   }
 

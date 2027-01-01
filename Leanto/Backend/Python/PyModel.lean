@@ -104,18 +104,21 @@ def fn (f : String) (vs : List Val) : Option Val := match f, vs with
 /-- The names of these, and of the values that have one. -/
 def builtins : List String := ["True", "False", "None", "len", "in", "callable", "rt.nat_sub", "rt.nat_div", "rt.nat_mod", "rt.int_div", "rt.int_mod", "rt.int_to_nat",
   "rt.nat_repr", "rt.chars", "rt.string", "rt.char_of_nat", "rt.arr_set", "rt.push", "rt.array", "rt.list_of", "rt.reverse", "rt.reverse_onto", "rt.bad_str", "rt.bad_char",
-  "rt.bad_nats", "rt.bad_types", "rt.untyped", "rt.host_result", "rt.bad_array", "rt.bad_list"]
+  "rt.bad_nats", "rt.bad_types", "rt.untyped", "rt.host_result", "rt.bad_array", "rt.bad_list", "rt.bad_map"]
 /-- The functions of rt.py that are given a check. -/
 def parts : String → Val → Option (List Val)
   | "rt.host_result", v => some [v]
   | "rt.bad_array", .tup vs => some vs | "rt.bad_array", _ => some []
   | "rt.bad_list", v => some (heads v).1
+  -- (that it doesn't ask again about a node that has passed isn't said: `Runtime.ofModel`)
+  | "rt.bad_map", v => some (nodes "rt.Node" v).1
   | _, _ => none
 def whole (f : String) (v : Val) (us : List Val) : Option Val := (bools? us).bind fun bs => match f with
   -- (it raises)
   | "rt.host_result" => if bs.any id then none else some v
   | "rt.bad_array" => some (.bool (!(v matches .tup _) || bs.any id))
   | "rt.bad_list" => some (.bool (bs.any id || !(heads v).2))
+  | "rt.bad_map" => some (.bool (bs.any id || !(nodes "rt.Node" v).2))
   | _ => none
 
 /-- Python. -/

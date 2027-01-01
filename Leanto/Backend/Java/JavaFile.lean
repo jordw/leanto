@@ -123,7 +123,7 @@ def gives (f : String) (ts : List T) : T :=
   let int := T.cls "BigInteger" []
   let of (c : String) : T := match ts with | .cls _ [a] :: _ => .cls c [a] | _ => .cls c []
   if ["natSub", "natDiv", "natMod", "intDiv", "intMod", "intToNat", "ofU64"].contains f then int
-  else if f == "charOfNat" then .prim "int" else if ["strLt", "badNat", "badChar", "badString", "badArray", "badList"].contains f then .prim "boolean"
+  else if f == "charOfNat" then .prim "int" else if ["strLt", "badNat", "badChar", "badString", "badArray", "badList", "badMap"].contains f then .prim "boolean"
   else if f == "string" then .cls "String" [] else if f == "chars" then .cls "Rt.List" [.cls "Integer" []]
   else if f == "listOf" then of "Rt.List" else if ["array", "Array.copyOf"].contains f then of "Rt.Array" else if f == "empty" then .cls "Rt.Array" []
   else if ["set", "push", "append", "slice", "reverse", "reverseOnto", "hostResult"].contains f then ts.headD .any else .any
@@ -234,7 +234,7 @@ partial def call (E : Env) (g : X) (es : List X) : Ex (X × T) := do
           match e with
           | .obj "lambda" [(y, q)] =>
             if (E.vars.lookup y).isSome || (E.names.lookup y).isSome then throw s!"the variable {y}"
-            let t := match f, ts with | "hostResult", t :: _ => t | _, .cls _ [a] :: _ => a | _, _ => .any
+            let t := match f, ts with | "hostResult", t :: _ | "badMap", t :: _ => t | _, .cls _ [a] :: _ => a | _, _ => .any
             xs := xs ++ [.obj "lambda" [(y, (← expr { E with vars := (y, t) :: E.vars } q).1)]]; ts := ts ++ [.any]
           | e => let (x, t) ← expr E e; xs := xs ++ [x]; ts := ts ++ [t]
         return (.call (.id p) xs, gives f ts)

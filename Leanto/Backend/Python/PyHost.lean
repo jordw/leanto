@@ -50,8 +50,10 @@ theorem classes_again {cs} (h : classesOk W cs = true) (fs) : classesOk (W.names
     | zero => intros; rfl
     | succ n ih =>
       intro un deep x t
-      have : ∀ un deep, bad (W.names fs) I n un deep = bad W I n un deep := fun _ _ => by funext x t; exact ih _ _ _ _ _
-      unfold bad; simp only [ih, this]; rfl
+      have : ∀ I un deep, bad (W.names fs) I n un deep = bad W I n un deep := fun _ _ _ => by funext x t; exact ih _ _ _ _ _
+      have node : isNode (W.names fs) = isNode W := rfl
+      have fb : ∀ I, fieldsBad (W.names fs) I = fieldsBad W I := fun _ => rfl
+      unfold bad; simp only [ih, this, node, fb]; rfl
   have e' : badField (W.names fs) = badField W := by funext x t s; unfold badField; simp only [e]
   unfold classesOk classOk at h ⊢; rw [e']; exact h
 omit [JHost] in
