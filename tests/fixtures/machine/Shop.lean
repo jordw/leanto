@@ -21,4 +21,5 @@ inductive Size where
 @[leanto] def line (x : Line) : String := x.name ++ toString x.cents
 @[leanto] def pay (x : Pay) : String := match x with | .cash => "cash" | .card d => "card " ++ d
 @[leanto] def size (x : Size) : String := match x with | .small => "small" | .large => "large"
+@[leanto] def outcome (x : Except String Nat) : String := match x with | .error e => "error " ++ e | .ok n => toString n
 end Shop

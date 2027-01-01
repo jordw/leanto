@@ -50,7 +50,7 @@ for table in re.findall(r"(?m)(?:^\|.*\n)+", guide + "\n"):
         for h, c in zip(head[1:], cells[1:]):
             rows.setdefault(re.search(r"`(.*?)`", cells[0])[1], {})[names[h.strip("| ")]] = re.search(r"`(.*?)`", c)[1]
 OF = {"(3 : Nat)": "nat", "(-3 : Int)": "int", "true": "bool", '"tea"': "string", "[1, 2]": "list", "(none : Option Nat)": "option",
-      "some 3": "option", '(3, "tea")': "pair", 'Line.mk "tea" 3': "line", "Pay.cash": "pay", 'Pay.card "1234"': "pay", "Size.small": "size"}
+      "some 3": "option", '(3, "tea")': "pair", 'Line.mk "tea" 3': "line", "Pay.cash": "pay", 'Pay.card "1234"': "pay", "Size.small": "size", "(.ok 3 : Except String Nat)": "outcome"}
 assert set(rows) == set(OF) and all(len(r) == 6 for r in rows.values()), f"the guide's table has {rows}"
 expected = lean(["tests.fixtures.machine.Shop"], ["open Shop"] + [f"#eval IO.println (Shop.{OF[v]} ({v}))" for v in rows])
 
@@ -64,20 +64,20 @@ def host(lang, dir):
     if lang == "py":
         src = file("shop.py").read_text()
         fn = lambda f: f if f"def {f}(" in src else f + "_"
-        return "from logic.tests.fixtures.machine import shop\nfrom logic.tests.fixtures.machine.shop import Line, PayCash, PayCard\n" + each(lambda f, x: f"print(shop.{fn(f)}({x}))")
+        return "from logic.tests.fixtures.machine import shop\nfrom logic.tests.fixtures.machine.shop import Line, PayCash, PayCard\nfrom logic.leanto.result import ExceptOk\n" + each(lambda f, x: f"print(shop.{fn(f)}({x}))")
     if lang == "rb":
         return 'require_relative "logic/tests/fixtures/machine/shop"\nShop = Tests::Fixtures::Machine::Shop\n' + each(lambda f, x: f"puts Shop.{f}({x})")
     if lang == "go":
         src = file("shop.go").read_text()
         fn = lambda f: next(n for n in (f.title() + "2", f.title()) if f"func {n}(" in src)
-        return 'package main\nimport ("fmt"; "leanto.gen/rt"; "leanto.gen/tests/fixtures/machine/shop")\nfunc main() {\nn := rt.NatOf(3)\n' + each(lambda f, x: f"fmt.Println(shop.{fn(f)}({x}))") + "\n}\n"
+        return 'package main\nimport ("fmt"; "leanto.gen/leanto/result"; "leanto.gen/rt"; "leanto.gen/tests/fixtures/machine/shop")\nfunc main() {\nn := rt.NatOf(3)\n' + each(lambda f, x: f"fmt.Println(shop.{fn(f)}({x}))") + "\n}\n"
     if lang == "java":
         src = file("Shop.java").read_text()
         fn = lambda f: f if f" {f}(" in src else f + "_"
-        return "import java.math.BigInteger;\nimport java.util.List;\nimport leanto.Rt;\nimport tests.fixtures.machine.Shop;\nclass Main { public static void main(String[] a) {\n" + each(lambda f, x: f"System.out.println(Shop.{fn(f)}({x}));") + "\n} }\n"
+        return "import java.math.BigInteger;\nimport java.util.List;\nimport leanto.Result;\nimport leanto.Rt;\nimport tests.fixtures.machine.Shop;\nclass Main { public static void main(String[] a) {\n" + each(lambda f, x: f"System.out.println(Shop.{fn(f)}({x}));") + "\n} }\n"
     src = file("shop.rs").read_text()
     borrows = lambda f: "&" if re.search(rf"pub fn {f}\(x: &", src) else ""
-    return "use shop::{rt::{Int, Nat}, tests::fixtures::machine::shop::{self as s, Line, Pay, Size}};\nfn main() {\n" + each(lambda f, x: f'println!("{{}}", s::{f}({borrows(f)}{x}));') + "\n}\n"
+    return "use shop::{leanto::result::Except, rt::{Int, Nat}, tests::fixtures::machine::shop::{self as s, Line, Pay, Size}};\nfn main() {\n" + each(lambda f, x: f'println!("{{}}", s::{f}({borrows(f)}{x}));') + "\n}\n"
 
 for lang in TAG:
     dir = D / "tests.fixtures.machine.Shop" / lang

@@ -393,6 +393,7 @@ inductive Size where
 | `Pay.cash` | `{ tag: "cash" }` | `PayCash()` | `Shop::Pay::Cash.new` |
 | `Pay.card "1234"` | `{ tag: "card", last4: "1234" }` | `PayCard("1234")` | `Shop::Pay::Card.new("1234")` |
 | `Size.small` | `"small"` | `"small"` | `:small` |
+| `(.ok 3 : Except String Nat)` | `{ tag: "ok", a: 3n }` | `ExceptOk(3)` | `Leanto::Result::Except::Ok.new(3)` |
 
 | Lean | Go | Java | Rust |
 | --- | --- | --- | --- |
@@ -408,6 +409,10 @@ inductive Size where
 | `Pay.cash` | `shop.PayCash{}` | `new Shop.Pay.Cash()` | `Pay::Cash` |
 | `Pay.card "1234"` | `shop.PayCard{Last4: "1234"}` | `new Shop.Pay.Card("1234")` | `Pay::Card { last4: "1234".to_string() }` |
 | `Size.small` | `shop.SizeSmall` | `Shop.Size.SMALL` | `Size::Small` |
+| `(.ok 3 : Except String Nat)` | `result.ExceptOk[string, rt.Nat]{A: rt.NatOf(3)}` | `new Result.Except.Ok<>(BigInteger.valueOf(3))` | `Except::Ok { a: Nat::from(3) }` |
+
+An `.error e` is the same with `error` for `ok`. `Except` is Lean's own and no model's, so it is in a file beside the runtime, one for
+all of your models: import it from `leanto/result` (`leanto.Result` in Java). In TypeScript a type is what it holds, and each file has it.
 
 In Go, Java and Rust, a number that you have comes in, and an answer goes out, like this (`n` and `m` are of type `Nat`, `i` of type
 `Int`):
@@ -513,12 +518,9 @@ the uses that B's file can't serve, and says what to do:
 
 - a type made of itself, such as `Leanto.Map`, whose Python, Ruby or Java classes check the types that B uses it with: have a
   function of B mention the one that A needs;
-- types of two models that each have an `Except` in a field: no model has `Except`, so each one's file declares its own, and those are
-  two types (in TypeScript they are one);
 - a type with a `Leanto.Map String α` in it, used at a type that holds a list.
 
-It is the same for your code: the `Except` that a function of one model returns is that model's own type, except in TypeScript. To pass it to
-a function of another model, make that one's `Ok` or `Error` of what is in it.
+Lean's `Except` is one type for all models: what a function of one returns, a function of another takes.
 
 In Python, pyright (not mypy, and not Python) takes some values of an enumeration that are inside of a class and a sum, such
 as an `Except String (Array Side)` in a `Page`, for any `str`, and says so in the generated file.
@@ -535,7 +537,7 @@ doc comment and status; tested-only specs are listed separately.
 
 ### `leanto schema diff <old.json> <new.json>`
 
-Compares two schemas. Incompatible (exit 1): a removed or renamed
+Compares two schemas; run it in the Lean project (`logic/`), as all of `lake exe leanto`. Incompatible (exit 1): a removed or renamed
 operation, type, field or variant; a changed parameter list, type, passing
 convention, generated name or number of type parameters; an added record field or union variant (host
 code builds those records and matches on those unions); a removed target
@@ -791,7 +793,12 @@ checked on runs that are fair for the machine's `fair` classes (weak
 fairness: a family enabled from some point on is taken infinitely often)
 and `strong` classes (strong fairness: a family enabled infinitely often
 is taken infinitely often). A pass is certified the same way as safety
-(`liveCertified`, discharged by `native_decide`; `live_of_certified`).
+(`liveCertified`, discharged by `native_decide`; `live_of_certified`). In a machine with the inputs `.go` and `.nap`:
+
+```lean
+  fair := [⟨"go", fun i => i == .go⟩]
+  live := [⟨"served", fun s => s.pc == .crit, some fun s => s.pc == .trying⟩]
+```
 
 **Symmetry reduction.** A machine whose nodes are interchangeable may declare
 `canon : some (fun s => …)`, a canonical representative of each state's class
@@ -900,7 +907,7 @@ syntax trees, and the kernel compares each function with the one the proofs
 are about; in Python, Ruby and Java, the classes of the values too. The theorem is about the
 function your code calls. If a function isn't as the proofs say, gen writes
 nothing. A file that calls another model's is proved together with it. Where
-such a call can't be proved (each file declares its own `Except`, say), gen
+such a call can't be proved (a name there is another thing's here, say), gen
 gives the calling file the function itself instead, from the same Lean.
 
 What stays trusted, for each language:
@@ -944,6 +951,14 @@ What stays trusted, for each language:
   `leanto verify` proves everything again;
 - the compiler or engine that runs the code, and Lean's kernel, which
   `leanto verify --independent` has two others check.
+
+Three examples of what that leaves to you:
+
+- `split(10000n, 3n)` gives what Lean's `split 10000 3` does: that is proved. That `split` is the right way to share a bill isn't, unless
+  a spec of yours says what is right (`--proofs`): the function's comment lists the specs, and which of them are proved.
+- In Python, `m.val = -5` on a node of a `Map` that a function has checked isn't seen by the next one (below). The theorem is about values
+  of the type, and that map is none any more.
+- `Array.prototype.map = …`, a subclass of `int`, or a field set by reflection makes the language another one than the model is of.
 
 The theorem is about calls that finish within the engine's limits. Recursion
 that isn't a loop can overflow the stack when it goes deep, and strings and

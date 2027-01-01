@@ -16,6 +16,52 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - Regenerate your code whenever you change the leanto version, and review the
   diff: it is the change in your generated code.
 
+## [0.13.0] - 2027-01-01
+
+More of what a host can get wrong is refused, each language's model is tested for being able to fail, and the bugs that sample projects
+in all six languages found are fixed. Generated code changes: generate it again.
+
+### Breaking
+
+- **Lean's `Except` is one type for all of your models**, in a file of its own beside the runtime: `leanto/result`. Each model's file had
+  its own. Import `Except`, `ExceptOk` and the like from there: `from gen.leanto.result import ExceptOk`, `Leanto::Result::Except::Ok`,
+  `result.ExceptOk` of the package `leanto/result`, `leanto.Result.Except.Ok`, `crate::leanto::result::Except`. TypeScript's stays as it was.
+- **Python, Ruby and Java: a `Map` that you built by hand, and an option in an option, are checked** in the functions that take them. A wrong
+  key or value in one was let through, and is now refused. A node that has passed isn't looked at again.
+- **TypeScript: what a generated function returns is frozen**, with all that is in it. It is taken unchecked when you pass it back, and a
+  change to it was not seen.
+- Java: `Rt.Map` is a final class and no record. It has the same constructor, accessors, `equals`, `hashCode` and `toString`; a record pattern
+  on it doesn't compile any more.
+- gen refuses names that made code which didn't load: a module called as a class of Ruby's (`Data`), `Rt`, `Main` for Rust and the like, a
+  `--package`, `--module` or `--rb-namespace` that is none, a name without a letter, digit or `_` that every language takes (`α`), and
+  two such names that differ in nothing else. Those were numbered by their order, and a new function could take the name of an old one.
+
+### Added
+
+- `Nat.add`, `Int.ediv`, `String.append` and others by their own names (`xs.foldl Nat.add 0`) are the operations that they are. They were
+  recursion a step at a time, which overflowed the stack for a large number, or refused.
+- Supported now: `x.toUInt64` and the other widenings, `-x` and `~~~x` of fixed-width numbers, `match` on `Int.ofNat` and `Int.negSucc`,
+  `s.front`, `s.back`, `Array.reverse`, and Euclid's `gcd b (a % b)`.
+- `leanto schema diff` reports a type that gets another type parameter.
+- `certificate.json` has the options, whether Lean's kernel checked the proofs, and the hashes of the model and the reader of each language.
+- `gen`'s options can be in any order, and an unknown one is named.
+
+### Fixed
+
+- A function was refused as not proved if a helper of it was called only in what a callback is given (`g x (twice f x)`).
+- A type of yours called `List` or `Option` was taken for Lean's.
+- `models update` removes the code of a model that is gone, and generates the models again that use a changed one.
+- `gen --compile` for Python took a module called `enum` or `types` for Python's own.
+- Go: comments with specs are as `gofmt` has them. Rust: `clippy` has nothing to say of comparisons of 64 bits.
+- gen again leaves `.leanto-files` as it is.
+- Clearer refusals: a function that comes with Lean and can't be translated, recursion on pairs, a module that isn't there, `toString` of an
+  option, and what to do about a spec where the modules have names of your own.
+
+### Tests
+
+- Each language's model is tried with one thing wrong, in every way, against programs run in the language. Each fault is found, or
+  listed with the reason that no program can show it.
+
 ## [0.12.9] - 2026-12-31
 
 An internal release: generated code is the same as with 0.12.8, and so are the commands and what is proved.
