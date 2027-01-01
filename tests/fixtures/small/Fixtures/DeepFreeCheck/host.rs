@@ -1,5 +1,6 @@
 // Values of each recursive type of DeepFree.lean, a million deep, built and freed on a thread with a small stack: freeing that
 // nests would end this program.
+use deep_free::leanto::result::Except;
 use deep_free::rt::{self, Nat};
 use deep_free::tests::fixtures::small::fixtures::deep_free::*;
 use std::sync::Arc;

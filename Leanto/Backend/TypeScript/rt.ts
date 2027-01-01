@@ -179,7 +179,7 @@ const types = new WeakMap<object, string>(), gone = new WeakSet<object>();
 class Made extends Given {
   #type = "";
   static mark(v: object, type: string): void {
-    if (!(#type in v) && Object.isExtensible(v)) new Made(v);
+    Made.freeze(v);
     if (#type in v) v.#type = type;
     else types.set(v, type);
   }
@@ -187,13 +187,14 @@ class Made extends Given {
   static freeze(v: object): void {
     const todo = [v];
     for (let x = todo.pop(); x !== undefined; x = todo.pop()) {
-      if (Object.isFrozen(x)) {
-        // here, or by the host: then perhaps not what is in it
-        if (#type in x || gone.has(x)) continue;
-        gone.add(x);
+      // (what has the mark is frozen)
+      if (#type in x) continue;
+      if (Object.isExtensible(x)) {
+        new Made(x);
       } else {
-        if (!(#type in x) && Object.isExtensible(x)) new Made(x);
-        Object.freeze(x);
+        // frozen by the host, and perhaps not what is in it
+        if (gone.has(x)) continue;
+        gone.add(x);
       }
       if (Array.isArray(x)) {
         for (const y of x) if (typeof y === "object" && y !== null) todo.push(y);
@@ -203,6 +204,7 @@ class Made extends Given {
           if (typeof y === "object" && y !== null) todo.push(y);
         }
       }
+      Object.freeze(x);
     }
   }
 }
@@ -216,7 +218,6 @@ export function made<T>(v: T, ...parts: readonly (readonly [string, string])[]):
     }
     if (typeof x === "object" && x !== null) {
       Made.mark(x, type);
-      Made.freeze(x);
     }
   }
   return v;

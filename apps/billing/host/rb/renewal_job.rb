@@ -43,8 +43,8 @@ class RenewalJob
 
   def apply(account, event)
     case B.step(account, event)
-    in B::Except::Ok[a: [account, actions]] then [account, actions]
-    in B::Except::Error[a: error] then raise ArgumentError, "#{account.id}: #{error}"
+    in Leanto::Result::Except::Ok[a: [account, actions]] then [account, actions]
+    in Leanto::Result::Except::Error[a: error] then raise ArgumentError, "#{account.id}: #{error}"
     end
   end
 end
