@@ -12,6 +12,12 @@ def goPackage (o : Opts) (m : List String) : String := s!"{o.goModule}/{path (m.
 
 def go : Target where
   code := "go"; name := "Go"; imports := `Leanto.Backend.Go.GoText; forms := false; boxesOptions := false; lang := ``Leanto.Backend.Go.goLang; ok := ``Leanto.Backend.Go.goOK; suffix := `golang; cfg := Go.cfgOf; cfgKey := `go
+  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Go.GoRead, `Leanto.Backend.Go.GoModel, `Leanto.Backend.Go.GoRt]; params := .unused
+  noModule o m :=
+    let parts := o.goModule.splitOn "/"
+    if parts.any fun p => p.isEmpty || !(p.all fun (c : Char) => c.isAlphanum || ['-', '.', '_', '~'].contains c) then
+      some s!"--module {o.goModule}: a Go module's path is of ASCII letters, digits and - . _ ~, between single slashes, as in example.com/shop/logic"
+    else if m.map (fun s => s.toLower.replace "_" "") == ["rt"] then some "its Go package would be rt, which is leanto's own: rename the module" else none
   files o m st roots := do
     let m := m.map fun s => s.toLower.replace "_" ""
     let p := m.getLastD "x"

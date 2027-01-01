@@ -69,6 +69,8 @@ def equationOf (f : Name) : MetaM Name := do
       | some thm => return thm
       | none =>
         if (← getConstInfo f) matches .opaqueInfo _ then
+          if f == `String.Internal.append then
+            throwError "Lean makes the text of an `Option` (`toString xs.head?`) with `{f}`, of which nothing can be proved: write it yourself, as in `match o with | none => \"none\" | some x => s!\"(some \{x})\"`"
           throwError "`{f}` has no equation in Lean, since it is `partial`{if f.toString.endsWith ".beq" then ", as what `deriving BEq` makes for a type that is inside of a list or an option of itself is: write the comparison as a function (`def same : T → T → Bool`)" else ": show that it ends (`termination_by`)"}"
         throwError "no unfolding theorem for {f}"
 
@@ -141,6 +143,6 @@ def checkTail (f : Name) (fn : Fn) (app : Expr) (args : Array Expr) (rhs : Expr)
     "List.", "Array.", "String.", "Nat.", "Int.", "Char.", "Bool.", "Option.", "Except."].any (fun p => f.toString.startsWith p)
   if nonTailCall fn.name fn.code true && !libraryModule && fn.sig.1.any (fun t => match t with | .arr _ => true | .data l => l.startsWith "List<" | _ => false) &&
       !(← (← deepIn f app args fn.name fn.params fn.code).anyM fun i => do ownRecursive (← inferType args[i]!)) then
-    throwError "{f}: recursive call not in tail position (grows the stack per element; generated code would overflow around 100,000 elements{if hasHostCall rhs then "; and a loop from the last element would call a function passed in as a parameter in another order than Lean's" else ""}): rewrite as a fold (`List.foldl (·+·) 0 xs`, `Array.foldl`), or make the recursion tail-recursive with an accumulator" 
+    throwError "{f}: recursive call not in tail position (grows the stack per element; generated code would overflow around 100,000 elements{if hasHostCall rhs then "; and a loop from the last element would call a function passed in as a parameter in another order than Lean's" else ""}): rewrite as a fold (`List.foldl (·+·) 0 xs`, `Array.foldl`), or make the recursion tail-recursive with an accumulator (for a parser, a stack of what is open: a list of your own)" 
 
 end Leanto.Frontend

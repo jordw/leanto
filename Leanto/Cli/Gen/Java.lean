@@ -14,6 +14,10 @@ def javaClass (o : Opts) (m : List String) : String := let (p, c) := javaPath o 
 
 def java : Target where
   code := "java"; name := "Java"; imports := `Leanto.Backend.Java.JavaText; lang := ``Leanto.Backend.Java.javaLang; ok := ``Leanto.Backend.Java.javaOK; suffix := `java
+  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Java.JavaRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Java.JavaModel, `Leanto.Backend.Java.JavaRt]; params := .plain
+  noModule o _ :=
+    if o.javaPackage.any fun p => p.isEmpty || p.front.isDigit || !(p.all fun c => c.isAlphanum || c == '_') || Java.safe p == p ++ "_" then
+      some s!"--package {".".intercalate o.javaPackage}: a Java package's name is of names between single dots, none of them a word of Java's, as in com.example.logic" else none
   files o m st roots := do
     let (package, outer) := javaPath o m
     let (text, pub) ← Java.moduleText st roots outer (".".intercalate package)

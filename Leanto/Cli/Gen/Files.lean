@@ -1,5 +1,6 @@
 import Leanto.Cli.Gen.Target
 import Leanto.Cli.SameCode
+import Leanto.ContractText
 
 /-! `leanto gen` and the files on disk: those of the models that a module uses must be what gen writes for them, and its own are
 written, or compared (`leanto verify`), only when every target is proved. -/
@@ -113,11 +114,15 @@ def checkSchemaPath (mod : Name) (schema : String) (dirs : Array (FilePath × Fi
 /-- `leanto verify`: the files on disk are these, to the byte, and there are no others of the module's. `schema`: its path and text. -/
 def compareFiles (mod : Name) (dirs : Array (FilePath × Files)) (schema : Option (String × String)) : Step Unit := do
   let mut bad := 0
+  let mut contracts := 0
   for (out, files) in dirs do
     for (path, text) in files do
       let f := out / path
       let why ← readOr (do return if (← IO.FS.readBinFile f) == text.toUTF8 then none else some "isn't what was proved") (some "can't be read")
-      if let some why := why then bad := bad + 1; IO.eprintln s!"error: {mod}: {f} {why}"
+      if let some why := why then
+        bad := bad + 1; IO.eprintln s!"error: {mod}: {f} {why}"
+        let there ← readOr (IO.FS.readFile f) ""
+        if Contract.contractBlocks there != Contract.contractBlocks text then contracts := contracts + 1
     -- what an earlier gen of the module left there is no part of what was proved
     for (p, owners) in ← Leanto.Cli.readManifest out do
       if owners.contains mod.toString && !files.any (·.1 == p) then
@@ -126,6 +131,8 @@ def compareFiles (mod : Name) (dirs : Array (FilePath × Files)) (schema : Optio
     unless (← readOr (IO.FS.readBinFile f) .empty) == text.toUTF8 do
       bad := bad + 1; IO.eprintln s!"error: {mod}: the schema {f} isn't the one of what was proved"
   if bad != 0 then
+    if contracts != 0 then
+      IO.eprintln s!"note: the specs in the comments of {contracts} of them are others too: they come from `--proofs <Modules…>`, which `verify` has to be given as `gen` was (`bin/logic gen` gives it each model's Spec and Proof)"
     IO.eprintln s!"leanto verify: {mod}: {bad} file(s) differ; nothing was written. Generate again with the same options, or find out who changed them"
     throw 1
 

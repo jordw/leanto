@@ -224,6 +224,7 @@ def label (t : Expr) : M String := do
   match ← tyOf t with
   | .data l => return l
   | .arr _ => throwError "a `match` on the constructor of an array (`⟨xs⟩`) isn't supported: match on `a.toList`, or read it with `a.size` and `a[i]!`, `a[i]?` or `a.getD`"
-  | _ => throwError "a type without constructors{indentExpr t}"
+  | _ => throwError "here the code would take apart a value of a type that the languages have as their own, as a function of Lean's that leanto has no rule for does:{indentExpr t}\nuse another function of Lean's, or write your own"
+
 
 end Leanto.Frontend

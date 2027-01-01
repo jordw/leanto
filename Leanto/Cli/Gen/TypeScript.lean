@@ -14,6 +14,7 @@ def tsImport (o : Opts) (m dm : List String) : String := relParts m.dropLast (dm
 
 def ts : Target where
   code := "ts"; name := "TypeScript"; imports := `Leanto.Backend.TypeScript.TextProof; lang := ``Leanto.Verification.jsLang; ok := ``Leanto.Verification.ToJS.jsOK; suffix := `typescript
+  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.TypeScript.TSRead, `Leanto.Backend.TypeScript.Model]
   files o m st roots := do
     let rt := tsRt o m
     let (text, pub) ← TypeScript.moduleText st roots rt

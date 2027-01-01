@@ -24,8 +24,22 @@ partial def replacePath (text path repl : String) : String :=
       else go rest (c :: acc)
   if p.isEmpty then text else String.ofList (go text.toList [])
 
+/-- Ruby's own classes: `module Data` is an error where `Data` is a class. -/
+def rbClasses : List String := ["Array", "BasicObject", "Binding", "Class", "Complex", "ConditionVariable", "Data", "Dir", "Encoding", "Enumerator", "Exception",
+  "FalseClass", "Fiber", "File", "Float", "Hash", "IO", "Integer", "Interrupt", "MatchData", "Method", "Module", "Monitor", "Mutex", "NilClass", "NoMatchingPattern", "Numeric",
+  "Object", "Proc", "Queue", "Ractor", "Random", "Range", "Rational", "Refinement", "Regexp", "Set", "SignalException", "SizedQueue", "StopIteration", "String", "Struct", "Symbol",
+  "SystemExit", "SystemStackError", "Thread", "ThreadGroup", "Time", "TracePoint", "TrueClass", "UnboundMethod", "Rt"]
+
 def rb : Target where
   code := "rb"; name := "Ruby"; imports := `Leanto.Backend.Ruby.RbText; lang := ``Leanto.Backend.Ruby.rbLang; ok := ``Leanto.Backend.Ruby.rbOK; suffix := `ruby
+  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Ruby.RbRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Ruby.RbModel, `Leanto.Backend.Ruby.RbRt]; params := .capital
+  noModule o m :=
+    match o.rbNamespace.find? fun n => !(n.front.isUpper && n.all fun c => c.isAlphanum || c == '_') with
+    | some _ => some s!"--rb-namespace {"::".intercalate o.rbNamespace}: a Ruby module's name is of constants, as in Billing::Logic"
+    | none => match o.rbNamespace ++ m.map Ruby.constant with
+      | n :: _ => if rbClasses.contains n || n.endsWith "Error" then
+          some s!"the Ruby module {n} would have the name of a class of {if n == "Rt" then "leanto's" else "Ruby's"} own: rename {if o.rbNamespace.isEmpty then "the Lean module, or put it in a module of yours with --rb-namespace <Name>" else "the one that --rb-namespace gives"}" else none
+      | [] => none
   files o m st roots := do
     let mod := "::".intercalate (o.rbNamespace ++ m.map Ruby.constant)
     let (text, pub) ← Ruby.moduleTexts st roots mod (up m ++ "rt")

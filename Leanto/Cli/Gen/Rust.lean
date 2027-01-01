@@ -50,6 +50,12 @@ def crateFiles (o : Opts) (mod : Name) (out : System.FilePath) (files : List (St
 
 def rust : Target where
   code := "rs"; name := "Rust"; imports := `Leanto.Backend.Rust.RustText; lang := ``Leanto.Backend.Rust.rustLang; ok := ``Leanto.Backend.Rust.rustOK; suffix := `rust; boxesOptions := false; cfg := Rust.cfgOf; cfgKey := `rust
+  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Rust.RustRead, `Leanto.Backend.Rust.RustModel, `Leanto.Backend.Rust.RustRt]; params := .plain
+  noModule _ m := match m.map Ruby.snake with
+    -- (cargo takes these for programs of their own)
+    | ["main"] => some "its file would be src/main.rs, which cargo takes for a program: rename the module"
+    | "bin" :: _ :: _ => some "its file would be in src/bin, where cargo looks for programs: rename the module"
+    | _ => none
   files o m st roots := do
     let m := m.map (Rust.safe ∘ Ruby.snake)
     let mods := m.foldr (fun p inside => s!"pub mod {p}" ++ if inside.isEmpty then ";" else s!" \{ {inside} }") ""

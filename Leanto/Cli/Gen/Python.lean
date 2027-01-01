@@ -12,6 +12,7 @@ def pyPath (m : List String) : String := ".".intercalate (m.map fun s => Python.
 
 def py : Target where
   code := "py"; name := "Python"; imports := `Leanto.Backend.Python.PyText; lang := ``Leanto.Backend.Python.pyLang; ok := ``Leanto.Backend.Python.pyOK; suffix := `python
+  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Python.PyRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Python.PyModel, `Leanto.Backend.Python.PyRt]
   files _ m st roots := do
     let m := m.map (Python.safe ∘ Ruby.snake)
     let packages := (List.range m.length).map fun n => (path (m.take n ++ ["__init__.py"]), "")

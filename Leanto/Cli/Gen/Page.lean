@@ -35,6 +35,30 @@ def checkNameCollisions (t : Target) (st : St) (roots : List Name)
       throwError "{← place other}{other} and {← place c}{c}: types are both called {sp} in {t.name}; rename one of them, so one name cannot mean two types"
     | none => seenTypes := seenTypes ++ [(sp, c)]
 
+/-- Refuses a public name of which no letter or digit is one that every language takes (`α`): what would stand for it is the same for each
+such name, so that which of them a host calls would go by their order, and change with the next one that is added. And two that are the same
+but for such characters. -/
+def checkSpelled (roots : List Name) (st : St) : MetaM Unit := do
+  check (fun n => toString n) (roots.map fun r => match r with | .str _ s => Name.mkSimple s | n => n)
+  for ti in st.types.toList do
+    let some c := ti.lean.getAppFn.constName? | continue
+    if (Leanto.declModel (← getEnv) c).isNone then continue
+    let some (.inductInfo iv) := (← getEnv).find? c | continue
+    for cn in iv.ctors do
+      let type := (← getConstInfo cn).type
+      let fs ← forallTelescope type fun ys _ => do (ys.toList.drop iv.numParams).mapM fun y => do return (← y.fvarId!.getUserName).eraseMacroScopes
+      check (fun n => s!"{c}'s field {n}") fs
+where
+  last (n : Name) : String := match n with | .str _ s => s | _ => "x"
+  plain (c : Char) : Bool := c.isAlphanum || ['_', '\'', '!', '?'].contains c
+  check (what : Name → String) (ns : List Name) : MetaM Unit := do
+    for n in ns.filter (fun n => !(last n).all plain) do
+      let same := ns.filter fun m => m != n && clean m == clean n
+      if !(last n).any Char.isAlphanum then
+        throwError "{what n}: no letter or digit of its name is one that the generated code can have: give it a name of the letters a to z, digits and _"
+      else if !same.isEmpty then
+        throwError "{what n} and {what same.head!} are both called {clean n} in the generated code: rename one of them, with the letters a to z, digits and _"
+
 /-- What to do about the names of types and constructors, in a file that can't be read back: those with more than letters,
 digits and `_` in them, which not every language takes. (Lean allows them in `«»`.) -/
 def oddNames (env : Environment) (st : Frontend.St) : Option String :=
@@ -63,6 +87,7 @@ structure Page where
   pub : List PublicFn
   /-- What its types' parameters stand for. -/
   ways : TypeParams.Ways
+  params : List (String × List String)
   /-- It calls no other model's functions, and has its own in their place (`onItsOwn`). -/
   copies : Bool := false
   /-- By exported function, the recursion that is no loop. -/
@@ -132,6 +157,11 @@ def checkSums (t : Target) (o : Opts) (x : Exports) (core : Core) : MetaM Unit :
 of a program that calls no other model's functions (`onItsOwn`). `twice`: types that this file takes from one of the models, and that
 another of them declares too. -/
 def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contract : List (Name × List String)) (copies := false) (twice : List (DepInfo × Name) := []) : MetaM Page := do
+  if let some why := t.noModule o x.parts then throwError "{x.mod}: {why}"
+  checkSpelled x.roots core.st
+  if t.code == "ts" then
+    if let some ti := core.st.types.toList.find? fun ti => ti.ctors.any (·.2.any (·.1 == "__proto__")) then
+      throwError "{ti.lean}'s field __proto__ has the name that JavaScript gives an object's prototype, and no field can have it: rename it"
   checkNameCollisions t core.st x.roots x.twinTypes
   checkConverted x core.st
   -- (one of `deps` can come by way of another's alone: `claims`)
@@ -152,6 +182,10 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
   let (files, pub) ← try t.files o m st x.roots catch e =>
     let some hint := oddNames env st | throw e
     throwError "{(← e.toMessageData.toString).replace ", which is a bug in leanto" ""}\n{hint}"
+  -- (some file systems take two names that differ in their case as one)
+  for ((p, _), i) in files.zipIdx do
+    if (files.take i).any (·.1.toLower == p.toLower) then
+      throwError "{x.mod}: its file in {t.name} would be {((files.head?).map (·.1)).getD p}, which is a file of leanto's own there: rename the module"
   -- the models further down whose types this file names: it imports their files too (and no others: Go refuses an import that isn't used)
   let text := ((files.head?).map (·.2)).getD ""
   -- (TypeScript's types are the same where what they hold is)
@@ -184,9 +218,14 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
   -- the public names by the Lean function they are the code of (`st.plain`)
   let pub := pub.filterMap fun p => (st.plain.toList.find? (·.2 == p.fn)).map fun (l, _) => { p with fn := l.toString }
   smallLog s!"printed {t.name} in {(← IO.monoMsNow) - start} ms"
-  return { target := t, i, x, o, core, st, files, pub, ways, copies, recursion := deep }
+  let params ← (types.filterMap (·.getAppFn.constName?)).eraseDups.filterMapM fun c => do
+    if c == ``Except || Leanto.Schema.builtin c then return none
+    let some (.inductInfo iv) := env.find? c | return none
+    let ps ← TypeParams.params t.params c iv
+    return if ps.isEmpty then none else some (c.toString, ps)
+  return { target := t, i, x, o, core, st, files, pub, ways, params, copies, recursion := deep }
 
-def Page.output (p : Page) : Output := { size := p.st.fns.size, files := p.files, pub := p.pub }
+def Page.output (p : Page) : Output := { size := p.st.fns.size, files := p.files, pub := p.pub, params := p.params }
 
 /-- `FileNames.takes`. -/
 def sharedFrom (p : Page) : MetaM (List (Name × Name × Name)) := do
