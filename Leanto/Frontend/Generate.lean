@@ -134,8 +134,8 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
   return g
 end
 
-/-- `fs` and what they call, translated; callees first. -/
-def translateAll (fs : List Name) (forms : Bool := true) : MetaM St := do
+/-- `fs` and what they call, translated; callees first. `words`: what no variable is called. -/
+def translateAll (fs : List Name) (forms : Bool := true) (words : List String := []) : MetaM St := do
   let go : M Unit := fs.forM fun f => do
     let t ← inferType (← mkConstWithFreshMVarLevels f)
     forallTelescope t fun xs out => do
@@ -154,7 +154,8 @@ def translateAll (fs : List Name) (forms : Bool := true) : MetaM St := do
   let env ← getEnv
   let lower (t : String) : String := match t.toList with | c :: cs => String.ofList (c.toLower :: cs) | [] => t
   let outside := fs.foldl (fun s f => s.insert (own env lower f).toName) {}
-  return { toProgram := (← go.run { forms, outside, roots := fs }).2.toProgram }
+  let done := (← go.run { forms, outside, roots := fs, words := .ofList (words.map (·.toName)) }).2
+  return { toProgram := done.toProgram, used := done.used }
 
 def translate (f : Name) : MetaM St := translateAll [f]
 

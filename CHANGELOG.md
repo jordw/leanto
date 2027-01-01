@@ -51,6 +51,9 @@ in all six languages found are fixed. Generated code changes: generate it again.
 ### Fixed
 
 - A function was refused as not proved if a helper of it was called only in what a callback is given (`g x (twice f x)`).
+- A `Map` inside of a `Map`, with a list in it, was refused.
+- TypeScript: an argument or a variable called `package`, `await`, `rt` and the like was refused; it has a number after it there.
+- Java: a `Map` of options of a type whose values need no check was refused.
 - Rust: two matches beside each other in one expression, each on what a call gives, were refused as not proved.
 - `leanto eval` of a model that isn't there says which there are.
 - A type of yours called `Except` beside Lean's own is refused by name; in TypeScript it made a file that didn't compile.

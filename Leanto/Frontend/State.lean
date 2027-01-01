@@ -49,6 +49,8 @@ structure St extends Program where
   its core layer, and this model's file imports that file instead. -/
   omitFns : List String := []
   omitTypes : List Name := []
+  /-- The variables' names, and those that functions others call must have. -/
+  used : NameSet := {}
   /-- The module whose file declares each type: this file's, or another's for one of `omitTypes`. -/
   homes : List (Name × Name) := []
   /-- of `omitTypes`, those that the file which has them also has in the form for the host: here too the functions' form is `<Name>Core` -/
@@ -88,6 +90,8 @@ structure Work extends Program where
   /-- the variable names of all functions, and the names that functions others call must have -/
   used : NameSet := {}
   outside : NameSet := {}
+  /-- the names that no variable can have in the language -/
+  words : NameSet := {}
   roots : List Name := []
   /-- the translated functions without captures -/
   shared : List Copy := []
@@ -111,7 +115,7 @@ def clean (n : Name) : String :=
 def fresh (n : Name) : M String := do
   let st ← get
   -- nor the name of a function, which the code could not call any more
-  let x := free (fun x => st.vars.contains x || st.taken.contains x || st.outside.contains x) (clean n)
+  let x := free (fun x => st.vars.contains x || st.taken.contains x || st.outside.contains x || st.words.contains x) (clean n)
   modify fun s => { s with vars := s.vars.insert x.toName, used := s.used.insert x.toName }
   return x
 

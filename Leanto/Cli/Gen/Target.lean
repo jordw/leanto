@@ -157,6 +157,8 @@ structure Target where
   /-- What its type parameters can be called. -/
   params : TypeParams.Style := .blank
   forms : Bool := true
+  /-- The names that no variable can have, where its printer doesn't write another for them. -/
+  words : List String := []
   lang : Name
   ok : Name
   suffix : Name

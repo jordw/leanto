@@ -38,9 +38,9 @@ def build (ts : List Target) (o : Opts) (x : Exports) (depth : Depth) (contract 
   let mut out : Built := {}
   for t in ts, i in [0:ts.length] do
     at_ { target := t, inLanguage := false }
-    let core ← match cores.find? (·.forms == t.forms) with
+    let core ← match cores.find? fun c => c.forms == t.forms && if c.words.isEmpty then !t.words.any (c.st.used.contains ·.toName) else c.words == t.words with
       | some core => pure core
-      | none => coreOf t.forms o x depth
+      | none => coreOf t.forms t.words o x depth
     at_ { target := t, inLanguage := true }
     cores := core :: cores
     if out.common.isNone && usesExcept t core then out := { out with common := some (← exceptFile ts o) }

@@ -44,6 +44,8 @@ inductive Depth where
 /-- The module's program, for the languages with `forms` or those without. -/
 structure Core where
   forms : Bool
+  /-- what no variable of it is called, where one would have been (`Target.words`) -/
+  words : List String := []
   st : St
   /-- What its theorems are named after. -/
   base : Name
@@ -90,14 +92,17 @@ def forPrinters (env : Environment) (o : Opts) (x : Exports) (st : St) : St :=
     deps := o.deps.map fun d => (d.model, d.module) }
 
 /-- Translates the module's functions, and proves them to the core as `depth` says. -/
-def coreOf (forms : Bool) (o : Opts) (x : Exports) (depth : Depth) : MetaM Core := do
+def coreOf (forms : Bool) (words : List String) (o : Opts) (x : Exports) (depth : Depth) : MetaM Core := do
   let t0 ← IO.monoMsNow
   progress s!"translating {x.all.length} functions (and what they call)..."
-  let st := forPrinters (← getEnv) o x (← translateAll x.all forms)
+  let plain ← translateAll x.all forms
+  -- (the languages share one translation unless a variable has a name that this one can't have)
+  let words := if words.any (plain.used.contains ·.toName) then words else []
+  let st := forPrinters (← getEnv) o x (← if words.isEmpty then pure plain else translateAll x.all forms words)
   let t1 ← IO.monoMsNow
   smallLog s!"translated in {t1 - t0} ms"
   progress s!"translated in {secs (t1 - t0)}; proving to the core..."
-  let base := `leanto ++ (if forms then `core else `coreStatements) ++ x.mod
+  let base := `leanto ++ (if forms then `core else `coreStatements) ++ (if words.isEmpty then .anonymous else `words) ++ x.mod
   match depth with
   | .print => pure ()
   | .core => withOptions (debug.skipKernelTC.set · true) (proveAll base st false)
@@ -105,6 +110,6 @@ def coreOf (forms : Bool) (o : Opts) (x : Exports) (depth : Depth) : MetaM Core 
   let t2 ← IO.monoMsNow
   smallLog s!"proved to the core in {t2 - t1} ms"
   progress s!"proved to the core in {secs (t2 - t1)}"
-  return { forms, st, base }
+  return { forms, words, st, base }
 
 end Leanto.Cli.Gen
