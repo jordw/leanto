@@ -131,9 +131,12 @@ unsafe def main (args : List String) : IO UInt32 := do
       -- (a host's command names the model that it was made with, which can be gone)
       let root := (← Leanto.Cli.rootRef.get).getD "."
       let first := (mod.dropEnd 4).toString
+      -- (what Lake built of a model that is gone stays in the project's own folder)
+      let own ← try IO.FS.realPath (root / ".lake" / "build" / "lib" / "lean") catch _ => pure root
       let built := do
         for p in System.SearchPath.parse ((← IO.getEnv "LEAN_PATH").getD "") do
-          if ← (System.mkFilePath (p.toString :: first.splitOn ".") / "Api.olean").pathExists then return true
+          if ← (System.mkFilePath (p.toString :: first.splitOn ".") / "Api.olean").pathExists then
+            if (← try IO.FS.realPath p catch _ => pure p) != own || (← ModelsCmd.hasSource root mod) then return true
         return false
       if (← IO.getEnv "LEANTO_MODEL").isSome || !mod.endsWith ".Api" || mod.startsWith "-" || (← (System.mkFilePath (root.toString :: (first.splitOn "."))  / "Api.lean").pathExists) || (← built) then pure args else
       match ← ModelsCmd.discover root with

@@ -49,6 +49,15 @@ sed -n 's#^logic/api.rb#other/api.rb#;s#Logic.Api#Other.Api#;/^other/p' "$t/list
 (cd "$h" && bin/logic gen-dev) > "$t/theirs.out" 2>&1 || fail "gen-dev beside another project's code" "$t/theirs.out"
 [ -f "$h/lib/logic/other/api.rb" ] && grep -q "holds the code of Other, which is no model here" "$t/theirs.out" || fail "another project's code is gone, or not told" "$t/theirs.out"
 rm -r "$h/lib/logic/other"; cp "$t/listed" "$h/lib/logic/.leanto-files"
+# (what Lake built of it is still there)
+if (cd "$h/logic" && lake exe leanto eval Rates.Api 'doubled 21') > "$t/noeval.out" 2>&1; then fail "eval of a model that is gone, by its module" "$t/noeval.out"; fi
+grep -q 'there is no model Rates here' "$t/noeval.out" || fail "eval doesn't say that the model is gone" "$t/noeval.out"
+# a model whose source is in a library's own folder (srcDir) is there
+mkdir -p "$h/logic/lib/Rates"; cp "$t/Rates/Api.lean" "$h/logic/lib/Rates/"; mkdir -p "$h/lib/logic/rates"; echo "# its" > "$h/lib/logic/rates/api.rb"
+sed -n 's#^logic/api.rb#rates/api.rb#;s#Logic.Api#Rates.Api#;/^rates/p' "$t/listed" >> "$h/lib/logic/.leanto-files"
+(cd "$h" && bin/logic gen-dev) > "$t/src.out" 2>&1 || fail "gen-dev beside a library with a srcDir" "$t/src.out"
+[ -f "$h/lib/logic/rates/api.rb" ] || fail "the code of a model in a srcDir is gone" "$t/src.out"
+rm -r "$h/lib/logic/rates" "$h/logic/lib"; cp "$t/listed" "$h/lib/logic/.leanto-files"
 if (cd "$h" && bin/logic eval --model Rates 'doubled 21') > "$t/noeval.out" 2>&1; then fail "eval of a model that is gone" "$t/noeval.out"; fi
 # init again adds nothing: neither a machine that was taken out, nor its own list of default targets
 rm "$h/logic/Logic/Machine.lean"; before=$(cksum < "$h/logic/lakefile.toml")

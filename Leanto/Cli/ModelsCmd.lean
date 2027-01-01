@@ -284,6 +284,19 @@ def discover (root : FilePath) : IO (List ModelInfo) := do
     out := out ++ [⟨name, ← modelModules e.path name, e.path⟩]
   return out
 
+/-- Whether the Lean project has the source of `mod`: in its folder, or in one that a library has as its `srcDir`. -/
+partial def hasSource (root : FilePath) (mod : String) : IO Bool := do
+  let file : FilePath := (mkFilePath (mod.splitOn ".")).addExtension "lean"
+  let rec look (fuel : Nat) (dir : FilePath) : IO Bool := do
+    if ← (dir / file).pathExists then return true
+    if fuel == 0 then return false
+    for e in ← (try dir.readDir catch _ => pure #[]) do
+      if e.fileName.startsWith "." || ["node_modules", "target", "build"].contains e.fileName then continue
+      -- (a link can lead back)
+      if (← (try e.path.symlinkMetadata catch _ => e.path.metadata)).type matches .dir then if ← look (fuel - 1) e.path then return true
+    return false
+  look 6 root
+
 structure LakeLib where
   name : String
   roots : List String
@@ -575,7 +588,7 @@ def leftOver (root : FilePath) (cfg : Cfg) (found : List ModelInfo) : IO (List (
     for o in (listed.toList.flatMap (·.2)).eraseDups do
       unless o.endsWith ".Api" && !found.any (·.name == (o.dropEnd 4).toString) do continue
       let path := o.splitOn "."
-      if ← ((mkFilePath (root.toString :: path)).addExtension "lean").pathExists then continue
+      if ← hasSource root o then continue
       let was ← ((mkFilePath ([root.toString, ".lake", "build", "lib", "lean"] ++ path)).addExtension "olean").pathExists
       out := out ++ [((dir : FilePath), o, (listed.toList.filter (·.2 == [o])).map (·.1), was)]
   return out
