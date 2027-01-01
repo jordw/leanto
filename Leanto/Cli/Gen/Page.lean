@@ -36,8 +36,8 @@ def checkNameCollisions (t : Target) (st : St) (roots : List Name)
     | none => seenTypes := seenTypes ++ [(sp, c)]
 
 /-- Refuses a public name of which no letter or digit is one that every language takes (`α`): what would stand for it is the same for each
-such name, so that which of them a host calls would go by their order, and change with the next one that is added. And two that are the same
-but for such characters. -/
+such name, so that which of them a host calls would go by their order, and change with the next one that is added. And two with such
+characters that are the same but for them. -/
 def checkSpelled (roots : List Name) (st : St) : MetaM Unit := do
   check (fun n => toString n) (roots.map fun r => match r with | .str _ s => Name.mkSimple s | n => n)
   for ti in st.types.toList do
@@ -53,7 +53,8 @@ where
   plain (c : Char) : Bool := c.isAlphanum || ['_', '\'', '!', '?'].contains c
   check (what : Name → String) (ns : List Name) : MetaM Unit := do
     for n in ns.filter (fun n => !(last n).all plain) do
-      let same := ns.filter fun m => m != n && clean m == clean n
+      -- (one that is plain keeps its name, whatever the others are)
+      let same := ns.filter fun m => m != n && clean m == clean n && !(last m).all plain
       if !(last n).any Char.isAlphanum then
         throwError "{what n}: no letter or digit of its name is one that the generated code can have: give it a name of the letters a to z, digits and _"
       else if !same.isEmpty then
@@ -105,9 +106,9 @@ def checkConverted (x : Exports) (st : St) : MetaM Unit := do
     throwError "{f}: its lists can't be converted for the host with a proof: {why}"
   throwError "{f}: its lists can't be converted for the host with a proof. A type that it takes or returns has an index, or a value as a parameter, beside a list: write the type out for the one that you use, or keep the list outside of it"
 
-/-- The types in `types` that are no model's, and that the file of a model with the types `theirs` declares: a sum of Lean's own (`Except`), or a
-twin of leanto's (a map whose values hold lists). -/
-def sharedTypes (x : Exports) (st : St) (theirs : List Name) : MetaM (List Name) := do
+/-- The types in `types` that are no model's, and that the file of a model with the types `theirs` declares: a
+twin of leanto's (a map whose values hold lists), or Lean's `Except` where there isn't one file for it (`ofAll`). -/
+def sharedTypes (t : Target) (x : Exports) (st : St) (theirs : List Name) : MetaM (List Name) := do
   let env ← getEnv
   let mut seen := theirs ++ x.twinTypes.filterMap fun (c, tw) => if theirs.contains c then some tw else none
   let mut todo := seen
@@ -120,7 +121,7 @@ def sharedTypes (x : Exports) (st : St) (theirs : List Name) : MetaM (List Name)
           if !(seen ++ next).contains d && (env.find? d matches some (.inductInfo _)) then next := next ++ [d]
     seen := seen ++ next; todo := next
   let here := (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups
-  return here.filter fun c => seen.contains c && !theirs.contains c && (Leanto.declModel env c).isNone && (c == ``Except || !Leanto.Schema.builtin c) &&
+  return here.filter fun c => seen.contains c && !theirs.contains c && (Leanto.declModel env c).isNone && (c == ``Except && !t.oneExcept || !Leanto.Schema.builtin c) &&
     !(x.twinTypes.any fun (o, tw) => tw == c && (Leanto.declModel env o).isSome)
 
 /-- `sharedTypes`, by the file that has each: one that a model takes from another file (`FileNames.takes`) is that one's. -/
@@ -133,25 +134,11 @@ def claims (t : Target) (o : Opts) (x : Exports) (core : Core) (deps : List DepI
     if ts.isEmpty then none else some (⟨b.model, b.module, [], ts⟩ : DepInfo)
   for d in deps ++ further do
     let takes := ((o.cross.find? (·.module == d.module)).map fun b => (b.namesIn t.code).takes).getD []
-    for c in ← sharedTypes x core.st (typesOf env core.st d.model) do
+    for c in ← sharedTypes t x core.st (typesOf env core.st d.model) do
       let at_ : DepInfo := match takes.lookup c with | some (model, module) => ⟨model, module, [], typesOf env core.st model⟩ | none => d
       out := if out.any (·.1.module == at_.module) then out.map fun (e, cs) => (e, if e.module == at_.module && !cs.contains c then cs ++ [c] else cs)
         else out ++ [(at_, [c])]
   return out
-
-/-- Refuses a program with a type that no model has (`Except`) of its own, or of one model's file, in the fields of another model's types, whose
-file declares it too: a language has them as two types, and a compiler refuses what goes from the one to the other. The proofs are about values, which are
-the same. -/
-def checkSums (t : Target) (o : Opts) (x : Exports) (core : Core) : MetaM Unit := do
-  -- (TypeScript's types are the same where what they hold is)
-  if t.code == "ts" then return
-  let each ← claims t o x core o.deps
-  for (d, cs) in each do
-    for c in cs do
-      -- (a map that the host has in another form is `twice`'s to refuse)
-      if x.twinTypes.any (·.2 == c) then continue
-      if let some (e, _) := each.find? fun (e, cs) => e.module != d.module && cs.contains c then
-        throwError "`{c}` is a type that no model of yours has, so each model's generated file declares its own, which are two types in {t.name}. The types of {d.model} and of {e.model} that this model uses each have one in a field. Use the types of one of the two here, or give one of them a sum of its own in the place of `{c}`"
 
 /-- Prints the module's files for the target `t`, the `i`th. `contract`: what the functions' comments say of their specs. `copies`: they are
 of a program that calls no other model's functions (`onItsOwn`). `twice`: types that this file takes from one of the models, and that
@@ -211,7 +198,7 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
   let plainly (s : String) : String := called.foldl (fun s (c, n) => s.replace (t.typeName n) (t.typeName c)) s
   let files := files.map fun (p, s) => (p, plainly s)
   for (c, _) in called do
-    if let some m := Leanto.declModel (← getEnv) (((x.twinTypes.find? (·.2 == c)).map (·.1)).getD c) then
+    if let some m := homeOf (← getEnv) (((x.twinTypes.find? (·.2 == c)).map (·.1)).getD c) then
       let digits := ((apartMark m).drop 1).dropEnd 1 |>.toString
       if files.any fun (_, s) => has s digits then
         throwError "`{c}` is called in {t.name} as another type here is, and the file would have a name for it that no file has. This is a bug of leanto's: please report it; another name for one of the two types gets past it"
@@ -247,7 +234,7 @@ def Page.printed (p : Page) (env : Environment) (text : String) : Printed :=
   let t := p.target
   let called (path : String) : List (String × String) := p.o.called.flatMap fun (c, n) =>
     let own := ((p.x.twinTypes.find? (·.2 == c)).map (·.1)).getD c
-    if (closure p.o.cross).any fun b => some b.model == Leanto.declModel env own && t.refer p.o p.x.parts (b.module.components.map toString) == path then
+    if (closure p.o.cross).any fun b => some b.model == homeOf env own && t.refer p.o p.x.parts (b.module.components.map toString) == path then
       let (a, b) := (t.typeName n, t.typeName c); [(a, b), (t.coreType a, t.coreType b)] else []
   -- (one that is no model's can be in several of the files)
   let shared (path : String) : List (String × String) := p.o.deps.flatMap fun d =>
@@ -297,11 +284,41 @@ def onItsOwn (t : Target) (o : Opts) (x : Exports) (core : Core) : MetaM (Opts �
   let omitted := deps.flatMap (·.types) ++ core.st.omitTypes
   return ({ o with deps, cross }, { core with st := { st with omitTypes := omitted.eraseDups, deps := deps.map fun d => (d.model, d.module) } }, twice)
 
+/-- Whether the program has Lean's `Except` from the file that is for all models. -/
+def usesExcept (t : Target) (core : Core) : Bool := t.oneExcept && core.st.types.any (·.lean.isAppOf ``Except)
+
+/-- The file with `Except` in it, and nothing else, in the languages `ts` (`ofAll`). -/
+def exceptFile (ts : List Target) (o : Opts) : MetaM DepBuild := do
+  let x : Exports := { mod := ofAll.module, roots := [] }
+  let o := { o with deps := [], cross := [], called := [] }
+  let mut out : DepBuild := { module := ofAll.module, model := ofAll.model, results := [] }
+  for t in ts, i in [0:ts.length] do
+    if !t.oneExcept then out := { out with results := out.results ++ [{ size := 0, files := [], pub := [] }] }; continue
+    let st ← translateAll [``Leanto.Core.exceptSample] t.forms
+    let page ← printed t i o x { forms := t.forms, base := ofAll.module, st := { st with fns := #[], plain := {} } } []
+    out := { out with results := out.results ++ [page.output], names := (t.code, ← page.names) :: out.names }
+  return out
+
+/-- The program with `Except` taken from `common`, if it has it. -/
+def withExcept (t : Target) (o : Opts) (core : Core) (common : Option DepBuild) : Opts × Core := match common with
+  | some b => if !usesExcept t core then (o, core) else
+    ({ o with deps := o.deps ++ [ofAll], cross := o.cross ++ [b] },
+      { core with st := { core.st with omitTypes := core.st.omitTypes ++ ofAll.types, deps := core.st.deps ++ [(ofAll.model, ofAll.module)] } })
+  | none => (o, core)
+
+/-- With the file that has `Except`, which each gen that needs it writes, as it does the runtime. -/
+def Page.withCommon (p : Page) (common : Option DepBuild) : Page := Id.run do
+  let some b := common | return p
+  unless p.st.deps.any (·.2 == b.module) do return p
+  let some r := b.results[p.i]? | return p
+  return { p with files := p.files ++ r.files.filter fun f => !p.files.any (·.1 == f.1) }
+
 /-- The module's files for the target `t`. A file calls the functions of other models in their files. Where that can't be read back as the
 program (a type of Lean's own, that each file declares, comes back from the call; or a name there is another thing's here), it has
 functions of its own in their place, of the same Lean. `calls`: it calls them, or is refused. -/
-def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contract : List (Name × List String)) (calls := false) : MetaM Page := do
-  checkSums t o x core
+def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contract : List (Name × List String)) (calls := false) (common : Option DepBuild := none) : MetaM Page := do
+  -- (the models below have been built for the other languages too, which have that file)
+  let (o, core) := withExcept t (if t.oneExcept then o else { o with cross := o.cross.map (DepBuild.without ofAll.module) }) core common
   let (o', core', twice) ← sharing t o x core
   let page ← printed t i o' x core' contract (twice := twice)
   if calls || o.deps.isEmpty || (← page.differs).isEmpty then return page

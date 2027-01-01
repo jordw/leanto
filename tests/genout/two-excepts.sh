@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Two models each have an Except in a field: a third that uses both types is refused where those are two types, by name and before anything is written;
-# in TypeScript they are one, and what is written compiles.
+# Two models each have an Except in a field: a third passes it from the one's type to the other's. There is one Except for all of them, in a file of
+# its own (in TypeScript the types are one as they are), whichever model is generated first, and the languages' compilers take it.
 #   bash tests/genout/two-excepts.sh <scratch>   (lane genout)
 set -euo pipefail
 . tests/lanes/lib.sh
@@ -27,13 +27,21 @@ E2
 cp lean-toolchain "$d/"; python tests/projects/make.py "$d" /work
 cd "$d"; lake build -q leanto/leanto One Two Both > log 2>&1 || fail "lake build"
 gen() { lake env /work/.lake/build/bin/leanto gen "$@" > log 2>&1; }
-for l in ts py rb go java rs; do
+one() {
+  local l=$1 n
   for m in One Two; do gen $m.Api --to $l --out "gen/$l" || fail "$l: $m"; done
-  find "gen/$l" -type f | sort > before
-  if [ $l = ts ]; then gen Both.Api --to ts --out gen/ts --compile || fail "ts"; continue; fi
-  if gen Both.Api --to $l --out "gen/$l"; then fail "$l: two types taken for one"; fi
-  grep -q "Both.move: .Except. is a type that no model of yours has" log || fail "$l: it doesn't say why"
-  ! grep -q "Both.first: " log || fail "$l: a function that uses one of the two is refused"
-  find "gen/$l" -type f | sort | cmp -s - before || fail "$l: a refused gen wrote files"
-done
+  gen Both.Api --to $l --out "gen/$l" --compile || fail "$l"
+  n=$(find "gen/$l" -type f -ipath '*leanto/*result*' ! -name '*.rbs' | wc -l)
+  [ "$n" = "$([ $l = ts ] && echo 0 || echo 1)" ] || { find "gen/$l" -type f; fail "$l: $n files with Except"; }
+  # (written again, nothing changes)
+  cp -r "gen/$l" "before-$l"; gen One.Api --to $l --out "gen/$l" || fail "$l: again"
+  diff -r "before-$l" "gen/$l" || fail "$l: another gen changes what is there"
+}
+for l in ts py rb go java rs; do one $l; done
+# (leanto's own is outside of a namespace)
+for m in One Two Both; do gen $m.Api --to rb --rb-namespace Shop::Logic --out gen/named --compile || fail "rb: in a namespace"; done
+ruby -I gen/named -e 'require "both/api"
+  held = Shop::Logic::One::Api.one_held(7)
+  moved = Shop::Logic::Both::Api.move(held)
+  raise "not one type" unless moved.is_a?(Shop::Logic::Two::Api::Held) && moved.kind.is_a?(Leanto::Result::Except::Error) && moved.kind.equal?(held.kind)' || fail "rb: in a namespace, run"
 echo "genout two-excepts: passed"

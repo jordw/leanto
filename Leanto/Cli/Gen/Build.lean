@@ -16,6 +16,8 @@ structure Built where
   /-- By the target's code, if they were asked for. -/
   names : List (String × FileNames) := []
   kept : Kept := {}
+  /-- The file with Lean's `Except`, if one of the languages needs it. -/
+  common : Option DepBuild := none
   /-- What to say of the recursion that is no loop, in the first language. -/
   recursion : List String := []
 
@@ -41,11 +43,12 @@ def build (ts : List Target) (o : Opts) (x : Exports) (depth : Depth) (contract 
       | none => coreOf t.forms o x depth
     at_ { target := t, inLanguage := true }
     cores := core :: cores
-    let page ← pageOf t i o x core (contract t.code) calls
+    if out.common.isNone && usesExcept t core then out := { out with common := some (← exceptFile ts o) }
+    let page ← pageOf t i o x core (contract t.code) calls out.common
     if i == 0 then out := { out with recursion := Deep.summary page.recursion }
     if withNames then out := { out with names := (t.code, ← page.names) :: out.names }
     if depth == .all then out := { out with kept.theorems := out.kept.theorems ++ [(t.code, ← page.prove)] }
-    out := { out with outputs := out.outputs ++ [page.output] }
+    out := { out with outputs := out.outputs ++ [(page.withCommon out.common).output] }
   if depth == .all then out := { out with kept.env := some (← getEnv) }
   return out
 
@@ -79,6 +82,6 @@ partial def buildDep (targets : List (Target × System.FilePath)) (o : Opts)
   let (env, twinOf, twinTypes) ← ExceptT.mk (Leanto.Frontend.HostTwin.make env dep.module roots run1 runCommands)
   let b ← ExceptT.mk <| run1 env <|
     build (targets.map (·.1)) { o with deps, cross := subs } { mod := dep.module, roots, twinOf, twinTypes } .print (withNames := true)
-  return { module := dep.module, model := dep.model, results := b.outputs, names := b.names, subs }
+  return { module := dep.module, model := dep.model, results := b.outputs, names := b.names, subs := subs ++ b.common.toList }
 
 end Leanto.Cli.Gen

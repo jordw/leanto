@@ -745,4 +745,7 @@ def loopEqn : List (Lean.Name × Lean.Name) := [
   (``Array.eraseIdx!, ``Loop.arrEraseBang),
   (``List.takeWhile, ``Loop.takeWhile_eq), (``List.zipWith, ``Loop.zipWith_eq), (``Array.map, ``Loop.arrayMap_eq)]
 
+/-- What leanto translates to print the declaration of `Except`, which one file has for all models. -/
+def exceptSample (e : Except Nat Nat) : Except Nat Nat := e
+
 end Leanto.Core

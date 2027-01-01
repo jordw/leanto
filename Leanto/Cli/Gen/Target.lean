@@ -73,6 +73,9 @@ structure DepBuild where
 /-- The names in its file for the language `code`. -/
 def DepBuild.namesIn (b : DepBuild) (code : String) : FileNames := (b.names.lookup code).getD {}
 
+/-- Without the module `m`, here and further down. -/
+partial def DepBuild.without (m : Name) (b : DepBuild) : DepBuild := { b with subs := (b.subs.filter (·.module != m)).map (·.without m) }
+
 /-- With the files of the target at place `i` alone. -/
 partial def DepBuild.only (i : Nat) (b : DepBuild) : DepBuild := { b with results := (b.results.drop i).take 1, subs := b.subs.map (·.only i) }
 
@@ -195,6 +198,9 @@ structure Target where
   /-- An option is the value or null, so that one of what can be null itself is in a box, and a type's parameter may have to stand for
   what an option of it holds (Leanto/Backend/TypeParams.lean). -/
   boxesOptions : Bool := true
+  /-- Lean's `Except`, which is no model's, is declared in one file for all of them (`Leanto.Cli.Gen.ofAll`). Not where types are the same if what they
+  hold is. -/
+  oneExcept : Bool := true
   /-- The files that several modules in one directory share, for all of them. -/
   shared : Opts → Name → System.FilePath → Files → IO (Except String Files) := fun _ _ _ files => return .ok files
   /-- Why this language can't load what gen would write for the module `m`, or with these options. -/

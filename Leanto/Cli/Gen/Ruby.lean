@@ -9,8 +9,10 @@ open Lean Meta Leanto.Frontend Leanto.Core Leanto.Verification Leanto.Backend
 
 /-- The Ruby files that a file loads, by their paths. -/
 def rbPath (m : List String) : String := "/".intercalate (m.map Ruby.snake)
+/-- The Ruby modules that what the module `m` has is in. (What is leanto's own is beside `Leanto::Rt`, outside of any namespace.) -/
+def rbConsts (o : Opts) (m : List String) : List String := (if m.head? == some "Leanto" then [] else o.rbNamespace) ++ m.map Ruby.constant
 /-- The Ruby module that the file of the module `m` defines, as others name it. -/
-def rbModule (o : Opts) (m : List String) : String := "::" ++ "::".intercalate (o.rbNamespace ++ m.map Ruby.constant) ++ "::"
+def rbModule (o : Opts) (m : List String) : String := "::" ++ "::".intercalate (rbConsts o m) ++ "::"
 
 /-- `text` with each occurrence of `path` that ends an identifier (the next
 character is not an identifier character) replaced by `repl`. -/
@@ -41,7 +43,7 @@ def rb : Target where
           some s!"the Ruby module {n} would have the name of a class of {if n == "Rt" then "leanto's" else "Ruby's"} own: rename {if o.rbNamespace.isEmpty then "the Lean module, or put it in a module of yours with --rb-namespace <Name>" else "the one that --rb-namespace gives"}" else none
       | [] => none
   files o m st roots := do
-    let mod := "::".intercalate (o.rbNamespace ++ m.map Ruby.constant)
+    let mod := "::".intercalate (rbConsts o m)
     let (text, pub) ← Ruby.moduleTexts st roots mod (up m ++ "rt")
     let depImports : List String := st.deps.map fun (_, dm) =>
       let rel := relParts (m.map Ruby.snake).dropLast ((dm.components.map toString).map Ruby.snake)

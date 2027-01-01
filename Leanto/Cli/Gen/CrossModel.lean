@@ -126,9 +126,15 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
 
 /-- The models that the dependencies' files import in turn, and that aren't dependencies themselves. -/
 def below (o : Opts) : List DepBuild := (closure o.cross).filter fun b => !o.deps.any (·.module == b.module)
+/-- What every model takes from one file: Lean's `Except`, which is no model's (`Target.oneExcept`). -/
+def ofAll : DepInfo := ⟨`Leanto, `Leanto.Result, [], [``Except]⟩
+
+/-- The model that has the type `c`. -/
+def homeOf (env : Environment) (c : Name) : Option Name := if ofAll.types.contains c then some ofAll.model else Leanto.declModel env c
+
 /-- The program's types that `model` has, those that only a function's body mentions too. -/
 def typesOf (env : Environment) (st : St) (model : Name) : List Name :=
-  (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups.filter fun c => Leanto.declModel env c == some model
+  (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups.filter fun c => homeOf env c == some model
 
 /-- The end of a name of `namesApart`. -/
 def apartMark (m : Name) : String :=
@@ -142,7 +148,7 @@ def namesApart (t : Target) (env : Environment) (st : St) (twins : List (Name ×
   let cs := (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups
   let fns := st.plain.toList.map fun (f, _) => t.publicName f.getString!
   cs.filterMap fun c => do
-    let m ← Leanto.declModel env (first c)
+    let m ← if t.oneExcept then homeOf env (first c) else Leanto.declModel env (first c)
     unless st.omitTypes.contains c && (fns.contains (t.typeName c) || cs.any fun d => first d != first c && t.typeName d == t.typeName c) do none
     let part := String.join (m.components.map fun p => String.ofList (p.toString.toList.filter (·.isAlphanum)))
     some (c, .mkSimple (c.getString! ++ "Of" ++ part ++ apartMark m))

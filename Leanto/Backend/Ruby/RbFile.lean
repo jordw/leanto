@@ -102,9 +102,11 @@ partial def methods (n : Nat) (hidden : Bool) (p : Parts) : L Parts := do
   match Read.readFn ("\n".intercalate (l :: body ++ if inside then ["end"] else [])) with
   | .ok f => methods n hidden { p with fns := p.fns ++ [f], hidden := if hidden then f.name :: p.hidden else p.hidden }
   | .error e => throw s!"{l.trimAscii}: {e}"
-/-- What is in the file's module, `n` spaces in: the types, then the methods. -/
+/-- What is in the file's module, `n` spaces in: the types, then the methods, if it has any. -/
 partial def items (n : Nat) (p : Parts) : L Parts := do
   skip
+  -- (a file of types alone has no methods)
+  if (← peek) == pad (n - 2) "end" then return p
   let l ← next
   if l == pad n "class << self" then return ← methods (n + 2) false p
   if let some c := const (pad n "class ") " < Rt::Record" l then return ← items n { p with classes := p.classes ++ [← class_ n c none] }
