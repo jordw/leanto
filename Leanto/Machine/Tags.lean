@@ -180,8 +180,11 @@ def describeFailure (o : Machine.Outcome) : String :=
     | "stuck", _ => "stuck (no settled state reachable)"
     | k, p => if p.isEmpty then k else s!"{k} \"{p}\""
 
-/-- What a mutant's run says, where it failed as it should: `FAIL` is for what is wrong. -/
-def expectedText (text : String) : String := text.replace ": FAIL " ": failed, as expected: "
+/-- What the run of the mutant `name` says, where it failed as it should: `FAIL` is for what is wrong. (Only where a line says it of the
+mutant: a state in the trace can have the word in it.) -/
+def expectedText (name text : String) : String :=
+  let said := s!"{name}: FAIL "
+  "\n".intercalate ((text.splitOn "\n").map fun l => if l.startsWith said then s!"{name}: failed, as expected: {l.drop said.length}" else l)
 
 /-- The verdict line for a mutant run, and whether it passes. -/
 def mutantVerdict (n : Name) (info : MutantInfo) (o : Machine.Outcome) : Bool × String :=

@@ -175,7 +175,7 @@ unsafe def runMachines (mods : Array Name) (env : Environment)
         match Leanto.mutantInfo? env d with
         | some info =>
           let (pass, line) := Leanto.mutantVerdict d info o
-          IO.print (if pass then Leanto.expectedText o.text else o.text)
+          IO.print (if pass then Leanto.expectedText d.toString o.text else o.text)
           IO.print line
           if !pass then failed := true
         | none =>
