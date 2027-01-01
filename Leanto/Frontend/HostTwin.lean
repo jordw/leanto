@@ -114,6 +114,10 @@ def mapsThrough (c : Name) : MetaM Bool := do
     if own then return false
   return true
 
+/-- Whether a type made of itself is its own twin, over its arguments' twins: a `Map`, which is the runtime's in every language. Only its
+conversions are written. -/
+def itself (c : Name) : Bool := c == `Leanto.Map
+
 /-- Commands that are one, if each needs the others. -/
 def together (cmds : List String) : String := match cmds with | [c] => c | _ => "mutual\n" ++ "\n".intercalate cmds ++ "\nend"
 
@@ -153,7 +157,7 @@ partial def hostTy (t : Expr) : GM String := do
   | some c =>
     if args.isEmpty then let tw ← twinType c; return ← ref c tw
     -- with parameters: the type itself (mapped through) or its twin, over the arguments' twins
-    let head ← if ← mapsThrough c then pure (nameText c) else do let tw ← twinType c; ref c tw
+    let head ← if itself c || (← mapsThrough c) then pure (nameText c) else do let tw ← twinType c; ref c tw
     let as ← args.toList.mapM fun a => do
       unless (← inferType a).isSort do throwError "host twin: {c} takes a value"
       return s!"({← hostTy a})"
@@ -172,6 +176,9 @@ partial def twinType (c : Name) : GM Name := do
   -- (`Leanto.Map` and `Set` were declared in Leanto/Core/Lib.lean, and TypeScript's files have the twin's name in them: it stays)
   let home := if home == `Leanto.Core.Collections then `Leanto.Core.Lib else home
   let twinOf (c : Name) : Name := home ++ `host ++ .str .anonymous c.getString!
+  if itself c then
+    modify fun g => { g with types := g.types.push (c, twinOf c) }
+    return twinOf c
   let now := (← get).now
   -- (a type that isn't made of itself is named once its twin is there, after those of its fields)
   if recursive iv then modify fun g => { g with types := g.types ++ (iv.all.map fun c => (c, twinOf c)).toArray, now := iv.all ++ now }
@@ -231,7 +238,7 @@ partial def conversions (t : Expr) (suffix : String) : GM Unit := do
         let ftys ← fieldsAt cn iv args
         let xs := (List.range ftys.length).map (s!"x{·}")
         let vals ← (ftys.zip xs).mapM fun (ty, x) => do return s!"({← conv toHost ty x})"
-        let twn := tw ++ .str .anonymous cn.getString!
+        let twn := if itself c then cn else tw ++ .str .anonymous cn.getString!
         let (from_, to) := if toHost then (cn, twn) else (twn, cn)
         return s!"  | {nameText from_}{String.join (xs.map (" " ++ ·))} => {nameText to}{String.join (vals.map (" " ++ ·))}"
       let there ← if args.isEmpty then pure (nameText tw) else hostTy t
@@ -325,7 +332,7 @@ partial def conv (toHost : Bool) (t : Expr) (e : String) (inList : Bool := false
     return s!"((match {e} with {" ".intercalate arms}) : {target})"
   | none => throwError "host twin: a type without a name: {t}"
 
-/-- A type made of itself in a field of `cn`, over the parameters of its type `c` (`Map String α`), is written once, as the type that it is or
+/-- A type made of itself in a field of `cn`, over the parameters of its type `c` (`Tree α`), is written once, as the type that it is or
 as its twin: with `args` it would have to be the twin, and it is not. -/
 partial def opened (c cn : Name) (iv : InductiveVal) (args : Array Expr) : GM Unit := do
   let some (.ctorInfo cv) := (← getEnv).find? cn | return
@@ -337,7 +344,7 @@ partial def opened (c cn : Name) (iv : InductiveVal) (args : Array Expr) : GM Un
         todo := todo.tail ++ t.getAppArgs.toList
         let some d := t.getAppFn.constName? | continue
         let some (.inductInfo iv) := (← getEnv).find? d | continue
-        if recursive iv && ![``List, ``Array].contains d && ps.any (fun p => t.containsFVar p.fvarId!) && !(← converted t) then
+        if recursive iv && !itself d && ![``List, ``Array].contains d && ps.any (fun p => t.containsFVar p.fvarId!) && !(← converted t) then
           let used := t.replaceFVars ps args
           if ← converted used then
             throwError "`{c}` has a `{t}` in it, for any type, and is used here where that is `{used}`, whose values are other ones to the host (a list is an array there). Declare a type of its own for this use, with that field"
@@ -414,6 +421,6 @@ def make (env : Environment) (mod : Name) (roots : List Name) (run1 : ∀ {α}, 
         | .error e => throwError "host twins: {e}\n{s}"
     match ← runCommands env elab_ with
     | .error e => return .error s!"host twins: {e}"
-    | .ok (env', _) => return .ok (env', fns, g.types.toList)
+    | .ok (env', _) => return .ok (env', fns, g.types.toList.filter (!itself ·.1))
 
 end Leanto.Frontend.HostTwin

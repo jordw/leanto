@@ -32,6 +32,8 @@ in all six languages found are fixed. Generated code changes: generate it again.
 - **TypeScript: an object that a generated function returns, and takes unchecked when you pass it back, is frozen**, with all that is in
   it: a change to it was not seen. So is an object of yours that the function gives back. What is checked at every call, such as an array, isn't.
   The same insertion takes 2.2 µs, and took 0.6.
+- **A `Map` with a list in it is the `Map` of the runtime**, as every other map is: its host form was a type of its own in each model's file,
+  with a `Leaf` for the empty map. Where you named `MapNode`, `Map.Node` or `Map::Node` of a model's file, name the runtime's.
 - Java: `Rt.Map` is a final class and no record. It has the same constructor, accessors, `equals`, `hashCode` and `toString`; a record pattern
   on it doesn't compile any more.
 - gen refuses names that made code which didn't load: a module called as a class of Ruby's (`Data`) or as a module of it that it would change (`Math`), `Rt`, `Main` for Rust and the like, a
@@ -51,10 +53,12 @@ in all six languages found are fixed. Generated code changes: generate it again.
 ### Fixed
 
 - A function was refused as not proved if a helper of it was called only in what a callback is given (`g x (twice f x)`).
-- A `Map` inside of a `Map`, with a list in it, was refused.
+- A `Map` inside of a `Map`, with a list in it, was refused, and so was a model's `Map` with a list in it that another model used at other types,
+  a type with a `Map` of its parameter used at a list, and a generic type made of itself that holds another of its kind (`Rose (Rose Nat)`).
 - TypeScript: an argument or a variable called `package`, `await`, `rt` and the like was refused; it has a number after it there.
 - Java: a `Map` of options of a type whose values need no check was refused.
 - Rust: two matches beside each other in one expression, each on what a call gives, were refused as not proved.
+- `leanto lint` of several modules of one folder took what each exports for the others' too.
 - `leanto eval` of a model that isn't there says which there are.
 - A type of yours called `Except` beside Lean's own is refused by name; in TypeScript it made a file that didn't compile.
 - A type of yours called `List` or `Option` was taken for Lean's.

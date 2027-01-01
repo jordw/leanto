@@ -120,7 +120,7 @@ nested-twins)
 if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.RefusedNestedTwins --to ts --out "$out/gen/refused-nested-twins" > "$out/refused-nested-twins.log" 2>&1); then
   echo "refused-nested-twins: gen accepted them"; exit 1
 fi
-for why in 'boxed: .*`Leanto.Map` is a type made of itself, and here it holds' 'twice: .*is a type made of itself, and here it holds'; do
+for why in 'boxed: .*`Leanto.Map` is a type made of itself, and here it holds'; do
   grep -q "RefusedNestedTwins.$why" "$out/refused-nested-twins.log" || { echo "refused-nested-twins: $why"; cat "$out/refused-nested-twins.log"; exit 1; }
 done
 ;;
