@@ -43,7 +43,7 @@ for (const [k, v] of Object.entries(state)) {
 }
 refused("a given value of another type", () => api.State_contains(r as any, "e1"));
 refused("a replica of a given state and a wrong number", () => api.Replica_add({ ...r, id: -1n } as any, "x"));
-refused("what inherits from it", () => api.State_contains(Object.assign(Object.create(r.state), { [Object.keys(state)[0]!]: 5 }), "e1"));
+refused("what inherits from it", () => api.State_contains(Object.create(r.state, { [Object.keys(state)[0]!]: { value: 5, enumerable: true } }), "e1"));
 
 // it can't be changed, nor what is in it, so what was true of it at its making is true; nor can a value of the host's that is now in it
 const unchanged = (what: string, f: () => unknown) => assert.throws(f, TypeError, `${what}: changed`);

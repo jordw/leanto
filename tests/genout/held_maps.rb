@@ -25,8 +25,8 @@ good = H.put(H::Box.new(nil), "a", 1).counts
 must(!refused { H.find(good, "a") } && !refused { H.total(H::Box.new(good)) }, "a right one")
 # one that passed as another type
 must(refused { H.has(Rt::Set.new(good), "a") } && !refused { H.has(Rt::Set.new(n(1, "a", true, nil, nil)), "a") }, "another type")
-must(refused { H.nest(n(1, 1, n(1, "a", Rt::Cons.new(-3, nil), nil, nil), nil, nil)) }, "a map in a map")
-must(!refused { H.nest(n(1, 1, n(1, "a", Rt::Cons.new(3, nil), nil, nil), nil, nil)) }, "a right map in a map")
+must(refused { H.nest(n(1, 1, n(1, "a", -3, nil, nil), nil, nil)) }, "a map in a map")
+must(!refused { H.nest(n(1, 1, n(1, "a", 3, nil, nil), nil, nil)) }, "a right map in a map")
 # what is remembered is no part of the value; of a frozen one nothing is
 other = Marshal.load(Marshal.dump(good))
 must(other == good && other.inspect == good.inspect && other.hash == good.hash && other.passed.nil?, "a copy")

@@ -23,4 +23,6 @@ elab "#real_java " id:ident : command => liftTermElabM <| withoutModifyingEnv do
 #real_java Examples.Cart.subtotal
 #real_java Examples.Cart.tierPct
 -- a function of Rt.java that nothing is proved of would have no value here
-example : (Model.builtins.filter (·.startsWith "Rt.")).all (fun f => (Rt.own f).isSome) = true := by decide +kernel
+-- (but for the one that remembers the nodes of a map that it has checked: `ofModel`)
+example : (Model.builtins.filter fun f => f.startsWith "Rt." && (Rt.own f).isNone) = ["Rt.badMap"] := by decide +kernel
+example : Model.builtins.filter Real.ofModel = ["Rt.badMap"] := by decide +kernel

@@ -22,7 +22,7 @@ good = h.put(h.Box(None), "a", 1).counts
 assert not refused(h.find, good, "a") and not refused(h.total, h.Box(good))
 # one that passed as another type
 assert refused(h.has, rt.Set(good), "a") and not refused(h.has, rt.Set(N(1, "a", True, None, None)), "a")
-assert refused(h.nest, N(1, 1, N(1, "a", (-3, None), None, None), None, None)) and not refused(h.nest, N(1, 1, N(1, "a", (3, None), None, None), None, None))
+assert refused(h.nest, N(1, 1, N(1, "a", -3, None, None), None, None)) and not refused(h.nest, N(1, 1, N(1, "a", 3, None, None), None, None))
 # a copy is another value
 for make in (copy.copy, lambda x: pickle.loads(pickle.dumps(x))):
     other = make(good)

@@ -43,6 +43,7 @@ module Leanto
       attr_reader right: Node[K, V]?
       attr_accessor passed: String?
       def initialize: (Integer size, K key, V val, Node[K, V]? left, Node[K, V]? right) -> void
+      def to_h: () -> Hash[Symbol, untyped]
       def marshal_dump: () -> Array[untyped]
       def marshal_load: (Array[untyped] values) -> void
     end

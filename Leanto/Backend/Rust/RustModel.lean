@@ -293,9 +293,9 @@ def eval : Nat → Module → Env → RE → Option Ctl
       | .bool false => match b with | .some b => block n M ρ b | Option.none => .some (.val .unit ρ)
       | _ => Option.none
     | .ifLet p e a b => next (eval n M ρ e) fun v ρ => (Pat.run v p).bind fun
-      | .some new => (block n M (new ++ ρ) a).map (·.leave ρ)
+      | .some new => (block n M (new ++ ρ) a).map (Ctl.leave ρ ·)
       | Option.none => match b with | .some b => block n M ρ b | Option.none => .some (.val .unit ρ)
-    | .matchE e arms => next (eval n M ρ e) fun v ρ => (armOf v arms).bind fun (new, e) => (eval n M (new ++ ρ) e).map (·.leave ρ)
+    | .matchE e arms => next (eval n M ρ e) fun v ρ => (armOf v arms).bind fun (new, e) => (eval n M (new ++ ρ) e).map (Ctl.leave ρ ·)
     | .block b => block n M ρ b
     | .ret e => next (eval n M ρ e) fun v _ => .some (.ret v)
     | .cont => .some (.cont ρ)
@@ -309,7 +309,7 @@ def evals : Nat → Module → Env → List RE → Option (List Val × Env)
       | _ => Option.none
 def block : Nat → Module → Env → B → Option Ctl
   | 0, _, _, _ => Option.none
-  | n + 1, M, ρ, .mk ss last => (stmts n M ρ ss last).map (·.leave ρ)
+  | n + 1, M, ρ, .mk ss last => (stmts n M ρ ss last).map (Ctl.leave ρ ·)
 def stmts : Nat → Module → Env → List St → Option RE → Option Ctl
   | 0, _, _, _, _ => Option.none
   | n + 1, M, ρ, ss, last => match ss with

@@ -23,4 +23,6 @@ elab "#real_py " id:ident : command => liftTermElabM <| withoutModifyingEnv do
 #real_py Examples.Cart.subtotal
 #real_py Examples.Cart.tierPct
 -- a function of rt.py that nothing is proved of would have no value here
-example : (Model.builtins.filter (·.startsWith "rt.")).all (fun f => (Rt.own f).isSome) = true := by decide +kernel
+-- (but for the one that remembers the nodes of a map that it has checked: `ofModel`)
+example : (Model.builtins.filter fun f => f.startsWith "rt." && (Rt.own f).isNone) = ["rt.bad_map"] := by decide +kernel
+example : Model.builtins.filter Real.ofModel = ["rt.bad_map"] := by decide +kernel

@@ -23,4 +23,6 @@ elab "#real_rb " id:ident : command => liftTermElabM <| withoutModifyingEnv do
 #real_rb Examples.Cart.subtotal
 #real_rb Examples.Cart.tierPct
 -- a function of rt.rb that nothing is proved of would have no value here
-example : (Model.builtins.filter (·.startsWith "Rt.")).all (fun f => (Rt.own f).isSome) = true := by decide +kernel
+-- (but for the one that remembers the nodes of a map that it has checked: `ofModel`)
+example : (Model.builtins.filter fun f => f.startsWith "Rt." && (Rt.own f).isNone) = ["Rt.map_of"] := by decide +kernel
+example : Model.builtins.filter Real.ofModel = ["Rt.map_of"] := by decide +kernel

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, fields
-from typing import Any, dataclass_transform
+from typing import Any, dataclass_transform, override
 
 # A list: `None` is empty, `(head, tail)` is not.
 type List[A] = tuple[A, List[A]] | None
@@ -37,9 +37,12 @@ class Some[A]:
 class Checked:
     """A place for what `bad_map` remembers, which no constructor sets."""
 
-    __slots__ = ("_passed",)
-    _passed: str
+    __slots__ = ("passed",)
 
+    def __init__(self) -> None:
+        self.passed = ""
+
+    @override
     def __reduce__(self) -> Any:
         # a copy, and what is read from a file, is checked again
         return type(self), tuple(getattr(self, f.name) for f in fields(self))  # type: ignore[arg-type]
@@ -228,19 +231,20 @@ def bad_map(x: Any, bad: Callable[[Any], bool], type_: str) -> bool:
     todo: list[Any] = [x]
     new: list[Node[Any, Any]] = []
     while todo:
-        n = todo.pop()
-        if n is None:
+        v = todo.pop()
+        if v is None:
             continue
-        if type(n) is not Node:
+        if type(v) is not Node:
             return True
-        if getattr(n, "_passed", None) == type_:
+        n: Node[Any, Any] = v
+        if getattr(n, "passed", None) == type_:
             continue
         if bad(n):
             return True
         new.append(n)
         todo += (n.left, n.right)
     for n in new:  # only now: one below may have been bad
-        n._passed = type_
+        n.passed = type_
     return False
 
 
