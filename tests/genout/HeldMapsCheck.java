@@ -36,6 +36,7 @@ class HeldMapsCheck {
     must(good.equals(n(good.size(), "a", ONE, null, null)) && good.hashCode() == n(good.size(), "a", ONE, null, null).hashCode() && good.toString().startsWith("Map[size="), "what a map is");
     must(refused(() -> HeldMaps.has(new Rt.Set<>(new Rt.Map<>(ONE, "a", null, null, null)), "a")) && !refused(() -> HeldMaps.has(new Rt.Set<>(new Rt.Map<>(ONE, "a", true, null, null)), "a")), "a set");
     must(!refused(() -> HeldMaps.deep(null)) && !refused(() -> HeldMaps.deep(new Rt.Some<>(null))) && !refused(() -> HeldMaps.deep(new Rt.Some<>(ONE))), "options");
+    must(refused(() -> HeldMaps.picks(new Rt.Map<>(ONE, null, null, null, null))) && !refused(() -> HeldMaps.picks(new Rt.Map<>(ONE, "a", null, null, null))), "the keys of a map of options");
     must(refused(() -> HeldMaps.deep(new Rt.Some<>(LESS))), "a wrong option");
 
     var r = new Random(1);

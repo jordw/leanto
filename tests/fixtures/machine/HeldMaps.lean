@@ -11,4 +11,9 @@ structure Box where
 @[leanto] def put (b : Box) (k : String) (n : Nat) : Box := { b with counts := b.counts.insert k n }
 @[leanto] def total (b : Box) : Nat := b.counts.toList.foldl (fun a (_, n) => a + n) 0
 @[leanto] def nest (m : Leanto.Map Nat (Leanto.Map String Nat)) : Nat := m.toList.length
+/-- Every Java value of its class is one of these: of a map of options of it the keys are checked all the same. -/
+inductive Pick where
+  | nothing
+  | one (n : Nat)
+@[leanto] def picks (m : Leanto.Map String (Option Pick)) : Nat := m.size
 end Held

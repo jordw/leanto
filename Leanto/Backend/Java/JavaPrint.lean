@@ -360,8 +360,10 @@ partial def check (types : List (String × Data)) (deep box : Bool) (k : Nat) (x
     | .map, _, [_, (_, fs)] =>
       if !deep then none else do
       let of (f : String) := (fs.lookup f).bind fun t => check (Dyn.Tree.inArray types) deep true (k + 1) s!"{v}.{safe f}()" t
-      let (a, _) ← of "size"; let (b, wk) ← of "key"; let (c, wv) ← of "val"
-      some ((s!"Rt.badMap({x}, {v} -> {" || ".intercalate ([a, b, c].map (paren 2))}, {quote d.mark})", 12), s!"a map, each key {wk}; each value {wv}")
+      let (a, _) ← of "size"; let (b, wk) ← of "key"
+      -- (there is a value that every Java value is one of: an option of a class)
+      let (c, wv) := match of "val" with | some (c, w) => ([c], s!"; each value {w}") | none => ([], "")
+      some ((s!"Rt.badMap({x}, {v} -> {" || ".intercalate ((a :: b :: c).map (paren 2))}, {quote d.mark})", 12), s!"a map, each key {wk}{wv}")
     | _, .opt, [_, (_, [(_, t)])] =>
       let (b, w) ← check types deep true k x t
       if b.1 == missing.1 then none else
