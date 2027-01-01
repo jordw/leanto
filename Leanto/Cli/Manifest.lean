@@ -102,7 +102,9 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) (owner :
     -- the owner joins only the files this run writes; a preserved file
     -- keeps the modules it was written for (else owners accumulate and
     -- repeated/multi-model gens are not idempotent)
-    let os := ((others.find? (·.1 == p)).map (·.2)).getD [] ++
+    -- (in the place that it had: the line stays as it is)
+    let had := ((listed.find? (·.1 == p)).map (·.2)).getD []
+    let os := if paths.contains p && owner.any had.contains then had else ((others.find? (·.1 == p)).map (·.2)).getD [] ++
       (if paths.contains p then owner.toList else [])
     if os.isEmpty then p else s!"{p}\t{" ".intercalate os}"
   -- Every target is checked before anything changes, so a refusal leaves `out`

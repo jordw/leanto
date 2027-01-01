@@ -153,9 +153,13 @@ def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out
 
 def verifyUsage : String := "usage: leanto verify <Module> <the options that it was generated with, but --certificate> [--independent]: proves the module again, without the cache, and compares the files in --out with what was proved; writes nothing. --independent has the proofs checked by con-ron and nanoda too, which come with Lean"
 
-/-- Each `--to <lang> --out <dir>`, and the other options, which can be before and between them. -/
-def targetsOf : List String → List (String × String) × List String
-  | "--to" :: code :: "--out" :: out :: rest => let (ts, r) := targetsOf rest; ((code, out) :: ts, r)
+/-- Each `--to <lang> --out <dir>`, and the other options, which can be anywhere. -/
+partial def targetsOf : List String → List (String × String) × List String
+  | "--to" :: code :: rest =>
+    let (between, after) := rest.span fun o => o != "--out" && o != "--to"
+    let (out, after) := match after with | "--out" :: out :: after => ([(code, out)], after) | _ => ([], after)
+    let (ts, r) := targetsOf after
+    (out ++ ts, (if out.isEmpty then ["--to", code] else []) ++ between ++ r)
   | o :: rest => let (ts, r) := targetsOf rest; (ts, o :: r)
   | [] => ([], [])
 

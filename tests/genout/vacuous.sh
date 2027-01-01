@@ -9,7 +9,7 @@ fail() { echo "FAIL: $1"; cat "$d/log"; exit 1; }
 M=tests.fixtures.machine.RefusedVacuous
 dev_build $M
 if leanto gen $M --to ts --out "$d/out" --proofs $M --require-spec=all > "$d/log" 2>&1; then fail "a vacuous spec counted"; fi
-grep -q "Spec.twiceIsTwice: proved, but says nothing: strengthen or replace it in .*/Spec.lean" "$d/log" || fail "it doesn't say to change the vacuous spec"
+grep -q "Spec.twiceIsTwice: proved, but says nothing: strengthen or replace it in the modules of --proofs (tests.fixtures.machine.RefusedVacuous)" "$d/log" || fail "it doesn't say to change the vacuous spec"
 if grep -q "prove .*twiceIsTwice" "$d/log"; then fail "it says to prove what is proved"; fi
-grep -q "prove .*Spec.thriceAtLeast in .*/Proof.lean" "$d/log" || fail "it doesn't say to prove the spec without a proof"
+grep -q "prove .*Spec.thriceAtLeast in the modules of --proofs (tests.fixtures.machine.RefusedVacuous)" "$d/log" || fail "it doesn't say to prove the spec without a proof"
 echo "genout vacuous: passed"

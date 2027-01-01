@@ -18,7 +18,7 @@ for l in ts go py rb java rs; do
     [ "$(grep -c "checked at the call: nothing" "$f")" = 1 ] || fail "rb: another method says that it doesn't check" "$f"
     sed -i "/checked at the call: nothing/d" "$f"
   fi
-  [ "$(grep -c "  checked at the call: " "$f")" = "$(grep -c "$want" "$f")" ] || fail "$l: it says something else of the arguments" "$f"
+  [ "$(grep -c "[ 	][ 	]*checked at the call: " "$f")" = "$(grep -c "$want" "$f")" ] || fail "$l: it says something else of the arguments" "$f"
   grep -q "$want" "$f" || fail "$l: it doesn't say: $want" "$f"
   grep -q "refined argument types (not checked at the call.*ok : opens ≤ closes" "$f" || fail "$l: it doesn't say that the window's proof isn't checked" "$f"
   ! grep -qi "JSON" "$f" || fail "$l: it speaks of decoders" "$f"

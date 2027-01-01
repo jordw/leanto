@@ -81,18 +81,18 @@ def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : ContractOption
       -- its Proof.lean
       let fix (c : Leanto.Contract.FnContract) : String :=
         if model.isEmpty then "" else
-          -- (a project without the convention names its own modules)
-          if !(o.proofs.contains (model.replace "/" "." ++ ".Spec")) && !o.proofs.isEmpty then
-            s!"    add a spec of it, or a stronger one, and its proof, in the modules of --proofs ({", ".intercalate o.proofs})\n"
-          else if !c.specs.any (·.position == .result) then
-            s!"    add a spec in {model}/Spec.lean and its proof in {model}/Proof.lean\n"
+          -- (a project without the convention has its own modules)
+          let (spec, proof) := if o.proofs.isEmpty || o.proofs.contains (model.replace "/" "." ++ ".Spec") then (s!"{model}/Spec.lean", s!"{model}/Proof.lean")
+            else let ms := s!"the modules of --proofs ({", ".intercalate o.proofs})"; (ms, ms)
+          if !c.specs.any (·.position == .result) then
+            s!"    add a spec in {spec}{if spec == proof then ", and its proof" else s!" and its proof in {proof}"}\n"
           else
             -- a vacuous spec has its proof: it is the spec that has to say more
             let (empty, open_) := (c.specs.toList.filter (!·.isProof)).partition (·.vacuous.isSome)
             let names (l : List Leanto.Contract.SpecRef) : String := ", ".intercalate (l.map (·.name)).eraseDups
-            (if open_.isEmpty then "" else s!"    prove {names open_} in {model}/Proof.lean\n") ++
+            (if open_.isEmpty then "" else s!"    prove {names open_} in {proof}\n") ++
             (if empty.isEmpty then "" else
-              s!"    {names empty}: proved, but says nothing: strengthen or replace it in {model}/Spec.lean, and its proof in {model}/Proof.lean\n")
+              s!"    {names empty}: proved, but says nothing: strengthen or replace it in {spec}, and its proof{if spec == proof then "" else s!" in {proof}"}\n")
       -- specs that only assume something of the function don't count: say so
       let assumed (c : Leanto.Contract.FnContract) : String :=
         let specs := (c.specs.filter (·.position == .assumes)).toList.map (·.name)

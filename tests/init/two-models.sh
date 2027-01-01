@@ -28,7 +28,7 @@ rm "$h/lib/logic/rates/api.rb" "$h/lib/logic/logic/api.rb"
 (cd "$h" && bin/logic gen-dev) > "$t/gen-dev.out" 2>&1 || fail "gen-dev" "$t/gen-dev.out"
 [ -f "$h/lib/logic/rates/api.rb" ] && [ -f "$h/lib/logic/logic/api.rb" ] || fail "gen-dev left out a model" "$t/gen-dev.out"
 # a model that is written again: the code of one that uses it goes by what it was, so that is too
-api="$h/logic/Logic/Api.lean"; kind() { printf '\nnamespace Logic\n@[leanto] inductive Kind | %s deriving DecidableEq\nend Logic\n' "$1"; }
+api="$h/logic/Logic/Api.lean"; kind() { printf '\nnamespace Logic\n@[leanto] inductive Kind | %s deriving DecidableEq\n@[leanto] def isPlain (k : Kind) : Bool := k == .plain\nend Logic\n' "$1"; }
 cp "$api" "$t/Api.lean"; kind 'plain | rare' >> "$api"
 { echo 'import Logic.Api'; cat "$h/logic/Rates/Api.lean"; printf '\nnamespace Rates\n@[leanto] def isRare (k : Logic.Kind) : Bool := k == .rare\nend Rates\n'; } > "$t/Rates.lean"
 cp "$t/Rates.lean" "$h/logic/Rates/Api.lean"

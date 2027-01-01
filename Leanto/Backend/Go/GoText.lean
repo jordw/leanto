@@ -39,7 +39,7 @@ partial def parts (text : String) : List Part :=
         | none => .stray l :: go ls
       -- (a carriage return is no end of a line in Go, and is in no line that gen writes; a comment without a space may be for the compiler)
       if l.contains '\r' then .stray l :: go ls
-      else if l.isEmpty || l == "//" || l.startsWith "// " then go ls
+      else if l.isEmpty || l == "//" || l.startsWith "// " || l.startsWith "//\t" then go ls
       else if l.startsWith "package " && nameOf (l.drop 8).toString == l.drop 8 then go ls
       else if l.startsWith "import " then importOf (l.drop 7).toString :: go ls
       else if l == "const (" then

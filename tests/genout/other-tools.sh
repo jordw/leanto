@@ -8,7 +8,7 @@ d="$1/other-tools"; rm -rf "$d"; mkdir -p "$d"
 M=tests.fixtures.machine.OtherTools
 dev_build $M
 says() { grep -qF "$1" "$d/log" || { echo "FAIL: no \"$1\" in:"; cat "$d/log"; exit 1; }; }
-leanto gen $M --proofs $M --to go --module other.tools --out "$d/go" --to rs --out "$d/rs" > "$d/log" 2>&1 || { cat "$d/log"; exit 1; }
+LEANTO_KERNEL= leanto gen $M --proofs $M --to go --module other.tools --out "$d/go" --to rs --out "$d/rs" > "$d/log" 2>&1 || { cat "$d/log"; exit 1; }
 [ -z "$(gofmt -l "$d/go")" ] || { gofmt -d "$d/go"; exit 1; }
 grep -rq "//	proved: " "$d/go" || { echo "FAIL: no spec in a comment"; exit 1; }
 (cd "$d/rs" && cargo clippy -q --offline --color never -- -D warnings)

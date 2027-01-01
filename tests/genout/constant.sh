@@ -18,7 +18,7 @@ else bad "constant: --require-spec=all refused a constant export"; cat "$d/log";
 # a function with no spec still refused, naming it and the fix
 if leanto gen tests.fixtures.machine.ConstantExport --to ts --out "$d/out2" --proofs tests.fixtures.machine.ContractPositionsLib --require-spec=all > "$d/log2" 2>&1; then
   bad "no-spec function passed --require-spec=all"
-elif grep -q "doubled" "$d/log2" && grep -q "Spec.lean" "$d/log2"; then
+elif grep -q "doubled" "$d/log2" && grep -q "add a spec in the modules of --proofs (tests.fixtures.machine.ContractPositionsLib)" "$d/log2"; then
   ok "a function without a spec is refused by name, with the fix"
 else bad "no-spec refusal does not name the function or the fix"; cat "$d/log2"; fi
 [ $fail -eq 0 ] && echo "genout constant: passed" || { echo "genout constant: FAILED"; exit 1; }
