@@ -6,7 +6,7 @@
 # where they are, at the repository root (srcDir = ".."); build and run them
 # from here: `cd dev && lake build`, or bin/test.
 name = "leanto-dev"
-defaultTargets = ["SmallFixtures", "Examples", "MachineFixtures", "Specs", "Proposals", "Proofs"]
+defaultTargets = ["SmallFixtures", "PrinterTests", "Examples", "MachineFixtures", "Specs", "Proposals", "Proofs"]
 
 [[require]]
 name = "leanto"
@@ -75,3 +75,10 @@ root = "tests.machine.RaftLogAnswers"
 name = "raftlog-heartbeat-answers"
 srcDir = ".."
 root = "tests.machine.RaftLogHeartbeatAnswers"
+
+# The tests of the printers against each language's own parser
+# (tests/printer/).
+[[lean_lib]]
+name = "PrinterTests"
+srcDir = ".."
+globs = ["tests.printer.+"]
