@@ -1,6 +1,6 @@
 #!/bin/bash
 # What a generated function gave is passed back without being looked at again, in TypeScript, and in Go a map that was looked at once;
-# what a host made of it is looked at, and nothing of that is to be seen on the values.
+# what a host made of it is looked at, and nothing of that is to be seen on the values, but that in TypeScript they are frozen.
 #   bash tests/genout/given.sh <scratch>   (lane genout)
 set -euo pipefail
 . tests/lanes/lib.sh

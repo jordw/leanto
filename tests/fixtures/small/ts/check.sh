@@ -21,7 +21,9 @@ node tests/fixtures/small/ts/samples.test.mts $out/samples.json
 typescript="$(npm root -g)/typescript"
 # (`lake env` once: several at a time can read each other's half-written files)
 leanpath="$(dev lake env printenv LEAN_PATH)"
-lean() { local to=$1 file=$2; shift 2; dev env LEAN_PATH="$leanpath" lean --run "../tests/fixtures/small/$file.lean" "$@" > "$out/$to" || { head -c 2000 "$out/$to"; return 1; }; }
+lean() { local to=$1 file=$2; shift 2; dev env LEAN_BACKTRACE=0 LEAN_PATH="$leanpath" lean --run "../tests/fixtures/small/$file.lean" "$@" > "$out/$to" 2> "$out/$to.err" || { cat "$out/$to.err"; head -c 2000 "$out/$to"; return 1; }
+  # (a model with something wrong in it, which ModelTS tries, can ask for an element that isn't there)
+  grep -v '^PANIC at List.get!Internal' "$out/$to.err" >&2 || true; }
 reads() { node tests/fixtures/small/ts/read.test.mts "$typescript" "$out/$1" "$2"; }
 { lean random.jsonl ReadTS random 3000 && reads random.jsonl 3000; } & a=$!
 { lean files.jsonl ReadTS files of $(ls "$PWD"/$out/*.ts | grep -v /rt.ts) && reads files.jsonl 300; } & b=$!

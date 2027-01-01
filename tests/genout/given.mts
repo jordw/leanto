@@ -45,6 +45,19 @@ refused("a given value of another type", () => api.State_contains(r as any, "e1"
 refused("a replica of a given state and a wrong number", () => api.Replica_add({ ...r, id: -1n } as any, "x"));
 refused("what inherits from it", () => api.State_contains(Object.assign(Object.create(r.state), { [Object.keys(state)[0]!]: 5 }), "e1"));
 
+// it can't be changed, nor what is in it, so what was true of it at its making is true; nor can a value of the host's that is now in it
+const unchanged = (what: string, f: () => unknown) => assert.throws(f, TypeError, `${what}: changed`);
+const tree = (s: api.State) => (Object.values(s)[0] as any).tree;
+unchanged("a given replica", () => { (r as any).id = -5n; });
+unchanged("a given state", () => { state.adds = 5; });
+unchanged("a node of its map", () => { tree(r.state).size = -5n; });
+unchanged("a key of its map", () => { tree(r.state).left.key[1].counter = -5n; });
+const host = structuredClone(plain);
+Object.freeze(host.state);
+const held = api.Replica_add(host, "of the host's");
+unchanged("what the host froze at the top alone", () => { (Object.values(held.state)[1] as any).tree = 5; });
+assert(api.State_contains(held.state, "e1"));
+
 // one that the host froze, before and after
 assert(api.State_contains(Object.freeze(r.state), "e1") && api.State_contains(Object.freeze(structuredClone(plain.state)), "e1"));
 const frozen = api.Replica_merge(Object.freeze(api.Replica_init(2n)), Object.freeze(structuredClone(plain.state)));

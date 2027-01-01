@@ -171,16 +171,40 @@ export function isU32(v: unknown): boolean { return isU(0xffffffff, v); }
 export function isU64(v: unknown): boolean { return typeof v === "bigint" && v >= 0n && v < 0x10000000000000000n; }
 
 // What the functions of a program gave isn't asked about again: `made` leaves a mark on it, a private field, which is in no copy of it, in no
-// JSON and in no comparison; `asked` finds it. (A constructor that returns an object has the fields of its class put on that object.)
+// JSON and in no comparison; `asked` finds it. (A constructor that returns an object has the fields of its class put on that object.) And it
+// freezes it, with all that is in it: what was true of it stays true, and a host that changes it is told so by JavaScript.
 class Given { constructor(v: object) { return v; } }
+/** What the host froze can't have the mark: the types of those, and the ones that `freeze` went through. */
+const types = new WeakMap<object, string>(), gone = new WeakSet<object>();
 class Made extends Given {
-  #type: string;
-  constructor(v: object, type: string) { super(v); this.#type = type; }
+  #type = "";
   static mark(v: object, type: string): void {
+    if (!(#type in v) && Object.isExtensible(v)) new Made(v);
     if (#type in v) v.#type = type;
-    else if (Object.isExtensible(v)) new Made(v, type);
+    else types.set(v, type);
   }
-  static is(v: object, type: string): boolean { return #type in v && v.#type === type; }
+  static is(v: object, type: string): boolean { return #type in v ? v.#type === type : types.get(v) === type; }
+  static freeze(v: object): void {
+    const todo = [v];
+    for (let x = todo.pop(); x !== undefined; x = todo.pop()) {
+      if (Object.isFrozen(x)) {
+        // here, or by the host: then perhaps not what is in it
+        if (#type in x || gone.has(x)) continue;
+        gone.add(x);
+      } else {
+        if (!(#type in x) && Object.isExtensible(x)) new Made(x);
+        Object.freeze(x);
+      }
+      if (Array.isArray(x)) {
+        for (const y of x) if (typeof y === "object" && y !== null) todo.push(y);
+      } else {
+        for (const k in x) {
+          const y = (x as Record<string, unknown>)[k];
+          if (typeof y === "object" && y !== null) todo.push(y);
+        }
+      }
+    }
+  }
 }
 /** `v`; each of `parts` is the way to a part of it, `""`, `"0.state"` or `"ok/state"` (of an `ok` alone), and that part's type. */
 export function made<T>(v: T, ...parts: readonly (readonly [string, string])[]): T {
@@ -190,7 +214,10 @@ export function made<T>(v: T, ...parts: readonly (readonly [string, string])[]):
       const i = step.indexOf("/");
       x = i < 0 || x?.tag === step.slice(0, i) ? x?.[step.slice(i + 1)] : undefined;
     }
-    if (typeof x === "object" && x !== null) Made.mark(x, type);
+    if (typeof x === "object" && x !== null) {
+      Made.mark(x, type);
+      Made.freeze(x);
+    }
   }
   return v;
 }
