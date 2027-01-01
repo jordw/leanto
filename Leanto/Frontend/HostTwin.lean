@@ -57,6 +57,8 @@ structure G where
   cmds : Array String := #[]
   /-- the types whose twins or conversions are being written: these name themselves -/
   now : List Name := []
+  /-- the types, with their arguments, whose conversions are being written -/
+  doing : List Expr := []
   /-- those of them whose twins are -/
   writing : List Name := []
   /-- the recursive types at which there are conversions, and what those are called after `ofCore` -/
@@ -214,8 +216,9 @@ partial def conversions (t : Expr) (suffix : String) : GM Unit := do
   let .const c us := t.getAppFn | throwError "host twin: a type without a name: {t}"
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "host twin: {c}"
   let args := t.getAppArgs
-  let now := (← get).now
+  let (now, doing) := ((← get).now, (← get).doing)
   if recursive iv then modify fun g => { g with now := iv.all ++ now }
+  modify fun g => { g with doing := iv.all.map (fun c => mkAppN (mkConst c us) args) ++ doing }
   let outer := ((← get).group, (← get).options)
   let some (_, tw0) := (← get).types.find? (·.1 == iv.all.head!) | throwError "host twin: {c}"
   for toHost in [true, false] do
@@ -239,7 +242,7 @@ partial def conversions (t : Expr) (suffix : String) : GM Unit := do
       return s!"def {nameText tw}.{if toHost then "ofCore" else "toCore"}{suffix} (x : {a}) : {b} :=\n  match x with\n{"\n".intercalate arms}{ends}"
     let options := (← get).options.toList.map (·.2.2)
     modify fun g => { g with cmds := g.cmds.push (together (defs ++ options)) }
-  modify fun g => { g with now, group := outer.1, options := outer.2 }
+  modify fun g => { g with now, doing, group := outer.1, options := outer.2 }
 
 /-- The conversion of an option of a recursive type that is in a list, as a function of its own beside those that call
 it: the proof that they end needs to know what the value was taken out of, which its own `match` says and one in the
@@ -294,14 +297,14 @@ partial def conv (toHost : Bool) (t : Expr) (e : String) (inList : Bool := false
       return s!"({← ref c tw}.{name} {e})"
     let some (.inductInfo iv) := (← getEnv).find? c | throwError "host twin: {c}"
     if recursive iv then
-      -- (the translator refuses such a type, and says so)
-      let now := (← get).now
-      if let some a := args.find? fun a => a.getUsedConstants.any now.contains then
-        throwError "`{c}` is a type made of itself, and here it holds `{a}`, which in turn holds this `{c}`. Declare a type of your own in the place of one of the two (for a `Map`, a list of pairs)"
       let tw ← twinType c
       -- (one for the types that are declared together)
       let key ← tyText (mkAppN (mkConst iv.all.head! t.getAppFn.constLevels!) args)
       if let some (_, suffix) := (← get).at_.find? (·.1 == key) then return s!"({← ref c tw}.{name}{suffix} {e})"
+      -- (one that is being converted already is a part of the value itself; of any other the translator refuses such a type, and says so)
+      let doing := (← get).doing
+      if let some a := args.find? fun a => (a.find? doing.contains).isSome then
+        throwError "`{c}` is a type made of itself, and here it holds `{a}`, which in turn holds this `{c}`. Declare a type of your own in the place of one of the two (for a `Map`, a list of pairs)"
       let suffix := toString ((← get).at_.size + 1)
       modify fun g => { g with at_ := g.at_.push (key, suffix) }
       conversions t suffix
