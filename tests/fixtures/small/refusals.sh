@@ -66,7 +66,7 @@ for m in SharedMap SharedMapOther; do mixed $m $to > "$out/mixed.log" 2>&1 || { 
 mixed MixedMaps $to --compile > "$out/mixed.log" 2>&1 || { cat "$out/mixed.log"; exit 1; }
 for l in go java rs py rb; do
   if mixed RefusedMixed --to $l --out "$out/gen/mixed_$l" > "$out/mixed-$l.log" 2>&1; then echo "mixed: gen accepted two files' types of a sum as one, in $l"; exit 1; fi
-  grep -q "values of two of them meet" "$out/mixed-$l.log" || { cat "$out/mixed-$l.log"; exit 1; }
+  grep -q "has to do with those of .*SharedMap.* and .*SharedMapOther" "$out/mixed-$l.log" || { cat "$out/mixed-$l.log"; exit 1; }
 done
 mixed RefusedMixed --to ts --out "$out/gen/mixed_ts" > "$out/mixed.log" 2>&1 || { cat "$out/mixed.log"; exit 1; }
 (cd "$out/gen/mixed_ts" && echo '{"type":"module"}' > package.json &&

@@ -59,13 +59,13 @@ in all six languages found are fixed. Generated code changes: generate it again.
 - Java: a `Map` of options of a type whose values need no check was refused.
 - Rust: two matches beside each other in one expression, each on what a call gives, were refused as not proved.
 - Go, Java and Rust: where two models' files each declare a type of Lean's own (`Sum`) or of a module that is no model's, a third that used
-  one's made code that doesn't compile, called proved. It uses that one's type now, and is refused if values of both meet in it.
+  one's made code that doesn't compile, called proved. It uses that one's type now, and is refused if it has to do with both.
 - `leanto lint` of several modules of one folder took what each exports for the others' too.
 - `leanto eval` of a model that isn't there says which there are.
 - A type of yours called `Except` beside Lean's own is refused by name; in TypeScript it made a file that didn't compile.
 - A type of yours called `List` or `Option` was taken for Lean's.
 - `models update` removes the code of a model that was built here and is gone, and generates the models again that use a changed one.
-- Python: strict pyright called the type of a long expression "partially unknown".
+- Python: the files turn off strict pyright's `reportUnknownVariableType`, which called the type of a long expression "partially unknown".
 - `gen --compile` for Python took a module called `enum` or `types` for Python's own.
 - Go: comments with specs are as `gofmt` has them. Rust: `clippy` has nothing to say of comparisons of 64 bits.
 - gen again leaves `.leanto-files` as it is.

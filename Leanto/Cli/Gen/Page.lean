@@ -111,6 +111,13 @@ def checkConverted (x : Exports) (st : St) : MetaM Unit := do
     throwError "{f}: its lists can't be converted for the host with a proof: {why}"
   throwError "{f}: its lists can't be converted for the host with a proof. A type that it takes or returns has an index, or a value as a parameter, beside a list: write the type out for the one that you use, or keep the list outside of it"
 
+/-- The constants of the type `e`, and of what stands for a type in it: an `abbrev` is what it is short for. -/
+partial def typeNames (env : Environment) (e : Expr) (seen : List Name := []) : List Name :=
+  e.getUsedConstants.foldl (init := seen) fun seen d =>
+    if seen.contains d then seen else match env.find? d with
+      | some (.defnInfo i) => if i.type.getForallBody.isSort then typeNames env i.value (d :: seen) else d :: seen
+      | _ => d :: seen
+
 /-- The types in `types` that are no model's, and that the file of a model with the types `theirs` declares: a
 twin of leanto's (a map whose values hold lists), or Lean's `Except` where there isn't one file for it (`ofAll`). -/
 def sharedTypes (t : Target) (x : Exports) (st : St) (theirs : List Name) : MetaM (List Name) := do
@@ -122,7 +129,7 @@ def sharedTypes (t : Target) (x : Exports) (st : St) (theirs : List Name) : Meta
     for c in todo do
       let some (.inductInfo iv) := env.find? c | continue
       for cn in iv.ctors do
-        for d in (← getConstInfo cn).type.getUsedConstants do
+        for d in typeNames env (← getConstInfo cn).type do
           if !(seen ++ next).contains d && (env.find? d matches some (.inductInfo _)) then next := next ++ [d]
     seen := seen ++ next; todo := next
   let here := (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups
@@ -153,6 +160,10 @@ def homesOf (env : Environment) (o : Opts) (x : Exports) (st : St) : List (Name 
   (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups.filterMap fun c =>
     if [``List, ``Option, ``Prod, ``Array, ``Map, ``Set].contains c then none
     else some (c, if st.omitTypes.contains c then (from? c).getD x.mod else x.mod)
+
+/-- Why a file can't have to do with the type `c`, that is no model's, of the files of `ms`. -/
+def apartWhy (t : Target) (c : Name) (ms : List String) : String :=
+  s!"`{c.getString!}` is a type that no model of yours has, so each model's generated file declares its own, and this one has to do with those of {" and ".intercalate (ms.mergeSort (· ≤ ·))}. In {t.name} those are two types. Use the types of one of the models here, or declare in a model that all of them import a structure that holds it"
 
 /-- Prints the module's files for the target `t`, the `i`th. `contract`: what the functions' comments say of their specs. `copies`: they are
 of a program that calls no other model's functions (`onItsOwn`). `twice`: types that this file takes from one of the models, and that
@@ -195,7 +206,7 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
     for (d, c) in twice do
       let o' := { o with deps := [{ d with ops := [], types := [c] }] }
       if applyReplaces t.code text (replacesFor t o' st i text) (t.ownPath o m) != text then
-        throwError "`{c.getString!}` is a type that no model of yours has, so each model's generated file declares its own, and here values of two of them meet: {d.model}'s and another model's that this one uses. In {t.name} those are two types. Use the types of one of the models here, or declare in a model that all of them import a structure that holds it"
+        throwError apartWhy t c [toString d.model, "another model that this one uses"]
   let typesIn (model module : Name) : DepInfo := ⟨model, module, [], typesOf env st model⟩
   let named := (below o).filter fun b =>
     applyReplaces t.code text (replacesFor t { o with deps := [typesIn b.model b.module], cross := [b] } st i text) (t.ownPath o m) != text
@@ -277,8 +288,8 @@ partial def opens : E → List String
 
 /-- The files whose type `c` the values are of that this one has to do with, where several of the models' files declare one: of a field of
 a type that its functions make or look into, and of what the functions that it calls take and give. Where functions look into their
-arguments (Python, Ruby, Java), also those of any type that is in one. -/
-def givers (t : Target) (o : Opts) (x : Exports) (st : St) (c : Name) : MetaM (List Name) := do
+arguments (Python, Ruby, Java), also those of any type that is in one. `of`: the files that declare a type that is no model's. -/
+def givers (t : Target) (o : Opts) (x : Exports) (st : St) (of : Name → List Name) (c : Name) : MetaM (List Name) := do
   let env ← getEnv
   let own := st.fns.toList.filter fun f => !st.omitFns.contains f.name
   let named (c : Name) : Name := ((x.twinTypes.find? (·.2 == c)).map (·.1)).getD c
@@ -292,17 +303,28 @@ def givers (t : Target) (o : Opts) (x : Exports) (st : St) (c : Name) : MetaM (L
   let heads := (st.types.toList.filter fun ti => given.contains ti.label || own.any fun f => (opens f.code).contains ti.label).filterMap (·.lean.getAppFn.constName?)
   let calls := (own.flatMap (callsOf ·.code)).filter st.omitFns.contains
   let called := st.plain.toList.filterMap fun (f, n) => if calls.contains n then some f else none
-  let mut out := []
-  for n in (heads ++ called).eraseDups do
-    let some m := Leanto.declModel env (named n) | continue
-    let some b := (closure o.cross).find? (·.model == m) | continue
-    let says ← match env.find? n with
-      | some (.inductInfo iv) => iv.ctors.mapM fun cn => return (← getConstInfo cn).type
-      | some ci => pure [ci.type]
-      | none => pure []
-    if says.any (·.getUsedConstants.any fun d => named d == named c) then
-      out := ((((b.namesIn t.code).takes.lookup c).map (·.2)).getD b.module) :: out
-  return out.eraseDups
+  -- (a type that is no model's is where it is declared: `of`; what is in one of this file's own is this file's)
+  let rec go (fuel : Nat) (c : Name) : MetaM (List Name) := match fuel with
+    | 0 => pure []
+    | fuel + 1 => do
+      let mut out := []
+      for n in (heads ++ called).eraseDups do
+        if named n == named c then continue
+        let says ← match env.find? n with
+          | some (.inductInfo iv) => iv.ctors.mapM fun cn => return (← getConstInfo cn).type
+          | some ci => pure [ci.type]
+          | none => pure []
+        unless says.any fun e => (typeNames env e).any fun d => named d == named c do continue
+        let files ← match homeOf env (named n) with
+          | some m => pure (((closure o.cross).find? (·.model == m)).map (·.module)).toList
+          | none => match of n with
+            | [] => pure []
+            | [d] => pure [d]
+            | _ => go fuel n
+        out := out ++ files.map fun m =>
+          ((((closure o.cross).find? (·.module == m)).bind fun b => ((b.namesIn t.code).takes.lookup c).map (·.2)).getD m)
+      return out.eraseDups
+  go 16 c
 
 /-- The program with the types that those of the models it calls are made of (`sharedTypes`) taken from those models' files: one that this file
 declared would be another type than the one in their fields. -/
@@ -316,11 +338,11 @@ def sharing (t : Target) (o : Opts) (x : Exports) (core : Core) : MetaM (Opts ×
   let map (c : Name) : Bool := x.twinTypes.any (·.2 == c)
   let mut from_ : List (Name × Name) := []
   if t.code != "ts" then for c in several do
-    unless map c do match ← givers t o x core.st c with
+    unless map c do match ← givers t o x core.st (fun c => (each.filter (·.2.contains c)).map (·.1.module)) c with
       | [] => pure ()
       | [m] => from_ := (c, m) :: from_
       | ms =>
-        throwError "`{c.getString!}` is a type that no model of yours has, so each model's generated file declares its own, and here values of two of them meet: those of {" and ".intercalate (ms.map toString)}. In {t.name} those are two types. Use the types of one of the models here, or declare in a model that all of them import a structure that holds it"
+        throwError apartWhy t c (ms.map toString)
   let mut shared : List Name := []
   let mut twice := []
   for (d, cs) in each do
@@ -393,6 +415,15 @@ def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contra
   -- (if neither is as proved, what stands in the way of this one is what the refusal says)
   return own
 
+/-- A type that is no model's, that two of the models' files declare, where the file isn't what was proved: types of both are in the program. -/
+def Page.apart (p : Page) : MetaM (Option String) := do
+  if p.target.code == "ts" then return none
+  let env ← getEnv
+  let each ← claims p.target p.o p.x p.core (p.o.deps.map fun d => { d with types := typesOf env p.st d.model })
+  let all := each.flatMap (·.2)
+  let some c := all.find? fun c => all.count c > 1 && !p.x.twinTypes.any (·.2 == c) | return none
+  return some (apartWhy p.target c ((each.filter (·.2.contains c)).map fun (d, _) => toString d.module))
+
 /-- A class that isn't as this program has it, of a type of another model's that is made of itself: it checks what it is given for the types that
 its own model uses it with. (Of the others, it leaves that to the functions: `Dyn.Tree.usesSay`.) -/
 def Page.closed (p : Page) (not : List String) : MetaM (Option String) := do
@@ -419,7 +450,8 @@ def Page.prove (p : Page) : MetaM (List Name) := do
   let not := not ++ (p.x.roots.filter fun r => !(p.pub.any (·.fn == r.toString))).map (s!"{·}, which isn't exported")
   -- a function that isn't as the proofs say is no code to hand out
   unless not.isEmpty && (t.leavesOutTwins || thms.length == all) do
-    let (env, closed) := (← getEnv, ← p.closed not)
+    let apart ← p.apart
+    let (env, closed) := (← getEnv, (← p.closed not).orElse fun _ => apart)
     let why := (closed.orElse fun _ => oddNames env p.st).getD "This is a limit or a bug of leanto's, not a mistake in your Lean: a smaller function, or another name for one that is also a variable's or a field's, can get past it. Please report it, with the function"
     throwError "the file isn't what was proved: {", ".intercalate not}. Nothing was written. {why}"
   let trees ← proveLang t.lang t.ok t.suffix (t.cfg p.st) p.core.base p.st p.x.all (key := t.cfgKey)
