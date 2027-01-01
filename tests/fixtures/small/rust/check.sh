@@ -12,11 +12,11 @@ if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
 fi
 cp Leanto/Backend/Rust/{rt,num}.rs tests/fixtures/small/rust/check.rs $out/src/
 cp tests/fixtures/small/rust/Cargo.toml tests/fixtures/small/rust/Cargo.lock $out/
-{ echo 'mod num;'; echo 'pub mod rt;'
+{ grep -o '#!\[allow([^]]*)\]' Leanto/Cli/Gen/Rust.lean; echo 'mod num;'; echo 'pub mod rt;'
   for f in $out/src/*.rs; do b=$(basename $f .rs); case $b in num|rt|check|lib) ;; *) echo "pub mod $b;" ;; esac; done; } > $out/src/lib.rs
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/ops.json $out/ops.json; else dev lake env lean --run ../tests/fixtures/small/Vectors.lean > $out/ops.json; fi; } || { head -c 2000 $out/ops.json; exit 1; }
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/samples.json $out/samples.json; else dev lake env lean --run ../tests/fixtures/small/SampleVectors.lean > $out/samples.json; fi; } || { head -c 2000 $out/samples.json; exit 1; }
-# the generated modules allow the clippy lints they knowingly break (Leanto/Backend/Rust/RustPrint.lean)
+# the crate allows the clippy lints that the generated code knowingly breaks (Leanto/Cli/Gen/Rust.lean)
 # At once: the generated code, and that the model that the proofs are about gives what rustc's programs give (functions made at
 # random; a crate of its own, for the two are built differently)
 { bash -c "cd $out && cargo clippy -q --locked --color never --lib -- -D warnings && cargo run -q --release --locked --bin check ."; } & a=$!

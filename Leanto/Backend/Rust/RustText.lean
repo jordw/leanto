@@ -23,7 +23,6 @@ inductive Part where
   | free (i : Nat)
   /-- anything else, which is code outside of a function -/
   | stray (line : String)
-def allowLine : String := "#![allow(clippy::manual_map, clippy::question_mark, clippy::manual_range_contains, clippy::type_complexity, clippy::int_plus_one, clippy::if_same_then_else, clippy::let_and_return, clippy::cmp_owned, non_snake_case)]"
 /-- The parts, in order. gen writes each at the start of a line, and ends it with a line that is `}`. `free`: the items that
 free values, each of which is read where all of its lines are there as they are, and nowhere else. -/
 partial def parts (text : String) (free : List (List String) := []) : List Part :=
@@ -38,7 +37,7 @@ partial def parts (text : String) (free : List (List String) := []) : List Part 
         | none => .stray l :: go ls
       -- (a carriage return is no end of a line in Rust, and is in no line that gen writes)
       if l.contains '\r' then .stray l :: go ls
-      else if l.isEmpty || l.startsWith "//" || l == allowLine then go ls
+      else if l.isEmpty || l.startsWith "//" then go ls
       else if l.startsWith "#[derive(" && l.endsWith ")]" && ((ls.headD "").startsWith "pub struct " || (ls.headD "").startsWith "pub enum ") then go ls
       else if l.startsWith "use " then .import_ l :: go ls
       else if l.startsWith "pub fn " || l.startsWith "fn " then to fun ls => .function ("\n".intercalate ls)
