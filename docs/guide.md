@@ -516,9 +516,10 @@ Lean string that spells one of B's names comes out unchanged.
 A type with a parameter is in the file of the model that declares it, and A may use it at types that B doesn't. gen refuses
 the uses that B's file can't serve, and says what to do:
 
-- a type made of itself, such as `Leanto.Map`, whose Python, Ruby or Java classes check the types that B uses it with: have a
-  function of B mention the one that A needs;
-- a type with a `Leanto.Map String α` in it, used at a type that holds a list.
+- a type of B's made of itself (`Tree α`), whose Python, Ruby or Java classes check the types that B uses it with: have a
+  function of B mention the one that A needs. A `Leanto.Map` is the runtime's, and A may use it at any;
+- in Python, Ruby, Java and TypeScript, a type with both `α` and `Option α` in it, which A uses at an option, a list or a map and B doesn't:
+  have a function of B mention it with such a type.
 
 Lean's `Except` is one type for all models: what a function of one returns, a function of another takes.
 
