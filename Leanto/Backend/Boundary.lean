@@ -9,9 +9,9 @@ calls is a call of the twin.
 namespace Leanto.Backend
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 
-/-- The names `xs` in `what` are all different. -/
+/-- The names `xs` in `what`, a type or one of its constructors, are all different. -/
 def distinct (what : String) (xs : List String) : MetaM Unit := do
-  for x in xs do if xs.count x > 1 then throwError "{what}: two things are called {x} in the generated code"
+  for x in xs do if xs.count x > 1 then throwError "{what}: two of its parts are called {x} in the generated code: rename one of them in Lean"
 
 /-- Each type's names in the generated code are its own. `ds`: the Lean name of each, and what it is called. -/
 def distinctTypes (ds : List (Name × List String)) : MetaM Unit := do
