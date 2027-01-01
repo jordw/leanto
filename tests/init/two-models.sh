@@ -43,6 +43,13 @@ grep -q 'Rates uses what changed' "$t/third.out" && [ "$before" != "$(cksum < "$
 mv "$h/logic/Rates" "$t/"
 (cd "$h" && bin/logic gen-dev) > "$t/gone.out" 2>&1 || fail "gen-dev without Rates" "$t/gone.out"
 [ ! -e "$h/lib/logic/rates/api.rb" ] && ! grep -q Rates "$h/lib/logic/.leanto-files" && [ -f "$h/lib/logic/logic/api.rb" ] || fail "the code of a model that is gone stays" "$t/gone.out"
+# code of a module that was never a model here stays, and so does a model's in a language that leanto.toml doesn't give it
+mkdir -p "$h/lib/logic/other"; echo "# theirs" > "$h/lib/logic/other/api.rb"; cp "$h/lib/logic/.leanto-files" "$t/listed"
+sed -n 's#^logic/api.rb#other/api.rb#;s#Logic.Api#Other.Api#;/^other/p' "$t/listed" >> "$h/lib/logic/.leanto-files"
+(cd "$h" && bin/logic gen-dev) > "$t/theirs.out" 2>&1 || fail "gen-dev beside another project's code" "$t/theirs.out"
+[ -f "$h/lib/logic/other/api.rb" ] && grep -q "holds the code of Other, which is no model here" "$t/theirs.out" || fail "another project's code is gone, or not told" "$t/theirs.out"
+rm -r "$h/lib/logic/other"; cp "$t/listed" "$h/lib/logic/.leanto-files"
+if (cd "$h" && bin/logic eval --model Rates 'doubled 21') > "$t/noeval.out" 2>&1; then fail "eval of a model that is gone" "$t/noeval.out"; fi
 # init again adds nothing: neither a machine that was taken out, nor its own list of default targets
 rm "$h/logic/Logic/Machine.lean"; before=$(cksum < "$h/logic/lakefile.toml")
 (cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --no-build --leanto-path "$root") > "$t/again.out" 2>&1 || fail "init again" "$t/again.out"

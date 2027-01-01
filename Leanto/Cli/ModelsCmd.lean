@@ -565,19 +565,19 @@ def dependents (root : FilePath) (found : List ModelInfo) (names : List String) 
     if names.any fun n => seen.contains (n ++ ".Api") then out := out ++ [m.name]
   return out
 
-/-- What the manifests in the `[out]` folders list for models that are gone, or no longer have that target: the folder, the module, and its files. -/
-def leftOver (root : FilePath) (cfg : Cfg) (found : List ModelInfo) : IO (List (FilePath × String × List String)) := do
+/-- What the manifests in the `[out]` folders list for models that are gone: the folder, the module, its files, and whether it was a model of this
+project, which Lake's build of it still says. (Another project can write into the same folder, and `gen` for a module or a language that
+`leanto.toml` doesn't name.) -/
+def leftOver (root : FilePath) (cfg : Cfg) (found : List ModelInfo) : IO (List (FilePath × String × List String × Bool)) := do
   let mut out := []
-  for (l, dir) in cfg.outs do
-    let dir := outAbs root dir
+  for dir in (cfg.outs.map fun (_, dir) => (outAbs root dir).toString).eraseDups do
     let listed ← try Leanto.Cli.readManifest dir catch _ => pure #[]
     for o in (listed.toList.flatMap (·.2)).eraseDups do
-      -- (what `gen` wrote there for a module that is no model's stays)
-      unless o.endsWith ".Api" do continue
-      let m := (o.dropEnd 4).toString
-      if found.any fun f => f.name == m && (cfg.targetsOf m).contains l then continue
-      if m.contains '.' && (← ((mkFilePath (root.toString :: o.splitOn ".")).addExtension "lean").pathExists) then continue
-      out := out ++ [(dir, o, (listed.toList.filter (·.2 == [o])).map (·.1))]
+      unless o.endsWith ".Api" && !found.any (·.name == (o.dropEnd 4).toString) do continue
+      let path := o.splitOn "."
+      if ← ((mkFilePath (root.toString :: path)).addExtension "lean").pathExists then continue
+      let was ← ((mkFilePath ([root.toString, ".lake", "build", "lib", "lean"] ++ path)).addExtension "olean").pathExists
+      out := out ++ [((dir : FilePath), o, (listed.toList.filter (·.2 == [o])).map (·.1), was)]
   return out
 
 /-- The texts of the files that the `[out]` folders hold of these models. -/
@@ -674,13 +674,15 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
       if code != 0 then IO.eprintln s!"error: the code of {", ".intercalate ds} is stale: it goes by what {", ".intercalate names} was before: correct what is said above, and run this again for {if ds.length == 1 then "it" else "them"}"
       return code
   if names.isEmpty then
-    for (dir, o, files) in ← leftOver root cfg found do
+    for (dir, o, files, was) in ← leftOver root cfg found do
       let m := (o.dropEnd 4).toString
-      if update then
+      if !was then
+        IO.eprintln s!"note: {dir} holds the code of {m}, which is no model here. If it was one, delete its files ({", ".intercalate files}) and its lines in {dir / Leanto.Cli.manifestName}"
+      else if update then
         Leanto.Cli.writeOut dir #[] (some o)
-        IO.println s!"removed from {dir}: the code of {m}, which is no model here or has no such target ({", ".intercalate files})"
+        IO.println s!"removed from {dir}: the code of {m}, which is no model here any more ({", ".intercalate files})"
       else
-        failed m "generated code" s!"{dir}: holds the code of {m}, which is no model here or has no such target ({", ".intercalate files}): run `leanto models update`, which removes it"
+        failed m "generated code" s!"{dir}: holds the code of {m}, which is no model here any more ({", ".intercalate files}): run `leanto models update`, which removes it"
         cleanup; return 1
   let crate ← crateOf root cfg found
   let done (m : String) := Json.mkObj [("model", .str m), ("ok", true), ("targets", toJson (cfg.targetsOf m)), ("requireSpec", .str (cfg.levelOf m))]
