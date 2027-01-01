@@ -77,6 +77,10 @@ cp tests/fuzz/rs-driver/src/main.rs "$gen/rs-driver/src/main.rs"
 echo "== fuzz: Java"
 "$py" tests/fuzz/to_tsv.py "$scratch/cases_with_want.jsonl" > "$scratch/cases.tsv"
 mkdir -p "$scratch/java-classes"
-javac -d "$scratch/java-classes" $(find "$gen/billing/java" "$gen/pricing/java" -name '*.java' ! -path '*/billing/java/leanto/Rt.java') tests/fuzz/Fuzz.java
+# (what both folders have beside the runtime is the same, and is compiled once)
+for f in "$gen"/billing/java/leanto/*.java; do
+  cmp "$f" "$gen/pricing/java/leanto/${f##*/}"
+done
+javac -d "$scratch/java-classes" $(find "$gen/billing/java" "$gen/pricing/java" -name '*.java' ! -path '*/billing/java/leanto/*') tests/fuzz/Fuzz.java
 java -cp "$scratch/java-classes" Fuzz "$scratch/cases.tsv"
 echo "fuzz: all drivers agree with Lean (seed $seed, $per_fn per function)"
