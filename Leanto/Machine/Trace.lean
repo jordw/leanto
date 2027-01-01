@@ -53,6 +53,29 @@ def compactText (maxChars : Nat) (s : String) : String :=
   if chars.length ≤ maxChars then String.ofList chars
   else String.ofList (chars.take (maxChars - 3)) ++ "..."
 
+/-- Where `new` differs from `old`, each part by its way in the JSON and what is there now. -/
+partial def changedParts (path : String) (old new : Lean.Json) : List String :=
+  let at_ (k : String) := if path.isEmpty then k else s!"{path}.{k}"
+  let whole := [s!"{if path.isEmpty then "state" else path} = {compactText 80 new.compress}"]
+  if old.compress == new.compress then [] else
+  match old, new with
+  | .obj a, .obj b =>
+    if (a.toList.map (·.1)) != (b.toList.map (·.1)) then whole
+    else (a.toList.zip b.toList).flatMap fun ((k, x), (_, y)) => changedParts (at_ k) x y
+  | .arr a, .arr b =>
+    if a.size != b.size then whole
+    else ((a.toList.zip b.toList).zipIdx).flatMap fun ((x, y), i) => changedParts (at_ (toString i)) x y
+  | _, _ => whole
+
+/-- The state after a step: whole if it is short, and else what the step changed. -/
+def stepText (old new : String) : String :=
+  if new.length ≤ 120 then compactText 120 new else
+  match Lean.Json.parse old, Lean.Json.parse new with
+  | .ok a, .ok b => match changedParts "" a b with
+    | [] => "(nothing changed)"
+    | ps => "changed: " ++ "; ".intercalate (ps.take 12) ++ (if ps.length > 12 then s!"; and {ps.length - 12} more" else "")
+  | _, _ => compactText 120 new
+
 /-- A value as the JSON trace prints it, compact on one line. -/
 def compactJson [EncodeJson α] (v : α) : String :=
   compactText 120 (encodeJson v)
@@ -74,7 +97,9 @@ def humanStepsText [EncodeJson σ] [EncodeJson ι] (entries : List (TraceEntry �
     let notes := (if loopStart == some k then ["loop starts here"] else []) ++
       (if k + 1 == n then finalNote.toList else [])
     if notes.isEmpty then "" else "  \u2190 " ++ "; ".intercalate notes
-  let rows := entries.zipIdx.map fun (e, k) => (k, labelOf k e, compactJson e.state, noteOf k)
+  let texts := entries.map fun e => encodeJson e.state
+  let rows := entries.zipIdx.map fun (e, k) =>
+    (k, labelOf k e, if k == 0 then compactJson e.state else stepText (texts[k - 1]?.getD "") (texts[k]?.getD ""), noteOf k)
   let widest := rows.foldl (fun w r => max w r.2.1.toList.length) 0
   let width := min (widest + 2) 44
   let lineOf : (Nat × String × String × String) → String := fun r =>

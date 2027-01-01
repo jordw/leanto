@@ -12,11 +12,8 @@ private code (docs/guide.md, "What to tag").
 something reaches it, but keeps it private. A Lean `private def` is private
 either way.
 
-The attribute is applied after elaboration/compilation (so equation lemmas and
-kernel definitions exist) and then runs `checkHook`, which `Leanto.Check`
-sets to leanto's lowering: unsupported constructs are reported while Lean
-elaborates the file. A module that imports only
-`Leanto.Attr` (the corpus does) gets the tag without the check.
+The attribute is only a tag: `leanto lint` and `leanto gen` say what can't be
+translated.
 -/
 
 /-- `@[leanto]` or `@[leanto private]`. -/
@@ -32,9 +29,6 @@ namespace Leanto
 
 open Lean
 
-/-- Run on each declaration as `@[leanto]` is applied to it (set by `Leanto.Check`). -/
-initialize checkHook : IO.Ref (Name → AttrM Unit) ← IO.mkRef fun _ => pure ()
-
 /-- The tag; its parameter is whether the declaration is private
 (`@[leanto private]`). -/
 initialize leantoAttr : ParametricAttribute Bool ←
@@ -42,9 +36,7 @@ initialize leantoAttr : ParametricAttribute Bool ←
     name := `leanto
     descr := "generate this declaration with leanto (`@[leanto private]`: generated only when used, and private)"
     applicationTime := .afterCompilation
-    getParam := fun n stx => do
-      (← checkHook.get) n
-      return !stx[1].isNone
+    getParam := fun _ stx => return !stx[1].isNone
   }
 
 /-- The tag for `@[leanto_cost_lint "<reason>"]`; its parameter is the

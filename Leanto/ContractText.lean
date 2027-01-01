@@ -100,7 +100,8 @@ def contractBlocks (text : String) : List (List String) := Id.run do
     match cur with
     | none => if l == contractHeader then cur := some #[l]
     | some acc =>
-      let acc := acc.push l
+      -- (gofmt wants an empty line after the header)
+      let acc := if l.isEmpty then acc else acc.push l
       if (l.dropWhile (· == ' ')).toString.startsWith contractEnd then
         blocks := blocks.push acc.toList; cur := none
       else cur := some acc

@@ -546,6 +546,49 @@ def buildModel (root : FilePath) (libs : List LakeLib) (m : ModelInfo) (step : S
   results.modify (·.push (Json.mkObj [("model", .str m.name), ("ok", false), ("step", .str step), ("detail", .str detail)]))
   return .error s!"model {m.name}: step {step} failed: {detail}"
 
+/-- The models that use one of `names`, by what their files import, through the project's own files too. -/
+def dependents (root : FilePath) (found : List ModelInfo) (names : List String) : IO (List String) := do
+  let importsOf (m : String) : IO (List String) := do
+    let some text ← readText? ((mkFilePath (root.toString :: m.splitOn ".")).addExtension "lean") | return []
+    let (is, _) ← try Lean.Elab.parseImports text catch _ => return []
+    return is.toList.map (·.module.toString)
+  let mut out := []
+  for m in found do
+    if names.contains m.name then continue
+    let mut seen : List String := []
+    let mut todo := [m.name ++ ".Api"]
+    while let x :: rest := todo do
+      todo := rest
+      unless seen.contains x do
+        seen := x :: seen
+        todo := (← importsOf x) ++ rest
+    if names.any fun n => seen.contains (n ++ ".Api") then out := out ++ [m.name]
+  return out
+
+/-- What the manifests in the `[out]` folders list for models that are gone, or no longer have that target: the folder, the module, and its files. -/
+def leftOver (root : FilePath) (cfg : Cfg) (found : List ModelInfo) : IO (List (FilePath × String × List String)) := do
+  let mut out := []
+  for (l, dir) in cfg.outs do
+    let dir := outAbs root dir
+    let listed ← try Leanto.Cli.readManifest dir catch _ => pure #[]
+    for o in (listed.toList.flatMap (·.2)).eraseDups do
+      -- (what `gen` wrote there for a module that is no model's stays)
+      unless o.endsWith ".Api" do continue
+      let m := (o.dropEnd 4).toString
+      if found.any fun f => f.name == m && (cfg.targetsOf m).contains l then continue
+      if m.contains '.' && (← ((mkFilePath (root.toString :: o.splitOn ".")).addExtension "lean").pathExists) then continue
+      out := out ++ [(dir, o, (listed.toList.filter (·.2 == [o])).map (·.1))]
+  return out
+
+/-- The texts of the files that the `[out]` folders hold of these models. -/
+def codeOf (root : FilePath) (cfg : Cfg) (names : List String) : IO (List (String × Option String)) := do
+  let mut out := []
+  for (_, dir) in cfg.outs do
+    let dir := outAbs root dir
+    for (p, os) in ← try Leanto.Cli.readManifest dir catch _ => pure #[] do
+      if names.any fun n => os == [n ++ ".Api"] then out := out ++ [((dir / p).toString, ← readText? (dir / p))]
+  return out
+
 /-- `models check`, or `models update`: with `proofs` false, the code alone, from the rules alone. -/
 unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool := true) (compile := false) : IO UInt32 := do
   let root ← match ← rootAbs with
@@ -619,6 +662,26 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
   IO.FS.createDirAll scratch
   let cleanup := try IO.FS.removeDirAll scratch catch _ => pure ()
   let exe ← selfExe
+  let was ← if update && !names.isEmpty then codeOf root cfg order else pure []
+  -- once the named models are written: those that use one that changed, whose code goes by what it was
+  let thenDependents : IO UInt32 := do
+    if !update || names.isEmpty || (← codeOf root cfg order) == was then return 0
+    match ← dependents root found order with
+    | [] => return 0
+    | ds =>
+      IO.println s!"leanto models update: {", ".intercalate ds} use{if ds.length == 1 then "s" else ""} what changed, so {if ds.length == 1 then "its" else "their"} code is written again too"
+      let code ← runCheckUpdate update ds proofs compile
+      if code != 0 then IO.eprintln s!"error: the code of {", ".intercalate ds} is stale: it goes by what {", ".intercalate names} was before: correct what is said above, and run this again for {if ds.length == 1 then "it" else "them"}"
+      return code
+  if names.isEmpty then
+    for (dir, o, files) in ← leftOver root cfg found do
+      let m := (o.dropEnd 4).toString
+      if update then
+        Leanto.Cli.writeOut dir #[] (some o)
+        IO.println s!"removed from {dir}: the code of {m}, which is no model here or has no such target ({", ".intercalate files})"
+      else
+        failed m "generated code" s!"{dir}: holds the code of {m}, which is no model here or has no such target ({", ".intercalate files}): run `leanto models update`, which removes it"
+        cleanup; return 1
   let crate ← crateOf root cfg found
   let done (m : String) := Json.mkObj [("model", .str m), ("ok", true), ("targets", toJson (cfg.targetsOf m)), ("requireSpec", .str (cfg.levelOf m))]
   let mut schemas : List (String × String) := []
@@ -667,7 +730,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
     if update then results.modify (·.push (done mname))
   unless proofs do
     IO.println s!"leanto models update --without-proofs: wrote the code of {order.length} model(s) from the rules alone; no spec or proof was checked and no schema.json written. Don't commit it: finish with `leanto models update`"
-    cleanup; return 0
+    cleanup; return ← thenDependents
   if update then
     let unread := if compile then "" else ", and no compiler has read it: --compile has the languages' own do that"
     IO.println s!"leanto models update: {order.length} model(s) updated"
@@ -677,7 +740,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
     else
       IO.println s!"leanto models update: wrote the generated code and schema.json (proofs checked above; committed-vs-generated was not compared, it was just written{unread}); machines present but NOT run here ({", ".intercalate machines}: `leanto machines check`)"
     cleanup
-    return 0
+    return ← thenDependents
   -- check: schema diff + byte equality, then generated code equality
   for mname in order do
     let m := byName mname

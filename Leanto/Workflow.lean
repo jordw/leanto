@@ -38,6 +38,9 @@ inductive Step (σ ρ α : Type) where
   | done (result : α)
   -- (`Hashable` and `LawfulBEq` are what `Machine.ofWorkflow` asks of its states)
   deriving Repr, BEq, Hashable, ReflBEq, LawfulBEq, Leanto.EncodeJson, Leanto.DecodeJson
+/-- So that a state with a step in it can derive it. -/
+instance {σ ρ α : Type} [DecidableEq σ] [DecidableEq ρ] [DecidableEq α] : DecidableEq (Step σ ρ α) :=
+  fun a b => decidable_of_iff (a == b) beq_iff_eq
 
 /-- A workflow from inputs to results, through states, requests and
 responses (the type parameters keep these names in the generated code). Lean-only: the generated code has `start` and

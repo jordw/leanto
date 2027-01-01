@@ -338,22 +338,18 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
   -- name filters over the discovered modules.
   let mut mods : List String := discovered
   let mut declFilters : List String := []
-  let mut modsAreModules := true
   unless positional.isEmpty do
     let mut expanded : List String := []
-    let mut okAll := true
+    let mut names : List String := []
     for arg in positional do
       let ms ← try Leanto.Cli.expandModule root arg catch _ => pure #[]
-      if ms.isEmpty then okAll := false
+      if ms.isEmpty then names := names ++ [arg]
       else expanded := expanded ++ ms.toList.map toString
-    if okAll then mods := (expanded.eraseDups)
+    declFilters := names
+    if !expanded.isEmpty then mods := expanded.eraseDups
     else if discovered.isEmpty then
-      -- still try the names as modules of a built project (expandModule
-      -- above already failed): report usage below via no machines
-      mods := positional
-      declFilters := positional
-      modsAreModules := false
-    else declFilters := positional
+      IO.eprintln s!"leanto machines check: {", ".intercalate names}: no module here, and no machines are discovered in {root}: name the module that has it too, as in `machines check <Module> {names.headD "<name>"}`"
+      return 1
   if mods.isEmpty then
     IO.eprintln s!"leanto machines check: no machines discovered in {root} (want <Model>/Machine.lean or Machines/<Name>/Machine.lean)"
     return 1
@@ -362,7 +358,7 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
   -- library covers a discovered module: a project initialized before
   -- the glob stanza has `roots = [...Api, ...Proof, ...Spec]` on its
   -- model library, under which `<Model>.Machine` is no Lake target.
-  if modsAreModules && (← (root / "lakefile.toml").pathExists) then
+  if (← (root / "lakefile.toml").pathExists) then
     let libs ← Leanto.Cli.ModelsCmd.lakeLibs root
     let bad := Leanto.Cli.ModelsCmd.uncovered libs mods
     unless bad.isEmpty do

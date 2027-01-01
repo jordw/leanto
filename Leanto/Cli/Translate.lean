@@ -221,6 +221,8 @@ def guaranteesOf (schema : Option Json) (fn : String) : List String :=
     | none => []
 
 unsafe def apiLang (args : List String) : IO UInt32 := do
+  -- (a host's command always gives the language)
+  if let some f := args.find? (·.endsWith ".json") then return ← SchemaCmd.apiCmd [f]
   let (args, genArgs) := args.span (· != "--out")
   let (langs, names) ← match parse "--lang" args with
     | .error e => IO.eprintln s!"leanto api: {e}\n{apiUsage}"; return 2

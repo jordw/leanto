@@ -27,9 +27,25 @@ echo 'theorem Rates.wrong : (1 : Nat) = 2 := rfl' >> "$h/logic/Rates/Proof.lean"
 rm "$h/lib/logic/rates/api.rb" "$h/lib/logic/logic/api.rb"
 (cd "$h" && bin/logic gen-dev) > "$t/gen-dev.out" 2>&1 || fail "gen-dev" "$t/gen-dev.out"
 [ -f "$h/lib/logic/rates/api.rb" ] && [ -f "$h/lib/logic/logic/api.rb" ] || fail "gen-dev left out a model" "$t/gen-dev.out"
+# a model that is written again: the code of one that uses it goes by what it was, so that is too
+api="$h/logic/Logic/Api.lean"; kind() { printf '\nnamespace Logic\n@[leanto] inductive Kind | %s deriving DecidableEq\nend Logic\n' "$1"; }
+cp "$api" "$t/Api.lean"; kind 'plain | rare' >> "$api"
+{ echo 'import Logic.Api'; cat "$h/logic/Rates/Api.lean"; printf '\nnamespace Rates\n@[leanto] def isRare (k : Logic.Kind) : Bool := k == .rare\nend Rates\n'; } > "$t/Rates.lean"
+cp "$t/Rates.lean" "$h/logic/Rates/Api.lean"
+(cd "$h" && bin/logic gen-dev) > "$t/kinds.out" 2>&1 || fail "gen-dev of a model that uses another" "$t/kinds.out"
+before=$(cksum < "$h/lib/logic/rates/api.rb")
+(cd "$h" && bin/logic gen-dev Logic) > "$t/same.out" 2>&1 || fail "gen-dev Logic" "$t/same.out"
+! grep -q 'uses what changed' "$t/same.out" || fail "nothing changed, and Rates is written again" "$t/same.out"
+{ cat "$t/Api.lean"; kind 'plain | rare | lost'; } > "$api"
+(cd "$h" && bin/logic gen-dev Logic) > "$t/third.out" 2>&1 || fail "gen-dev Logic, changed" "$t/third.out"
+grep -q 'Rates uses what changed' "$t/third.out" && [ "$before" != "$(cksum < "$h/lib/logic/rates/api.rb")" ] || fail "the code of Rates is stale" "$t/third.out"
+# a model that is gone: so is its code
+mv "$h/logic/Rates" "$t/"
+(cd "$h" && bin/logic gen-dev) > "$t/gone.out" 2>&1 || fail "gen-dev without Rates" "$t/gone.out"
+[ ! -e "$h/lib/logic/rates/api.rb" ] && ! grep -q Rates "$h/lib/logic/.leanto-files" && [ -f "$h/lib/logic/logic/api.rb" ] || fail "the code of a model that is gone stays" "$t/gone.out"
 # init again adds nothing: neither a machine that was taken out, nor its own list of default targets
 rm "$h/logic/Logic/Machine.lean"; before=$(cksum < "$h/logic/lakefile.toml")
 (cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --no-build --leanto-path "$root") > "$t/again.out" 2>&1 || fail "init again" "$t/again.out"
 [ ! -e "$h/logic/Logic/Machine.lean" ] || fail "init again wrote a machine that was deleted"
 [ "$before" = "$(cksum < "$h/logic/lakefile.toml")" ] || fail "init again changed the lakefile" "$h/logic/lakefile.toml"
-echo "two-models: the same files, defaultTargets, machines, eval by LEANTO_MODEL, gen-dev of every model ok"
+echo "two-models: the same files, defaultTargets, machines, eval by LEANTO_MODEL, gen-dev of every model, and of what uses it, and a model that is gone ok"

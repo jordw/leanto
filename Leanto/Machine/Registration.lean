@@ -67,7 +67,7 @@ def mkEntry (decl : Name) : TermElabM (Expr × Array (Name × Expr × Expr)) := 
     let ok ← try pure (← synthInstance? (← mkAppM cls #[ty])).isSome catch _ => pure false
     unless ok do
       throwError "@[leanto_machine]: {decl}: the type {ty} needs a {what} instance \
-        (states: `deriving BEq, Hashable, Leanto.EncodeJson`; inputs: `deriving Leanto.EncodeJson`)"
+        (states: `deriving DecidableEq, Hashable, Leanto.EncodeJson`; inputs: `deriving Leanto.EncodeJson`)"
   for (cls, ty) in [(``LawfulBEq, σ), (``LawfulBEq, ι)] do
     let ok ← try pure (← synthInstance? (← mkAppOptM cls #[some ty, none])).isSome catch _ => pure false
     unless ok do

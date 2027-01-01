@@ -327,6 +327,20 @@ partial def Marked.render (depth : Nat) : Marked → String
     let op := if blank then s!" {o} " else o
     l.render ld ++ op ++ r.render (depth + 1)
 
+/-- Other indented lines of a doc comment as gofmt writes them: a tab before each, and an empty line around them. (`goDocLists` is after it.) -/
+def goDocIndented (ls : List String) : List String :=
+  let inner (l : String) : Bool := l.startsWith " "
+  let rec go (fuel : Nat) (before : List String) (ls : List String) : List String := match fuel, ls with
+    | 0, _ | _, [] => before.reverse ++ ls
+    | fuel + 1, l :: rest =>
+      let list := (before.head?.map fun b => b.startsWith "- " || b.startsWith "* " || b.startsWith "+ " || b.startsWith "  ").getD false
+      if !inner l || list then go fuel (l :: before) rest else
+        let run := ls.takeWhile inner; let rest := ls.drop run.length
+        let n := (run.map fun l => (l.toList.takeWhile (· == ' ')).length).foldl min 1000
+        let before := if (before.head?.getD "").isEmpty then before else "" :: before
+        let out := run.map fun l => "\t" ++ String.ofList (l.toList.drop n)
+        go fuel ((if (rest.head?.getD "").isEmpty then [] else [""]) ++ out.reverse ++ before) rest
+  go (ls.length + 1) [] ls
 /-- A doc comment's bulleted lists as gofmt writes them: `  - item`, its next lines under the
 item's text. -/
 def goDocLists (ls : List String) : List String :=
@@ -905,7 +919,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let plan ← plan st roots "Go" (cfgOf st) (generic := (· != ``Except)) (labels := mirrorLabelsGo) (converts := needsConvGo)
   let mirrorNamesB := plan.mirrorNames; let convB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
-  let comment (ls : List String) : String := String.join ((goDocLists ls).map fun l => if l.isEmpty then "//\n" else s!"// {l}\n")
+  let comment (ls : List String) : String := String.join ((goDocLists (goDocIndented ls)).map fun l => if l.isEmpty then "//\n" else if l.startsWith "\t" then s!"//{l}\n" else s!"// {l}\n")
   let ds ← types.toList.mapM fun c => do
     let (d, ns) ← declType st c mirrorNamesB
     if d.isEmpty then return (d, ns)

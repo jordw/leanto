@@ -1,4 +1,5 @@
 import Leanto.Cli.Main
+import Leanto.Cli.ModelsCmd
 
 /-!
 # `leanto eval <Module> --batch`: many values from one run of Lean
@@ -126,6 +127,15 @@ unsafe def main (args : List String) : IO UInt32 := do
       unless rest.isEmpty || (← (((← Leanto.Cli.rootRef.get).getD ".") / m / "Api.lean").pathExists) do
         IO.eprintln s!"leanto eval: no model {m} here (a folder {m}/ with an Api.lean)"; return 2
       pure ((m ++ ".Api") :: rest)
+    | mod :: rest =>
+      -- (a host's command names the model that it was made with, which can be gone)
+      let root := (← Leanto.Cli.rootRef.get).getD "."
+      let first := (mod.dropEnd 4).toString
+      if (← IO.getEnv "LEANTO_MODEL").isSome || !mod.endsWith ".Api" || mod.startsWith "-" || (← (System.mkFilePath (root.toString :: (first.splitOn "."))  / "Api.lean").pathExists) then pure args else
+      match ← ModelsCmd.discover root with
+      | [] => pure args
+      | [m] => pure ((m.name ++ ".Api") :: rest)
+      | ms => IO.eprintln s!"leanto eval: there is no model {first} here: say which one with --model ({", ".intercalate (ms.map (·.name))})"; return 2
     | args => pure args
   match args with
   | mod :: rest =>

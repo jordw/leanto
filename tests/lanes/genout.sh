@@ -12,6 +12,7 @@ gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh): 
 gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh): one cache, two projects | bash tests/genout/cache-audit.sh "$S" shared
 gen --emit-schema: the public interface as JSON, names checked against the generated code (tests/genout/schema.sh) | bash tests/genout/schema.sh "$S"
 the schema says what a type is applied to, and its diff sees a change of it (tests/genout/schema-args.sh) | bash tests/genout/schema-args.sh "$S"
+gofmt and clippy of what gen writes; options in any order; verify without --proofs (tests/genout/other-tools.sh) | bash tests/genout/other-tools.sh "$S"
 gen never overwrites a file it did not write; a refusal changes nothing (tests/genout/run.sh) | bash tests/genout/run.sh "$S"
 gen refuses a user's file at a generated subdirectory path (tests/genout/foreign.sh) | bash tests/genout/foreign.sh "$S"
 gen --require-spec: constants are exempt (tests/genout/constant.sh) | bash tests/genout/constant.sh
@@ -32,6 +33,8 @@ gen of a model that uses another proves its own file alone (tests/genout/depende
 what is not of the type of an argument is refused (tests/genout/refuses.sh) | bash tests/genout/refuses.sh "$S"
 an argument a million levels deep is checked (tests/genout/deep-values.sh) | bash tests/genout/deep-values.sh "$S"
 what a generated function gave is not checked again, and all else is (tests/genout/given.sh) | bash tests/genout/given.sh "$S"
+names that a language has for something else are refused (tests/genout/taken-names.sh) | bash tests/genout/taken-names.sh "$S"
+what is in a map that a host made is checked, each node once (tests/genout/held-maps.sh) | bash tests/genout/held-maps.sh "$S"
 what the contract says is checked of the arguments, in each language (tests/genout/argument-checks.sh) | bash tests/genout/argument-checks.sh "$S"
 a type's name that no language takes is refused, with what to rename (tests/genout/odd-names.sh) | bash tests/genout/odd-names.sh "$S"
 types whose names are taken, by leanto or by another model (tests/genout/own-names.sh) | bash tests/genout/own-names.sh "$S"
