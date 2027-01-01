@@ -22,6 +22,12 @@ def erase : X → X := mapX fun | .chr n => .int n | .cast _ e => e | e => e
 
 /-! ## Writing -/
 
+/-- A letter beyond ASCII: Latin, Greek or Chinese. There are others; a file with one is refused, as is `x₁`, which is no name. -/
+def isLetter (c : Char) : Bool :=
+  let n := c.toNat
+  (0xc0 ≤ n && n ≤ 0x24f && n != 0xd7 && n != 0xf7) || (0x388 ≤ n && n ≤ 0x3ff && n != 0x38b && n != 0x38d && n != 0x3a2 && n != 0x3f6) || (0x4e00 ≤ n && n ≤ 0x9fa5)
+def inWord (c : Char) : Bool := c.isAlphanum || c == '_' || c == '$' || isLetter c
+
 def quote (s : String) : String := (Lean.Json.str s).compress
 
 /-- How tightly TypeScript binds an operator, for who reads it (TSRead.lean): what is written is the same for all. (`^`, `&`, the shifts, `/` and
@@ -69,6 +75,15 @@ partial def X.head (e : X) : String := match e with | .int .. | .chr _ | .obj ..
 partial def X.part (e : X) : String := match e with | .bin "<" _ _ => s!"({X.text e})" | e => X.text e
 end
 
+/-- Whether TypeScript could end types at a `>` before `e`: a call begins after it, or a word that is an operator too. -/
+def X.endsTypes (e : X) : Bool :=
+  let t := X.inner e
+  t.startsWith "(" || ["as", "satisfies"].contains (t.takeWhile inWord).toString
+/-- After a `<`, TypeScript looks for the `>` of a type's arguments before it takes `<` for a comparison, and doesn't mind a parenthesis that is
+still open: `a < ((b > (c)) ? d : e)` is an error to it. So no `>` that could be that one is written there: `b > c` is `!(b <= c)`. -/
+def unlikeTypes : X → X := mapX fun | .bin ">" a b => if X.endsTypes b then .un "!" (.bin "<=" a b) else .bin ">" a b | e => e
+def clear : X → X := mapX fun | .bin "<" a b => .bin "<" a (unlikeTypes b) | e => e
+
 partial def S.lines (s : S) : List String :=
   let inner (b : List S) : List String := (b.flatMap S.lines).map ("  " ++ ·)
   let x : X → String := X.text
@@ -95,11 +110,6 @@ partial def S.lines (s : S) : List String :=
 
 /-! ## Names -/
 
-/-- A letter beyond ASCII: Latin, Greek or Chinese. There are others; a file with one is refused, as is `x₁`, which is no name. -/
-def isLetter (c : Char) : Bool :=
-  let n := c.toNat
-  (0xc0 ≤ n && n ≤ 0x24f && n != 0xd7 && n != 0xf7) || (0x388 ≤ n && n ≤ 0x3ff && n != 0x38b && n != 0x38d && n != 0x3a2 && n != 0x3f6) || (0x4e00 ≤ n && n ≤ 0x9fa5)
-def inWord (c : Char) : Bool := c.isAlphanum || c == '_' || c == '$' || isLetter c
 /-- `Array<Shop.Rule>`: `ArrayRule` -/
 def checkedName (k : String) : String :=
   let parts := (String.ofList (k.toList.map fun c => if inWord c || c == '.' then c else ' ')).splitOn " " |>.filter (!·.isEmpty)

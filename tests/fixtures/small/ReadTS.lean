@@ -81,6 +81,8 @@ def c : X := .id "c"
   "new a()", "typeof", "{ __proto__: a }", "f(a < b, c > (a))", "a < (b > (c) ? a : b)", "a // b", "\"\\ud800\""].all fun t =>
   (read s!"function f(a: T): T \{\n  return {t};\n}") matches .error _
 -- and the printer writes nothing that is refused for its types
+#guard X.text (clear (.bin "<" a (.cond (.bin ">" b (.bin "+" a c)) b c))) == "a < ((!(b <= (a + c))) ? b : c)"
+#guard X.text (clear (.bin "<" a (.cond (.bin ">" b c) b c))) == "a < ((b > c) ? b : c)"
 #guard X.text (.call (.id "f") [.bin "<" a b, .bin ">" c (.cond a b c)]) == "f((a < b), c > (a ? b : c))"
 #guard X.text (.bin "&&" (.bin "<" a b) (.bin ">" c (.cond a b c))) == "(a < b) && (c > (a ? b : c))"
 
@@ -160,7 +162,7 @@ partial def stmt (d : Nat) : G S := do
 
 def function (i : Nat) : G (Fun × String) := do
   let ps ← some' 4 (pick names)
-  let b ← some' 4 (stmt 3)
+  let b := (← some' 4 (stmt 3)).map (mapS clear)
   return (Fun.mk s!"f{i}" (ps.map (·, "")) b, ← pick (types.filter (· != "const")))
 
 def line (text : String) (tree : Json) (read : Bool) : IO Unit :=

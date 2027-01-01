@@ -165,7 +165,7 @@ partial def oddX (casts : List String) (e : X) : List String :=
   | .int _ s => if ["", "n"].contains s then [] else [s]
   | .chr _ | .str _ => []
   | .un o e => (if ["!", "-", "typeof"].contains o then [] else [o]) ++ go e
-  | .bin o a b => (if (prec o).isSome then [] else [o]) ++ go a ++ go b
+  | .bin o a b => (if o == "<" && unlikeTypes b != b then ["a comparison that TypeScript takes for types"] else []) ++ (if (prec o).isSome then [] else [o]) ++ go a ++ go b
   | .cond c a b => go c ++ go a ++ go b
   | .call f es => go f ++ parts es
   | .arr es => parts es
