@@ -81,8 +81,8 @@ def c : X := .id "c"
   "new a()", "typeof", "{ __proto__: a }", "f(a < b, c > (a))", "a < (b > (c) ? a : b)", "a // b", "\"\\ud800\""].all fun t =>
   (read s!"function f(a: T): T \{\n  return {t};\n}") matches .error _
 -- and the printer writes nothing that is refused for its types
-#guard (X.text (clear (.call (.id "f") [.bin "<" a b, .bin ">" c (.cond a b c)]))).1 == "f(a < b, !(c <= (a ? b : c)))"
-#guard (X.text (clear (.bin "&&" (.bin "<" a b) (.bin ">" c (.cond a b c))))).1 == "a < b && c > (a ? b : c)"
+#guard X.text (.call (.id "f") [.bin "<" a b, .bin ">" c (.cond a b c)]) == "f((a < b), c > (a ? b : c))"
+#guard X.text (.bin "&&" (.bin "<" a b) (.bin ">" c (.cond a b c))) == "(a < b) && (c > (a ? b : c))"
 
 /-! ## Functions at random -/
 
@@ -119,17 +119,15 @@ partial def expr (d : Nat) : G X := do
       -- `f` alone is a variable's name too
       return (f, ← e))
   | 8 => return .arr (← some' 4 do if (← upto 3) == 0 then return .dots (← e) else e)
-  | 9 | 10 => return .mem (← base d) (← pick fieldNames)
-  | 11 => return .idx (← base d) (← e)
-  | 12 | 13 => return .call (← base d) (← some' 4 e)
+  | 9 | 10 => return .mem (← e) (← pick fieldNames)
+  | 11 => return .idx (← e) (← e)
+  | 12 | 13 => return .call (← e) (← some' 4 e)
   | 14 => return .un "-" (← e)
   | 15 => return .un "!" (← e)
   | 16 | 17 => return .cond (← e) (← e) (← e)
-  | 18 => return .cast "" (← base d)
+  | 18 => return .cast "" (← e)
   | 24 => return .un "typeof" (← e)
   | _ => return .bin (← pick (if rt then rtOps else ops)) (← e) (← e)
-/-- What `.f` and the like can follow: `5.f` is no number. -/
-partial def base (d : Nat) : G X := do match ← expr (d - 1) with | .int _ "" | .chr _ => return .id "n" | e => return e
 end
 /-- What the printer may write a type after. -/
 def typed : X → Bool
@@ -162,7 +160,7 @@ partial def stmt (d : Nat) : G S := do
 
 def function (i : Nat) : G (Fun × String) := do
   let ps ← some' 4 (pick names)
-  let b := (← some' 4 (stmt 3)).map (mapS clear)
+  let b ← some' 4 (stmt 3)
   return (Fun.mk s!"f{i}" (ps.map (·, "")) b, ← pick (types.filter (· != "const")))
 
 def line (text : String) (tree : Json) (read : Bool) : IO Unit :=

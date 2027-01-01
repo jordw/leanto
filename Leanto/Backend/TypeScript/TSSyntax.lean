@@ -22,46 +22,56 @@ def erase : X → X := mapX fun | .chr n => .int n | .cast _ e => e | e => e
 
 /-! ## Writing -/
 
-def paren (want : Nat) (x : String × Nat) : String := if x.2 < want then s!"({x.1})" else x.1
 def quote (s : String) : String := (Lean.Json.str s).compress
 
-/-- How tightly an operator binds. (`^`, `&`, the shifts, `/` and `%` are only in rt.ts.) -/
+/-- How tightly TypeScript binds an operator, for who reads it (TSRead.lean): what is written is the same for all. (`^`, `&`, the shifts, `/` and
+`%` are only in rt.ts.) -/
 def prec : String → Option Nat
   | "||" => some 1 | "&&" => some 2 | "^" => some 3 | "&" => some 4 | "===" | "!==" => some 5
   | "<" | "<=" | ">" | ">=" => some 6 | ">>" | ">>>" => some 7 | "+" | "-" => some 8 | "*" | "/" | "%" => some 9 | _ => none
 
-/-- The text, and how tightly it binds: 0 `?:`, then `prec`, 10 `!` and `-`, 11 anything closed. (A form that TypeScript hasn't is no
-text that can be read.) -/
-partial def X.text (e : X) : String × Nat :=
-  let on (p : Nat) (e : X) : String := paren p (X.text e)
-  let args (es : List X) : String := ", ".intercalate (es.map fun e => (X.text e).1)
+/-- What nothing beside it can take a part of. -/
+def X.closed : X → Bool
+  | .id _ | .sym _ | .int .. | .chr _ | .str _ | .arr _ | .obj .. | .mem .. | .idx .. | .call .. | .cast "" _ => true
+  | _ => false
+
+mutual
+/-- An expression's text, by itself. What is in it is in parentheses, whatever the operators, unless it is closed. -/
+partial def X.text (e : X) : String :=
   match e with
-  | .id x | .sym x => (x, 11)
-  | .int n s => (s!"{n}{s}", 11)
-  | .chr n => (if 32 ≤ n && n < 127 then s!"{n} /* '{Char.ofNat n}' */" else toString n, 11)
-  | .str s => (quote s, 11)
+  | .id x | .sym x => x
+  | .int n s => s!"{n}{s}"
+  | .chr n => if 32 ≤ n && n < 127 then s!"{n} /* '{Char.ofNat n}' */" else toString n
+  | .str s => quote s
   | .obj _ fs =>
     let field : String × X → String
-      | (_, .dots e) => s!"...{on 11 e}"
-      | (f, e) => let v := (X.text e).1; if f == v then f else s!"{f}: {v}"
-    (if fs.isEmpty then "{}" else s!"\{ {", ".intercalate (fs.map field)} }", 11)
-  | .arr es => (s!"[{args es}]", 11)
-  | .dots e => (s!"...{(X.text e).1}", 0)
-  | .mem e f => (s!"{on 11 e}.{f}", 11)
-  | .idx e i => (s!"{on 11 e}[{(X.text i).1}]", 11)
-  | .call f es => (s!"{on 11 f}({args es})", 11)
-  | .un "typeof" e => (s!"typeof {on 10 e}", 10)
-  | .un "!" e => (s!"!{on 10 e}", 10)
-  | .un o e => (s!"{o}{on 11 e}", 10)
-  | .bin o a b => let p := (prec o).getD 0; (s!"{on p a} {o} {on (p + 1) b}", p)
-  | .cond c a b => (s!"{on 1 c} ? {(X.text a).1} : {(X.text b).1}", 0)
-  | .cast "" e => (s!"{on 11 e}!", 11)
-  | .cast ty e => (s!"{on 6 e} as {ty}", 6)
-  | _ => ("?", 11)
+      | (_, .dots e) => s!"...{X.inner e}"
+      | (f, e) => let v := X.part e; if f == v then f else s!"{f}: {v}"
+    if fs.isEmpty then "{}" else s!"\{ {", ".intercalate (fs.map field)} }"
+  | .arr es => s!"[{", ".intercalate (es.map X.part)}]"
+  | .dots e => s!"...{X.inner e}"
+  | .mem e f => s!"{X.head e}.{f}"
+  | .idx e i => s!"{X.head e}[{X.text i}]"
+  | .call f es => s!"{X.head f}({", ".intercalate (es.map X.part)})"
+  | .un "typeof" e => s!"typeof {X.inner e}"
+  | .un o e => s!"{o}{X.inner e}"
+  | .bin o a b => s!"{X.inner a} {o} {X.inner b}"
+  | .cond c a b => s!"{X.inner c} ? {X.inner a} : {X.inner b}"
+  | .cast "" e => s!"{X.head e}!"
+  | .cast ty e => s!"{X.inner e} as {ty}"
+  -- (a form that TypeScript hasn't is no text that can be read)
+  | _ => "?"
+/-- Beside an operator. -/
+partial def X.inner (e : X) : String := if X.closed e then X.text e else s!"({X.text e})"
+/-- Before `.f`, `[i]` or `(a)`. (`5.f` is no member of 5, and `{` can begin a block.) -/
+partial def X.head (e : X) : String := match e with | .int .. | .chr _ | .obj .. => s!"({X.text e})" | e => X.inner e
+/-- Between commas. (`f(a < b, c > (d))` is a call of `a<b, c>`.) -/
+partial def X.part (e : X) : String := match e with | .bin "<" _ _ => s!"({X.text e})" | e => X.text e
+end
 
 partial def S.lines (s : S) : List String :=
   let inner (b : List S) : List String := (b.flatMap S.lines).map ("  " ++ ·)
-  let x (e : X) : String := (X.text e).1
+  let x : X → String := X.text
   match s with
   | .decl y t none => [s!"{t} {y};"]
   | .decl y t (some e) => [s!"{t} {y} = {x e};"]

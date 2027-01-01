@@ -234,7 +234,6 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String â
       | none => sig f.lean true
     let some g := funcOf namesB (proved namesB several) reservedB ((cfg.S.lookup f.name).map (Â·.1) |>.getD []) f.name fn |
       throwError "{f.name}: leanto can't write this function in TypeScript in a way that its proofs cover"
-    let g := { g with body := g.body.map (Check.Read.mapS clear) }
     let func (doc : List String) (exported : Bool) (g : Fun) (ps : List TsTy) (r : TsTy) : MetaM Item := do
       ofExcept (checkRead g)
       return .func doc exported g ps r
