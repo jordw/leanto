@@ -11,6 +11,10 @@ A branch is a side of an `if`, or an arm of a `match`, that isn't itself one of 
 there the model says nothing, so there is nothing to compare. A function in the namespace of a type of the model's isn't covered, unless
 `dots T.f n` names it (it has `n` arguments before the `T`), nor is
 what has proofs in it (how a language holds values).
+
+With `broken` after the name, the functions can be run with one thing wrong too: `+` for `-`, `<` for `≤`, a condition turned around, two
+arguments changed for each other. `<Name>.faults` has those that make sense to Lean, and `withFault k` runs the model with the fault `k`.
+A model that is wrong in such a way has to say something that the language doesn't do, or the programs wouldn't show that the model is right.
 -/
 open Lean Elab Command
 namespace Small.Cover
@@ -29,6 +33,105 @@ initialize hits : IO.Ref (Std.HashSet Nat) ← IO.mkRef {}
   hits.set {}
   let x ← IO.lazyPure f
   return (x, ← hits.get)
+
+/-- The fault that is there now (0: none), those whose place was come by, and, while the model is read, those that Lean accepts. -/
+initialize active : IO.Ref Nat ← IO.mkRef 0
+initialize passed : IO.Ref (Std.HashSet Nat) ← IO.mkRef {}
+initialize accepted : IO.Ref (Std.HashSet Nat) ← IO.mkRef {}
+@[never_extract, noinline] unsafe def altNow {α : Type} (k : Nat) (x y : Unit → α) : α := unsafeBaseIO do
+  passed.modify (·.insert k)
+  if (← active.get) == k then return y () else return x ()
+/-- `x`; with the fault `k`, `y`. -/
+@[implemented_by altNow] def alt {α : Type} (_k : Nat) (x _y : Unit → α) : α := x ()
+/-- What `f` gives with the fault `k`, and the faults whose places were come by. -/
+@[noinline] def withFault {α : Type} (k : Nat) (f : Unit → α) : IO (α × Std.HashSet Nat) := do
+  passed.set {}; active.set k
+  let x ← IO.lazyPure f
+  active.set 0
+  return (x, ← passed.get)
+
+/-- `alt` of `x` and `y`, or `x` alone where `y` has no such type, or is the same. -/
+syntax (name := altStx) "alt% " num ppSpace term:max ppSpace term:max : term
+open Term Meta in
+@[term_elab altStx] def elabAlt : TermElab := fun s expected? => do
+  let k := s[1].isNatLit?.getD 0
+  -- (what it has to be may be known later)
+  if let some t := expected? then if (← instantiateMVars t).hasExprMVar then tryPostpone
+  let before ← saveState
+  let x ← elabTerm s[2] expected?
+  synthesizeSyntheticMVars
+  if (← instantiateMVars x).hasExprMVar && (← read).mayPostpone then
+    before.restore
+    tryPostpone
+  synthesizeSyntheticMVarsNoPostponing
+  let x ← instantiateMVars x
+  let t ← instantiateMVars (← inferType x)
+  let saved ← saveState
+  let said := (← getThe Core.State).messages
+  modifyThe Core.State ({ · with messages := {} })
+  let y? ← try
+      let y ← withoutErrToSorry <| elabTermEnsuringType s[3] t
+      synthesizeSyntheticMVarsNoPostponing
+      let y ← instantiateMVars y
+      -- (what is put off and then fails is only logged)
+      if (← getThe Core.State).messages.hasErrors || y.hasExprMVar || y.hasSorry || y == x || t.hasExprMVar then pure none else pure (some y)
+    catch _ => pure none
+  modifyThe Core.State ({ · with messages := said })
+  let some y := y? | do saved.restore; accepted.modify (·.erase k); return x
+  let u := Lean.mkConst ``Unit
+  let e ← mkAppM ``alt #[mkRawNatLit k, .lam `_u u x .default, .lam `_u u y .default]
+  accepted.modify (·.insert k)
+  return e
+
+/-- Something wrong that can be put in the model. -/
+structure Fault where
+  id : Nat
+  line : Nat
+  fn : String
+  text : String
+def Fault.name (f : Fault) : String := s!"{f.fn}: {f.text}"
+
+/-- What is written in place of `s` itself, and how it is told. -/
+def wrongs (s : Syntax) : CommandElabM (List (String × Syntax)) := do
+  let one (how : String) (t : CommandElabM Term) : CommandElabM (List (String × Syntax)) := return [(how, (← t).raw)]
+  match s with
+  | `($a + $b) => one "-" `(($a - $b))
+  | `($a - $b) => one "+" `(($a + $b))
+  | `($a * $b) => one "+" `(($a + $b))
+  | `($a / $b) => one "*" `(($a * $b))
+  | `($a % $b) => return (← one "no %" `($a)) ++ (← one "/" `(($a / $b)))
+  | `($a ^^^ $b) => one "|||" `(($a ||| $b))
+  | `($a &&& $b) => one "|||" `(($a ||| $b))
+  | `($a >>> $b) => one "<<<" `(($a <<< $b))
+  | `($a ++ $b) => return (← one "turned around" `(($b ++ $a))) ++ (← one "the first alone" `($a))
+  | `($a && $b) => one "||" `(($a || $b))
+  | `($a || $b) => one "&&" `(($a && $b))
+  | `(!$a) => one "no !" `($a)
+  | `($a < $b) => one "≤" `(($a ≤ $b))
+  | `($a ≤ $b) => one "<" `(($a < $b))
+  | `($a ∧ $b) => one "∨" `(($a ∨ $b))
+  | `($a ∨ $b) => one "∧" `(($a ∧ $b))
+  | `(true) => one "false" `(false)
+  | `(false) => one "true" `(true)
+  | `($n:num) => one s!"{n.getNat + 1}" `($(quote (n.getNat + 1)))
+  | `(.next $x) => one ".cont" `(.cont $x)
+  | `(.cont $x) => one ".next" `(.next $x)
+  | `($f $as*) => do
+    let mut out := []
+    for i in [0:as.size - 1] do
+      out := out ++ (← one s!"arguments {i + 1} and {i + 2} changed for each other" `(($f $((as.set! i as[i + 1]!).set! (i + 1) as[i]!)*)))
+    if as.size == 1 && as[0]!.raw.getKind != ``Parser.Term.fun then out := out ++ (← one "its argument alone" `($(as[0]!)))
+    return out
+  | `($x:ident) => match x.getId with
+    | .str p "reverse" => if p.isAnonymous then return [] else one "not reversed" `($(mkIdent p))
+    | _ => return []
+  | _ => return []
+/-- `s` with one thing wrong, somewhere in it, in every way. -/
+partial def wrongsIn (s : Syntax) : CommandElabM (List (String × Syntax)) := do
+  let mut out := (← wrongs s).map fun (how, t) => (s!"{told s}, {how}", t)
+  for i in [0:s.getNumArgs] do out := out ++ (← wrongsIn s[i]).map fun (how, t) => (how, s.setArg i t)
+  return out
+where told (s : Syntax) : String := " ".intercalate (((((s.reprint.getD "").replace "\n" " ").splitOn " ")).filter (· != ""))
 
 structure Rule where
   at_ : Nat
@@ -68,6 +171,42 @@ partial def undot (dots : List Dot) (s : Syntax) : CommandElabM Syntax := do
     | none => return s
   | s => return s
 
+/-- `s` with the faults that it can have: those of what it is made of too, but for patterns and types. -/
+partial def breakable (first : Nat) (map : FileMap) (s : Syntax) (fn : String := "") (on : Bool := false) : StateT (Array Fault) CommandElabM Syntax := do
+  let k := s.getKind
+  let fn := if k == ``Parser.Command.definition then s[1][0].getId.toString else fn
+  let add (x : Syntax) (all : List (String × Syntax)) : StateT (Array Fault) CommandElabM Syntax := all.foldlM (init := x) fun x (how, y) => do
+    let id := first + (← get).size + 1
+    modify (·.push ⟨id, (s.getPos?.map fun p => (map.toPosition p).line).getD 0, fn, how⟩)
+    -- (without its places: Lean would suggest edits there)
+    let y ← y.rewriteBottomUpM fun t => pure (t.setInfo .none)
+    return (← `((alt% $(quote id) $(⟨x⟩) $(⟨y⟩)))).raw
+  -- a condition is a `Prop`, and which of two it is has to be worked out: so it is one of two `Bool`s
+  let asked (c : Syntax) : StateT (Array Fault) CommandElabM Syntax := do
+    let all ← wrongsIn c
+    let all := (s!"{wrongsIn.told c}, turned around", (← `((¬ $(⟨c⟩)))).raw) :: all
+    add (← `((decide $(⟨c⟩)))) (← all.mapM fun (how, c) => return (how, (← `((decide $(⟨c⟩)))).raw))
+  if on && k == ``termIfThenElse then
+    return s.setArgs #[s[0], (← `(($(⟨← asked s[1]⟩) = true))), s[2], ← breakable first map s[3] fn on, s[4], ← breakable first map s[5] fn on]
+  -- (what `note` put there is no part of the model)
+  if on && k == ``Parser.Term.app && s[0].getId.eraseMacroScopes == `Small.Cover.hit then
+    return s.setArg 1 (s[1].setArg 1 (← breakable first map s[1][1] fn on))
+  if on && k == ``Parser.Term.app && s[0].getId == `decide then return ← asked s[1][0]
+  let inside ← match s with
+    | .node i k args =>
+      let args ← args.zipIdx.mapM fun (a, j) =>
+        let off := k == ``Parser.Term.matchAlt && j == 1 || k == ``Parser.Term.basicFun && j < 2 || [``Parser.Term.typeSpec, ``Parser.Term.explicitBinder, ``Parser.Command.declSig, ``Parser.Command.optDeclSig].contains k ||
+          k == ``Parser.Term.typeAscription && j == 3 || k == ``Parser.Term.app && j == 0
+        if off then pure a else breakable first map a fn (on || k == ``Parser.Command.definition && j == 3)
+      pure (Syntax.node i k args)
+    | s => pure s
+  if !on then return inside
+  if k == ``Parser.Term.paren && (s.find? (·.getKind == ``Parser.Term.cdot)).isSome then return s
+  -- (of a list `[.c x]` Lean knows last what it is)
+  if (s.find? fun l => l.getKind == ``«term[_]» && (l.find? (·.getKind == ``Parser.Term.dotIdent)).isSome).isSome then return inside
+  let all ← wrongs s
+  add inside (all.map fun (how, t) => (s!"{wrongsIn.told s}, {how}", t))
+
 /-- `s` with each branch noted. -/
 partial def note (base : Nat) (map : FileMap) (s : Syntax) (fn : String := "") : StateT (Array Rule) CommandElabM Syntax := do
   let .node i k old := s | return s
@@ -90,7 +229,7 @@ partial def note (base : Nat) (map : FileMap) (s : Syntax) (fn : String := "") :
 
 syntax dotted := ident num
 syntax dotteds := " dots " dotted,+
-elab "cover_model " file:str " as " new:ident dotted?:(dotteds)? : command => do
+elab "cover_model " file:str " as " new:ident broken?:(&" broken")? dotted?:(dotteds)? : command => do
   let dots : List Dot := match dotted? with
     | some d => d.raw[1].getSepArgs.toList.map fun d => ⟨d[0].getId.getPrefix, .mkSimple d[0].getId.getString!, d[1].isNatLit?.getD 0⟩
     | none => []
@@ -102,6 +241,8 @@ elab "cover_model " file:str " as " new:ident dotted?:(dotteds)? : command => do
   let base := (hash file.getString).toNat % 2 ^ 30 * 2 ^ 30
   let mut state := start
   let mut rules : Array Rule := #[]
+  let mut faults : Array Fault := #[]
+  accepted.set {}
   if dots.isEmpty != dotted?.isNone then throwError "dots: none could be read"
   let mut old := Name.anonymous
   let beside (n : Name) : Name := n.getPrefix ++ new.getId
@@ -128,6 +269,8 @@ elab "cover_model " file:str " as " new:ident dotted?:(dotteds)? : command => do
       if let some n := defines cmd then if (← ofType n) || proves cmd then continue
       let (cmd, found) ← (note base ictx.fileMap cmd).run #[]
       rules := rules ++ found
+      let (cmd, faults') ← if broken?.isSome then (breakable ((hash file.getString).toNat % 1000 * 100000) ictx.fileMap cmd).run faults else pure (cmd, faults)
+      faults := faults'
       elabCommand (← undot dots cmd)
   if (← get).messages.hasErrors then throwError "{file.getString}: its functions can't be declared again"
   -- (of two in one function that are written the same, the second is `… (2)`)
@@ -139,6 +282,50 @@ elab "cover_model " file:str " as " new:ident dotted?:(dotteds)? : command => do
     named := named.push (if k == 1 then r else { r with text := s!"{r.text} ({k})" })
   let rs ← named.mapM fun r => `(Small.Cover.Rule.mk $(quote r.at_) $(quote r.line) $(quote r.fn) $(quote r.text))
   elabCommand (← `(def $(mkIdent (beside old ++ `rules)) : List Small.Cover.Rule := [$rs,*]))
+  if broken?.isSome then
+    let ok ← accepted.get
+    let mut times : Std.HashMap String Nat := {}
+    let mut told : Array Fault := #[]
+    for f in faults.filter (ok.contains ·.id) do
+      let k := times.getD f.name 0 + 1
+      times := times.insert f.name k
+      told := told.push (if k == 1 then f else { f with text := s!"{f.text} ({k})" })
+    let fs ← told.mapM fun f => `(Small.Cover.Fault.mk $(quote f.id) $(quote f.line) $(quote f.fn) $(quote f.text))
+    elabCommand (← `(def $(mkIdent (beside old ++ `faults)) : List Small.Cover.Fault := [$fs,*]))
+
+/-- A call that the model and the language answer alike, and the model's answer with the fault that is active. -/
+structure Call (V : Type) where
+  name : String
+  answer : Option V
+  again : Unit → Option V
+/-- What became of a fault. `missed`: every answer stays. `less`: nothing else is said, but of some calls nothing is. `more k v`: it says
+`v` of the call `k`, of which the model says nothing. -/
+inductive Fate (V : Type) where | found (call : String) | more (call : Nat) (v : V) | less | missed
+/-- What the calls say of each fault. -/
+def fates {V : Type} [BEq V] (faults : List Fault) (calls : Array (Call V)) : IO (List (Fault × Fate V)) := do
+  let by_ ← calls.mapM fun c => return (c, (← withFault 0 c.again).2)
+  faults.mapM fun f => do
+    let mut fate : Fate V := .missed
+    for ((c, places), k) in by_.zipIdx do
+      if places.contains f.id then
+        match (← withFault f.id c.again).1, c.answer with
+        | some v, some w => if v != w then return (f, .found c.name)
+        | none, some _ => if fate matches .missed then fate := .less
+        | some v, none => unless fate matches .more .. do fate := .more k v
+        | none, none => pure ()
+    return (f, fate)
+
+/-- The faults that no call shows, but for those of `blind`, where it says why; and what of `blind` a call does show. (`less` is no fault
+that can prove what is wrong, and the language itself is asked of each `more`.) -/
+def unnoticed {V : Type} (file : String) (fates : List (Fault × Fate V)) (blind : List (String × String)) : List String :=
+  let is (k : String) (f : Fault) : Bool := if k.endsWith "…" then f.name.startsWith (k.dropEnd 1).toString else f.name == k
+  let missed := fates.filterMap fun (f, x) => if x matches .missed then some f else none
+  (missed.filter fun f => !blind.any (is ·.1 f)).map (fun f => s!"{file}:{f.line}: the model can have this wrong, and no program shows it: {f.name}") ++
+    (blind.filter fun k => !missed.any (is k.1)).map (s!"said to be a fault that no program can show, but one does, or it is gone: {·.1}")
+/-- How many of each, in words. -/
+def count {V : Type} (fates : List (Fault × Fate V)) : String :=
+  let n (p : Fate V → Bool) := (fates.filter (p ·.2)).length
+  s!"of {fates.length} ways to have the model wrong, {n fun x => x matches .found _ | .more .. } say what isn't so, {n fun x => x matches .less} say less, and {n fun x => x matches .missed} can't be seen"
 
 /-- What is wrong with the branches that were taken. `never`: those that no call can take, and why. -/
 def wrong (file : String) (rules : List Rule) (taken : Std.HashSet Nat) (never : List (String × String)) : List String :=

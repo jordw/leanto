@@ -10,7 +10,7 @@ the function that `readFn` reads its text as.
 -/
 open Leanto.Backend.Go Leanto.Backend.Go.Model Leanto.Backend.Check.Read
 
-cover_model "../../../Leanto/Backend/Go/GoModel.lean" as Covered
+cover_model "../../../Leanto/Backend/Go/GoModel.lean" as Covered broken dots Ctl.leave 1
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -354,6 +354,22 @@ func is(name, want string, f func() any) {
 	}
 }
 
+// What the model would give with a fault, of a call of which it says nothing without: the program must not.
+func isnt(fault, want string, f func() any) {
+	got := func() (s string) {
+		defer func() {
+			if e := recover(); e != nil {
+				s = "a panic"
+			}
+		}()
+		return shown(f())
+	}()
+	if got == want {
+		wrong++
+		fmt.Fprintf(os.Stderr, "the model can have this wrong, and no program shows it: %s\n", fault)
+	}
+}
+
 func square(n rt.Nat) rt.Nat      { return n.Mul(n).Add(rt.NatOf(1)) }
 func half(n rt.Nat) rt.Nat        { return n.Div(rt.NatOf(2)) }
 func less(n, m rt.Nat) bool       { return n.Lt(m) }
@@ -375,12 +391,34 @@ def chosen : List (T × List String) := [
   (.nat, ["t := rt.PairOf(a, s)", "if t.B == \"a\" {", "\treturn b", "}", "return t.A"]),
   (.str, ["x := &Rec{A: a, S: s}", "return x.S + x.A.String()"]),
   (.nat, ["var x rt.Nat", "if q {", "\tx = a", "} else {", "\tx = b", "}", "return x"]),
+  -- what doesn't fit, and two that are the same
+  (.u 8, ["x := u ^ 16", "return x * x * 3"]), (.u 64, ["x := w ^ 4294967311", "return x * x * x"]),
+  (.nat, ["x := uint16(v) ^ 511", "return rt.NatOf(uint64(x * x * x))"]),
+  -- (of these the model says nothing)
+  (.nat, ["return rt.Nat{}"]), (.int, ["return rt.Int{}"]),
+  (.u 8, ["x := uint8(3)", "y := uint8(200)", "return x - y"]),
+  (.u 64, ["x := uint64(18446744073709551000)", "return x + x + x - w"]), (.u 8, ["x := uint8(200)", "return x + x + x"]),
+  (.bool, ["x := c", "y := c", "return x < y || !(x <= y)"]),
+  (.bool, ["x := u", "y := w", "return u < x || w > y || !(v <= v) || !(w >= y)"]),
   -- a value that nothing uses, and a mention of a variable that has none yet
   (.nat, ["_ = a.Add(b)", "var x rt.Nat", "_ = x", "if q {", "\tx = a", "} else {", "\tx = b", "}", "return x"]),
   (.bool, ["x := &rt.Map[rt.Nat, rt.Nat]{Size: rt.NatOf(1), Key: a, Val: b, Left: nil, Right: nil}",
     "y := &rt.Map[rt.Nat, rt.Nat]{Size: rt.NatOf(70), Key: b, Val: b, Left: x, Right: nil}", "return y.Asked(isFew) && x.Asked(isFew) && y.Asked(isFew)"])]
 /-- One that `Asked` asks. -/
 def isFew : String := "func isFew(v *rt.Map[rt.Nat, rt.Nat]) bool {\n\treturn v == nil || v.Key.Lt(rt.NatOf(1000)) && v.Left.Asked(isFew) && v.Right.Asked(isFew)\n}"
+/-- The faults that no program can show, and why. -/
+def blind : List (String × String) :=
+  let large := "Go's compiler refuses a constant that its type doesn't hold"
+  let same := "Lean takes it for the same"
+  [("like: 0 ≤ i ∧ i < 2 ^ w, ∨", large), ("like: i < 2 ^ w, ≤", large), ("like: 2, 3", large),
+    ("like: 0 ≤ i ∧ i < 2 ^ 31, ∨", large), ("like: i < 2 ^ 31, ≤", large), ("like: 2, 3 (2)", large), ("like: 31, 32", large),
+    ("rt: 0 ≤ i ∧ i < 2 ^ 64, ∨", large), ("rt: i < 2 ^ 64, ≤", large), ("rt: 2, 3", large), ("rt: 64, 65", large),
+    ("rt: -(2 ^ 63) ≤ i ∧ i < 2 ^ 63, ∨", large), ("rt: -(2 ^ 63) ≤ i, <", large), ("rt: 2, 3 (2)", large), ("rt: 63, 64", large),
+    ("rt: i < 2 ^ 63, ≤", large), ("rt: 2, 3 (3)", large), ("rt: 63, 64 (2)", large),
+    ("convert: 0, 1", "the number there only says the type"), ("convert: 0, 1 (2)", "the number there only says the type"),
+    ("text: decide n.isValidChar, its argument alone", same), ("rt: some (cons a b), its argument alone", same),
+    ("eval: held v, its argument alone", "`held` is asked again wherever the value goes"),
+    ("make: t = \"rt.List\" ∨ t = \"rt.Pair\", ∧", "gen writes no `rt.List{}`: its `nil` is the empty list")]
 /-- The branches of the model that nothing can take, and why. -/
 def never : List (String × String) := [("set: []", "`stmt` gives a value only to a variable, or a field, that there is")]
 
@@ -390,6 +428,8 @@ def main (args : List String) : IO UInt32 := do
   let mut known := 0
   let mut taken : Std.HashSet Nat := {}
   let mut calls : Array String := #[]
+  let mut asked : Array (Small.Cover.Call Val) := #[]
+  let mut texts : Array String := #[]
   IO.println start
   IO.println isFew
   let few ← match Read.readFn isFew with | .ok f => pure f | .error e => throw (.userError s!"not read: {e}\n{isFew}")
@@ -402,15 +442,19 @@ def main (args : List String) : IO UInt32 := do
       let loops ← [t, s].zipIdx.mapM fun (t, k) => return (s!"l{i}_{k}", ← loopFn s!"l{i}_{k}" t, t)
       let b ← body { vars := params, loops := loops.map fun (n, _, t) => (n, t) } 4 t
       return (loops.map (·.2.1) ++ ["\n".intercalate (head i t :: inner b ++ ["}"])], ← (List.range 5).mapM fun _ => return (← params.mapM (value ·.2), [← upto 2, 2 + (← upto 2)]))
-    let ((texts, argss), g') := make.run g
+    let ((fnTexts, argss), g') := make.run g
     g := g'
     let mut fns := [few]
-    for t in texts do
+    for t in fnTexts do
       match Read.readFn t with
       | .ok f => fns := fns ++ [f]
       | .error e => IO.eprintln s!"not read: {e}\n{t}"; return 1
       IO.println t
     for (vs, ks) in argss do
+      let all := fns
+      let again := fun _ => Covered.call (R := Leanto.Backend.Go.Covered.model) 400 ⟨all, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn)
+      asked := asked.push ⟨s!"f{i}", call (R := Leanto.Backend.Go.Model.model) 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn), again⟩
+      texts := texts.push s!"f{i}({", ".intercalate (vs.map (·.2) ++ ks.map (hostText[·]!))})"
       if let some v := call (R := Leanto.Backend.Go.Model.model) 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn) then
         let some w := shown v | IO.eprintln s!"f{i} gives {repr v}"; return 1
         let (again, hits) ← Small.Cover.taking fun _ => Covered.call (R := Leanto.Backend.Go.Covered.model) 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn)
@@ -423,6 +467,18 @@ def main (args : List String) : IO UInt32 := do
     let wrong := Small.Cover.wrong "Leanto/Backend/Go/GoModel.lean" Covered.rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1
+  -- (with fewer programs, or others, one may not show)
+  let mut told := ""
+  let mut asks : List String := []
+  if args.isEmpty then
+    let fates ← Small.Cover.fates Covered.faults asked
+    let wrong := Small.Cover.unnoticed "Leanto/Backend/Go/GoModel.lean" fates blind
+    for w in wrong do IO.eprintln w
+    unless wrong.isEmpty do return 1
+    told := s!"; {Small.Cover.count fates}"
+    asks := fates.filterMap fun (f, x) => match x with
+      | .more k v => (shown v).map fun v => s!"\tisnt({quote f.name}, {quote v}, func() any \{ return {texts[k]!} })"
+      | _ => none
   -- a model that says nothing is not one that agrees
   if known < 2 * n then IO.eprintln s!"the model gives only {known} of {5 * n}"; return 1
   -- (in parts: the compiler is slow with one long function)
@@ -430,5 +486,6 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"func part{k}() \{\n{"\n".intercalate ((calls.toList.drop (50 * k)).take 50)}\n}"
   IO.println "func main() {"
   for k in List.range (calls.size / 50 + 1) do IO.println s!"\tpart{k}()"
-  IO.println s!"\tif wrong > 0 \{\n\t\tfmt.Fprintln(os.Stderr, wrong, \"wrong\")\n\t\tos.Exit(1)\n\t}\n\tfmt.Println(\"the model gives what Go's program gives: {known} calls of {n + chosen.length} functions, on all but {never.length} of its {Covered.rules.length} branches\")\n}"
+  for a in asks do IO.println a
+  IO.println s!"\tif wrong > 0 \{\n\t\tfmt.Fprintln(os.Stderr, wrong, \"wrong\")\n\t\tos.Exit(1)\n\t}\n\tfmt.Println(\"the model gives what Go's program gives: {known} calls of {n + chosen.length} functions, on all but {never.length} of its {Covered.rules.length} branches{told}\")\n}"
   return 0
