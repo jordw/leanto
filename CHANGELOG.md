@@ -28,11 +28,11 @@ in all six languages found are fixed. Generated code changes: generate it again.
   `result.ExceptOk` of the package `leanto/result`, `leanto.Result.Except.Ok`, `crate::leanto::result::Except`. TypeScript's stays as it was.
 - **Python, Ruby and Java: a `Map` that you built by hand, and an option in an option, are checked** in the functions that take them. A wrong
   key or value in one was let through, and is now refused. A node that has passed isn't looked at again.
-- **TypeScript: what a generated function returns is frozen**, with all that is in it. It is taken unchecked when you pass it back, and a
-  change to it was not seen.
+- **TypeScript: an object that a generated function returns, and takes unchecked when you pass it back, is frozen**, with all that is in
+  it: a change to it was not seen. So is an object of yours that the function gives back. What is checked at every call, such as an array, isn't.
 - Java: `Rt.Map` is a final class and no record. It has the same constructor, accessors, `equals`, `hashCode` and `toString`; a record pattern
   on it doesn't compile any more.
-- gen refuses names that made code which didn't load: a module called as a class of Ruby's (`Data`), `Rt`, `Main` for Rust and the like, a
+- gen refuses names that made code which didn't load: a module called as a class of Ruby's (`Data`) or as a module of it that it would change (`Math`), `Rt`, `Main` for Rust and the like, a
   `--package`, `--module` or `--rb-namespace` that is none, a name without a letter, digit or `_` that every language takes (`α`), and
   two such names that differ in nothing else. Those were numbered by their order, and a new function could take the name of an old one.
 
@@ -44,14 +44,16 @@ in all six languages found are fixed. Generated code changes: generate it again.
   `s.front`, `s.back`, `Array.reverse`, and Euclid's `gcd b (a % b)`.
 - `leanto schema diff` reports a type that gets another type parameter.
 - `certificate.json` has the options, whether Lean's kernel checked the proofs, and the hashes of the model and the reader of each language.
-- `gen`'s options can be in any order, and an unknown one is named.
+- `gen`'s other options can be before, between or after `--to <language> --out <dir>`, and an unknown one is named.
 
 ### Fixed
 
 - A function was refused as not proved if a helper of it was called only in what a callback is given (`g x (twice f x)`).
 - Rust: two matches beside each other in one expression, each on what a call gives, were refused as not proved.
+- `leanto eval` of a model that isn't there says which there are.
+- A type of yours called `Except` beside Lean's own is refused by name; in TypeScript it made a file that didn't compile.
 - A type of yours called `List` or `Option` was taken for Lean's.
-- `models update` removes the code of a model that is gone, and generates the models again that use a changed one.
+- `models update` removes the code of a model that was built here and is gone, and generates the models again that use a changed one.
 - `gen --compile` for Python took a module called `enum` or `types` for Python's own.
 - Go: comments with specs are as `gofmt` has them. Rust: `clippy` has nothing to say of comparisons of 64 bits.
 - gen again leaves `.leanto-files` as it is.
@@ -60,8 +62,8 @@ in all six languages found are fixed. Generated code changes: generate it again.
 
 ### Tests
 
-- Each language's model is tried with one thing wrong, in every way, against programs run in the language. Each fault is found, or
-  listed with the reason that no program can show it.
+- Each language's model is tried with one thing wrong, in every way, against programs run in the language. A fault that makes the
+  model say what isn't so is found, or listed with the reason that no program can show it; one that makes it say less is counted.
 
 ## [0.12.9] - 2026-12-31
 
