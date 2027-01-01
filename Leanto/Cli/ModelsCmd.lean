@@ -419,10 +419,10 @@ def checkConfigured (cfg : Cfg) (found : List ModelInfo) : Except String Unit :=
   | _, some e => .error e
   | _, _ => .ok ()
 
-/-- A model's layout and lakefile coverage, or the failure text. -/
-def layoutProblem (_root : FilePath) (libs : List LakeLib) (m : ModelInfo) : IO (Option String) := do
-  let hasSpec ← (m.dir / "Spec.lean").pathExists
-  let hasProof ← (m.dir / "Proof.lean").pathExists
+/-- A model's layout and lakefile coverage, or the failure text. Without `proofs` its specs and proofs needn't be there yet. -/
+def layoutProblem (libs : List LakeLib) (m : ModelInfo) (proofs : Bool) : IO (Option String) := do
+  let hasSpec := !proofs || (← (m.dir / "Spec.lean").pathExists)
+  let hasProof := !proofs || (← (m.dir / "Proof.lean").pathExists)
   let missing := uncovered libs m.modules
   return if !hasSpec then
     some s!"missing {m.name}/Spec.lean: put the model's specs there"
@@ -608,7 +608,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
   let selected := if names.isEmpty then known else names
   let libs ← lakeLibs root
   for m in found.filter (fun m => selected.contains m.name) do
-    match ← layoutProblem root libs m with
+    match ← layoutProblem libs m proofs with
     | some e => failed m.name "check" e; return 1
     | none => pure ()
   let byName (n : String) : ModelInfo := (found.find? (·.name == n)).get!
@@ -634,7 +634,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
         unless known.contains d do
           IO.eprintln s!"error: a model depends on {d}, which is not a model here (no {d}/Api.lean)"; return 1
       for m in found.filter (fun m => extra.contains m.name) do
-        match ← layoutProblem root libs m with
+        match ← layoutProblem libs m proofs with
         | some e => failed m.name "check" e; return 1
         | none => pure ()
         match ← buildModel root libs m "build" proofs with

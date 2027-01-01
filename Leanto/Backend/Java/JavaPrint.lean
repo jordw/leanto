@@ -23,7 +23,7 @@ gen reads the text back and has it compared with the tree (JavaText.lean).
 namespace Leanto.Backend.Java
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind Fact P freeName cap uncap camel labelOf arrOf paren pathKey use tracked says)
-open Leanto.Backend.Ruby (snake held called distinct inner)
+open Leanto.Backend.Ruby (snake held called inner)
 open Leanto.Backend.Dyn.Layout (lines)
 open Check.Read (X S)
 
@@ -507,8 +507,11 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
-  let typeNames := (types.toList.filter (!st.twinTypes.contains ·)).map fun c => typeName (calledAs c).getString!
-  distinct "types" ([outer] ++ typeNames)
+  let named := (types.toList.filter (!st.twinTypes.contains ·)).map fun c => (c, typeName (calledAs c).getString!)
+  let typeNames := named.map (·.2)
+  if let some (c, _) := named.find? (·.2 == outer) then
+    throwError "{c} would be called {outer} in the generated code, as the class that it is in: rename it, or the module"
+  distinctTypes (named.map fun (c, n) => (c, [n]))
   let mut hidden := []
   for c in types do
     if let some ti := st.types.find? (·.lean.isAppOf c) then

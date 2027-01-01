@@ -22,7 +22,7 @@ A function has one scope: each of its variables has a name of its own.
 namespace Leanto.Backend.Python
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind freeName paren)
-open Leanto.Backend.Ruby (snake constant called distinct)
+open Leanto.Backend.Ruby (snake constant called)
 open Leanto.Backend.Dyn.Layout (lines)
 open Check.Read (X S)
 
@@ -386,7 +386,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
   let typeNames := ds.flatMap (·.2)
   -- (those of a type that the host has as its twin: none of the public functions takes or gives one)
   let coreNames := (types.toList.zip ds).flatMap fun (c, _, ns) => if mirrorNamesB.contains c then ns else []
-  distinct "types" typeNames
+  distinctTypes (types.toList.zip (ds.map (·.2)))
   let isRoot := isRoot st roots
   let mut fns : List (String × String) := []
   for f in st.fns.toList.filter isRoot ++ st.fns.toList.filter (!isRoot ·) do

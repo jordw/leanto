@@ -211,9 +211,6 @@ def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := 
     | some c => (typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else ""), .user) | none => ("?", .user)
   return { kind, shape := s, base, args := "", ctors := t.ctors }
 
-def distinct (what : String) (xs : List String) : MetaM Unit := do
-  for x in xs do if xs.count x > 1 then throwError "{what}: two things are called {x} in the generated code"
-
 /-- An expression that is the value of `x`, or raises if that is not a `t`; `place` is its name in the error.
 `deep`: what is in a list or an array is checked too, and those fields of an object that no constructor has checked (Dyn/Inside.lean). -/
 partial def check (types : List (String × Data)) (deep : Bool) (place x : String) (t : Ty) : String := Id.run do
@@ -329,7 +326,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
     let (d, ns) ← declType st modName made (deep c) c mirrorNamesB
     if d.isEmpty then return (d, ns)
     return (comment (← docOf c) ++ d, ns)
-  distinct "types" ("Rt" :: ds.flatMap (·.2))
+  distinctTypes ((`Rt, ["Rt"]) :: types.toList.zip (ds.map (·.2)))
   let isRoot := isRoot st roots
   let mut fns : List (String × String) := []
   -- the names that others use are chosen first

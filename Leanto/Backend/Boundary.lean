@@ -9,6 +9,17 @@ calls is a call of the twin.
 namespace Leanto.Backend
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 
+/-- The names `xs` in `what` are all different. -/
+def distinct (what : String) (xs : List String) : MetaM Unit := do
+  for x in xs do if xs.count x > 1 then throwError "{what}: two things are called {x} in the generated code"
+
+/-- Each type's names in the generated code are its own. `ds`: the Lean name of each, and what it is called. -/
+def distinctTypes (ds : List (Name × List String)) : MetaM Unit := do
+  for (c, ns) in ds do for n in ns do
+    if let some (d, _) := ds.find? fun (d, ms) => d != c && ms.contains n then
+      throwError "{c} and {d} would both be called {n} in the generated code: rename one"
+  distinct "types" (ds.flatMap (·.2))
+
 /-- Why the host can't be given the function `f`, if it can't: its lists have no twin. -/
 def untwinned (st : St) (converted : List String) : List String :=
   converted.filter fun f => !st.omitFns.contains f && (st.twins.lookup f).isNone

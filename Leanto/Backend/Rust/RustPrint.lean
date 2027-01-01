@@ -25,7 +25,7 @@ is written is only a matter of what the Rust compiler accepts and of speed:
 namespace Leanto.Backend.Rust
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind Fact freeName cap uncap camel labelOf arrOf paren pathKey says)
-open Leanto.Backend.Ruby (snake held unknown typeOf called distinct)
+open Leanto.Backend.Ruby (snake held unknown typeOf called)
 open Read (RE B Pat inner lines)
 
 /-! ## Names -/
@@ -1014,7 +1014,7 @@ def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ =
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
-  distinct "types" ((types.toList.filter (!st.twinTypes.contains ·)).map fun c => typeName (calledAs c).getString!)
+  distinctTypes ((types.toList.filter (!st.twinTypes.contains ·)).map fun c => (c, [typeName (calledAs c).getString!]))
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "///" else s!"/// {l}"
   for c in types.filter (!st.twinTypes.contains ·) do

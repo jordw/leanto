@@ -847,9 +847,6 @@ def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := 
   if kind == .opt then return { kind, shape := s, base := ← goType e.getAppArgs[0]! mirrors, args := "", ctors := t.ctors }
   return { kind, shape := s, base, args, ctors := t.ctors }
 
-def distinct (what : String) (xs : List String) : MetaM Unit := do
-  for x in xs do if xs.count x > 1 then throwError "{what}: two things are called {x} in the generated code"
-
 /-- The Go declarations of a user's type, and the names they declare. -/
 def declType (st : St) (c : Name) (mirrors : List Name := []) : MetaM (String × List String) := do
   let calledAs ← TypeParams.calledAs
@@ -925,7 +922,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     if d.isEmpty then return (d, ns)
     return (comment (← docOf c) ++ d, ns)
   let typeNames := ds.flatMap (·.2)
-  distinct "types" typeNames
+  distinctTypes (types.toList.zip (ds.map (·.2)))
   -- (those of other models' files are written like the file's own at first: no variable is called so either)
   let notVars := typeNames ++ (st.omitTypes.filter fun c => st.types.any (·.lean.isAppOf c)).flatMap fun c => let n := exported (calledAs c).getString!; [n, n ++ "Core"]
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)

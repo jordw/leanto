@@ -82,4 +82,7 @@ done
 cksum "$d"/*/schema.json | cmp - "$d/schemas" || fail "a schema was written"
 m update --without-proofs Transfers || fail "one model, and what it uses"
 grep -q "model Accounts" "$d/log" || fail "the model that it uses wasn't generated"
+rm "$d/Accounts/Spec.lean" "$d/Accounts/Proof.lean"
+m update --without-proofs Accounts || fail "update --without-proofs, where there are no specs yet"
+if m update Accounts; then fail "update took a model without specs"; fi
 echo "models: two models: passed"
