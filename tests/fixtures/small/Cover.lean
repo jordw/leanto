@@ -43,6 +43,13 @@ initialize accepted : IO.Ref (Std.HashSet Nat) ← IO.mkRef {}
   if (← active.get) == k then return y () else return x ()
 /-- `x`; with the fault `k`, `y`. -/
 @[implemented_by altNow] def alt {α : Type} (_k : Nat) (x _y : Unit → α) : α := x ()
+/-- (a condition that is no `if`'s: what it is, is worked out) -/
+instance {k : Nat} {p q : Prop} [hp : Decidable p] [hq : Decidable q] : Decidable (alt k (fun _ => p) (fun _ => q)) :=
+  match h : alt (α := Bool) k (fun _ => @decide p hp) (fun _ => @decide q hq) with
+  | true => .isTrue (@of_decide_eq_true p hp h)
+  | false => .isFalse (@of_decide_eq_false p hp h)
+/-- An exponent. With a fault it can be a number that is no width: 2 to the power of it wouldn't fit in any memory. -/
+def width (n : Nat) : Nat := if n ≤ 4096 then n else 0
 /-- What `f` gives with the fault `k`, and the faults whose places were come by. -/
 @[noinline] def withFault {α : Type} (k : Nat) (f : Unit → α) : IO (α × Std.HashSet Nat) := do
   passed.set {}; active.set k
@@ -128,10 +135,17 @@ def wrongs (s : Syntax) : CommandElabM (List (String × Syntax)) := do
   | _ => return []
 /-- `s` with one thing wrong, somewhere in it, in every way. -/
 partial def wrongsIn (s : Syntax) : CommandElabM (List (String × Syntax)) := do
+  -- (what notes that a branch was taken is no part of the model)
+  if s.isOfKind ``Parser.Term.app && s[0].getId.eraseMacroScopes == `Small.Cover.hit then
+    return (← wrongsIn s[1][1]).map fun (how, t) => (how, s.setArg 1 (s[1].setArg 1 t))
   let mut out := (← wrongs s).map fun (how, t) => (s!"{told s}, {how}", t)
   for i in [0:s.getNumArgs] do out := out ++ (← wrongsIn s[i]).map fun (how, t) => (how, s.setArg i t)
   return out
-where told (s : Syntax) : String := " ".intercalate (((((s.reprint.getD "").replace "\n" " ").splitOn " ")).filter (· != ""))
+where
+  told (s : Syntax) : String := " ".intercalate (unhit (((((s.reprint.getD "").replace "\n" " ").splitOn " ")).filter (· != "")))
+  unhit : List String → List String
+    | w :: k :: ws => if w.endsWith "Small.Cover.hit" then (w.dropEnd 15).toString :: unhit ws else w :: unhit (k :: ws)
+    | ws => ws
 
 structure Rule where
   at_ : Nat
@@ -196,7 +210,7 @@ partial def breakable (first : Nat) (map : FileMap) (s : Syntax) (fn : String :=
     | .node i k args =>
       let args ← args.zipIdx.mapM fun (a, j) =>
         let off := k == ``Parser.Term.matchAlt && j == 1 || k == ``Parser.Term.basicFun && j < 2 || [``Parser.Term.typeSpec, ``Parser.Term.explicitBinder, ``Parser.Command.declSig, ``Parser.Command.optDeclSig].contains k ||
-          k == ``Parser.Term.typeAscription && j == 3 || k == ``Parser.Term.app && j == 0
+          k == ``Parser.Term.typeAscription && j == 3 || k == `Lean.«term_Matches_|» && j == 2 || k == ``Parser.Term.app && j == 0
         if off then pure a else breakable first map a fn (on || k == ``Parser.Command.definition && j == 3)
       pure (Syntax.node i k args)
     | s => pure s
@@ -206,6 +220,10 @@ partial def breakable (first : Nat) (map : FileMap) (s : Syntax) (fn : String :=
   if (s.find? fun l => l.getKind == ``«term[_]» && (l.find? (·.getKind == ``Parser.Term.dotIdent)).isSome).isSome then return inside
   let all ← wrongs s
   add inside (all.map fun (how, t) => (s!"{wrongsIn.told s}, {how}", t))
+
+/-- `s`, in which no number is too large for memory. -/
+def bounded (s : Syntax) : CommandElabM Syntax := s.rewriteBottomUpM fun s =>
+  if [``«term_^_», ``«term_<<<_»].contains s.getKind && !s[2].isOfKind numLitKind then return s.setArg 2 (← `((width $(⟨s[2]⟩)))) else return s
 
 /-- `s` with each branch noted. -/
 partial def note (base : Nat) (map : FileMap) (s : Syntax) (fn : String := "") : StateT (Array Rule) CommandElabM Syntax := do
@@ -271,6 +289,7 @@ elab "cover_model " file:str " as " new:ident broken?:(&" broken")? dotted?:(dot
       rules := rules ++ found
       let (cmd, faults') ← if broken?.isSome then (breakable ((hash file.getString).toNat % 1000 * 100000) ictx.fileMap cmd).run faults else pure (cmd, faults)
       faults := faults'
+      let cmd ← if broken?.isSome then bounded cmd else pure cmd
       elabCommand (← undot dots cmd)
   if (← get).messages.hasErrors then throwError "{file.getString}: its functions can't be declared again"
   -- (of two in one function that are written the same, the second is `… (2)`)
@@ -296,11 +315,13 @@ elab "cover_model " file:str " as " new:ident broken?:(&" broken")? dotted?:(dot
 /-- A call that the model and the language answer alike, and the model's answer with the fault that is active. -/
 structure Call (V : Type) where
   name : String
+  /-- the call, in the language -/
+  text : String
   answer : Option V
   again : Unit → Option V
-/-- What became of a fault. `missed`: every answer stays. `less`: nothing else is said, but of some calls nothing is. `more k v`: it says
-`v` of the call `k`, of which the model says nothing. -/
-inductive Fate (V : Type) where | found (call : String) | more (call : Nat) (v : V) | less | missed
+/-- What became of a fault. `missed`: every answer stays. `less`: nothing else is said, but of some calls nothing is. `more`: it says
+something of some calls of which the model says nothing. -/
+inductive Fate (V : Type) where | found (call : String) | more (calls : List (Nat × V)) | less | missed
 /-- What the calls say of each fault. -/
 def fates {V : Type} [BEq V] (faults : List Fault) (calls : Array (Call V)) : IO (List (Fault × Fate V)) := do
   let by_ ← calls.mapM fun c => return (c, (← withFault 0 c.again).2)
@@ -311,7 +332,8 @@ def fates {V : Type} [BEq V] (faults : List Fault) (calls : Array (Call V)) : IO
         match (← withFault f.id c.again).1, c.answer with
         | some v, some w => if v != w then return (f, .found c.name)
         | none, some _ => if fate matches .missed then fate := .less
-        | some v, none => unless fate matches .more .. do fate := .more k v
+        -- (some of these: that the language gives this too can be by chance, or so because nothing uses what is wrong)
+        | some v, none => fate := .more (match fate with | .more cs => if cs.length < 20 then (k, v) :: cs else (k, v) :: cs.eraseIdx 9 | _ => [(k, v)])
         | none, none => pure ()
     return (f, fate)
 
@@ -320,12 +342,30 @@ that can prove what is wrong, and the language itself is asked of each `more`.) 
 def unnoticed {V : Type} (file : String) (fates : List (Fault × Fate V)) (blind : List (String × String)) : List String :=
   let is (k : String) (f : Fault) : Bool := if k.endsWith "…" then f.name.startsWith (k.dropEnd 1).toString else f.name == k
   let missed := fates.filterMap fun (f, x) => if x matches .missed then some f else none
+  let more := fates.filterMap fun (f, x) => if x matches .more .. then some f else none
   (missed.filter fun f => !blind.any (is ·.1 f)).map (fun f => s!"{file}:{f.line}: the model can have this wrong, and no program shows it: {f.name}") ++
-    (blind.filter fun k => !missed.any (is k.1)).map (s!"said to be a fault that no program can show, but one does, or it is gone: {·.1}")
+    (blind.filter fun k => !(missed ++ more).any (is k.1)).map (s!"said to be a fault that no program can show, but one does, or it is gone: {·.1}")
 /-- How many of each, in words. -/
 def count {V : Type} (fates : List (Fault × Fate V)) : String :=
   let n (p : Fate V → Bool) := (fates.filter (p ·.2)).length
   s!"of {fates.length} ways to have the model wrong, {n fun x => x matches .found _ | .more .. } say what isn't so, {n fun x => x matches .less} say less, and {n fun x => x matches .missed} can't be seen"
+
+/-- All of this of a model in some files, each with its faults and those that no program can show. What the programs have to say of it, and
+what each `more` is asked as: the fault, and calls with what the model gives for them with it. Of one of them the language has to give something else. Nothing where something is wrong, which it prints.
+`endless`: faults with which a program has no end, or a number that fits in no memory, and why: they aren't tried. -/
+def judge (files : List (String × List Fault × List (String × String))) (calls : Array (Call String)) (endless : List (String × String) := []) : IO (Option (String × List (String × List (String × String)))) := do
+  let mut all : List (Fault × Fate String) := []
+  let mut bad := false
+  for (file, faults, blind) in files do
+    let fates ← fates (faults.filter fun f => !endless.any (·.1 == f.name)) calls
+    for w in unnoticed file fates blind do
+      IO.eprintln w
+      bad := true
+    -- (one that says more, and no less than the language does, is among the blind)
+    all := all ++ fates.map fun (f, x) => if x matches .more .. && blind.any (fun k => (if k.1.endsWith "…" then f.name.startsWith (k.1.dropEnd 1).toString else f.name == k.1)) then (f, .missed) else (f, x)
+  for (k, _) in endless do unless files.any (·.2.1.any (·.name == k)) do IO.eprintln s!"said to be endless, but it is gone: {k}"; bad := true
+  if bad then return none
+  return some (count all, all.filterMap fun (f, x) => match x with | .more cs => some (f.name, cs.filterMap fun (k, v) => (calls[k]?).map fun c => (v, c.text)) | _ => none)
 
 /-- What is wrong with the branches that were taken. `never`: those that no call can take, and why. -/
 def wrong (file : String) (rules : List Rule) (taken : Std.HashSet Nat) (never : List (String × String)) : List String :=

@@ -9,7 +9,7 @@ writes them as a module that fails, when it is run beside rt.ts, if one gives an
 open Leanto.Backend.TypeScript
 open Leanto.Backend.Check.Read (X S Fun mapS)
 
-cover_model "../../../Leanto/Backend/TypeScript/Model.lean" as CoveredTS dots X.keeps 1, X.isNew 1, Fun.ok 1, Val.type 0
+cover_model "../../../Leanto/Backend/TypeScript/Model.lean" as CoveredTS broken dots X.keeps 1, X.isNew 1, Fun.ok 1, Val.type 0
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -151,7 +151,7 @@ partial def js : Val → Option String
 def start := r#"import * as rt from "./rt.ts";
 let wrong = 0;
 const made = (text) => { try { return new Function("rt", `"use strict"; return ${text}`)(rt); } catch (e) { return () => { throw e; }; } };
-const same = (v, w) => typeof v !== "object" || v === null || w === null || typeof w !== "object" ? v === w
+const same = (v, w) => typeof v !== "object" || v === null || w === null || typeof w !== "object" ? Object.is(v, w)
   : Array.isArray(v) === Array.isArray(w) && Object.keys(v).length === Object.keys(w).length && Object.keys(v).every((k, i) => k === Object.keys(w)[i] && same(v[k], w[k]));
 const show = (v) => v instanceof Error ? String(v) : JSON.stringify(v, (_, x) => typeof x === "bigint" ? `${x}n` : x);
 const is = (f, args, w) => {
@@ -160,15 +160,23 @@ const is = (f, args, w) => {
   if (!same(v, w)) { if (wrong++ < 5) console.error(`${f}\nof ${given}: ${show(v)}, and the model gives ${show(w)}`); }
   else if (show(args) !== given) { wrong++; console.error(`${f}\nchanged ${given}`); }
 };
+const isnt = (fault, calls) => {
+  const is = ([w, f]) => { try { return same(f(), w); } catch { return false; } };
+  if (calls.every(is)) { wrong++; console.error(`the model can have this wrong, and no program shows it: ${fault}`); }
+};
 const host = (n: bigint) => n * n + 1n;
 function twice(a: bigint): bigint { return a + a; }
 function few(a: number): boolean { return a < 1000; }
-const other = { twice };"#
+function self(a: number[]): number[] { return a; }
+const other = { twice, slice: self };"#
 
 /-- The function of the host: `host` in `start`. -/
 def host : Nat → List Val → Option Val | 0, [.big n] => some (.big (n * n + 1)) | _, _ => none
 /-- A function that the chosen ones call: as one of this file, and as one of another (`other` in `start`). -/
 def twice : String := "function twice(a: bigint): bigint { return a + a; }"
+/-- One that gives back the array that it is given, which another file calls `slice`. -/
+def same_ : String := "function self(a: number[]): number[] { return a; }"
+def slice_ : String := "function slice(a: number[]): number[] { return a; }"
 /-- One that `rt.asked` asks. -/
 def fewer : String := "function few(a: number): boolean { return a < 1000; }"
 /-- The bodies of functions that take the branches of the model that the random ones don't. They have types, which node leaves out. -/
@@ -186,7 +194,81 @@ def chosen : List String := [
   "return xs.slice(1, Number(1180591620717411303424n));",
   "const ys = [c, 1].slice(0, 2); ys.push(2); return ys;",
   "return rt.made(o, [\"\", \"O\"]);",
-  "return rt.asked(\"N\", c, few);"]
+  "return rt.asked(\"N\", c, few);",
+  -- (and some that would show what is wrong with a model: `blind`)
+  "return [c < c ? 1 : 0, c <= c ? 1 : 0, c > c ? 1 : 0, c >= c ? 1 : 0];",
+  "return [a < a ? 1 : 0, a <= a ? 1 : 0, a > a ? 1 : 0, a >= a ? 1 : 0];",
+  "return Number(-9007199254740991n);",
+  "return BigInt.asIntN(8, 200n);",
+  "return Math.max(2, 3);",
+  "return Number.isNaN(2);",
+  "return Array.of(\"ab\");",
+  "return String.fromCodePoint(1114111);",
+  "return String.fromCodePoint(1114112);",
+  "return { z: c, ...o };",
+  "let x = 1; switch (\"a\") { case \"a\": { x = 2; } default: { return c; } } return x;",
+  -- a name that isn't to be assigned
+  "const x = c; { x = 2; } return x;",
+  "let y = 1; const x = c; y = 2; x = 3; return x;",
+  "const x = c; if (true) { x = 2; } return x;",
+  "const x = c; if (false) { return c; } else { x = 2; } return x;",
+  "const x = c; switch (\"a\") { case \"a\": { x = 2; break; } default: { return c; } } return x;",
+  "const x = c; switch (\"b\") { case \"a\": { return c; } default: { x = 2; } } return x;",
+  "const x = c; switch (\"b\") { case \"a\": { return c; } case \"b\": { x = 2; break; } default: { return c; } } return x;",
+  "other = c; return c;",
+  -- an array that is changed, and has another name
+  "const ys = [c]; const zs = ys; if (false) { return ys; } else { ys.push(1); } return zs;",
+  "const ys = [c]; const zs = ys; switch (\"b\") { case \"a\": { return ys; } default: { ys.push(1); } } return zs;",
+  "const ys = [c]; const zs = true ? ys : [2]; ys.push(1); return zs;",
+  "const ys = [c]; const zs = self(ys); ys.push(1); return zs;",
+  "const zs = [c]; const ys = other.slice(zs); ys.push(1); return zs;",
+  "const zs = [c]; const ys = zs; ys.push(1); return zs;",
+  "let zs = [1]; const ys = [c]; zs = ys; ys.push(2); return zs;",
+  "const zs: any = [1]; const ys = [c]; zs[0] = ys; ys.push(2); return zs;",
+  "let zs = [1]; const ys = [c]; if (true) { zs = ys; } ys.push(2); return zs;",
+  "let zs = [1]; const ys = [c]; let k = 0; while (k < 1) { zs = ys; k = k + 1; } ys.push(2); return zs;",
+  "return 9007199254740991 + 2 > 9007199254740991 + 1;",
+  "return Number(9007199254740993n) > Number(9007199254740992n);",
+  "return [c, 2].slice(0, Number(-1180591620717411303424n));",
+  "return [c, 2, 3, 4, 5].slice(1, 2);",
+  "return 0 * c;"]
+/-- More of these, which no file could have: `made` says so when one is called. -/
+def unread : List String := [
+  "if (false) { break; } return c;",
+  "if (false) { continue; } return c;",
+  "switch (s) { case \"q\": { { continue; } } default: { return c; } }",
+  "switch (s) { case \"q\": { return 1; } default: { if (false) { continue; } return c; } }",
+  "switch (s) { case \"q\": { return 1; } default: { break; } } return c;",
+  -- an array that is changed, and has another name
+  "const ys = [c]; const zs = [ys][0]; ys.push(1); return zs;",
+  "const ys = [c]; const held = { p: ys, q: 1 }; ys.push(1); return held.p;",
+  "const ys = [c]; let zs = [1]; switch (\"r\") { case \"r\": { zs = ys; break; } default: { break; } } ys.push(1); return zs;",
+  "const ys = [c]; let zs = [1]; switch (\"r\") { case \"q\": { break; } case \"r\": { zs = ys; break; } default: { break; } } ys.push(1); return zs;",
+  "const ys = [c]; let zs = [1]; switch (\"r\") { case \"q\": { break; } default: { zs = ys; break; } } ys.push(1); return zs;",
+  "const ys = [c]; const zs = ys; switch (\"r\") { case \"q\": { break; } case \"r\": { ys.push(1); break; } default: { break; } } return zs;"]
+/-- The faults that no program can show, and why. -/
+def blind : List (String × String) := [
+  ("maxLen: …", "an array of over 2 ^ 32 - 1 elements"),
+  ("length: …", "an array of over 2 ^ 32 - 1 elements"),
+  ("method: xs.length ≤ maxLen, <", "an array of over 2 ^ 32 - 1 elements"),
+  ("element: xs.length ≤ maxLen, <", "an array of over 2 ^ 32 - 1 elements"),
+  ("element: xs.length ≤ maxLen, turned around (2)", "nothing is said either way"),
+  ("element: xs.length ≤ maxLen, < (2)", "nothing is said either way"),
+  ("global: 0 < i, ≤", "a number that isn't exact is far from 0"),
+  ("global: 0, 1", "a number that isn't exact is far from 0"),
+  ("bound: min i.toNat n, arguments 1 and 2 changed for each other", "it is the same question"),
+  ("bound: some (min i.toNat n), its argument alone", "Lean writes the `some` itself"),
+  ("label: some (TSString.enc n.toList), its argument alone", "Lean writes the `some` itself"),
+  ("isLabel: some u, its argument alone", "Lean writes the `some` itself"),
+  ("distinct: !xs.contains x && distinct xs, ||", "no function here has two parameters of one name"),
+  ("changes: changesS s ++ changes ss, turned around", "what is asked is whether a name is among them"),
+  ("changesS: changes a ++ changes b, turned around", "what is asked is whether a name is among them"),
+  ("changesS: changesC cs ++ changes d, turned around", "what is asked is whether a name is among them"),
+  ("changesC: changes b ++ changesC cs, turned around", "what is asked is whether a name is among them"),
+  ("Fun.ok: placed false false g.body, arguments 1 and 2 changed for each other", "it is the same question"),
+  ("safe: 9007199254740991, 9007199254740992", "2 ^ 53 is exact too"),
+  ("safe: 9007199254740991, 9007199254740992 (2)", "2 ^ 53 is exact too"),
+  ("Soon: m + n, -", "it is of the proofs, and never runs")]
 /-- The branches of the model that nothing here can take, and why. -/
 def never : List (String × String) :=
   let long := "an array or a string of over 2 ^ 32 - 1 elements"
@@ -198,6 +280,8 @@ def main (args : List String) : IO UInt32 := do
   let n := (args.head?.bind String.toNat?).getD Small.Cover.programs
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut known := 0
+  let mut trials : Array (Small.Cover.Call String) := #[]
+  let said (r : Res Val) : Option String := match r with | .ok v => js v | _ => none
   let mut taken : Std.HashSet Nat := {}
   IO.println start
   for i in List.range n do
@@ -210,6 +294,9 @@ def main (args : List String) : IO UInt32 := do
     let text := s!"function {f.name}({", ".intercalate f.args}) \{\n{"\n".intercalate (f.body.flatMap S.lines)}\n}"
     IO.println s!"const {f.name} = made({(Lean.Json.str text).compress});"
     for vs in argss do
+      if let some us := vs.mapM js then
+        trials := trials.push ⟨f.name, s!"{f.name}({", ".intercalate us})", said (call 200 ⟨[f], rt, fun _ _ => none, []⟩ f.name vs),
+          fun _ => said (Leanto.Backend.CoveredTS.call 200 ⟨[f], rt, fun _ _ => none, []⟩ f.name vs)⟩
       if let .ok v := call 200 ⟨[f], rt, fun _ _ => none, []⟩ f.name vs then
         if let (some w, some us) := (js v, vs.mapM js) then
           let (again, hits) ← Small.Cover.taking fun _ => Leanto.Backend.CoveredTS.call 200 ⟨[f], rt, fun _ _ => none, []⟩ f.name vs
@@ -218,15 +305,17 @@ def main (args : List String) : IO UInt32 := do
           known := known + 1
           IO.println s!"is({f.name}, [{", ".intercalate us}], {w});"
   let read (text : String) : IO Fun := match Leanto.Backend.TypeScript.read text with | .ok f => pure f | .error e => throw (.userError s!"not read: {e}\n{text}")
-  let also ← read twice; let asked ← read fewer
-  for (body, i) in chosen.zipIdx do
+  let also ← read twice; let asked ← read fewer; let same ← read same_; let slice ← read slice_
+  for (body, i) in (chosen ++ unread).zipIdx do
     let text := s!"function c{i}(a: bigint, b: bigint, c: number, d: boolean, s: string, xs: number[], o: any, h: (n: bigint) => bigint): any \{ {body} }"
     let f ← read text
-    IO.println text
+    IO.println (if i < chosen.length then text else s!"const c{i} = made({(Lean.Json.str s!"function c{i}(a, b, c, d, s, xs, o, h) \{ {body} }").compress});")
     let (argss, g') := ((List.range 12).mapM fun _ => params.mapM (value ·.2) : G (List (List Val))).run g
     g := g'
-    let M : Module := ⟨[f, also, asked], rt, host, [("other", .mk [also] ["twice"] [])]⟩
+    let M : Module := ⟨[f, also, asked, same], rt, host, [("other", .mk [also, slice] ["twice", "slice"] [])]⟩
     for vs in argss do
+      if let some us := vs.mapM js then
+        trials := trials.push ⟨f.name, s!"{f.name}({", ".intercalate us}, host)", said (call 200 M f.name (vs ++ [.fn 0])), fun _ => said (Leanto.Backend.CoveredTS.call 200 M f.name (vs ++ [.fn 0]))⟩
       if let .ok v := call 200 M f.name (vs ++ [.fn 0]) then
         if let (some w, some us) := (js v, vs.mapM js) then
           let (again, hits) ← Small.Cover.taking fun _ => Leanto.Backend.CoveredTS.call 200 M f.name (vs ++ [.fn 0])
@@ -236,11 +325,15 @@ def main (args : List String) : IO UInt32 := do
           IO.println s!"is({f.name}, [{", ".intercalate us}, host], {w});"
   -- (fewer programs, or others, may miss a branch that is rare)
   let rules := Leanto.Backend.CoveredTS.rules
+  let mut told := ""
   if args.isEmpty then
     let wrong := Small.Cover.wrong "Leanto/Backend/TypeScript/Model.lean" rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1
+    let some (what, more) ← Small.Cover.judge [("Leanto/Backend/TypeScript/Model.lean", Leanto.Backend.CoveredTS.faults, blind)] trials | return 1
+    told := s!"; {what}"
+    for (fault, cs) in more do IO.println s!"isnt({(Lean.Json.str fault).compress}, [{", ".intercalate (cs.map fun (v, text) => s!"[{v}, () => {text}]")}]);"
   -- a model that says nothing is not one that agrees
   if known < n then IO.eprintln s!"the model gives only {known} of {4 * n}"; return 1
-  IO.println s!"if (wrong) process.exit(1);\nconsole.log(\"the model gives what TypeScript gives: {known} calls of {n + chosen.length} functions, on all but {never.length} of its {rules.length} branches\");"
+  IO.println s!"if (wrong) process.exit(1);\nconsole.log(\"the model gives what TypeScript gives: {known} calls of {n + chosen.length} functions, on all but {never.length} of its {rules.length} branches{told}\");"
   return 0

@@ -355,19 +355,22 @@ func is(name, want string, f func() any) {
 }
 
 // What the model would give with a fault, of a call of which it says nothing without: the program must not.
-func isnt(fault, want string, f func() any) {
-	got := func() (s string) {
+func isnt(fault string, want []string, fs ...func() any) {
+	gives := func(f func() any) (s string) {
 		defer func() {
 			if e := recover(); e != nil {
 				s = "a panic"
 			}
 		}()
 		return shown(f())
-	}()
-	if got == want {
-		wrong++
-		fmt.Fprintf(os.Stderr, "the model can have this wrong, and no program shows it: %s\n", fault)
 	}
+	for k, f := range fs {
+		if gives(f) != want[k] {
+			return
+		}
+	}
+	wrong++
+	fmt.Fprintf(os.Stderr, "the model can have this wrong, and no program shows it: %s\n", fault)
 }
 
 func square(n rt.Nat) rt.Nat      { return n.Mul(n).Add(rt.NatOf(1)) }
@@ -428,8 +431,7 @@ def main (args : List String) : IO UInt32 := do
   let mut known := 0
   let mut taken : Std.HashSet Nat := {}
   let mut calls : Array String := #[]
-  let mut asked : Array (Small.Cover.Call Val) := #[]
-  let mut texts : Array String := #[]
+  let mut asked : Array (Small.Cover.Call String) := #[]
   IO.println start
   IO.println isFew
   let few ← match Read.readFn isFew with | .ok f => pure f | .error e => throw (.userError s!"not read: {e}\n{isFew}")
@@ -453,8 +455,8 @@ def main (args : List String) : IO UInt32 := do
     for (vs, ks) in argss do
       let all := fns
       let again := fun _ => Covered.call (R := Leanto.Backend.Go.Covered.model) 400 ⟨all, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn)
-      asked := asked.push ⟨s!"f{i}", call (R := Leanto.Backend.Go.Model.model) 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn), again⟩
-      texts := texts.push s!"f{i}({", ".intercalate (vs.map (·.2) ++ ks.map (hostText[·]!))})"
+      let text := s!"f{i}({", ".intercalate (vs.map (·.2) ++ ks.map (hostText[·]!))})"
+      asked := asked.push ⟨s!"f{i}", text, (call (R := Leanto.Backend.Go.Model.model) 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn)).bind shown, fun _ => (again ()).bind shown⟩
       if let some v := call (R := Leanto.Backend.Go.Model.model) 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn) then
         let some w := shown v | IO.eprintln s!"f{i} gives {repr v}"; return 1
         let (again, hits) ← Small.Cover.taking fun _ => Covered.call (R := Leanto.Backend.Go.Covered.model) 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn)
@@ -471,14 +473,9 @@ def main (args : List String) : IO UInt32 := do
   let mut told := ""
   let mut asks : List String := []
   if args.isEmpty then
-    let fates ← Small.Cover.fates Covered.faults asked
-    let wrong := Small.Cover.unnoticed "Leanto/Backend/Go/GoModel.lean" fates blind
-    for w in wrong do IO.eprintln w
-    unless wrong.isEmpty do return 1
-    told := s!"; {Small.Cover.count fates}"
-    asks := fates.filterMap fun (f, x) => match x with
-      | .more k v => (shown v).map fun v => s!"\tisnt({quote f.name}, {quote v}, func() any \{ return {texts[k]!} })"
-      | _ => none
+    let some (what, more) ← Small.Cover.judge [("Leanto/Backend/Go/GoModel.lean", Covered.faults, blind)] asked | return 1
+    told := s!"; {what}"
+    asks := more.map fun (fault, cs) => s!"\tisnt({quote fault}, []string\{{", ".intercalate (cs.map (quote ·.1))}}, {", ".intercalate (cs.map fun (_, it) => s!"func() any \{ return {it} }")})"
   -- a model that says nothing is not one that agrees
   if known < 2 * n then IO.eprintln s!"the model gives only {known} of {5 * n}"; return 1
   -- (in parts: the compiler is slow with one long function)

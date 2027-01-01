@@ -12,8 +12,8 @@ function that `readFn` reads its text as.
 open Leanto.Backend.Python Leanto.Backend.Python.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
 attribute [local instance] pyDy pyHold
 
-cover_model "../../../Leanto/Backend/Dyn/Model.lean" as CoveredRun
-cover_model "../../../Leanto/Backend/Python/PyModel.lean" as Covered
+cover_model "../../../Leanto/Backend/Dyn/Model.lean" as CoveredRun broken
+cover_model "../../../Leanto/Backend/Python/PyModel.lean" as Covered broken
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -238,6 +238,18 @@ def is_(name: str, want: str, f: Callable[[], Any]) -> None:
             print(f"{name}: {got}, and the model gives {want}", file=sys.stderr)
 
 
+def isnt(fault: str, *calls: tuple[str, Callable[[], Any]]) -> None:
+    global wrong
+    for want, f in calls:
+        try:
+            if shown(f()) != want:
+                return
+        except Exception:
+            return
+    wrong += 1
+    print("the model can have this wrong, and no program shows it: " + fault, file=sys.stderr)
+
+
 hosts: list[Any] = [lambda n: n * n + 1, lambda n: n // 2, lambda n, m: n < m, lambda n, m: (n + m) % 2 == 0, lambda n: 3 - n, lambda n, _: n]
 "#
 
@@ -249,7 +261,34 @@ def chosen : List (List String) := [
   ["return rt.bad_nats((a, s))"],
   ["return (rt.bad_char(s), rt.bad_nats(a), type(s) is str, rt.bad_list(a, lambda v: type(v) is not int), a in (\"a\", \"b\"))"],
   ["return (rt.bad_types((r, r), Rec), rt.bad_types((a, r), Rec), rt.bad_types(a, Rec))"],
-  ["return (rt.bad_array(xs, lambda v: type(v) is not int), rt.bad_array(a, lambda v: type(v) is not int))"]]
+  ["return (rt.bad_array(xs, lambda v: type(v) is not int), rt.bad_array(a, lambda v: type(v) is not int))"],
+  ["m = rt.Node(2, a, s, rt.Node(1, b, s, None, None), None)",
+    "return (rt.bad_map(m, lambda v: type(v.val) is not str, \"m\"), rt.bad_map(m, lambda v: v.key < 3, \"n\"), rt.bad_map(m, lambda v: type(v.size) is not str, \"o\"))"],
+  ["return (rt.bad_map(None, lambda v: type(v) is int, \"m\"), rt.bad_map(a, lambda v: type(v) is int, \"m\"), rt.bad_map(rt.Node(1, a, s, 3, None), lambda v: type(v) is int, \"m\"))"],
+  ["return rt.bad_map(rt.Node(1, a, s, None, rt.Node(1, b, s, None, s)), lambda v: type(v) is int, \"m\")"],
+  -- (and some that would show what is wrong with a model: `blind`)
+  ["return rt.bad_types((r, r), Dot)"],
+  ["return rt.string((55296, None)) < \"a\""],
+  ["return rt.string((0, None)) < \"a\""],
+  ["return -5 ^ 3"],
+  ["return -5 >> 1"],
+  ["return (1, 2, 3)[-1:2]"],
+  ["return (rt.bad_char(-1), rt.bad_char(0), rt.bad_char(55296))"]]
+/-- The faults that no program can show, and why: of the model that three languages share, and of this one's own. -/
+def blindRun : List (String × String) := [
+  ("isLabel: …", "no `match` is read"),
+  ("isCase: …", "no `match` is read"),
+  ("caseOf: …", "no `match` is read"),
+  ("renewed: …", "no `with` is read"),
+  ("isOf: ((M.cls u).map (·.kinds.contains t)).getD (Dy.isA v t), its argument alone", "`isinstance` is asked of the classes themselves, and not of what they are a kind of"),
+  ("eval: held v, its argument alone", "a variable is there when it has a value"),
+  ("eval: c.copies && …", "no `with` is read"),
+  ("eval: Dy.applies m, turned around", "no method is called"),
+  ("stmt: .next ((x, .unset) :: ρ), .cont", "an annotation without a value is no statement of the tree (PyRead.lean)"),
+  ("stmt: ts.any (isOf M v), turned around", "`isinstance` gives no name"),
+  ("stmt: .next ρ, .cont", "only `raise` is a statement of its own, and nothing is said of what raises")]
+def blind : List (String × String) := [
+  ("pyDy: false, true", "no method is called")]
 /-- The branches of the shared evaluator that nothing here can take, and why. -/
 def neverRun : List (String × String) := [
   ("stmt: some (.next ((x, .unset) :: ρ))", "an annotation without a value is no statement of the tree (PyRead.lean)"),
@@ -283,6 +322,7 @@ def main (args : List String) : IO UInt32 := do
   let n := (args.head?.bind String.toNat?).getD Small.Cover.programs
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut known := 0
+  let mut asked : Array (Small.Cover.Call String) := #[]
   let mut taken : Std.HashSet Nat := {}
   let mut calls : Array String := #[]
   let mut cls := Tree.rtClasses
@@ -311,6 +351,11 @@ def main (args : List String) : IO UInt32 := do
       | .error e => IO.eprintln s!"not read: {e}\n{t}"; return 1
       IO.println (t ++ "\n")
     for (vs, ks) in argss do
+      let own := fns; let all := cls
+      if let some us := vs.mapM shown then
+        let text := s!"f{i}({", ".intercalate (us ++ ks.map fun k => s!"hosts[{k}]")})"
+        asked := asked.push ⟨s!"f{i}", text, (call 400 ⟨own, all, host⟩ s!"f{i}" (vs ++ ks.map .fn)).bind shown,
+          fun _ => (@Leanto.Backend.CoveredRun.call Covered.pyDy 400 ⟨own, all, host⟩ s!"f{i}" (vs ++ ks.map .fn)).bind shown⟩
       if let some v := call 400 ⟨fns, cls, host⟩ s!"f{i}" (vs ++ ks.map .fn) then
         let some w := shown v | IO.eprintln s!"f{i} gives {repr v}"; return 1
         let some us := vs.mapM shown | IO.eprintln s!"no value"; return 1
@@ -320,14 +365,20 @@ def main (args : List String) : IO UInt32 := do
         known := known + 1
         calls := calls.push s!"is_(\"f{i}\", {quote w}, lambda: f{i}({", ".intercalate (us ++ ks.map fun k => s!"hosts[{k}]")}))"
   -- (fewer programs, or others, may miss a branch that is rare)
+  let mut told := ""
+  let mut asks : List (String × List (String × String)) := []
   let rules := Leanto.Backend.CoveredRun.rules ++ Covered.rules
   let took := (rules.filter (taken.contains ·.at_)).length
   if args.isEmpty then
     let wrong := Small.Cover.wrong "Leanto/Backend/Dyn/Model.lean" Leanto.Backend.CoveredRun.rules taken neverRun ++ Small.Cover.wrong "Leanto/Backend/Python/PyModel.lean" Covered.rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1
+    let some (what, more) ← Small.Cover.judge [("Leanto/Backend/Dyn/Model.lean", Leanto.Backend.CoveredRun.faults, blindRun), ("Leanto/Backend/Python/PyModel.lean", Covered.faults, blind)] asked | return 1
+    told := s!"; {what}"
+    asks := more
   -- a model that says nothing is not one that agrees
   if known < 2 * n then IO.eprintln s!"the model gives only {known} of {8 * n}"; return 1
   for c in calls do IO.println c
-  IO.println s!"if wrong:\n    sys.exit(f\"\{wrong} wrong\")\nprint(\"the model gives what Python's program gives: {known} calls of {n + chosen.length} functions, on {took} of the {rules.length} branches\")"
+  for (fault, cs) in asks do IO.println s!"isnt({quote fault}, {", ".intercalate (cs.map fun (v, text) => s!"({quote v}, lambda: {text})")})"
+  IO.println s!"if wrong:\n    sys.exit(f\"\{wrong} wrong\")\nprint(\"the model gives what Python's program gives: {known} calls of {n + chosen.length} functions, on {took} of the {rules.length} branches{told}\")"
   return 0

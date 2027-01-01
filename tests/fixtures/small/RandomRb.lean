@@ -10,8 +10,8 @@ method that `File.parse` reads its text as.
 open Leanto.Backend.Ruby Leanto.Backend.Ruby.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
 attribute [local instance] rbDy rbHold
 
-cover_model "../../../Leanto/Backend/Dyn/Model.lean" as CoveredRun
-cover_model "../../../Leanto/Backend/Ruby/RbModel.lean" as Covered
+cover_model "../../../Leanto/Backend/Dyn/Model.lean" as CoveredRun broken
+cover_model "../../../Leanto/Backend/Ruby/RbModel.lean" as Covered broken
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -238,6 +238,16 @@ def is(name, want)
   $wrong += 1
   warn "#{name}: #{got}, and the model gives #{want}" if $wrong < 6
 end
+def isnt(fault, *calls)
+  calls.each do |want, f|
+    return unless shown(f.call) == want
+  rescue StandardError
+    return
+  end
+
+  $wrong += 1
+  warn "the model can have this wrong, and no program shows it: #{fault}"
+end
 HOSTS = [->(n) { n * n + 1 }, ->(n) { n / 2 }, ->(n, m) { n < m }, ->(n, m) { (n + m).even? }, ->(n) { 3 - n }, ->(n, _) { n }].freeze
 Rt = Leanto::Rt
 Rec = M::Rec
@@ -249,7 +259,35 @@ def chosen : List (List String) := [
   ["[a.is_a?(::Integer), s.is_a?(::String), xs.is_a?(::Array), f.is_a?(::Proc), q.is_a?(::Integer)]"],
   ["case s", "when :a", "  a", "when \"a\"", "  b", "else", "  0", "end"],
   ["Rt.all([r, r], Rec, \"x\")"],
-  ["Rt.array_of(xs, \"x\") { |v| Rt.nat(v, \"x\") }"]]
+  ["Rt.array_of(xs, \"x\") { |v| Rt.nat(v, \"x\") }"],
+  ["m = Rt::Node.new(2, a, s, Rt::Node.new(1, b, s, nil, nil), nil)",
+    "n = Rt.map_of(m, \"m\", \"x\") { |v| [Rt.nat(v.size, \"x\"), Rt.nat(v.key, \"x\"), Rt.string(v.val, \"x\")] }", "n.key"],
+  ["Rt.map_of(nil, \"m\", \"x\") { |v| Rt.nat(v.size, \"x\") }"],
+  -- (and some that would show what is wrong with a model: `blind`)
+  ["r.with(b: 1)"],
+  ["Rt.str(Rt::Cons.new(-1, nil)) < \"a\""],
+  ["Rt.str(Rt::Cons.new(0, nil)) < \"a\""],
+  ["-5 ^ 3"],
+  ["-5 >> 1"],
+  ["a >> 0"],
+  ["i = -5", "i.to_s"],
+  ["Rt.char(0, \"x\")"],
+  ["Rt.char(-1, \"x\")"],
+  ["Rt.char(\"a\", \"x\")"],
+  ["Rt.arr_slice([1, 2, 3], -1, 2)"],
+  ["Rt.unsigned(0, 0, \"x\")"]]
+/-- The faults that no program can show, and why: of the model that three languages share, and of this one's own. -/
+def blindRun : List (String × String) := [
+  ("isLabel: (a = b), turned around", "a `when` is of classes, symbols and strings (RbRead.lean)"),
+  ("isCase: isLabel v u, arguments 1 and 2 changed for each other", "it is the same question"),
+  ("isCase: false, true", "a `when` is of classes, symbols and strings (RbRead.lean)"),
+  ("eval: held v, its argument alone", "a variable is there when it has a value"),
+  ("eval: Dy.slice v i, arguments 1 and 2 changed for each other", "Ruby's is rt.rb's `arr_slice`"),
+  ("stmt: .next ((x, .unset) :: ρ), .cont", "a variable is there when it has a value"),
+  ("stmt: ts.any (isOf M v), turned around", "`is_a?` gives no name")]
+def blind : List (String × String) := [
+  ("fn: a < 0, ≤", "0 is given for 0 in both ways"),
+  ("fn: 0, 1", "0 is given for 0 in both ways")]
 /-- The branches of the shared evaluator that nothing here can take, and why. -/
 def neverRun : List (String × String) := [
   ("isLabel: decide (a = b)", "a `when` is of classes, symbols and strings (RbRead.lean)"),
@@ -314,10 +352,15 @@ def main (args : List String) : IO UInt32 := do
   IO.println (text ++ check_)
   let fns := f.fns.toArray
   let mut known := 0
+  let mut asked : Array (Small.Cover.Call String) := #[]
   let mut taken : Std.HashSet Nat := {}
   for (i, argss) in tries do
     let own := if i < n then [fns[3 * i]!, fns[3 * i + 1]!, fns[3 * i + 2]!] else [fns[2 * n + i]!]
     for (vs, ks) in argss do
+      if let some us := vs.mapM shown then
+        let text := s!"M.f{i}({", ".intercalate (us ++ ks.map fun k => s!"HOSTS[{k}]")})"
+        asked := asked.push ⟨s!"f{i}", text, (call 400 ⟨own, Tree.rtClasses ++ f.classes, host⟩ s!"f{i}" (vs ++ ks.map .fn)).bind shown,
+          fun _ => (@Leanto.Backend.CoveredRun.call Covered.rbDy 400 ⟨own, Tree.rtClasses ++ f.classes, host⟩ s!"f{i}" (vs ++ ks.map .fn)).bind shown⟩
       if let some v := call 400 ⟨own, Tree.rtClasses ++ f.classes, host⟩ s!"f{i}" (vs ++ ks.map .fn) then
         let some w := shown v | IO.eprintln s!"f{i} gives {repr v}"; return 1
         let some us := vs.mapM shown | IO.eprintln s!"no value"; return 1
@@ -327,13 +370,19 @@ def main (args : List String) : IO UInt32 := do
         known := known + 1
         IO.println s!"is(\"f{i}\", {quote w}) \{ M.f{i}({", ".intercalate (us ++ ks.map fun k => s!"HOSTS[{k}]")}) }"
   -- (fewer programs, or others, may miss a branch that is rare)
+  let mut told := ""
+  let mut asks : List (String × List (String × String)) := []
   let rules := Leanto.Backend.CoveredRun.rules ++ Covered.rules
   let took := (rules.filter (taken.contains ·.at_)).length
   if args.isEmpty then
     let wrong := Small.Cover.wrong "Leanto/Backend/Dyn/Model.lean" Leanto.Backend.CoveredRun.rules taken neverRun ++ Small.Cover.wrong "Leanto/Backend/Ruby/RbModel.lean" Covered.rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1
+    let some (what, more) ← Small.Cover.judge [("Leanto/Backend/Dyn/Model.lean", Leanto.Backend.CoveredRun.faults, blindRun), ("Leanto/Backend/Ruby/RbModel.lean", Covered.faults, blind)] asked | return 1
+    told := s!"; {what}"
+    asks := more
   -- a model that says nothing is not one that agrees
   if known < 2 * n then IO.eprintln s!"the model gives only {known} of {8 * n}"; return 1
-  IO.println s!"abort \"#\{$wrong} wrong\" if $wrong.positive?\nputs \"the model gives what Ruby's program gives: {known} calls of {n + chosen.length} methods, on {took} of the {rules.length} branches\""
+  for (fault, cs) in asks do IO.println s!"isnt({quote fault}, {", ".intercalate (cs.map fun (v, text) => s!"[{quote v}, -> \{ {text} }]")})"
+  IO.println s!"abort \"#\{$wrong} wrong\" if $wrong.positive?\nputs \"the model gives what Ruby's program gives: {known} calls of {n + chosen.length} methods, on {took} of the {rules.length} branches{told}\""
   return 0

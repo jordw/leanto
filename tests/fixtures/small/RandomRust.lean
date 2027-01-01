@@ -10,7 +10,7 @@ the function that `readFn` reads its text as.
 -/
 open Leanto.Backend.Rust Leanto.Backend.Rust.Model
 
-cover_model "../../../Leanto/Backend/Rust/RustModel.lean" as Covered
+cover_model "../../../Leanto/Backend/Rust/RustModel.lean" as Covered broken
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -260,6 +260,12 @@ fn is<T: Shown>(wrong: &mut u32, name: &str, want: &str, f: impl FnOnce() -> T) 
         if *wrong < 6 { eprintln!("{name}: {got}, and the model gives {want}"); }
     }
 }
+fn isnt(wrong: &mut u32, fault: &str, calls: &[(&str, &dyn Fn() -> String)]) {
+    if calls.iter().all(|(want, f)| std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).is_ok_and(|got| got == *want)) {
+        *wrong += 1;
+        eprintln!("the model can have this wrong, and no program shows it: {fault}");
+    }
+}
 "#
 
 /-- Functions that take the branches of the model that the random ones don't: what each gives, and its body. -/
@@ -285,7 +291,26 @@ def chosen : List (T × List String) := [
   (.nat, ["if let Some(x) = &o {", "    return x.clone();", "}", "a"]),
   -- a shared pointer is the value that it points to
   (.nat, ["let p: std::sync::Arc<Nat> = std::sync::Arc::new(a);", "let r: std::sync::Arc<Nat> = p.clone();", "if q { p.as_ref() + &b } else { r.as_ref().clone() }"]),
-  (.nat, ["let x: Nat;", "if q {", "    x = a;", "} else {", "    x = b;", "}", "x"])]
+  (.nat, ["let x: Nat;", "if q {", "    x = a;", "} else {", "    x = b;", "}", "x"]),
+  -- (and some that would show what is wrong with a model: `blind`)
+  (.nat, ["let x: Nat = a;", "let y: Nat = {", "    let x: Nat = b.clone();", "    let z: Nat = &x + &x;", "    z", "};", "&x + &y"]),
+  (.arr, ["rt::append(rt::push(a, rt::Array::new()), rt::push(b, rt::Array::new()))"]),
+  (.nat, ["let x: Nat = a;", "if let Some(x) = &o {", "    return x.clone();", "}", "x"]),
+  (.nat, ["let x: Nat = a;", "let Some(x) = &o else {", "    return b;", "};", "x.clone()"]),
+  (.nat, ["let n: usize = 2;", "if n < 3 { a } else { b }"])]
+/-- The faults that no program can show, and why. -/
+def blind : List (String × String) :=
+  let held := "rustc refuses a literal that its type doesn't hold"
+  [("like: 0 ≤ i ∧ i < 2 ^ 64, ∨", held), ("like: i < 2 ^ 64, ≤", held), ("like: 2, 3", held), ("like: 64, 65", held),
+  ("like: -(2 ^ 63) ≤ i ∧ i < 2 ^ 63, ∨", held), ("like: -(2 ^ 63) ≤ i, <", "it says less, of a number that no program here has"), ("like: 2, 3 (2)", held), ("like: 63, 64", held),
+  ("like: i < 2 ^ 63, ≤", held), ("like: 2, 3 (3)", held), ("like: 63, 64 (2)", held), ("like: 0 ≤ i ∧ i < 2 ^ (if w = 0…", held), ("like: i < 2 ^ (if w = 0…", held),
+  ("like: 2, 3 (4)", held), ("like: 64, 65 (2)", held), ("eval: k < 2 ^ w, ≤", held), ("eval: 2, 3", held),
+  ("static: 0, 1", "only what it is is asked, and not which"), ("typed: 0, 1", "only what it is is asked, and not which"),
+  ("eval: 0, 1 (2)", "only what it is is asked, and not which"), ("eval: .u 0 0, arguments 1 and 2 changed for each other", "it is the same"),
+  ("static: r = \"rt\" ∧ t = \"Array\" ∧ f = \"from\", ∨", "no other function of two names in a path takes an array"), ("static: t = \"Array\" ∧ f = \"from\", ∨", "no other function of two names in a path takes an array"),
+  ("static: r = \"rt\" ∧ f = \"new\", ∨", "no other function of two names in a path takes nothing"), ("global: k = \"ZERO\" ∧ t = \"Int\", ∨", "rt.rs has no other constants"),
+  ("typed: t = \"Nat\" ∨ t = \"Int\", ∧", "rustc refuses a literal for these"),
+  ("binop: b < w, ≤", "rustc is told here to let it through, and wraps it")]
 /-- The branches of the model that nothing can take, and why. -/
 def never : List (String × String) := [("set: []", "`stmts` gives a value only to a variable that there is")]
 
@@ -293,6 +318,7 @@ def main (args : List String) : IO UInt32 := do
   let n := (args.head?.bind String.toNat?).getD Small.Cover.programs
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
   let mut known := 0
+  let mut asked : Array (Small.Cover.Call String) := #[]
   let mut taken : Std.HashSet Nat := {}
   let mut calls : Array String := #[]
   IO.println start
@@ -314,6 +340,10 @@ def main (args : List String) : IO UInt32 := do
       | .error e => IO.eprintln s!"not read: {e}\n{t}"; return 1
       IO.println t
     for (vs, ks) in argss do
+      let all := fns
+      let text := s!"f{i}({", ".intercalate (vs.map (·.2) ++ ks.map (hostText[·]!))})"
+      asked := asked.push ⟨s!"f{i}", text, (call (R := Leanto.Backend.Rust.Model.model) 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn)).bind shown,
+        fun _ => (Covered.call (R := Leanto.Backend.Rust.Covered.model) 400 ⟨all, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn)).bind shown⟩
       if let some v := call (R := Leanto.Backend.Rust.Model.model) 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn) then
         let some w := shown v | IO.eprintln s!"f{i} gives {repr v}"; return 1
         let (again, hits) ← Small.Cover.taking fun _ => Covered.call (R := Leanto.Backend.Rust.Covered.model) 400 ⟨fns, host⟩ s!"f{i}" (vs.map (·.1) ++ ks.map .fn)
@@ -322,12 +352,17 @@ def main (args : List String) : IO UInt32 := do
         known := known + 1
         calls := calls.push s!"is(wrong, \"f{i}\", {value.quote w}, || f{i}({", ".intercalate (vs.map (·.2) ++ ks.map (hostText[·]!))}));"
   -- (fewer programs, or others, may miss a branch that is rare)
+  let mut told := ""
+  let mut asks : List (String × List (String × String)) := []
   let missed := (Covered.rules.filter (!taken.contains ·.at_)).length
   IO.eprintln s!"the programs take {Covered.rules.length - missed} of the {Covered.rules.length} branches of RustModel.lean"
   if args.isEmpty then
     let wrong := Small.Cover.wrong "Leanto/Backend/Rust/RustModel.lean" Covered.rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1
+    let some (what, more) ← Small.Cover.judge [("Leanto/Backend/Rust/RustModel.lean", Covered.faults, blind)] asked [("call: g.loop, turned around", "what is no loop would be one")] | return 1
+    told := s!"; {what}"
+    asks := more
   -- a model that says nothing is not one that agrees
   if known < 2 * n then IO.eprintln s!"the model gives only {known} of {5 * n}"; return 1
   -- (in parts: rustc is slow with one long function)
@@ -335,5 +370,6 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"fn part{k}(wrong: &mut u32) \{\n{"\n".intercalate ((calls.toList.drop (50 * k)).take 50)}\n}"
   IO.println "fn main() {\nstd::panic::set_hook(Box::new(|_| {}));\nlet mut wrong = 0;"
   for k in List.range (calls.size / 50 + 1) do IO.println s!"part{k}(&mut wrong);"
-  IO.println s!"if wrong > 0 \{ eprintln!(\"\{wrong} wrong\"); std::process::exit(1); }\nprintln!(\"the model gives what rustc's program gives: {known} calls of {n + chosen.length} functions\");\n}"
+  for (fault, cs) in asks do IO.println s!"isnt(&mut wrong, {value.quote fault}, &[{", ".intercalate (cs.map fun (v, text) => s!"({value.quote v}, &|| {text}.shown())")}]);"
+  IO.println s!"if wrong > 0 \{ eprintln!(\"\{wrong} wrong\"); std::process::exit(1); }\nprintln!(\"the model gives what rustc's program gives: {known} calls of {n + chosen.length} functions{told}\");\n}"
   return 0

@@ -10,8 +10,8 @@ anything but what the model says of the method that `File.parse` and `File.read`
 open Leanto.Backend.Java Leanto.Backend.Java.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
 attribute [local instance] javaDy javaHold
 
-cover_model "../../../Leanto/Backend/Dyn/Model.lean" as CoveredRun
-cover_model "../../../Leanto/Backend/Java/JavaModel.lean" as Covered
+cover_model "../../../Leanto/Backend/Dyn/Model.lean" as CoveredRun broken
+cover_model "../../../Leanto/Backend/Java/JavaModel.lean" as Covered broken
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k
@@ -286,6 +286,19 @@ public class Main {
     if (!got.equals(want) && ++wrong < 6) System.err.println(name + ": " + got + ", and the model gives " + want);
   }
 
+  @SafeVarargs
+  static void isnt(String fault, String[] want, Supplier<Object>... fs) {
+    for (int k = 0; k < fs.length; k++) {
+      try {
+        if (!shown(fs[k].get()).equals(want[k])) return;
+      } catch (RuntimeException e) {
+        return;
+      }
+    }
+    wrong++;
+    System.err.println("the model can have this wrong, and no program shows it: " + fault);
+  }
+
   static final Function<BigInteger, BigInteger> F0 = n -> n.multiply(n).add(BigInteger.ONE);
   static final Function<BigInteger, BigInteger> F1 = n -> Rt.intDiv(n, BigInteger.TWO);
   static final BiFunction<BigInteger, BigInteger, Boolean> F2 = (n, m) -> n.compareTo(m) < 0;
@@ -305,7 +318,46 @@ def chosen : List (T × List String) := [
   (.opt, ["return (BigInteger) (Object) o;"]),
   (.str, ["return (String) (Object) s;"]),
   (.arr, ["return (Rt.Array<BigInteger>) (Object) xs;"]),
-  (.arr, ["Rt.Array<BigInteger> ys = Rt.Array.copyOf(xs);", "return ys;"])]
+  (.arr, ["Rt.Array<BigInteger> ys = Rt.Array.copyOf(xs);", "return ys;"]),
+  (.bool, ["Rt.Map<BigInteger, String> m = new Rt.Map<>(a, b, s, new Rt.Map<>(a, a, s, null, null), null);", "return Rt.badMap(m, each -> Rt.badString(each.val()), \"m\");"]),
+  (.bool, ["Rt.Map<BigInteger, String> m = new Rt.Map<>(a, b, s, new Rt.Map<>(a, a, s, null, null), null);", "return Rt.badMap(m, each -> each.left() == null, \"m\");"]),
+  -- (and some that would show what is wrong with a model: `blind`)
+  (.u, ["return BigInteger.valueOf(0L - 1L).longValue();"]),
+  (.arr, ["return Rt.set(xs, BigInteger.valueOf(xs.size()), a);"])]
+/-- The faults that no program can show, and why: of the model that three languages share, and of this one's own. -/
+def blindRun : List (String × String) := [
+  ("isOf: ((M.cls u).map (·.kinds.contains t)).getD (Dy.isA v t), its argument alone", "JavaFile.lean refuses `instanceof` of an interface"),
+  ("isLabel: (a = b), turned around", "a `switch` is on a constant or on records (JavaFile.lean)"),
+  ("isLabel: (a = b), turned around (2)", "a `switch` is on a constant or on records (JavaFile.lean)"),
+  ("isLabel: false, true", "a `switch` is on a constant or on records (JavaFile.lean)"),
+  ("isCase: isLabel v u, arguments 1 and 2 changed for each other", "it is the same question"),
+  ("isCase: false, true", "a `switch` is on a constant or on records (JavaFile.lean)"),
+  ("renewed: …", "Java has no `with`"),
+  ("eval: c.copies && …", "Java has no `with`"),
+  ("eval: held v, its argument alone", "Java's compiler refuses to read a variable that has no value"),
+  ("eval: Dy.slice v i, arguments 1 and 2 changed for each other", "Java's is Rt.java's `slice`"),
+  ("stmt: ts.any (isOf M v), turned around", "JavaFile.lean writes what a name in a pattern stands for in its place")]
+def blind : List (String × String) := [
+  ("fn: 0 ≤ a ∧ 0 ≤ b…", "Java.lean's `natDiv` and `natMod` say what Rt.java's do of less than 0 too"),
+  ("heads: false, true", "a list's tail is a list, by its type"),
+  ("int: k < 2 ^ 31, ≤", "Java's compiler refuses a number that its type doesn't hold"),
+  ("int: 2, 3", "Java's compiler refuses a number that its type doesn't hold"),
+  ("int: 31, 32", "Java's compiler refuses a number that its type doesn't hold"),
+  ("int: k < 2 ^ 64, ≤", "Java's compiler refuses a number that its type doesn't hold"),
+  ("int: 2, 3 (2)", "Java's compiler refuses a number that its type doesn't hold"),
+  ("int: 64, 65", "Java's compiler refuses a number that its type doesn't hold"),
+  ("binop: max v w, arguments 1 and 2 changed for each other", "it is the same question"),
+  ("index: n < 2 ^ 31, ≤", "no array has an element there"),
+  ("index: 2, 3", "no array has an element there"),
+  ("index: 31, 32", "no array has an element there"),
+  ("method: some (sign (a - b)), its argument alone", "Lean writes the `some` itself"),
+  ("fn: 64, 65", "only whether it is one is asked"),
+  ("fn: .fix 64 n, arguments 1 and 2 changed for each other", "only whether it is one is asked"),
+  ("fn: 32, 33", "only whether it is one is asked"),
+  ("fn: .fix 32 n, arguments 1 and 2 changed for each other", "only whether it is one is asked"),
+  ("fn: a < 0, ≤", "0 is given for 0 in both ways"),
+  ("fn: 0, 1 (5)", "0 is given for 0 in both ways"),
+  ("fn: some (ofItems (s.toList.map fun c => .fix 32 c.toNat)), its argument alone", "Lean writes the `some` itself")]
 /-- The branches of the shared evaluator that nothing here can take, and why. -/
 def neverRun : List (String × String) := [
   ("isLabel: decide (a = b)", "a `switch` is on a constant or on records (JavaFile.lean)"),
@@ -366,12 +418,17 @@ def main (args : List String) : IO UInt32 := do
   unless f.not.isEmpty do IO.eprintln s!"{f.not}"; return 1
   let fns := f.fns.toArray
   let mut known := 0
+  let mut asked : Array (Small.Cover.Call String) := #[]
   let mut taken : Std.HashSet Nat := {}
   let mut out := main_
   for (i, argss) in tries do
     let own := if i < n then [fns[3 * i]!, fns[3 * i + 1]!, fns[3 * i + 2]!] else [fns[2 * n + i]!]
     out := out ++ s!"  static void t{i}() \{\n"
     for (vs, ks) in argss do
+      if let some us := vs.mapM (code true) then
+        let text := s!"M.f{i}({", ".intercalate (us ++ ks.map fun k => s!"F{k}")})"
+        asked := asked.push ⟨s!"f{i}", text, (call 400 ⟨own, Tree.rtClasses ++ f.classes, host⟩ s!"f{i}" (vs ++ ks.map .fn)).bind shown,
+          fun _ => (@Leanto.Backend.CoveredRun.call Covered.javaDy 400 ⟨own, Tree.rtClasses ++ f.classes, host⟩ s!"f{i}" (vs ++ ks.map .fn)).bind shown⟩
       if let some v := call 400 ⟨own, Tree.rtClasses ++ f.classes, host⟩ s!"f{i}" (vs ++ ks.map .fn) then
         let some w := shown v | IO.eprintln s!"f{i} gives {repr v}"; return 1
         let some us := vs.mapM (code true) | IO.eprintln s!"no value"; return 1
@@ -382,14 +439,19 @@ def main (args : List String) : IO UInt32 := do
         out := out ++ s!"    is(\"f{i}\", {quote w}, () -> M.f{i}({", ".intercalate (us ++ ks.map fun k => s!"F{k}")}));\n"
     out := out ++ "  }\n\n"
   -- (fewer programs, or others, may miss a branch that is rare)
+  let mut told := ""
+  let mut asks : List (String × List (String × String)) := []
   let rules := Leanto.Backend.CoveredRun.rules ++ Covered.rules
   let took := (rules.filter (taken.contains ·.at_)).length
   if args.length ≤ 1 then
     let wrong := Small.Cover.wrong "Leanto/Backend/Dyn/Model.lean" Leanto.Backend.CoveredRun.rules taken neverRun ++ Small.Cover.wrong "Leanto/Backend/Java/JavaModel.lean" Covered.rules taken never
     for w in wrong do IO.eprintln w
     unless wrong.isEmpty do return 1
+    let some (what, more) ← Small.Cover.judge [("Leanto/Backend/Dyn/Model.lean", Leanto.Backend.CoveredRun.faults, blindRun), ("Leanto/Backend/Java/JavaModel.lean", Covered.faults, blind)] asked | return 1
+    told := s!"; {what}"
+    asks := more
   -- a model that says nothing is not one that agrees
   if known < 2 * n then IO.eprintln s!"the model gives only {known} of {8 * n}"; return 1
-  out := out ++ s!"  public static void main(String[] args) \{\n{String.join ((List.range (n + chosen.length)).map fun i => s!"    t{i}();\n")}    if (wrong > 0) \{\n      System.err.println(wrong + \" wrong\");\n      System.exit(1);\n    }\n"
-  IO.FS.writeFile (dir / "Main.java") (out ++ s!"    System.out.println(\"the model gives what Java's program gives: {known} calls of {n + chosen.length} methods, on {took} of the {rules.length} branches\");\n  }\n}\n")
+  out := out ++ s!"  public static void main(String[] args) \{\n{String.join ((List.range (n + chosen.length)).map fun i => s!"    t{i}();\n")}{String.join (asks.map fun (fault, cs) => s!"    isnt({quote fault}, new String[] \{{", ".intercalate (cs.map (quote ·.1))}}, {", ".intercalate (cs.map fun (_, text) => s!"() -> {text}")});\n")}    if (wrong > 0) \{\n      System.err.println(wrong + \" wrong\");\n      System.exit(1);\n    }\n"
+  IO.FS.writeFile (dir / "Main.java") (out ++ s!"    System.out.println(\"the model gives what Java's program gives: {known} calls of {n + chosen.length} methods, on {took} of the {rules.length} branches{told}\");\n  }\n}\n")
   return 0
