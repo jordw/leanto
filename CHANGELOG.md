@@ -28,8 +28,10 @@ in all six languages found are fixed. Generated code changes: generate it again.
   `result.ExceptOk` of the package `leanto/result`, `leanto.Result.Except.Ok`, `crate::leanto::result::Except`. TypeScript's stays as it was.
 - **Python, Ruby and Java: a `Map` that you built by hand, and an option in an option, are checked** in the functions that take them. A wrong
   key or value in one was let through, and is now refused. A node that has passed isn't looked at again.
+  One insertion into a map of 10,000 entries, handed in and out, takes about twice as long in Python (8 to 16 µs) and Ruby (9 to 19 µs).
 - **TypeScript: an object that a generated function returns, and takes unchecked when you pass it back, is frozen**, with all that is in
   it: a change to it was not seen. So is an object of yours that the function gives back. What is checked at every call, such as an array, isn't.
+  The same insertion takes 2.2 µs, and took 0.6.
 - Java: `Rt.Map` is a final class and no record. It has the same constructor, accessors, `equals`, `hashCode` and `toString`; a record pattern
   on it doesn't compile any more.
 - gen refuses names that made code which didn't load: a module called as a class of Ruby's (`Data`) or as a module of it that it would change (`Math`), `Rt`, `Main` for Rust and the like, a
