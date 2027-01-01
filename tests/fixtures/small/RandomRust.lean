@@ -294,10 +294,11 @@ def chosen : List (T × List String) := [
   (.nat, ["let x: Nat;", "if q {", "    x = a;", "} else {", "    x = b;", "}", "x"]),
   -- (and some that would show what is wrong with a model: `blind`)
   (.nat, ["let x: Nat = a;", "let y: Nat = {", "    let x: Nat = b.clone();", "    let z: Nat = &x + &x;", "    z", "};", "&x + &y"]),
-  (.arr, ["rt::append(rt::push(a, rt::Array::new()), rt::push(b, rt::Array::new()))"]),
+  (.arr, ["rt::append(rt::push(a, rt::Array::new()), &rt::push(b, rt::Array::new()))"]),
   (.nat, ["let x: Nat = a;", "if let Some(x) = &o {", "    return x.clone();", "}", "x"]),
   (.nat, ["let x: Nat = a;", "let Some(x) = &o else {", "    return b;", "};", "x.clone()"]),
-  (.nat, ["let n: usize = 2;", "if n < 3 { a } else { b }"])]
+  (.nat, ["let n: usize = 2;", "if n < 3 { a } else { b }"]),
+  (.nat, ["let u: u64 = a.to_u64_wrapping().wrapping_sub((&a + &a).to_u64_wrapping());", "if (u as i64) < (b.to_u64_wrapping() as i64) { a } else { b }"])]
 /-- The faults that no program can show, and why. -/
 def blind : List (String × String) :=
   let held := "rustc refuses a literal that its type doesn't hold"
