@@ -24,7 +24,8 @@ runtime of TypeScript changes.
 ### Added
 
 - `leanto models check` and `update` take `--jobs N`, and have several models at work at once without it: as many as there are cores, 4 at
-  most, and 3 GiB of free memory for each. What they write and say is the same as one by one, which is `--jobs 1`.
+  most, and 3 GiB of free memory for each (of a container's own, if it has a limit); 2 on macOS. If all is right they write and say the same
+  as one by one, which is `--jobs 1`. If a model isn't, those that were begun with it are still finished.
 
 ### Changed
 
@@ -53,8 +54,8 @@ in all six languages found are fixed. Generated code changes: generate it again.
   key or value in one was let through, and is now refused. A node that has passed isn't looked at again.
   One insertion into a map of 10,000 entries, handed in and out, takes about twice as long in Python (8 to 16 µs) and Ruby (9 to 19 µs).
 - **TypeScript: an object that a generated function returns, and takes unchecked when you pass it back, is frozen**, with all that is in
-  it: a change to it was not seen. So is an object of yours that the function gives back. This is for types with a list or a map in them, that a
-  function of the same file takes too. Everything else is checked at every call, as before, and isn't frozen.
+  it: a change to it was not seen. So is an object of yours that the function gives back. This is for types with a list or a map in them.
+  A list by itself, and a type with neither in it, are checked at every call, as before, and aren't frozen.
   The same insertion takes 2.2 µs, and took 0.6.
 - **A `Map` with a list in it is the `Map` of the runtime**, as every other map is: its host form was a type of its own in each model's file,
   with a `Leaf` for the empty map. Where you named `MapNode`, `Map.Node` or `Map::Node` of a model's file, name the runtime's.
