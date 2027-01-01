@@ -81,7 +81,7 @@ partial def mentionsListB (st : St) (all : List Ty) (mirrors : List String) (t :
     match t with
     | .arr α => go seen α
     | .data l =>
-      if headOfB l == "List" || mirrors.contains l then true
+      if (l.splitOn "<").head? == some "List" || mirrors.contains l then true
       else
         (mentionedB st all l).any fun ft => !(seen.contains l) && go (l :: seen) ft
     | _ => false
@@ -107,7 +107,7 @@ def mirrorBaseConstsB (st : St) (all : List Ty) (mirrors : List String) (sigs : 
 
 partial def mirrorLabelsB (st : St) (all : List Ty) (sigs : List Ty) : List String :=
   let reach := (walkMentionedB st all [] sigs).filterMap fun t => match t with
-    | .data l => if (headOfB l ∈ ["List", "Option", "Pair", "Map", "Set", "Bool"]) || (l.splitOn "<").length > 1 then none else some l
+    | .data l => if l == "Bool" || (l.splitOn "<").length > 1 then none else some l
     | _ => none
   let rec fix (fuel : Nat) (mirrors : List String) : List String :=
     if fuel == 0 then mirrors

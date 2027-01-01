@@ -885,7 +885,7 @@ partial def mentionsListGo (st : St) (all : List Ty) (mirrors : List String) (t 
     match t with
     | .arr α => go seen α
     | .data l =>
-      if headOfB l == "List" then
+      if (l.splitOn "<").head? == some "List" then
         match elemTyB st all l 0 with
         | .char => false
         | α => true || go seen α
@@ -900,7 +900,7 @@ def needsConvGo (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : Boo
 
 partial def mirrorLabelsGo (st : St) (all : List Ty) (sigs : List Ty) : List String :=
   let reach := (walkMentionedB st all [] sigs).filterMap fun t => match t with
-    | .data l => if (headOfB l ∈ ["List", "Option", "Pair", "Map", "Set", "Bool"]) || (l.splitOn "<").length > 1 then none else some l
+    | .data l => if l == "Bool" || (l.splitOn "<").length > 1 then none else some l
     | _ => none
   let rec fix (fuel : Nat) (mirrors : List String) : List String :=
     if fuel == 0 then mirrors

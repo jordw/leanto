@@ -484,6 +484,7 @@ partial def callsOf : E → List String
   | .call f ts => f :: ts.flatMap callsOf
   | .let_ _ a b => callsOf a ++ callsOf b
   | .con _ _ ts | .prim _ ts => ts.flatMap callsOf
+  | .host g ts => callsOf g ++ ts.flatMap callsOf
   | .case _ s arms => callsOf s ++ arms.flatMap fun (_, b) => callsOf b
   | .field _ _ s => callsOf s
   | _ => []
@@ -598,6 +599,15 @@ def lookupAt (names : Name) (α P : Expr) (i : Nat) (f : String) (a : Expr) : Ex
 /-- The theorem that `P.lookup` finds the program's `i`th function (`proveAll` adds it). -/
 def foundName (base : Name) (i : Nat) : Name := .num (base ++ `found) i
 
+/-- `x`, which proves something of `fn`; an error of it in terms of what its user wrote. -/
+def forUser {α : Type} (fn : Fn) (x : MetaM α) : MetaM α := do
+  try x catch e =>
+    let (f, given) ← lambdaTelescope fn.lean fun _ b => return (b.getAppFn.constName?.getD .anonymous, ← givenFunction b.getAppArgs)
+    if ofLean (← getEnv) f && !given then throw (inLibrary f e)
+    if fn.recursive && ((← e.toMessageData.toString).splitOn "the code (").length > 1 then
+      throwError "{f}: leanto has no proof for recursion like this. A function can call itself on a part of an argument, or on one with a smaller number or size (`termination_by n`), but not on a pair of which the first or the second is smaller (`termination_by (m, n)`)"
+    throw e
+
 /-- The program as a constant, and each function's theorem. -/
 def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
   let prog := mkL (mkApp2 (mkConst ``Prod [0, 0]) tStr tArm) <| st.fns.toList.map fun fn =>
@@ -631,12 +641,12 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
     let ty ← instantiateMVars (← statement c fn)
     let group := groups.getD fn.name [fn]
     if group.length > 1 && !joint.contains fn.name then
-      let (pf, gty, μs) ← withCurrHeartbeats do together c group
+      let (pf, gty, μs) ← forUser fn <| withCurrHeartbeats do together c group
       let n := base ++ .mkSimple s!"{fn.name}_together"
       withOptions (Elab.async.set · false) do
         withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := ← mkForallFVars #[o] gty, value := ← mkLambdaFVars #[o] pf }
       for g in group do joint := joint.insert g.name (n, group, μs)
-    let pf ← withCurrHeartbeats do instantiateMVars (← match joint[fn.name]? with
+    let pf ← forUser fn <| withCurrHeartbeats do instantiateMVars (← match joint[fn.name]? with
       | some (n, group, μs) => oneOf c (mkApp (mkConst n) o) group μs (group.findIdx (·.name == fn.name))
       | none => proveFn c fn)
     let t1 ← IO.monoMsNow
@@ -644,7 +654,7 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
     let n := base ++ fn.name.toName
     -- checked now, so that nothing is reported proved before the kernel has accepted it
     withOptions (Elab.async.set · false) do
-      withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := ← mkForallFVars #[o] ty, value := ← mkLambdaFVars #[o] pf }
+      forUser fn <| withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := ← mkForallFVars #[o] ty, value := ← mkLambdaFVars #[o] pf }
     smallLog s!"{fn.name}: checked in {(← IO.monoMsNow) - t1} ms"
     c := { c with thms := c.thms.insert fn.name (.inl (mkApp (mkConst n) o)) }
     if let some a ← Kernel.badAxiom seen n then throwError "{n} depends on {a}"
