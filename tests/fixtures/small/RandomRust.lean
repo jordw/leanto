@@ -10,7 +10,7 @@ the function that `readFn` reads its text as.
 -/
 open Leanto.Backend.Rust Leanto.Backend.Rust.Model
 
-cover_model "../../../Leanto/Backend/Rust/RustModel.lean" as Covered broken
+cover_model "../../../Leanto/Backend/Rust/RustModel.lean" as Covered broken dots Ctl.leave 1
 
 abbrev G := StateM StdGen
 def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set g; return k

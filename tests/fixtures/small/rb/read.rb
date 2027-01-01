@@ -228,8 +228,9 @@ def whole(program)
   end
   rt = ss.shift
   other(rt) unless rt.name == :Rt && path(rt.value) == "Leanto::Rt"
-  methods = ss.pop
-  other(program) unless methods.is_a?(Prism::SingletonClassNode) && methods.expression.is_a?(Prism::SelfNode)
+  # (a file of types alone has no methods)
+  methods = ss.pop if ss.last.is_a?(Prism::SingletonClassNode)
+  other(methods) unless methods.nil? || methods.expression.is_a?(Prism::SelfNode)
   ss.each do |s|
     next out["classes"] << class_of(s, nil) if s.is_a?(Prism::ClassNode)
 
@@ -246,7 +247,7 @@ def whole(program)
     end
   end
   hidden = false
-  (methods.body ? methods.body.body : []).each do |m|
+  (methods&.body ? methods.body.body : []).each do |m|
     next hidden = true if m.is_a?(Prism::CallNode) && m.name == :private && m.receiver.nil? && m.arguments.nil?
 
     out["fns"] << method_of(m)
