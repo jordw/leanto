@@ -142,6 +142,8 @@ structure Compiler where
 structure Compile where
   run : List String → List Compiler
   beside : Opts → Files := fun _ => []
+  /-- It runs beside the files' directory, which is called `generated` there. -/
+  outside : Bool := false
 
 /-- A language: all that `gen` asks of it. A question that has another answer in one language is a field here, not a comparison
 with its `code` in `gen`. -/

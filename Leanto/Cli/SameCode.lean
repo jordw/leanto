@@ -36,7 +36,8 @@ def lineComment (code : String) (n : Nat) (l : String) : Bool :=
     -- (Java reads `\u000a` in a comment as the end of a line)
     | "ts" => starts "//"
     | "java" => starts "//" && !l.contains '\\'
-    | "go" => starts "//" && !l.startsWith "// +build"
+    -- (what is a list or indented has a tab after the slashes; and Go reads `+build` after any space there)
+    | "go" => (starts "//" || l.startsWith "//\t") && !(l.drop 2).trimAscii.toString.startsWith "+build"
     | "rs" => starts "//" || starts "///"
     -- (what a file's first two lines say of its encoding counts; and Ruby's comments that change what a literal is)
     | "py" => starts "#" && 2 ≤ n

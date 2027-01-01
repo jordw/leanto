@@ -67,7 +67,10 @@ partial def gen (ρ : Ctx) (e : Expr) : M E := do
     place [] (← args.toList.mapM (gen ρ)) fun ts => .host (.var x) ts
   | .call f args =>
     let (st, caps, dyn) ← split args
-    let g ← fnFor f st caps dyn
+    let env ← getEnv
+    -- (a function that it is given can be the user's: what is wrong may be in that)
+    let whole := ofLean env f && !(← givenFunction (st.filterMap id))
+    let g ← if whole then (try fnFor f st caps dyn catch e => throw (inLibrary f e)) else fnFor f st caps dyn
     let ts := (← caps.toList.mapM (gen ρ)) ++ (← dyn.toList.mapM (gen ρ))
     let names := (((← get).fns.find? (·.name == g)).map (·.params.map Name.mkSimple)).getD []
     place names ts (.call g)

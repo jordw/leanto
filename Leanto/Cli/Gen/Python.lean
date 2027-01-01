@@ -43,6 +43,7 @@ def py : Target where
   enumsNamed := false
   publicName := Python.safe
   typeName c := Python.typeName c.getString!
-  compile := { run := fun _ => [{ cmds := [("mypy", ["--strict", "."]), ("pyright", ["."])] }] }
+  -- (as a package: a module of its own called `enum` would be taken for Python's)
+  compile := { outside := true, run := fun _ => [{ cmds := [("mypy", ["--strict", "generated"]), ("pyright", ["generated"])] }] }
 
 end Leanto.Cli.Gen

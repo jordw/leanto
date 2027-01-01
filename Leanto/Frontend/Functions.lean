@@ -62,7 +62,7 @@ def checkKnown (f : Name) (st : Array (Option Expr)) : MetaM Unit := do
 /-- The theorem that says what `f` unfolds to. -/
 def equationOf (f : Name) : MetaM Name := do
   if let some (t, use) := stdOnly.find? fun (t, _) => t.isPrefixOf f then
-    throwError "{t} isn't supported: use {use}, which every language has and whose order is the keys'"
+    throwPlain m!"{t} isn't supported: use {use}, which every language has and whose order is the keys'"
   match ← loopOf? f with
     | some thm => return thm
     | none => match ← unfolding? f with
@@ -70,7 +70,7 @@ def equationOf (f : Name) : MetaM Name := do
       | none =>
         if (← getConstInfo f) matches .opaqueInfo _ then
           if f == `String.Internal.append then
-            throwError "Lean makes the text of an `Option` (`toString xs.head?`) with `{f}`, of which nothing can be proved: write it yourself, as in `match o with | none => \"none\" | some x => s!\"(some \{x})\"`"
+            throwPlain m!"Lean makes the text of an `Option` (`toString xs.head?`) with `{f}`, of which nothing can be proved: write it yourself, as in `match o with | none => \"none\" | some x => s!\"(some \{x})\"`"
           throwError "`{f}` has no equation in Lean, since it is `partial`{if f.toString.endsWith ".beq" then ", as what `deriving BEq` makes for a type that is inside of a list or an option of itself is: write the comparison as a function (`def same : T → T → Bool`)" else ": show that it ends (`termination_by`)"}"
         throwError "no unfolding theorem for {f}"
 

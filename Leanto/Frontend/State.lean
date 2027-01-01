@@ -149,4 +149,23 @@ def freshFn (f : Name) (outer : List String) (hint : String := "") : M String :=
   modify fun s => { s with taken := s.taken.insert x.toName }
   return x
 
+/-- An error that says what to do: nothing is put before it (`inLibrary`). -/
+def throwPlain {α : Type} (m : MessageData) : MetaM α := throwError (.tagged `leanto.plain m)
+
+/-- Whether `f` comes with Lean. -/
+def ofLean (env : Environment) (f : Name) : Bool := match (env.getModuleIdxFor? f).bind fun i => env.header.moduleNames[i.toNat]? with
+  | some m => [`Init, `Std, `Lean].contains m.getRoot
+  | none => false
+
+/-- What is said of `f`, which comes with Lean, where `e` is what went wrong in it: that is about code that its user never saw. -/
+def inLibrary (f : Name) (e : Exception) : Exception := match e with
+  | .error ref m => if m.hasTag (· == `leanto.plain) then e else
+    .error ref (.tagged `leanto.plain m!"`{.ofConstName f}` comes with Lean, and leanto can't translate it: use another function for it, or write one of your own. (What stopped it, inside of Lean's code: {m})")
+  | e => e
+
+/-- Whether one of the arguments is a function. -/
+def givenFunction (args : Array Expr) : MetaM Bool := args.anyM fun a => do
+  let t ← whnf (← inferType a)
+  return t.isForall && !(← isProp t)
+
 end Leanto.Frontend

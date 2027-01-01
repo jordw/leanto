@@ -46,6 +46,8 @@ unsafe def load (targets : List (Target × System.FilePath)) (mod : Name) (o : O
   Leanto.Cli.refreshBuild sysroot (#[mod] ++ proofs)
   for (t, _) in targets do
     Leanto.Host.needs t.imports s!"leanto gen --to {t.code}"
+  unless ← readOr (do (← findOLean mod).pathExists) false do
+    refuse mod "there is no such module here: gen takes a module's name (`Rates.Api`, for Rates/Api.lean), in the Lake project that has it, and the module has to build"
   let (env, loaded) ← Leanto.Cli.importMore default (#[mod] ++ (targets.map (·.1.imports)).toArray)
   let j ← jobOf env targets mod o
   checkDepCode targets mod (closure j.o.cross)
