@@ -172,13 +172,14 @@ unsafe def runMachines (mods : Array Name) (env : Environment)
         failed := true
       | .ok proofChecked =>
         let o := e.run proofChecked
-        IO.print o.text
         match Leanto.mutantInfo? env d with
         | some info =>
           let (pass, line) := Leanto.mutantVerdict d info o
+          IO.print (if pass then Leanto.expectedText o.text else o.text)
           IO.print line
           if !pass then failed := true
         | none =>
+          IO.print o.text
           if !o.ok && !o.inconclusive then failed := true
           if o.inconclusive then inconclusive := true
     | .error err => IO.eprintln s!"leanto check: {d}: {err}"; failed := true

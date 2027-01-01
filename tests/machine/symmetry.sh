@@ -34,13 +34,14 @@ contains_block() {
 for k in good buggy wrong live; do
   want="$(awk -v m="== $k ==" 'found && /^== .* ==$/ {exit} found {print} $0 == m {found=1}' "$d/lean.txt")"
   [ -n "$want" ] || { bad "Lean printed no answer for $k"; continue; }
-  printf '%s\n' "$want" > "$d/$k.want"
+  # (of a mutant that fails as it should, the CLI says so where Lean's text has FAIL)
+  printf '%s\n' "$want" | sed -E 's/(symBuggy): FAIL /\1: failed, as expected: /' > "$d/$k.want"
   if contains_block "$d/$k.want" "$d/cli.txt"
   then echo "ok: $k: CLI output is Lean's"; else bad "$k: CLI output differs from Lean's"; fi
 done
 grep -q 'symGood: OK' "$d/cli.txt" || bad "symGood did not pass"
-grep -q 'symBuggy: FAIL invariant "atMostOneCritical"' "$d/cli.txt" || bad "symBuggy did not fail its invariant"
-grep -q 'symBuggy: mutant of Fixtures.MachineSym.symGood: FAILS as expected' "$d/cli.txt" || bad "symBuggy mutant verdict missing"
+grep -q 'symBuggy: failed, as expected: invariant "atMostOneCritical"' "$d/cli.txt" || bad "symBuggy did not fail its invariant"
+grep -q 'symBuggy: mutant of Fixtures.MachineSym.symGood: fails as expected' "$d/cli.txt" || bad "symBuggy mutant verdict missing"
 grep -q 'symWrong: FAIL symmetry audit' "$d/cli.txt" || bad "symWrong was not caught by the audit"
 grep -q 'symLive: REFUSED' "$d/cli.txt" || bad "symLive was not refused"
 # Exit is 1 for symWrong/symLive above, which would mask a bad-theorem

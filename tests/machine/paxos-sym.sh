@@ -33,13 +33,14 @@ contains_block() {
 for k in sym mutant; do
   want="$(awk -v m="== $k ==" 'found && /^== .* ==$/ {exit} found {print} $0 == m {found=1}' "$d/lean.txt")"
   [ -n "$want" ] || { bad "Lean printed no answer for $k"; continue; }
-  printf '%s\n' "$want" > "$d/$k.want"
+  # (of a mutant that fails as it should, the CLI says so where Lean's text has FAIL)
+  printf '%s\n' "$want" | sed -E 's/(paxosTwoProposersOwnValue): FAIL /\1: failed, as expected: /' > "$d/$k.want"
   if contains_block "$d/$k.want" "$d/cli.txt"
   then echo "ok: $k: CLI output is Lean's"; else bad "$k: CLI output differs from Lean's"; fi
 done
 grep -q 'paxosSym31: OK' "$d/cli.txt" || bad "paxosSym31 did not pass"
-grep -q 'paxosTwoProposersOwnValue: FAIL invariant "agreement"' "$d/cli.txt" || bad "the mutant did not fail agreement"
-grep -q 'paxosTwoProposersOwnValue: mutant of Examples.PaxosSymmetric.paxosTwoProposers: FAILS as expected' "$d/cli.txt" || bad "mutant verdict missing"
+grep -q 'paxosTwoProposersOwnValue: failed, as expected: invariant "agreement"' "$d/cli.txt" || bad "the mutant did not fail agreement"
+grep -q 'paxosTwoProposersOwnValue: mutant of Examples.PaxosSymmetric.paxosTwoProposers: fails as expected' "$d/cli.txt" || bad "mutant verdict missing"
 # README.md shows the end of the mutant's run: the inputs, without the states
 sed -n 's/^  Input "\([^"]*\)".*/\1/p' "$d/mutant.want" > "$d/run"
 [ "$(wc -l < "$d/run")" -eq 18 ] || bad "the mutant's run isn't 18 steps, as README.md says"

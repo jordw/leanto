@@ -180,10 +180,13 @@ def describeFailure (o : Machine.Outcome) : String :=
     | "stuck", _ => "stuck (no settled state reachable)"
     | k, p => if p.isEmpty then k else s!"{k} \"{p}\""
 
+/-- What a mutant's run says, where it failed as it should: `FAIL` is for what is wrong. -/
+def expectedText (text : String) : String := text.replace ": FAIL " ": failed, as expected: "
+
 /-- The verdict line for a mutant run, and whether it passes. -/
 def mutantVerdict (n : Name) (info : MutantInfo) (o : Machine.Outcome) : Bool × String :=
   if mutantMatches info.fails o then
-    (true, s!"{n}: mutant of {info.ofName}: FAILS as expected ({describeFailure o}; expected \"{info.fails}\")\n")
+    (true, s!"{n}: mutant of {info.ofName}: fails as expected ({describeFailure o}; expected \"{info.fails}\")\n")
   else if o.ok then
     (false, s!"{n}: mutant of {info.ofName}: FAIL mutant passed, expected failure \"{info.fails}\"\n")
   else if o.inconclusive then

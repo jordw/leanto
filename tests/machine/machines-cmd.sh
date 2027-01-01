@@ -33,7 +33,8 @@ section() { # section marker file: lines after the marker, up to the next marker
 }
 contains_section() { # cli-file key: Lean's text, line for line, in the CLI file
   local want="$d/$2.want"
-  section "== $2 ==" "$d/lean.txt" > "$want"
+  # (of a mutant that fails as it should, the CLI says so where Lean's text has FAIL)
+  section "== $2 ==" "$d/lean.txt" | sed -E 's/(Counter\.deployWaitBroken): FAIL /\1: failed, as expected: /' > "$want"
   [ -s "$want" ] || { bad "$1: Lean printed no answer for $2"; return; }
   if awk '
        NR == FNR { pat[++n] = $0; next }
@@ -88,7 +89,7 @@ ok "positional run: only Counter.Machine's routine machines"
 # 4. `leanto check <Module>` honours @[leanto_mutant] too.
 if leanto --root "$proj" check Counter.Machine > "$d/check.txt" 2> "$d/check.err"; then code=0; else code=$?; fi
 [ "$code" -eq 0 ] || { bad "leanto check: exit $code, want 0 (mutant fails as expected)"; cat "$d/check.txt" "$d/check.err"; }
-grep -q 'Counter.deployWaitBroken: mutant of Counter.deployWait: FAILS as expected' "$d/check.txt" \
+grep -q 'Counter.deployWaitBroken: mutant of Counter.deployWait: fails as expected' "$d/check.txt" \
   || bad "leanto check: mutant verdict missing"
 ok "leanto check honours the mutant"
 

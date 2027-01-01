@@ -22,7 +22,7 @@ leanto --root "$proj" check Machines.Trust.Machine > "$d/check.txt" 2> "$d/check
 leanto --root "$proj" machines check > "$d/machines.txt" 2> "$d/machines.err"; mcode=$?
 M=Machines.Trust
 # a wrong machine must not be reported OK / must not be a passing line
-ok_line() { grep -E "^$M\.$1: (OK|.*mutant of .*FAILS as expected)" "$2" > /dev/null; }
+ok_line() { grep -E "^$M\.$1: (OK|.*mutant of .*fails as expected)" "$2" > /dev/null; }
 echo "--- leanto check (exit $ccode)"; cat "$d/check.txt"
 echo "--- leanto machines check (exit $mcode)"; cat "$d/machines.txt"
 # T1
