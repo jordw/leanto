@@ -37,6 +37,7 @@ runtime of TypeScript changes.
 ### Fixed
 
 - Rust: `rustc` warned of a parameter that the Lean function doesn't use.
+- Go: a literal without fields whose type is long had its braces on two lines, which `gofmt` changes.
 - `leanto models check` named the first model for a file of any model that isn't as generated.
 - In the files' list, `.leanto-files`, a new module is in order among those that share a file.
 

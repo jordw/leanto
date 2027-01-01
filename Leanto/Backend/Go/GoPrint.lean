@@ -364,10 +364,10 @@ def alignRuns (rows : List (String × String)) : List String :=
     if b.contains '\n' then (out ++ align run ++ align [(a, b)], []) else (out, run ++ [(a, b)])
   out ++ align run
 
-/-- `head{a, b}`, on one line if that is not long. -/
+/-- `head{a, b}`, on one line if that is not long, or if there is nothing in it. -/
 def braces (head : String) (parts : List (String × String)) : String :=
   let one := s!"{head}\{{", ".intercalate (parts.map fun (a, b) => a ++ " " ++ b)}}"
-  if (spaced one).length ≤ 100 && !one.contains '\n' then
+  if parts.isEmpty || (spaced one).length ≤ 100 && !one.contains '\n' then
     s!"{head}\{{mElems}{", ".intercalate (parts.map fun (a, b) => a ++ " " ++ b)}{mElemsEnd}}"
   else head ++ "{\n" ++ String.join ((alignRuns parts).map fun p => "\t" ++ mElems.toString ++ indentMore p ++ mElemsEnd.toString ++ ",\n") ++ "}"
 
