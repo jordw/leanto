@@ -646,6 +646,8 @@ printed).
   with its file and line, a spec that is missing or isn't proved, or what is stale.
 - `leanto models update [Model...]` — the same, writing code to `[out]`
   and `schema.json` into each model's folder.
+- `--jobs N`, of both: how many models at once, each after those that it uses. Without it, as many
+  as there are cores, 4 at most, and 3 GiB of free memory for each. The result is the same.
 - `leanto models update --without-proofs [Model...]` — the code alone,
   from the rules alone, while a proof is broken. Don't commit it.
 - `leanto model new <Name>` — write a model's files (`Api`, `Spec`, `Proof`
