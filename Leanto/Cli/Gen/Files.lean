@@ -143,6 +143,14 @@ def writeFiles (mod : Name) (dirs : Array (FilePath × Files)) : Step Unit := do
       try Leanto.Cli.writeOut out files.toArray (owner := mod.toString); return .ok ()
       catch e => return .error e.toString
 
+/-- Where `leanto models` has several models generated at once, one at a time reads and writes what their folders share: it names the file that
+they wait for. -/
+def oneAtATime (x : Step α) : Step α := ExceptT.mk do
+  let some f ← IO.getEnv "LEANTO_OUT_LOCK" | x.run
+  let h ← IO.FS.Handle.mk f .append
+  h.lock
+  try x.run finally h.unlock
+
 def writeSchema (mod : Name) (dirs : Array (FilePath × Files)) (schema text : String) : Step Unit := do
   let f : FilePath := schema
   -- `checkSchemaPath` once more, by the file system itself, now that every generated file exists

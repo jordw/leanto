@@ -30,6 +30,7 @@ def usage : String :=
   "       leanto models update --without-proofs [Model...]\n" ++
   "                                           write the code from the rules alone, while a proof is broken: don't commit it\n" ++
   "                                           --compile, of either: the languages' own compilers read the code before it is written\n" ++
+  "                                           --jobs N, of either: N models at once (default: by the cores and the free memory, 4 at most)\n" ++
   "       leanto model new <Name>             write <Name>/{Api,Spec,Proof,Machine}.lean and its lakefile entry, then update it"
 
 def langCodes : List String := ["ts", "rb", "py", "go", "rs", "java"]
@@ -370,8 +371,8 @@ def rootAbs : IO (Except String FilePath) := do
 def selfExe : IO String := return (← IO.appPath).toString
 
 /-- Run a command in `cwd`, capturing output. -/
-def runCmd (cmd : List String) (cwd : FilePath) : IO (UInt32 × String × String) := do
-  let out ← try IO.Process.output { cmd := cmd.headD "", args := cmd.tail.toArray, cwd := some cwd, env := ← Report.childEnv }
+def runCmd (cmd : List String) (cwd : FilePath) (env : Array (String × Option String) := #[]) : IO (UInt32 × String × String) := do
+  let out ← try IO.Process.output { cmd := cmd.headD "", args := cmd.tail.toArray, cwd := some cwd, env := (← Report.childEnv) ++ env }
     catch e => return (1, "", s!"{cmd.headD ""}: {e}")
   return (out.exitCode, out.stdout, out.stderr)
 
@@ -559,6 +560,61 @@ def buildModel (root : FilePath) (libs : List LakeLib) (m : ModelInfo) (step : S
   results.modify (·.push (Json.mkObj [("model", .str m.name), ("ok", false), ("step", .str step), ("detail", .str detail)]))
   return .error s!"model {m.name}: step {step} failed: {detail}"
 
+/-- `buildModel` of them all: one build, which Lake runs at once, and where that fails, one by one, to say which model it is. -/
+def buildModels (root : FilePath) (libs : List LakeLib) (ms : List ModelInfo) (proofs : Bool) : IO (Except String Unit) := do
+  let ls := (ms.flatMap fun m => if proofs then libsFor libs m.modules else [m.name ++ ".Api"]).eraseDups
+  if ls.isEmpty || (← runCmd (["lake", "build"] ++ ls) root).1 == 0 then return .ok ()
+  for m in ms do
+    if let .error e ← buildModel root libs m "build" proofs then return .error e
+  return .ok ()
+
+/-- How many models are checked at once without `--jobs`: as many as there are cores, 4 at most, and 3 GiB of free memory for each (gen of a large model
+takes up to 4, and most of them less). Where the
+system doesn't say (it is Linux's way), 2. -/
+def defaultJobs : IO Nat := do
+  let lines (f : FilePath) : IO (List String) := do try return (← IO.FS.readFile f).splitOn "\n" catch _ => return []
+  let cores := (← lines "/proc/cpuinfo").countP (·.startsWith "processor")
+  let free := (← lines "/proc/meminfo").findSome? fun l =>
+    if l.startsWith "MemAvailable:" then ((l.splitOn " ").filter (· != ""))[1]?.bind (·.toNat?) else none
+  return match free with
+    | some kb => if cores == 0 then 2 else max 1 (min (min cores 4) (kb / (3 * 1024 * 1024)))
+    | none => 2
+
+/-- `run` of each of `order`, `jobs` at once, each after those of `deps` that it uses. What `run` gives is done here, in that order: whether the
+model is right, and what to say of it. After one that isn't, no other is begun. -/
+partial def inOrder (jobs : Nat) (order : List String) (deps : List (String × List String)) (run : String → IO (Bool × IO Unit)) : IO Bool := do
+  let uses (m : String) := ((deps.lookup m).getD []).filter fun d => d != m && order.contains d
+  let mut waiting := order
+  let mut running : List (String × Task (Except IO.Error (Bool × IO Unit))) := []
+  let mut done : List (String × Bool × IO Unit) := []
+  let mut said := order
+  let mut ok := true
+  while !running.isEmpty || (ok && !waiting.isEmpty) do
+    if ok then
+      for m in waiting do
+        if running.length < max jobs 1 && (uses m).all fun d => done.any (·.1 == d) then
+          waiting := waiting.filter (· != m)
+          running := running ++ [(m, ← IO.asTask (run m) .dedicated)]
+    let some (_, t) := running.head? | break
+    let _ ← IO.waitAny (t :: running.tail.map (·.2)) (by simp)
+    let mut still := []
+    for (m, t) in running do
+      if ← IO.hasFinished t then
+        let (right, say) ← IO.ofExcept t.get
+        done := done ++ [(m, right, say)]
+        ok := ok && right
+      else still := still ++ [(m, t)]
+    running := still
+    while let m :: rest := said do
+      let some (_, true, say) := done.find? (·.1 == m) | break
+      say
+      said := rest
+  -- (those that are right, and then what is wrong)
+  let left := said.filterMap fun m => done.find? (·.1 == m)
+  for (_, right, say) in left do if right then say
+  for (_, right, say) in left do unless right do say
+  return ok
+
 /-- The models that use one of `names`, by what their files import, through the project's own files too. -/
 def dependents (root : FilePath) (found : List ModelInfo) (names : List String) : IO (List String) := do
   let importsOf (m : String) : IO (List String) := do
@@ -603,7 +659,7 @@ def codeOf (root : FilePath) (cfg : Cfg) (names : List String) : IO (List (Strin
   return out
 
 /-- `models check`, or `models update`: with `proofs` false, the code alone, from the rules alone. -/
-unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool := true) (compile := false) : IO UInt32 := do
+unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool := true) (compile := false) (jobs? : Option Nat := none) : IO UInt32 := do
   let root ← match ← rootAbs with
     | .error e => IO.eprintln e; return 2
     | .ok r => pure r
@@ -625,10 +681,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
     | some e => failed m.name "check" e; return 1
     | none => pure ()
   let byName (n : String) : ModelInfo := (found.find? (·.name == n)).get!
-  for n in selected do
-    match ← buildModel root libs (byName n) "build" proofs with
-    | .error e => IO.eprintln e; return 1
-    | .ok () => pure ()
+  if let .error e ← buildModels root libs (selected.map byName) proofs then IO.eprintln e; return 1
   let (depsOps, nsBad) ← match ← loadDeps root cfg (found.filter (fun m => selected.contains m.name)) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
     | .ok r => pure r
@@ -650,9 +703,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
         match ← layoutProblem libs m proofs with
         | some e => failed m.name "check" e; return 1
         | none => pure ()
-        match ← buildModel root libs m "build" proofs with
-        | .error e => IO.eprintln e; return 1
-        | .ok () => pure ()
+      if let .error e ← buildModels root libs (found.filter fun m => extra.contains m.name) proofs then IO.eprintln e; return 1
       wanted := wanted ++ extra
       let (d2, b2) ← match ← loadDeps root cfg (found.filter (fun m => wanted.contains m.name)) with
         | .error e => IO.eprintln s!"error: {e}"; return 1
@@ -683,7 +734,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
     | [] => return 0
     | ds =>
       IO.println s!"leanto models update: {", ".intercalate ds} use{if ds.length == 1 then "s" else ""} what changed, so {if ds.length == 1 then "its" else "their"} code is written again too"
-      let code ← runCheckUpdate update ds proofs compile
+      let code ← runCheckUpdate update ds proofs compile jobs?
       if code != 0 then IO.eprintln s!"error: the code of {", ".intercalate ds} is stale: it goes by what {", ".intercalate names} was before: correct what is said above, and run this again for {if ds.length == 1 then "it" else "them"}"
       return code
   if names.isEmpty then
@@ -699,22 +750,21 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
         cleanup; return 1
   let crate ← crateOf root cfg found
   let done (m : String) := Json.mkObj [("model", .str m), ("ok", true), ("targets", toJson (cfg.targetsOf m)), ("requireSpec", .str (cfg.levelOf m))]
-  let mut schemas : List (String × String) := []
-  for mname in order do
+  let made ← IO.mkRef ([] : List (String × String))
+  let jobs ← match jobs? with | some n => pure n | none => defaultJobs
+  let wrong (say : IO Unit) : IO (Bool × IO Unit) := return (false, say)
+  let run (mname : String) : IO (Bool × IO Unit) := do
     let m := byName mname
     let targets := cfg.targetsOf mname
     let level := cfg.levelOf mname
     let reason := if levelRank level < levelRank "all" then cfg.reasonOf mname else ""
-    match ← buildModel root libs m "build" proofs with
-    | .error e => IO.eprintln e; cleanup; return 1
-    | .ok () => pure ()
     if proofs then
       let (cc, co, ce) ← runCmd [exe, "--root", root.toString, "check",
         mname ++ ".Spec", mname ++ ".Proof"] root
       if cc != 0 then
-        showRun co ce
-        failed mname "check" s!"leanto check {mname}.Spec {mname}.Proof exited {cc}"
-        cleanup; return 1
+        return ← wrong do
+          showRun co ce
+          failed mname "check" s!"leanto check {mname}.Spec {mname}.Proof exited {cc}"
     let schemaTmp := scratch / s!"schema-{mname}.json"
     let outs := targets.map fun l =>
       if update then outAbs root ((cfg.outOf l).getD "") else scratch / l
@@ -724,25 +774,27 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
         (if level == "none" then [] else [s!"--require-spec={level}"]) ++ ["--emit-schema", schemaTmp.toString]) ++ genOpts cfg targets ++
       (if compile then ["--compile"] else []) ++
       (match crate with | some n => if targets.contains "rs" then ["--crate-name", n] else [] | none => [])
-    let (gc, go, ge) ← runCmd genArgs root
+    let (gc, go, ge) ← runCmd genArgs root #[("LEANTO_OUT_LOCK", some (scratch / "lock").toString)]
     if gc != 0 then
-      showRun go ge
-      failed mname "gen" s!"leanto gen {mname}.Api exited {gc}"
-      cleanup; return 1
+      return ← wrong do
+        showRun go ge
+        failed mname "gen" s!"leanto gen {mname}.Api exited {gc}"
     unless proofs do
-      IO.println s!"model {mname}: build, gen ok ({", ".intercalate targets}; proofs not checked)"
-      continue
+      return (true, IO.println s!"model {mname}: build, gen ok ({", ".intercalate targets}; proofs not checked)")
     let some schemaText ← readText? schemaTmp
-      | failed mname "gen" "no schema was emitted"; cleanup; return 1
+      | wrong (failed mname "gen" "no schema was emitted")
     let injected ← match injectSchema schemaText level reason with
-      | .error e => failed mname "gen" e; cleanup; return 1
+      | .error e => return ← wrong (failed mname "gen" e)
       | .ok s => pure s
     if update then
       IO.FS.writeFile (m.dir / "schema.json") injected
     else
-      schemas := schemas ++ [(mname, injected)]
-    IO.println s!"model {mname}: build, check, gen ok ({", ".intercalate targets}; require-spec {level})"
-    if update then results.modify (·.push (done mname))
+      made.modify ((mname, injected) :: ·)
+    return (true, do
+      IO.println s!"model {mname}: build, check, gen ok ({", ".intercalate targets}; require-spec {level})"
+      if update then results.modify (·.push (done mname)))
+  unless ← inOrder jobs order allDeps run do cleanup; return 1
+  let schemas ← made.get
   unless proofs do
     IO.println s!"leanto models update --without-proofs: wrote the code of {order.length} model(s) from the rules alone; no spec or proof was checked and no schema.json written. Don't commit it: finish with `leanto models update`"
     cleanup; return ← thenDependents
@@ -782,7 +834,9 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) (proofs : Bool :
       let rels ← walkFiles scratchLang
       -- the Rust crate's lib.rs names every module in it: a subset check
       -- (one model and its dependencies) cannot equal the full crate's
-      for rel in rels.filter fun r => r != ".leanto-files" && (r != "src/lib.rs" || names.isEmpty) do
+      -- (its own files: a changed one is said of the model that it is of)
+      let its := (← Leanto.Cli.readManifest scratchLang).toList.filterMap fun (p, os) => if os.contains (mname ++ ".Api") then some p else none
+      for rel in rels.filter fun r => its.contains r && (r != "src/lib.rs" || names.isEmpty) do
         let some disk ← readText? (outDir / rel)
           | failed mname "generated code" s!"{outDir / rel}: missing (run `leanto models update`)"; cleanup; return 1
         let some fresh ← readText? (scratchLang / rel)
@@ -888,15 +942,30 @@ unsafe def runNew (name : String) : IO UInt32 := do
     IO.println s!"model {name}: lakefile.toml has no `defaultTargets` on one line to add it to: a plain `lake build` leaves it out unless you do"
   return ← runCheckUpdate true [name]
 
-unsafe def main : List String → IO UInt32
+/-- `--jobs N` of the arguments, and the others. -/
+def takeJobs : List String → Except String (Option Nat × List String)
+  | "--jobs" :: n :: rest => match n.toNat? with
+    | some (n + 1) => return (some (n + 1), (← takeJobs rest).2)
+    | _ => throw "--jobs wants a number, 1 or more"
+  | ["--jobs"] => throw "--jobs wants a number, 1 or more"
+  | a :: rest => return ((← takeJobs rest).map id (a :: ·))
+  | [] => return (none, [])
+
+unsafe def main (args : List String) : IO UInt32 := do
+  let (jobs, args) ← match args with
+    | "models" :: cmd :: rest => match takeJobs rest with
+      | .ok (jobs, rest) => pure (jobs, "models" :: cmd :: rest)
+      | .error e => IO.eprintln s!"leanto models {cmd}: {e}"; return 2
+    | args => pure (none, args)
+  match args with
   | ["models"] => runList
   | "models" :: "check" :: rest =>
     let compile := rest.contains "--compile"
     let rest := rest.filter (· != "--compile")
-    if rest.contains "--json" then Report.asJson (runCheckUpdate false (rest.filter (· != "--json")) (compile := compile)) do return [("models", .arr (← results.get))]
-    else runCheckUpdate false rest (compile := compile)
+    if rest.contains "--json" then Report.asJson (runCheckUpdate false (rest.filter (· != "--json")) (compile := compile) (jobs? := jobs)) do return [("models", .arr (← results.get))]
+    else runCheckUpdate false rest (compile := compile) (jobs? := jobs)
   | "models" :: "update" :: rest =>
-    runCheckUpdate true (rest.filter (!["--without-proofs", "--compile"].contains ·)) (proofs := !rest.contains "--without-proofs") (compile := rest.contains "--compile")
+    runCheckUpdate true (rest.filter (!["--without-proofs", "--compile"].contains ·)) (proofs := !rest.contains "--without-proofs") (compile := rest.contains "--compile") (jobs? := jobs)
   | "models" :: "--help" :: _ | "model" :: "--help" :: _ => do IO.println usage; return 0
   | ["model", "new", name] => runNew name
   | _ => do IO.eprintln usage; return 2

@@ -67,6 +67,10 @@ partial def freshStageDir (out : System.FilePath) (pid : UInt32) (k : Nat := 0) 
     catch _ => freshStageDir out pid (k + 1)
   | some _ => freshStageDir out pid (k + 1)
 
+/-- `o` among the modules of a line, which stay in the order that they have: the same whichever of two that run at once is first. -/
+def withOwner (os : List String) (o : String) : List String :=
+  if os.contains o then os else os.takeWhile (· < o) ++ o :: os.dropWhile (· < o)
+
 /-- Write `files` into `out`, then the manifest. `.leanto-files` in `out` lists
 what the previous run wrote: files it lists that this run does not write
 are stale and removed. Files leanto did not write are never touched: a file
@@ -104,8 +108,9 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) (owner :
     -- repeated/multi-model gens are not idempotent)
     -- (in the place that it had: the line stays as it is)
     let had := ((listed.find? (·.1 == p)).map (·.2)).getD []
-    let os := if paths.contains p && owner.any had.contains then had else ((others.find? (·.1 == p)).map (·.2)).getD [] ++
-      (if paths.contains p then owner.toList else [])
+    let os := if paths.contains p && owner.any had.contains then had else 
+      let os := ((others.find? (·.1 == p)).map (·.2)).getD []
+      if paths.contains p then owner.toList.foldl withOwner os else os
     if os.isEmpty then p else s!"{p}\t{" ".intercalate os}"
   -- Every target is checked before anything changes, so a refusal leaves `out`
   -- as it was (no stale file removed, no file half-written).

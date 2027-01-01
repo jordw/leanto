@@ -122,7 +122,11 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     IO.println s!"leanto verify: {mod}: proved again without the cache, by Lean's kernel, and the {(dirs.toList.map (·.2.length)).sum} files on disk are what was proved, to the byte; nothing was written"
     return
   progress "writing generated code..."
-  writeFiles mod dirs
+  dirs ← oneAtATime do
+    -- (what is beside them can be another's since)
+    let dirs ← if o.contract.checkBlocks then pure dirs else byDirectory targets j.o mod files
+    writeFiles mod dirs
+    return dirs
   if let some d := o.certificate then writeCertificate j built.kept dirs d args
   if let some (f, text) := schema then writeSchema mod dirs f text
   for line in proved do IO.eprintln line
