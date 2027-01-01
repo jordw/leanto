@@ -107,6 +107,18 @@ unsafe def load (root : FilePath) (its : List Item) : IO Environment := do
   for i in langs do Leanto.Host.needs i "leanto lint"
   return (← Leanto.Cli.importMore default (its.map (·.mod) ++ langs).toArray).1
 
+/-- `load`, and with each module what it is translated in. Of a folder's modules, which are one model, each is loaded without the others, as
+gen does: what one exports would be another's too. -/
+unsafe def loaded (root : FilePath) (its : List Item) : IO (List (Item × Environment)) := do
+  let mut batches : List (List Item) := []
+  for it in its do
+    let apart (b : List Item) : Bool := b.all fun i => i.mod == it.mod || Leanto.targetModel i.mod != Leanto.targetModel it.mod
+    batches := match batches.findIdx? apart with
+      | some i => batches.modify i (· ++ [it])
+      | none => batches ++ [[it]]
+  let envs ← batches.mapM fun b => return (b, ← load root b)
+  return its.filterMap fun it => (envs.find? (·.1.any (·.mod == it.mod))).map fun (_, env) => (it, env)
+
 /-- `--to` or `--lang` and its language, once or more, and the names. -/
 def parse (flag : String) : List String → Except String (List String × List String)
   | [] => .ok ([], [])
@@ -125,9 +137,8 @@ unsafe def lint (args : List String) : IO UInt32 := do
   let (root, its) ← match ← items langs.eraseDups names with
     | .error e => IO.eprintln s!"leanto lint: {e}"; return 2
     | .ok r => pure r
-  let env ← load root its
   let mut bad := 0
-  for it in its do
+  for (it, env) in ← loaded root its do
     match ← (translate env it .core).run with
     | .error _ => bad := bad + 1
     | .ok t =>
@@ -233,10 +244,10 @@ unsafe def apiLang (args : List String) : IO UInt32 := do
   let (root, its) ← match ← items langs names genArgs with
     | .error e => IO.eprintln s!"leanto api: {e}"; return 2
     | .ok r => pure r
-  let env ← load root its
+  let envs ← loaded root its
   let mut bad := false
   let mut stale := false
-  for it in its, k in [0:its.length] do
+  for (it, env) in envs, k in [0:its.length] do
     let .ok tr ← (translate env it).run | bad := true; continue
     let { target := t, out := outDir, output } :: _ := tr.files | continue
     let files := output.files
