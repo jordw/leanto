@@ -79,6 +79,13 @@ def nameText (n : Name) : String := "_root_." ++ quoted n
 
 def binderText (n : Name) : String := quoted n.eraseMacroScopes
 
+/-- The type `t` with each `abbrev` in it written out, so that a type is the same one however it is written. -/
+def written (t : Expr) : MetaM Expr := do
+  Meta.transform (← instantiateMVars t) (pre := fun e => do
+    if e.isFVar || e.isSort then return .continue
+    let e' ← whnfR e
+    return if e' == e then .continue else .visit e')
+
 /-- The Lean text of a type: closed, or over a twin's type parameters (by name). -/
 partial def tyText (t : Expr) : MetaM String := do
   let t ← instantiateMVars t
@@ -146,7 +153,7 @@ def ref (c n : Name) : GM String := return if (← get).now.contains c then quot
 mutual
 /-- The twin's type for `t`: arrays for lists, twins for types of the user's that hold lists. -/
 partial def hostTy (t : Expr) : GM String := do
-  let t ← whnfR (← instantiateMVars t)
+  let t ← written t
   unless ← converted t do return ← tyText t
   let args := t.getAppArgs
   match t.getAppFn.constName? with
@@ -272,7 +279,7 @@ partial def optionIn (toHost : Bool) (t : Expr) : GM String := do
 
 /-- `e` (Lean text) of type `t`, to the twin's type (`toHost`) or back. -/
 partial def conv (toHost : Bool) (t : Expr) (e : String) (inList : Bool := false) : GM String := do
-  let t ← whnfR (← instantiateMVars t)
+  let t ← written t
   unless ← converted t do return e
   let args := t.getAppArgs
   match t.getAppFn.constName? with
