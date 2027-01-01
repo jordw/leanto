@@ -38,6 +38,10 @@ one() {
   diff -r "before-$l" "gen/$l" || fail "$l: another gen changes what is there"
 }
 for l in ts py rb go java rs; do one $l; done
+# (--package is for the models' files: what all share is where the runtime is)
+for m in One Two; do gen $m.Api --to java --package com.acme.x --out gen/acme || fail "java: --package: $m"; done
+gen Both.Api --to java --package com.acme.x --out gen/acme --compile || fail "java: --package"
+[ -f gen/acme/leanto/Result.java ] && [ -f gen/acme/leanto/Rt.java ] || { find gen/acme -type f; fail "java: --package: leanto.Result is elsewhere"; }
 # (leanto's own is outside of a namespace)
 for m in One Two Both; do gen $m.Api --to rb --rb-namespace Shop::Logic --out gen/named --compile || fail "rb: in a namespace"; done
 ruby -I gen/named -e 'require "both/api"

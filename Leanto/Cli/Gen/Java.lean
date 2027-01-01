@@ -6,8 +6,9 @@ import Leanto.Backend.Java.JavaText
 namespace Leanto.Cli.Gen
 open Lean Meta Leanto.Frontend Leanto.Core Leanto.Verification Leanto.Backend
 
-/-- A Java file's package and its class. -/
+/-- A Java file's package and its class. What all models share is beside the runtime, whatever `--package` says. -/
 def javaPath (o : Opts) (m : List String) : List String × String :=
+  if m == ["Leanto", "Result"] then (["leanto"], "Result") else
   let package := o.javaPackage ++ m.dropLast.map fun s => Java.safe s.toLower
   (if package.isEmpty then ["gen"] else package, Java.typeName (m.getLastD "Generated"))
 def javaClass (o : Opts) (m : List String) : String := let (p, c) := javaPath o m; ".".intercalate (p ++ [c])
