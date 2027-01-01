@@ -86,6 +86,22 @@ parameter when every call passes a known function (a definition, a lambda, or a 
 leanto specialises a first-order copy for each. An exported function may instead take a function
 parameter of one or two arguments (a callback) and only call it (see "What is trusted").
 
+For a map or a set use `Leanto.Map` and `Leanto.Set`. Both have `ofList`, `toList` (in the keys' order), `size`, `contains`,
+`insert` and the empty one, `{}`; a map also `get?`, `getD`, `erase` and `keys`, and a set `insertAll`, `filter` and `any`
+(`s.filter (· != x)` takes `x` out). A key can be a `Nat`, an `Int`, a `Char`, a `String`, or a pair of two that can. A type of your
+own can if you say how its values are ordered, and prove that it is an order:
+
+```lean
+@[leanto] structure Sku where
+  code : Nat
+
+instance : Leanto.Key Sku where
+  lt a b := Leanto.Key.lt a.code b.code
+  trans := Leanto.Key.trans
+  irrefl a := Leanto.Key.irrefl a.code
+  total h g := by cases ‹Sku›; cases ‹Sku›; exact congrArg Sku.mk (Leanto.Key.total h g)
+```
+
 `for` works in `Id.run do`, over a list, an array or a range of `Nat`s (`[a:b]`, `a...b`), with `let mut`,
 `break`, `continue` and `return`:
 
@@ -104,7 +120,8 @@ about a `for` first has to take apart what Lean's `do` makes of it.
 `while`, `for h : x in xs`, a range `a...b` beside a list (`for x in xs, i in …`: write `[a:b]`) and `for` in
 another monad aren't supported. A function can call itself for an element, but not at every turn of a range.
 Adding to an array (`out.push x`) copies it at every turn, except in Rust: for thousands of elements, make a list
-(`x :: out`) and reverse it at the end.
+(`x :: out`) and reverse it at the end. A string that grows by a character at a time (`w.push c`) is copied too, in
+every language: collect the characters in a list, and make the string of them once (`String.ofList cs.reverse`).
 
 Your own structures and inductives can be made of themselves: in a field (`and (a b : Rule)` in a
 `Rule`), inside of a list, an array, an option, a pair or a map (`all (rules : List Rule)`), and by way
@@ -116,6 +133,11 @@ A public function can't take or give a type that has itself in a `Map` and also 
 A function can call itself on a part of an argument, or on anything that makes a number smaller: the size of an argument,
 or what `termination_by` says (`xs.size - i`, in a function that counts up). A pair there, as in `termination_by (a, b)`, works only
 if the size of an argument, or of two, gets smaller too.
+
+A function that goes through a list (an argument of it is one) has to be a loop: what it gives for the rest of the list is what
+it returns, or it is a fold or one of the list's own functions. So a parser that calls itself for a part of its
+tokens and goes on with the rest is refused: keep what is open in a list of your own, as a stack, and make each step
+a turn of one loop. Recursion on a type of yours that is a tree, or on a number, needn't be a loop.
 
 A call that you write twice runs twice in the generated code, where Lean may share it: in a recursive
 function, bind it with `let` (`let d := depth l; if d < 3 then d else 3`), or the time doubles with each level.
@@ -133,7 +155,8 @@ generates every model, with its proofs checked. Direct `gen` there names
 a model's Api module (e.g. `Logic.Api`), not the model folder.
 
 `--to` is `ts`, `py`, `rb`, `go`, `java` or `rs`. Repeat `--to … --out …` to
-write several languages in one run: the proofs they share are done once.
+write several languages in one run: the proofs they share are done once. The other options can be
+before, between or after them.
 The Rust code needs Rust 1.88 or later and the crates `num-bigint` (0.5.1),
 `num-integer` and `num-traits`, which its `Cargo.toml` names; the others need
 nothing but the language (Go 1.24 or later). The crate is named for the last part of the module's name, or the
@@ -172,7 +195,7 @@ Options:
 | `--require-spec[=one\|any\|all]` | with `--proofs`: refuse unless every exported function has a proved spec (`one`, the default), any spec (`any`), or all its specs proved (`all`) |
 | `--check` | with `--proofs`: write nothing; fail if the spec comments in `--out` are out of date |
 | `--compile` | before anything is written, the language's own compiler or checker reads the code, and the code of the models it uses (`tsc`, `mypy` or `pyright`, `ruby` and `rbs`, `go vet`, `javac`, `cargo check`, which needs the crates `num-bigint`, `num-integer` and `num-traits`), from your project or `PATH`. The proofs say what the code computes; that a compiler takes it is not proved, so run this in CI if nothing else there compiles it. `leanto models check` and `update`, and `bin/logic gen`, take it too |
-| `--certificate <dir>` | also write the proofs to `<dir>`: `LeantoCert.olean`, a compiled Lean module, and `certificate.json`, which names the theorem of each function and has the SHA-256 of each generated file |
+| `--certificate <dir>` | also write the proofs to `<dir>`: `LeantoCert.olean`, a compiled Lean module, and `certificate.json`, which names the theorem of each function and has the SHA-256 of each generated file, the options, and which model and reader of each language the theorems are in terms of, with the SHA-256 of their compiled modules |
 
 The output directory gets the code, the small runtime it calls (no package to
 install) and `.leanto-files`, the list of files leanto wrote. A later run
@@ -198,7 +221,8 @@ keeps results of its own: `lake build` checks your proofs again only if they, or
 what they import, changed.
 
 `leanto verify`, with the module and the options that it was generated with,
-proves everything again without the cache, and compares each file in `--out`
+proves everything again without the cache (give it `--proofs` too if `gen` had it: the specs are in the
+files' comments), and compares each file in `--out`
 with what was proved, to the byte. It writes nothing, fails if a file was
 changed, is missing or is left over, and refuses to run if the kernel's checks
 are turned off:
@@ -245,7 +269,9 @@ as generated — after the printer's renaming for reserved words and clashes
 generated in that run, keyed by that language's `--to` code. A type is a
 `record` (its one constructor's `fields`), an `enum` (variants with no
 fields), or a `union` (its constructors with their fields); every variant
-and field carries its own `names`. Every type the exported signatures
+and field carries its own `names`. A type with parameters has `params`, the
+ones it is declared with in each language: in some an option of one takes a
+second (`{"ts": ["A", "AHeld"]}`). Every type the exported signatures
 mention is listed, transitively through fields, variants and the elements
 of lists, options, pairs, maps and sets, so every `{"ref": …}` in the file
 resolves to a type in it.
@@ -339,7 +365,7 @@ fn main() {
 
 `logic/` is a crate: `split_bill = { path = "logic" }` under `[dependencies]`.
 
-How to write a value of each type, with these two types in a module `Shop`:
+How to write a value of each type, with these three types in a module `Shop`:
 
 ```lean
 structure Line where
@@ -348,6 +374,9 @@ structure Line where
 inductive Pay where
   | cash
   | card (last4 : String)
+inductive Size where
+  | small
+  | large
 ```
 
 | Lean | TypeScript | Python | Ruby |
@@ -363,6 +392,7 @@ inductive Pay where
 | `Line.mk "tea" 3` | `{ name: "tea", cents: 3n }` | `Line("tea", 3)` | `Shop::Line.new("tea", 3)` |
 | `Pay.cash` | `{ tag: "cash" }` | `PayCash()` | `Shop::Pay::Cash.new` |
 | `Pay.card "1234"` | `{ tag: "card", last4: "1234" }` | `PayCard("1234")` | `Shop::Pay::Card.new("1234")` |
+| `Size.small` | `"small"` | `"small"` | `:small` |
 
 | Lean | Go | Java | Rust |
 | --- | --- | --- | --- |
@@ -377,6 +407,7 @@ inductive Pay where
 | `Line.mk "tea" 3` | `shop.Line{Name: "tea", Cents: rt.NatOf(3)}` | `new Shop.Line("tea", BigInteger.valueOf(3))` | `Line { name: "tea".to_string(), cents: Nat::from(3) }` |
 | `Pay.cash` | `shop.PayCash{}` | `new Shop.Pay.Cash()` | `Pay::Cash` |
 | `Pay.card "1234"` | `shop.PayCard{Last4: "1234"}` | `new Shop.Pay.Card("1234")` | `Pay::Card { last4: "1234".to_string() }` |
+| `Size.small` | `shop.SizeSmall` | `Shop.Size.SMALL` | `Size::Small` |
 
 In Go, Java and Rust, a number that you have comes in, and an answer goes out, like this (`n` and `m` are of type `Nat`, `i` of type
 `Int`):
@@ -402,7 +433,7 @@ what a user typed before you read it. Compare Go's numbers with `==`, `n.Lt(m)` 
   gets a second parameter for it, `Limit[A, AHeld]`.
 - An argument that isn't a value of its type is refused, with its name and what
   was expected: -1 for a `Nat` is a `TypeError` in TypeScript, a `ValueError`
-  in Python, an `ArgumentError` in Ruby and an `IllegalArgumentException` in
+  in Python (a `TypeError` where it is in a tuple or an object), an `ArgumentError` in Ruby and an `IllegalArgumentException` in
   Java. In Go and Rust the type of a `Nat` has no negative values. Go panics on
   what its types let through, such as a string that isn't UTF-8.
 - Go: `encoding/json` writes an `rt.Nat` or an `rt.Int` as a number with all its digits, and an `rt.Chars` as
@@ -506,7 +537,7 @@ doc comment and status; tested-only specs are listed separately.
 
 Compares two schemas. Incompatible (exit 1): a removed or renamed
 operation, type, field or variant; a changed parameter list, type, passing
-convention or generated name; an added record field or union variant (host
+convention, generated name or number of type parameters; an added record field or union variant (host
 code builds those records and matches on those unions); a removed target
 language; and a guarantee that is no longer proved, whether removed or now
 tested only. Compatible (exit 0): added operations, types, targets and
@@ -697,7 +728,7 @@ Expected values in tests come from Lean, never from a person:
 ```sh
 bin/logic eval 'subtotal #[⟨"a", 250, 2⟩]'   # "500" (npm: npm run -s logic:eval -- '...')
 bin/logic eval renew account.json now.json   # arguments decoded from JSON
-bin/logic eval --model Rates 'doubled 21'    # of another model than the first
+bin/logic eval --model Rates 'doubled 21'    # in the model Rates, not the first one
 bin/logic eval --batch cases.jsonl           # many values, from one run of Lean
 ```
 
@@ -892,7 +923,8 @@ What stays trusted, for each language:
   raises, what Java's `Array` holds, what Go's `math/big`, `unicode/utf8` and
   atomics do, and its `unsafe` views of a big number's words as a string; that
   `Asked` can tell a map by its address (`weak`, `unsafe`) and a check by its
-  code's (`reflect`); and what Rust's `num-bigint` and `Arc`
+  code's (`reflect`); that `bad_map` (Ruby's `map_of`, Java's `badMap`) marks a map's node as checked only if
+  all in it passed; and what Rust's `num-bigint` and `Arc`
   do; of the errors nothing else is said, nor of a value that is too long (2^31
   or more in Java, 2^60 or more in Go, 2^63 or more in Rust);
 - that freeing a value ends and changes no answer, which in Rust includes leanto's own
@@ -943,9 +975,7 @@ its constants, an interface that is nil, a string that isn't UTF-8, a rune that
 is no character). Rust's compiler leaves none. That a right argument gets
 through is proved; that every wrong one is refused is tested. Not looked at: the
 order and the sizes in a `Map` or `Set` that you built yourself, instead of getting
-it from a generated function, the elements of Go's `rt.Chars`, and a Go function that is nil. In Python, Ruby and Java also not:
-what the keys and values of such a `Map` are, and what is in an option that is in another option. An object there with a field of its type's
-parameter (`value : α`) isn't checked for that field by its constructor either.
+it from a generated function, the elements of Go's `rt.Chars`, and a Go function that is nil.
 In Python, Ruby and Java also not looked at: most of what a parameter stands for in a type of yours that
 is made of itself and used at two types (a `Tree Nat` and a `Tree String`). In a module that uses both, a
 function often checks the key at the top of a tree that it is given, where that takes no walk, but don't count on
@@ -963,12 +993,16 @@ A check goes through the whole argument, except for what is known to be right:
   are checked at every call. (A Lean pair is an array of two in TypeScript: one that
   is inside of what a function returned can be known, as a record is.)
 - Go checks a map of 64 entries or more once. After an insertion it checks
-  only the new nodes.
+  only the new nodes. Python, Ruby and Java do so for a map of any size (in Ruby, not for
+  nodes that you froze: those are checked at every call).
 
 So don't change a value in place after passing it in or getting it back: the
-change isn't seen. To make a `Map` or a `Set`, export a function that calls
+change isn't seen. In TypeScript you can't: what such a function returns is frozen, with all that is in it, and so is an
+object of yours that ends up in it. (Strict mode, which every module is in, throws at such a change.) To make a `Map` or a `Set`, export a function that calls
 `Map.ofList` or `Set.ofList`, instead of building the nodes yourself. Two maps with the
 same entries can have different nodes, and then the language's `==` says that they differ.
+To read one, export what you need of it too: `m.toList` gives the host an array of pairs in the keys' order, and
+`s.toList` one of the elements.
 
 Both languages also export the functions without their checks, as `<name>Core`
 (Go only for those that check). It is what another model's code calls, and its

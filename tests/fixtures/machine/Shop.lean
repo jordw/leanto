@@ -8,6 +8,9 @@ structure Line where
 inductive Pay where
   | cash
   | card (last4 : String)
+inductive Size where
+  | small
+  | large
 @[leanto] def nat (x : Nat) : String := toString x
 @[leanto] def int (x : Int) : String := if x < 0 then "-" ++ toString x.natAbs else toString x.natAbs
 @[leanto] def bool (x : Bool) : String := if x then "yes" else "no"
@@ -17,4 +20,5 @@ inductive Pay where
 @[leanto] def pair (x : Nat × String) : String := toString x.1 ++ x.2
 @[leanto] def line (x : Line) : String := x.name ++ toString x.cents
 @[leanto] def pay (x : Pay) : String := match x with | .cash => "cash" | .card d => "card " ++ d
+@[leanto] def size (x : Size) : String := match x with | .small => "small" | .large => "large"
 end Shop
