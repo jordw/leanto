@@ -33,7 +33,7 @@ elab "#imports" : command => do
     let [r] := b.results | throwError "expected one file"
     let .ts t := r.source | throwError "expected a tree"
     let t' : TsFile := { t with items := t.items.map fun
-      | .func d e g ps r => if g.name == f then let (e, g) := new e g; .func d e g ps r else .func d e g ps r
+      | .func d e gs g ps r => if g.name == f then let (e, g) := new e g; .func d e gs g ps r else .func d e gs g ps r
       | i => i }
     unless t'.text != t.text do throwError "nothing changed in {f} of B's file:\n{t.text}"
     return { b with results := [{ r with files := r.files.map fun (at_, s) => (at_, if s == t.text then t'.text else s), source := .ts t' }] }

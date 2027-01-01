@@ -45,14 +45,16 @@ partial def TsTy.text (t : TsTy) : String :=
 
 /-! ## Files -/
 
-/-- What a file declares, each with the lines of its comment. -/
+/-- What is in a file; of a declaration, with the lines of its comment. -/
 inductive Item where
+  /-- `// …`, a line for each -/
+  | comment (ls : List String)
   /-- `export type N<A> = T;`, and a union of several a line for each -/
   | alias (doc : List String) (name : String) (params : List String) (t : TsTy)
   /-- `export interface N<A> { … }` -/
   | record (doc : List String) (name : String) (params : List String) (fields : List (String × TsTy))
-  /-- a function, with the types of its parameters and of what it gives -/
-  | func (doc : List String) (exported : Bool) (f : Fun) (params : List TsTy) (result : TsTy)
+  /-- a function, with its type parameters, and the types of its parameters and of what it gives -/
+  | func (doc : List String) (exported : Bool) (generics : List String) (f : Fun) (params : List TsTy) (result : TsTy)
   deriving Inhabited
 
 structure TsFile where
@@ -72,6 +74,7 @@ def docText (ls : List String) : List String :=
   | ls => ["/**"] ++ ls.map (fun l => if l.isEmpty then " *" else s!" * {l}") ++ [" */"]
 
 def Item.lines : Item → List String
+  | .comment ls => ls.map ("// " ++ ·)
   | .alias d n ps t =>
     let head := s!"export type {TsTy.text (.name [n] (ps.map .simple))} ="
     docText d ++ match t with
@@ -79,9 +82,9 @@ def Item.lines : Item → List String
       | .obj _ => [head, s!"  | {t.text};"]
       | t => [s!"{head} {t.text};"]
   | .record d n ps fs => docText d ++ [s!"export interface {TsTy.text (.name [n] (ps.map .simple))} \{"] ++ (fs.map fun (f, t) => s!"  readonly {f}: {t.text};") ++ ["}"]
-  | .func d exported f ts r =>
+  | .func d exported gs f ts r =>
     let ps := (f.args.zip ts).map fun (x, t) => s!"{x}: {t.text}"
-    docText d ++ [s!"{if exported then "export " else ""}function {f.name}({", ".intercalate ps}): {r.text} \{"] ++ (f.body.flatMap S.lines).map ("  " ++ ·) ++ ["}"]
+    docText d ++ [s!"{if exported then "export " else ""}function {TsTy.text (.name [f.name] (gs.map .simple))}({", ".intercalate ps}): {r.text} \{"] ++ (f.body.flatMap S.lines).map ("  " ++ ·) ++ ["}"]
 
 def TsFile.text (f : TsFile) : String :=
   let imports := f.imports.map fun (g, p) => s!"import * as {g} from {quote p};"
@@ -124,16 +127,17 @@ partial def stmtQualifiers : S → List String
 def TsFile.qualifiers (f : TsFile) : List String := (f.items.flatMap fun
   | .alias _ _ _ t => t.qualifiers
   | .record _ _ _ fs => fs.flatMap (·.2.qualifiers)
-  | .func _ _ g ps r => ps.flatMap TsTy.qualifiers ++ r.qualifiers ++ g.body.flatMap stmtQualifiers).eraseDups
+  | .comment _ => []
+  | .func _ _ _ g ps r => ps.flatMap TsTy.qualifiers ++ r.qualifiers ++ g.body.flatMap stmtQualifiers).eraseDups
 
 /-! ## What the file means
 
 Types, comments and `as` are for `tsc` alone: to an engine, a file is its functions, those of them that others can call, and what it imports. -/
 
 def TsFile.functions (f : TsFile) : List Fun := f.items.filterMap fun
-  | .func _ _ g _ _ => some { g with body := g.body.map (mapS erase) }
+  | .func _ _ _ g _ _ => some { g with body := g.body.map (mapS erase) }
   | _ => none
-def TsFile.exports (f : TsFile) : List String := f.items.filterMap fun | .func _ true g _ _ => some g.name | _ => none
+def TsFile.exports (f : TsFile) : List String := f.items.filterMap fun | .func _ true _ g _ _ => some g.name | _ => none
 
 /-! ## What can be written
 
@@ -192,7 +196,7 @@ def repeated (l : List String) : List String := (l.zipIdx.filter fun (x, i) => (
 /-- What keeps the file from being written, or from being loaded: a name that is none, or a word of the language; two functions, two types or two
 imports of one name, or one name for two of these. -/
 def TsFile.odd (f : TsFile) : List String :=
-  let fns := f.items.filterMap fun | .func _ _ g _ _ => some g.name | _ => none
+  let fns := f.items.filterMap fun | .func _ _ _ g _ _ => some g.name | _ => none
   let types := f.items.filterMap fun | .alias _ n _ _ | .record _ n _ _ => some n | _ => none
   let imports := f.imports.map (·.1)
   let casts := f.casts.map TsTy.text
@@ -202,7 +206,9 @@ def TsFile.odd (f : TsFile) : List String :=
     f.items.flatMap fun
       | .alias _ _ ps t => ps.filter (!isName ·) ++ repeated ps ++ t.odd
       | .record _ _ ps fs => ps.filter (!isName ·) ++ repeated ps ++ repeated (fs.map (·.1)) ++ fs.flatMap fun (f, t) => (if isField f then [] else [f]) ++ t.odd
-      | .func _ _ g ps r => g.args.filter (!isName ·) ++ repeated g.args ++ (if g.args.length == ps.length then [] else [s!"{g.name}'s parameters"]) ++
+      -- (a line of it is over where JavaScript begins one)
+      | .comment ls => if ls.any (·.any (['\n', '\r', '\u2028', '\u2029'].contains ·)) then ["a comment's line"] else []
+      | .func _ _ gs g ps r => gs.filter (!isName ·) ++ repeated gs ++ g.args.filter (!isName ·) ++ repeated g.args ++ (if g.args.length == ps.length then [] else [s!"{g.name}'s parameters"]) ++
           ps.flatMap TsTy.odd ++ r.odd ++ g.body.flatMap (oddS casts)
 
 end Leanto.Backend.TypeScript

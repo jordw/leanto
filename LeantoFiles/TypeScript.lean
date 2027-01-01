@@ -1,4 +1,4 @@
-/-! The runtime of TypeScript, as text (Leanto/Backend/TypeScript/): what `leanto gen` writes and what its proofs read. See lakefile.toml. -/
+/-! What of TypeScript's runtime is written by hand, as text (Leanto/Backend/TypeScript/). See lakefile.toml. -/
 namespace LeantoFiles.TypeScript
-def rt : String := include_str "../Leanto/Backend/TypeScript/rt.ts"
+def marks : String := include_str "../Leanto/Backend/TypeScript/marks.ts"
 end LeantoFiles.TypeScript

@@ -23,7 +23,7 @@ open Check.Read (X S Fun)
 
 /-- It is an error if the text of a function, without its types, doesn't read as it. -/
 def checkRead (f : Fun) : Except String Unit :=
-  match readBack f ("\n".intercalate (Item.lines (.func [] false f (f.args.map fun _ => .simple "any") (.simple "any")))) with
+  match readBack f ("\n".intercalate (Item.lines (.func [] false [] f (f.args.map fun _ => .simple "any") (.simple "any")))) with
   | .ok () => return ()
   | .error e => throw s!"leanto wrote {f.name} as TypeScript that it can't read back, which is a bug in leanto: {e}"
 
@@ -236,7 +236,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
       throwError "{f.name}: leanto can't write this function in TypeScript in a way that its proofs cover"
     let func (doc : List String) (exported : Bool) (g : Fun) (ps : List TsTy) (r : TsTy) : MetaM Item := do
       ofExcept (checkRead g)
-      return .func doc exported g ps r
+      return .func doc exported [] g ps r
     let shown (i : Item) : String := "\n".intercalate i.lines
     if wrappedB.contains f.name then
       let item ← func [s!"`{f.name}`, without the checks of its arguments."] (isExp f) { g with name := coreNameOf f.name } psC retC
@@ -264,7 +264,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
     let some b := checkBody cfg.D checkersB t | throwError "leanto can't check that something is a {t.key}"
     let f : Fun := ⟨n, [("_v", "")], b⟩
     ofExcept (checkRead f)
-    out := out ++ [.func [s!"Whether `_v` is {inWords st 4 t}."] false f [.simple "any"] (.simple "boolean")]
+    out := out ++ [.func [s!"Whether `_v` is {inWords st 4 t}."] false [] f [.simple "any"] (.simple "boolean")]
   let file : TsFile := { items := out, casts := (texts.map (·.2)).eraseDups }
   let named := file.qualifiers
   return ({ file with imports := (("rt", runtime) :: L.imports).filter fun (g, _) => named.contains g },
