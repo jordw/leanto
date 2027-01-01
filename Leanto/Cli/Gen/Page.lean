@@ -186,6 +186,12 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
     coreTypes := (others.flatMap (·.twoForms)).eraseDups.filter core.st.omitTypes.contains }
   let types := st.types.toList.map (·.lean)
   let ways ← if t.boxesOptions then TypeParams.waysOf types x.twinTypes (others.flatMap (·.ways)).eraseDups st.omitTypes else pure []
+  -- (`namesApart` has other names for the types of a model; one that is no model's keeps its own)
+  let env ← getEnv
+  for c in core.st.omitTypes do
+    unless (homeOf env c).isNone && !x.twinTypes.any (·.2 == c) do continue
+    if let some r := x.roots.find? fun r => t.publicName r.getString! == t.typeName c then
+      throwError "{← place r}{r}: it would be called {t.typeName c} in {t.name}, as the type `{c}` is, which another model's file has; rename the function"
   let called := namesApart t (← getEnv) core.st x.twinTypes
   let o := { o with called }
   TypeParams.use ways types (others := st.omitTypes) (taken := o.deps.flatMap (·.types)) (called := called)
@@ -288,7 +294,7 @@ partial def opens : E → List String
 
 /-- The files whose type `c` the values are of that this one has to do with, where several of the models' files declare one: of a field of
 a type that its functions make or look into, and of what the functions that it calls take and give. Where functions look into their
-arguments (Python, Ruby, Java), also those of any type that is in one. `of`: the files that declare a type that is no model's. -/
+arguments (all but Rust), also those of any type that is in one. `of`: the files that declare a type that is no model's. -/
 def givers (t : Target) (o : Opts) (x : Exports) (st : St) (of : Name → List Name) (c : Name) : MetaM (List Name) := do
   let env ← getEnv
   let own := st.fns.toList.filter fun f => !st.omitFns.contains f.name
@@ -299,7 +305,7 @@ def givers (t : Target) (o : Opts) (x : Exports) (st : St) (of : Name → List N
       | some ti => ti.ctors.foldl (fun seen (_, fs) => fs.foldl (fun seen (_, t) => within n seen t) seen) (l :: seen)
       | none => l :: seen
     | _, _ => seen
-  let given := if ["py", "rb", "java"].contains t.code then own.foldl (fun seen f => (f.sig.2 :: f.sig.1).foldl (within 100) seen) [] else []
+  let given := if t.code != "rs" then own.foldl (fun seen f => (f.sig.2 :: f.sig.1).foldl (within 100) seen) [] else []
   let heads := (st.types.toList.filter fun ti => given.contains ti.label || own.any fun f => (opens f.code).contains ti.label).filterMap (·.lean.getAppFn.constName?)
   let calls := (own.flatMap (callsOf ·.code)).filter st.omitFns.contains
   let called := st.plain.toList.filterMap fun (f, n) => if calls.contains n then some f else none
