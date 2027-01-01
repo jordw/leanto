@@ -1,5 +1,5 @@
 import Leanto
-/-! For SharedMapUsed: a type with a map whose values hold lists, which the host has as another type that this file declares. -/
+/-! For SharedMapUsed and MixedMaps: a type with a map whose values hold lists. For RefusedMixed: one with Lean's `Sum`, which this file declares. -/
 namespace Small.Fixtures.Models.SharedMap
 
 @[leanto] structure Tagged where
@@ -14,5 +14,9 @@ namespace Small.Fixtures.Models.SharedMap
 @[leanto] def code : E → Nat
   | .bad => 1
   | .worse => 2
+
+@[leanto] structure Mark where
+  on : Sum Nat String
+@[leanto] def mark (n : Nat) : Mark := ⟨.inl n⟩
 
 end Small.Fixtures.Models.SharedMap

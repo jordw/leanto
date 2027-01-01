@@ -58,6 +58,8 @@ in all six languages found are fixed. Generated code changes: generate it again.
 - TypeScript: an argument or a variable called `package`, `await`, `rt` and the like was refused; it has a number after it there.
 - Java: a `Map` of options of a type whose values need no check was refused.
 - Rust: two matches beside each other in one expression, each on what a call gives, were refused as not proved.
+- Go, Java and Rust: where two models' files each declare a type of Lean's own (`Sum`) or of a module that is no model's, a third that used
+  one's made code that doesn't compile, called proved. It uses that one's type now, and is refused if values of both meet in it.
 - `leanto lint` of several modules of one folder took what each exports for the others' too.
 - `leanto eval` of a model that isn't there says which there are.
 - A type of yours called `Except` beside Lean's own is refused by name; in TypeScript it made a file that didn't compile.

@@ -1,10 +1,10 @@
 import tests.fixtures.small.Fixtures.Models.SharedMap.Api
 import tests.fixtures.small.Fixtures.Models.SharedMapOther.Api
-/-! Takes a map of SharedMap's and one of SharedMapOther's: each of their files declares its own type of them, so but for TypeScript's this is
+/-! Puts a `Sum` of SharedMap's into a type of SharedMapOther's: each of their files declares its own type of it, so but for TypeScript's this is
 refused, where it would be code that doesn't compile. -/
 namespace Small.Fixtures.Models.RefusedMixed
 open SharedMap SharedMapOther
 
-@[leanto] def both (b : Book) (s : Shelf) : Nat := b.pages.toList.length + s.rows.toList.length
+@[leanto] def both (m : Mark) (l : Label) : Label := match m.on with | .inl 0 => l | _ => ⟨m.on⟩
 
 end Small.Fixtures.Models.RefusedMixed

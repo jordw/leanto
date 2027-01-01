@@ -265,6 +265,45 @@ def Page.differs (p : Page) : MetaM (List String) := do
   let some (_, text) := p.files.head? | return []
   return (← p.target.prove { p.printed (← getEnv) text with look := true }).2
 
+/-- The types whose values `e` makes or looks into, by their labels. -/
+partial def opens : E → List String
+  | .con l _ es => l :: es.flatMap opens
+  | .field l _ e => l :: opens e
+  | .case l e as => l :: opens e ++ as.flatMap (opens ·.2)
+  | .let_ _ a b => opens a ++ opens b
+  | .call _ es | .prim _ es => es.flatMap opens
+  | .host f es => opens f ++ es.flatMap opens
+  | _ => []
+
+/-- The files whose type `c` the values are of that this one has to do with, where several of the models' files declare one: of a field of
+a type that its functions make or look into, and of what the functions that it calls take and give. Where functions look into their
+arguments (Python, Ruby, Java), also those of any type that is in one. -/
+def givers (t : Target) (o : Opts) (x : Exports) (st : St) (c : Name) : MetaM (List Name) := do
+  let env ← getEnv
+  let own := st.fns.toList.filter fun f => !st.omitFns.contains f.name
+  let named (c : Name) : Name := ((x.twinTypes.find? (·.2 == c)).map (·.1)).getD c
+  let rec within (fuel : Nat) (seen : List String) (t : Ty) : List String := match fuel, t with
+    | n + 1, .arr t => within n seen t
+    | n + 1, .data l => if seen.contains l then seen else match st.types.find? (·.label == l) with
+      | some ti => ti.ctors.foldl (fun seen (_, fs) => fs.foldl (fun seen (_, t) => within n seen t) seen) (l :: seen)
+      | none => l :: seen
+    | _, _ => seen
+  let given := if ["py", "rb", "java"].contains t.code then own.foldl (fun seen f => (f.sig.2 :: f.sig.1).foldl (within 100) seen) [] else []
+  let heads := (st.types.toList.filter fun ti => given.contains ti.label || own.any fun f => (opens f.code).contains ti.label).filterMap (·.lean.getAppFn.constName?)
+  let calls := (own.flatMap (callsOf ·.code)).filter st.omitFns.contains
+  let called := st.plain.toList.filterMap fun (f, n) => if calls.contains n then some f else none
+  let mut out := []
+  for n in (heads ++ called).eraseDups do
+    let some m := Leanto.declModel env (named n) | continue
+    let some b := (closure o.cross).find? (·.model == m) | continue
+    let says ← match env.find? n with
+      | some (.inductInfo iv) => iv.ctors.mapM fun cn => return (← getConstInfo cn).type
+      | some ci => pure [ci.type]
+      | none => pure []
+    if says.any (·.getUsedConstants.any fun d => named d == named c) then
+      out := ((((b.namesIn t.code).takes.lookup c).map (·.2)).getD b.module) :: out
+  return out.eraseDups
+
 /-- The program with the types that those of the models it calls are made of (`sharedTypes`) taken from those models' files: one that this file
 declared would be another type than the one in their fields. -/
 def sharing (t : Target) (o : Opts) (x : Exports) (core : Core) : MetaM (Opts × Core × List (DepInfo × Name)) := do
@@ -275,12 +314,19 @@ def sharing (t : Target) (o : Opts) (x : Exports) (core : Core) : MetaM (Opts ×
   -- Lean's own can be one that has nothing to do with either, and is this file's then)
   let several := all.eraseDups.filter fun c => all.count c > 1
   let map (c : Name) : Bool := x.twinTypes.any (·.2 == c)
+  let mut from_ : List (Name × Name) := []
+  if t.code != "ts" then for c in several do
+    unless map c do match ← givers t o x core.st c with
+      | [] => pure ()
+      | [m] => from_ := (c, m) :: from_
+      | ms =>
+        throwError "`{c.getString!}` is a type that no model of yours has, so each model's generated file declares its own, and here values of two of them meet: those of {" and ".intercalate (ms.map toString)}. In {t.name} those are two types. Use the types of one of the models here, or declare in a model that all of them import a structure that holds it"
   let mut shared : List Name := []
   let mut twice := []
   for (d, cs) in each do
-    let more := cs.filter fun c => !shared.contains c && (map c || !several.contains c)
+    let more := cs.filter fun c => !shared.contains c && (map c || !several.contains c || from_.contains (c, d.module))
     shared := shared ++ more
-    twice := twice ++ (more.filter several.contains).map (d, ·)
+    twice := twice ++ (more.filter fun c => several.contains c && map c).map (d, ·)
     deps := deps ++ [{ d with types := d.types ++ more }]
   if shared.isEmpty then return (o, core, [])
   return ({ o with deps }, { core with st := { core.st with omitTypes := (shared ++ core.st.omitTypes).eraseDups } }, twice)

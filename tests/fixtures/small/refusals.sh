@@ -57,13 +57,15 @@ fi
   { cat "$out/refused-library.log"; exit 1; }
 ;;
 mixed)
-# two models' files that each declare the type of a map: a file that takes both is refused, and TypeScript's compiles
-(cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.Models.RefusedMixed.Api) || exit 1
+# two models' files that each declare a type of Lean's own: a file that takes both is refused, and TypeScript's compiles. Two with a map of
+# lists have one type of it, the runtime's, and a file that takes both compiles in every language
+(cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.Models.RefusedMixed.Api tests.fixtures.small.Fixtures.Models.MixedMaps.Api) || exit 1
 mixed() (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen "tests.fixtures.small.Fixtures.Models.$1.Api" "${@:2}")
-to="--to ts --out $out/gen/mixed_ts --to go --out $out/gen/mixed_go --to java --out $out/gen/mixed_java --to rs --out $out/gen/mixed_rs"
+to="--to ts --out $out/gen/mixed_ts --to go --out $out/gen/mixed_go --to java --out $out/gen/mixed_java --to rs --out $out/gen/mixed_rs --to py --out $out/gen/mixed_py --to rb --out $out/gen/mixed_rb"
 for m in SharedMap SharedMapOther; do mixed $m $to > "$out/mixed.log" 2>&1 || { cat "$out/mixed.log"; exit 1; }; done
-for l in go java rs; do
-  if mixed RefusedMixed --to $l --out "$out/gen/mixed_$l" > "$out/mixed-$l.log" 2>&1; then echo "mixed: gen accepted two files' types of a map as one, in $l"; exit 1; fi
+mixed MixedMaps $to --compile > "$out/mixed.log" 2>&1 || { cat "$out/mixed.log"; exit 1; }
+for l in go java rs py rb; do
+  if mixed RefusedMixed --to $l --out "$out/gen/mixed_$l" > "$out/mixed-$l.log" 2>&1; then echo "mixed: gen accepted two files' types of a sum as one, in $l"; exit 1; fi
   grep -q "values of two of them meet" "$out/mixed-$l.log" || { cat "$out/mixed-$l.log"; exit 1; }
 done
 mixed RefusedMixed --to ts --out "$out/gen/mixed_ts" > "$out/mixed.log" 2>&1 || { cat "$out/mixed.log"; exit 1; }
