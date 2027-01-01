@@ -46,7 +46,7 @@ def encInstance (T : Expr) : MetaM Unit := do
   let types ← recTypes T
   for X in types.extract iv.all.length types.size do
     let some (.recInfo r) := (← getEnv).find? (mkRecName (X.getAppFn.constName?.getD .anonymous)) | throwError "no encoding for{indentExpr X}"
-    if r.numMotives != 1 then throwError "a type made of itself inside of another one that is, too, isn't supported yet:{indentExpr X}"
+    if r.numMotives != 1 then throwPlain m!"a type made of itself inside of another one that is, too, isn't supported yet:{indentExpr X}"
   let own (y : Expr) : MetaM (Option Nat) := do oneOf? types (← inferType y)
   let some (.recInfo rv) := (← getEnv).find? (mkRecName t) | unreachable!
   -- each constructor's part of the recursion: its fields, and then the encodings of those that recursion goes on with
@@ -168,6 +168,10 @@ partial def ensureEnc (t : Expr) : MetaM Unit := do
   if (← synthInstance? (mkApp (mkConst ``Enc) t)).isSome then return
   let .const c us := t.getAppFn | throwError "no encoding for{indentExpr t}"
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "no encoding for{indentExpr t}"
+  -- (`Vector α n`, `Fin n`, a position in a text: no type of the languages depends on a value)
+  for x in (collectFVars {} t).fvarIds do
+    unless (← whnf (← x.getType)).isSort do
+      throwError "the type{indentExpr t}\ndepends on a value, `{mkFVar x}`, which is known only when the code runs: no such type is supported"
   let types ← recTypes t
   for a in ← typeArgs t do ensureEnc a
   if [``List, ``Option, ``Prod, ``Array].contains c then return

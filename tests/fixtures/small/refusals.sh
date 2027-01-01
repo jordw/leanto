@@ -47,6 +47,15 @@ if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.s
 fi
 grep -q "xs.attach. makes one" "$out/refused-attach.log" || { cat "$out/refused-attach.log"; exit 1; }
 ;;
+library)
+# one of Lean's own functions whose inside has a type that depends on a value: the message says which function, and why
+(cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.RefusedLibrary) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.RefusedLibrary --to ts --out "$out/gen/refused-library" > "$out/refused-library.log" 2>&1); then
+  echo "refused-library: gen accepted a type that depends on a value"; exit 1
+fi
+{ grep -q '`Array.idxOf?` comes with Lean' "$out/refused-library.log" && grep -q "depends on a value, .xs." "$out/refused-library.log" && ! grep -q "free variables" "$out/refused-library.log"; } ||
+  { cat "$out/refused-library.log"; exit 1; }
+;;
 mixed)
 # two models' files that each declare the type of a map: a file that takes both is refused, and TypeScript's compiles
 (cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.Models.RefusedMixed.Api) || exit 1

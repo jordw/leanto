@@ -18,7 +18,7 @@ to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; d
 dev_build tests.fixtures.small.Fixtures.RecursiveElements tests.fixtures.small.Fixtures.RecursiveElementsCheck.Answers
 dev_build tests.fixtures.small.Fixtures.RecursiveTwoTypes tests.fixtures.small.Fixtures.RecursiveTwoTypesCheck.Answers
 dev_build tests.fixtures.small.Fixtures.TypeParameters tests.fixtures.small.Fixtures.TypeParametersCheck.Answers tests.fixtures.small.Fixtures.Models.HeldUsed.Api tests.fixtures.small.Fixtures.Models.HeldUsedAnswers
-dev_build tests.fixtures.small.Fixtures.CallbacksDecide tests.fixtures.small.Fixtures.CallbacksDecideCheck.Answers tests.fixtures.small.Fixtures.RefusedCallbackDecide tests.fixtures.small.Fixtures.MapEquality tests.fixtures.small.Fixtures.MapEqualityCheck.Answers
+dev_build tests.fixtures.small.Fixtures.CallbacksDecide tests.fixtures.small.Fixtures.CallbacksDecideCheck.Answers tests.fixtures.small.Fixtures.RefusedCallbackDecide tests.fixtures.small.Fixtures.RefusedLibrary tests.fixtures.small.Fixtures.MapEquality tests.fixtures.small.Fixtures.MapEqualityCheck.Answers
 dev_build tests.fixtures.small.Fixtures.CallbacksHelper tests.fixtures.small.Fixtures.CallbacksHelperCheck.Answers tests.fixtures.small.Fixtures.NamedOps tests.fixtures.small.Fixtures.NamedOpsCheck.Answers tests.fixtures.small.Fixtures.Arithmetic tests.fixtures.small.Fixtures.ArithmeticCheck.Answers tests.fixtures.small.Fixtures.MapBeside tests.fixtures.small.Fixtures.MapBesideCheck.Answers tests.fixtures.small.Fixtures.Models.SharedUsed.Api tests.fixtures.small.Fixtures.Models.SharedUsedAnswers tests.fixtures.small.Fixtures.Models.SharedMapUsed.Api tests.fixtures.small.Fixtures.Models.SharedMapUsedAnswers
 # each gen does all six languages at once (the shared proofs once); the chain
 # into one directory per language keeps its order, Names runs beside it
@@ -143,6 +143,7 @@ callbacks: a call whose result Lean does not use is not made | bash tests/fixtur
 higher-order definitions inside Lean | bash tests/fixtures/small/Fixtures/host-run.sh higher_order tests.fixtures.small.Fixtures.HigherOrderCheck.Answers "$root/tests/fixtures/small/Fixtures/HigherOrderCheck/host" "$out/gen" HigherOrder_
 gen refuses, or leaves out: refused | bash tests/fixtures/small/refusals.sh "$out" refused
 gen refuses, or leaves out: attach | bash tests/fixtures/small/refusals.sh "$out" attach
+gen refuses, or leaves out: library | bash tests/fixtures/small/refusals.sh "$out" library
 gen refuses, or leaves out: mixed | bash tests/fixtures/small/refusals.sh "$out" mixed
 gen refuses, or leaves out: callback-order | bash tests/fixtures/small/refusals.sh "$out" callback-order
 gen refuses, or leaves out: callback-repeat | bash tests/fixtures/small/refusals.sh "$out" callback-repeat
