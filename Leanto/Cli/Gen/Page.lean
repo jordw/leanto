@@ -24,8 +24,13 @@ def checkNameCollisions (t : Target) (st : St) (roots : List Name)
   let twinHeads := twinTypes.flatMap fun (a, b) => [a, b]
   let mut seenTypes : List (String × Name) := []
   let mut heads : List Name := []
+  let except := st.types.any (·.lean.isAppOf ``Except)
   for ti in st.types.toList do
     let some c := ti.lean.getAppFn.constName? | continue
+    -- (Lean's `Except` is called so in every language, and in two of them each of its constructors has a name of the file's too)
+    if except && c != ``Except && !twinHeads.contains c && (t.typeName c == t.typeName ``Except ||
+        (["py", "go"].contains t.code && ["ExceptOk", "ExceptError"].contains (t.typeName c))) then
+      throwError "{← place c}{c}: it would be called {t.typeName c} in {t.name}, as Lean's own `Except` is, which the program has too; rename it, so one name cannot mean two types"
     if heads.contains c || twinHeads.contains c || st.omitTypes.contains c ||
         Leanto.Schema.builtin c then continue
     heads := heads ++ [c]

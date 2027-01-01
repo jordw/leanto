@@ -28,9 +28,18 @@ partial def replacePath (text path repl : String) : String :=
 
 /-- Ruby's own classes: `module Data` is an error where `Data` is a class. -/
 def rbClasses : List String := ["Array", "BasicObject", "Binding", "Class", "Complex", "ConditionVariable", "Data", "Dir", "Encoding", "Enumerator", "Exception",
-  "FalseClass", "Fiber", "File", "Float", "Hash", "IO", "Integer", "Interrupt", "MatchData", "Method", "Module", "Monitor", "Mutex", "NilClass", "NoMatchingPattern", "Numeric",
+  "FalseClass", "Fiber", "File", "Float", "Hash", "IO", "Integer", "Interrupt", "MatchData", "Method", "Module", "Monitor", "Mutex", "NilClass", "Numeric",
   "Object", "Proc", "Queue", "Ractor", "Random", "Range", "Rational", "Refinement", "Regexp", "Set", "SignalException", "SizedQueue", "StopIteration", "String", "Struct", "Symbol",
-  "SystemExit", "SystemStackError", "Thread", "ThreadGroup", "Time", "TracePoint", "TrueClass", "UnboundMethod", "Rt"]
+  "SystemExit", "SystemStackError", "Thread", "ThreadGroup", "Time", "TracePoint", "TrueClass", "UnboundMethod", "Rt",
+  "ArgumentError", "ClosedQueueError", "EOFError", "EncodingError", "FiberError", "FloatDomainError", "FrozenError", "IOError", "IndexError", "KeyError", "LoadError",
+  "LocalJumpError", "NameError", "NoMatchingPatternError", "NoMatchingPatternKeyError", "NoMemoryError", "NoMethodError", "NotImplementedError", "RangeError", "RegexpError",
+  "RuntimeError", "ScriptError", "SecurityError", "StandardError", "SyntaxError", "SystemCallError", "ThreadError", "TypeError", "UncaughtThrowError", "ZeroDivisionError"]
+/-- Ruby's own modules, whose functions a module of functions of that name would replace for the whole program: `Math.sqrt`. -/
+def rbModules : List String := ["Comparable", "Enumerable", "Errno", "FileTest", "GC", "Gem", "Kernel", "Marshal", "Math", "ObjectSpace", "Process", "RbConfig", "Signal", "Warning"]
+
+/-- Why the Ruby module can't be called `n`. -/
+def rbTaken (o : Opts) (n : String) : String :=
+  s!"the Ruby module {n} would have the name of a {if rbModules.contains n then "module" else "class"} of {if n == "Rt" then "leanto's" else "Ruby's"} own: rename {if o.rbNamespace.isEmpty then "the Lean module, or put it in a module of yours with --rb-namespace <Name>" else "the one that --rb-namespace gives"}"
 
 def rb : Target where
   code := "rb"; name := "Ruby"; imports := `Leanto.Backend.Ruby.RbText; lang := ``Leanto.Backend.Ruby.rbLang; ok := ``Leanto.Backend.Ruby.rbOK; suffix := `ruby
@@ -39,8 +48,8 @@ def rb : Target where
     match o.rbNamespace.find? fun n => !(n.front.isUpper && n.all fun c => c.isAlphanum || c == '_') with
     | some _ => some s!"--rb-namespace {"::".intercalate o.rbNamespace}: a Ruby module's name is of constants, as in Billing::Logic"
     | none => match o.rbNamespace ++ m.map Ruby.constant with
-      | n :: _ => if rbClasses.contains n || n.endsWith "Error" then
-          some s!"the Ruby module {n} would have the name of a class of {if n == "Rt" then "leanto's" else "Ruby's"} own: rename {if o.rbNamespace.isEmpty then "the Lean module, or put it in a module of yours with --rb-namespace <Name>" else "the one that --rb-namespace gives"}" else none
+      | [n] => if rbClasses.contains n || rbModules.contains n then some (rbTaken o n) else none
+      | n :: _ => if rbClasses.contains n then some (rbTaken o n) else none
       | [] => none
   files o m st roots := do
     let mod := "::".intercalate (rbConsts o m)
