@@ -1,5 +1,6 @@
 import Leanto.Cli.Certificate
 import Leanto.Cli.Gen.Job
+import Leanto.Cli.Gen.Contracts
 
 /-! A gen's proofs, for others than Lean's kernel: `leanto verify --independent` and `leanto gen --certificate`. -/
 namespace Leanto.Cli.Gen
@@ -21,15 +22,17 @@ def checkIndependently (sysroot : System.FilePath) (j : Job) (k : Kept) : Step U
   if let some no := no then refuse j.mod no
   IO.println s!"leanto verify: {j.mod}: con-ron and nanoda, which have none of the code of Lean's kernel, accept the {want.length} theorems about the files and all that they rest on"
 
-/-- `--certificate <dir>`. -/
-def writeCertificate (j : Job) (k : Kept) (dirs : Array (System.FilePath × Files)) (dir : System.FilePath) : Step Unit := do
+/-- `--certificate <dir>`. `args`: the options that gen was given. -/
+def writeCertificate (j : Job) (k : Kept) (dirs : Array (System.FilePath × Files)) (dir : System.FilePath) (args : List String) : Step Unit := do
   let (_, env) ← k.all j
   orRefuse j.mod (at_ := s!"cannot write the certificate to {dir}: ") do
     try
       Certificate.saveProofs env dir
       let files := j.targets.flatMap fun (t, out) => ((dirs.toList.lookup out).getD []).map fun (p, text) => (t.code, p, text)
+      let trusted ← j.targets.mapM fun (t, _) => do
+        return (t.code, ← t.trusted.mapM fun m => do return (m, Certificate.sha256 (← IO.FS.readBinFile (← findOLean m))))
       IO.FS.writeFile (dir / "certificate.json")
-        (Certificate.describe j.mod.toString Leanto.Host.version k.theorems files (← IO.FS.readBinFile (dir / "LeantoCert.olean")))
+        (Certificate.describe j.mod.toString Leanto.Host.version args (!(← unchecked)) trusted k.theorems files (← IO.FS.readBinFile (dir / "LeantoCert.olean")))
       return .ok ()
     catch e => return .error e.toString
   IO.println s!"leanto gen: wrote the proofs, and what they are of, to {dir}"

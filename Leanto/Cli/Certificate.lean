@@ -52,10 +52,12 @@ def module : Name := `LeantoCert
 def saveProofs (env : Environment) (dir : System.FilePath) : IO Unit := do
   IO.FS.createDirAll dir
   writeModule (env.setMainModule module) (dir / "LeantoCert.olean") (writeIR := false)
-/-- `theorems`: by language. `files`: by language, their paths in its `--out`. -/
-def describe (mod leanto : String) (theorems : List (String × List Name)) (files : List (String × String × String)) (proofs : ByteArray) : String :=
+/-- `kernel`: whether Lean's kernel checked the proofs. `trusted`, by language: the compiled modules with its model and the reader of its text,
+which the theorems are in terms of, and their SHA-256. `theorems`: by language. `files`: by language, their paths in its `--out`. -/
+def describe (mod leanto : String) (options : List String) (kernel : Bool) (trusted : List (String × List (Name × String))) (theorems : List (String × List Name)) (files : List (String × String × String)) (proofs : ByteArray) : String :=
   let obj := Json.mkObj
-  (obj [("module", mod), ("leanto", leanto), ("lean", Lean.versionString), ("proofs", obj [("path", "LeantoCert.olean"), ("sha256", sha256 proofs)]),
+  (obj [("module", mod), ("leanto", leanto), ("lean", Lean.versionString), ("options", toJson options), ("kernel", toJson kernel),
+    ("trusted", obj (trusted.map fun (l, ms) => (l, obj (ms.map fun (m, h) => (m.toString, Json.str h))))), ("proofs", obj [("path", "LeantoCert.olean"), ("sha256", sha256 proofs)]),
     ("theorems", obj (theorems.map fun (l, ts) => (l, toJson (ts.map (·.toString))))),
     ("files", Json.arr (files.map fun (l, p, text) => obj [("language", l), ("path", p), ("sha256", sha256 text.toUTF8)]).toArray)]).pretty ++ "\n"
 

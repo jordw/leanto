@@ -159,23 +159,25 @@ partial def closeTypes (acc : Array Name) : MetaM (Array Name) := do
   let all := (acc ++ found.foldl (· ++ ·) #[]).toList.eraseDups.toArray.filter (!builtin ·)
   if all.size == acc.size then return acc else closeTypes all
 
-/-- One user type of the schema. -/
-def typeJson (codes : List String) (c : Name) : MetaM Json := do
+/-- One user type of the schema. `params`: by language, the type parameters that the types there have. -/
+def typeJson (codes : List String) (params : List (String × List (String × List String))) (c : Name) : MetaM Json := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c} is not a type"
   let names := typeNames codes c
+  let ps := params.filterMap fun (code, ts) => (ts.lookup c.toString).map fun ns => (code, toJson ns)
+  let params := if ps.isEmpty then [] else [("params", Json.mkObj ps)]
   let one (cn : Name) : MetaM (List Json) := ctorFields codes cn iv.numParams
   match iv.ctors with
   | [cn] =>
-    return Json.mkObj [("lean", Json.str c.toString), ("kind", Json.str "record"), ("fields", Json.arr (← one cn).toArray),
-      ("names", names)]
+    return Json.mkObj ([("lean", Json.str c.toString), ("kind", Json.str "record"), ("fields", Json.arr (← one cn).toArray),
+      ("names", names)] ++ params)
   | cs =>
     let allFields ← cs.mapM one
     let enum := allFields.all (·.isEmpty)
     let tagged := (cs.zip allFields).map fun (cn, fs) =>
       Json.mkObj [("name", cn.getString!), ("fields", Json.arr fs.toArray),
         ("names", variantNames codes c enum cn.getString!)]
-    return Json.mkObj [("lean", Json.str c.toString), ("kind", Json.str (if enum then "enum" else "union")),
-      ("variants", Json.arr tagged.toArray), ("names", names)]
+    return Json.mkObj ([("lean", Json.str c.toString), ("kind", Json.str (if enum then "enum" else "union")),
+      ("variants", Json.arr tagged.toArray), ("names", names)] ++ params)
 
 /-- The constants reachable from `roots`' bodies (through this model's and
 shared helpers' definitions, but not those of another model's public operations:
@@ -240,7 +242,7 @@ def dependenciesJson (mod : Name) (roots : List Name) : MetaM Json := do
 types their signatures mention in declaration order, and `pubs` (per generated language,
 by Lean name) the public names the printers computed. -/
 def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List Leanto.Backend.PublicFn))
-    (guarantees : List Guarantee := []) : MetaM Json := do
+    (guarantees : List Guarantee := []) (params : List (String × List (String × List String)) := []) : MetaM Json := do
   let codes := pubs.map (·.1)
   let roots ← byDecl roots
   let perRoot ← roots.mapM fun r => do forallTelescope (← getConstInfo r).type fun xs res => do
@@ -285,7 +287,7 @@ def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List Lea
       return Json.mkObj <| assumedBy ++ [("lean", Json.str r.toString), ("params", Json.arr ps.toArray),
         ("returns", ← schemaTy res), ("guarantees", guar false), ("testedOnly", guar true),
         ("names", Json.mkObj names)]
-  let tys ← ordered.mapM (typeJson codes)
+  let tys ← ordered.mapM (typeJson codes params)
   return Json.mkObj [("schema", toJson 1), ("module", mod.toString),
     ("model", (Leanto.targetModel mod).toString),
     ("targets", Json.arr (codes.map Json.str).toArray),
@@ -295,7 +297,7 @@ def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List Lea
 
 /-- The schema as pretty JSON text. -/
 def schemaText (mod : Name) (roots : List Name) (pubs : List (String × List Leanto.Backend.PublicFn))
-    (guarantees : List Guarantee := []) : MetaM String := do
-  return (← schemaJson mod roots pubs guarantees).pretty ++ "\n"
+    (guarantees : List Guarantee := []) (params : List (String × List (String × List String)) := []) : MetaM String := do
+  return (← schemaJson mod roots pubs guarantees params).pretty ++ "\n"
 
 end Leanto.Schema

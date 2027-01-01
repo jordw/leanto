@@ -33,6 +33,10 @@ assert c["proofs"]["sha256"] == sha(d / "cert" / c["proofs"]["path"]), "the proo
 assert c["files"] and all(f["sha256"] == sha(d / "out" / f["path"]) for f in c["files"]), "a file"
 have = {str(p.relative_to(d / "out")) for p in (d / "out").rglob("*") if p.is_file()} - {".leanto-files"}
 assert have == {f["path"] for f in c["files"]}, have
+assert c["kernel"] is True and l in c["options"], c
+olean = lambda m: pathlib.Path("/work/.lake/build/lib/lean") / (m.replace(".", "/") + ".olean")
+assert any(m.endswith("Read") for m in c["trusted"][l]) and any("Model" in m for m in c["trusted"][l]), c["trusted"]
+assert all(h == sha(olean(m)) for m, h in c["trusted"][l].items()), "a model or a reader"
 assert list(c["theorems"]) == [l] and len(c["theorems"][l]) >= 2, c["theorems"]
 P
 python3 "$edit" "$d" $part 2> "$d/py.log" || python "$edit" "$d" $part || fail "certificate.json"

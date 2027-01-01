@@ -71,11 +71,12 @@ def prove (j : Job) (cache : Option System.FilePath) (cached : Option Cached)
 def schemaOf (j : Job) (c : Cached) : Step (Option (String × String)) := do
   let some f := j.o.emitSchema | return none
   let pubs := (j.targets.map (·.1.code)).zip (c.results.map (·.pub))
+  let params := (j.targets.map (·.1.code)).zip (c.results.map (·.params))
   -- the schema has no type for a callback
   let callbacks ← callbackRoots j.env j.roots
   unless callbacks.isEmpty do
     IO.println s!"note: {", ".intercalate (callbacks.map (·.toString))}: takes a function as a parameter, so it is left out of the schema"
-  return some (f, ← orRefuse j.mod (run1 j.env (Leanto.Schema.schemaText j.mod (j.roots.filter (!callbacks.contains ·)) pubs c.guarantees)))
+  return some (f, ← orRefuse j.mod (run1 j.env (Leanto.Schema.schemaText j.mod (j.roots.filter (!callbacks.contains ·)) pubs c.guarantees params)))
 
 /-- What gen says at its end, by its options. -/
 def wrote (mod : Name) (o : Opts) : String :=
@@ -85,7 +86,7 @@ def wrote (mod : Name) (o : Opts) : String :=
   else if o.contract.proofs.isEmpty then
     s!"leanto gen: wrote the generated code for {mod}; no --proofs was given, so no specs/proofs were checked, no contract comments were written, {uncompiled}and no machines were run (do not commit this output as final: finish with a proof-checked gen)"
   else
-    s!"leanto gen: wrote the generated code for {mod} with contracts from --proofs {", ".intercalate o.contract.proofs} (those specs/proofs were checked); the committed generated code was not compared (leanto models check / gen --check do that), {uncompiled}and no machines were run"
+    s!"leanto gen: wrote the generated code for {mod} with contracts from --proofs {", ".intercalate o.contract.proofs} (those specs/proofs were checked); the committed generated code was not compared (leanto models check / leanto verify do that), {uncompiled}and no machines were run"
 
 /-- Generate `mod` for each target into its directory; what they share is done once. Nothing is written unless every target is proved. -/
 unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) (args : List String := []) : Step Unit := do
@@ -120,7 +121,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     return
   progress "writing generated code..."
   writeFiles mod dirs
-  if let some d := o.certificate then writeCertificate j built.kept dirs d
+  if let some d := o.certificate then writeCertificate j built.kept dirs d args
   if let some (f, text) := schema then writeSchema mod dirs f text
   for line in proved do IO.eprintln line
   unless built.recursion.isEmpty do
@@ -152,10 +153,18 @@ def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out
 
 def verifyUsage : String := "usage: leanto verify <Module> <the options that it was generated with, but --certificate> [--independent]: proves the module again, without the cache, and compares the files in --out with what was proved; writes nothing. --independent has the proofs checked by con-ron and nanoda too, which come with Lean"
 
-/-- `--to <lang> --out <dir>`, once or more, and what follows. -/
+/-- Each `--to <lang> --out <dir>`, and the other options, which can be before and between them. -/
 def targetsOf : List String → List (String × String) × List String
   | "--to" :: code :: "--out" :: out :: rest => let (ts, r) := targetsOf rest; ((code, out) :: ts, r)
-  | rest => ([], rest)
+  | o :: rest => let (ts, r) := targetsOf rest; (ts, o :: r)
+  | [] => ([], [])
+
+/-- The first option of `rest` that isn't one for the languages `ts`, with what follows it. -/
+def notAnOption (ts : List Target) (rest : List String) : Option String :=
+  let parts := rest.foldl (init := ([] : List (List String))) fun ps x => match ps with
+    | p :: ps' => if x.startsWith "--" then [x] :: ps else (p ++ [x]) :: ps'
+    | [] => [[x]]
+  (parts.reverse.find? fun p => (opts ts p {}).isNone).map (" ".intercalate ·)
 
 unsafe def main : List String → IO UInt32
   | ["gen", "--help"] | ["gen", "-h"] => do IO.println usage; return 0
@@ -166,13 +175,14 @@ unsafe def main : List String → IO UInt32
     if verify && (← unchecked) then
       IO.eprintln "error: leanto verify has Lean's kernel check the proofs: unset LEANTO_KERNEL"; return 2
     let (pairs, rest) := targetsOf rest
-    if pairs.isEmpty then IO.eprintln usage; return 2
+    if pairs.isEmpty then IO.eprintln s!"error: no `--to <language> --out <dir>`\n{usage}"; return 2
     let codes := pairs.map (·.1)
     unless codes.eraseDups.length == codes.length do IO.eprintln "error: a language is named twice"; return 2
     let target (p : String × String) : Option (Target × System.FilePath) := (targets.find? (·.code == p.1)).map fun t => (t, p.2)
     let some ts := pairs.mapM target
-      | IO.eprintln usage; return 2
-    let some o := opts (ts.map (·.1)) rest { verify } | IO.eprintln usage; return 2
+      | IO.eprintln s!"error: --to {((pairs.find? (target · |>.isNone)).map (·.1)).getD ""}: the languages are {", ".intercalate (targets.map (·.code))}\n{usage}"; return 2
+    let some o := opts (ts.map (·.1)) rest { verify }
+      | IO.eprintln s!"error: {match notAnOption (ts.map (·.1)) rest with | some p => s!"`{p}` is no option of {cmd}, or not for {", ".intercalate codes}" | none => "an option is given twice"}\n{usage}"; return 2
     if let some n := o.crateName then
       unless codes.contains "rs" do IO.eprintln "error: --crate-name is for Rust: add --to rs --out <dir>"; return 2
       unless crateNameOk n do

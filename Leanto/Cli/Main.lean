@@ -81,7 +81,10 @@ def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : ContractOption
       -- its Proof.lean
       let fix (c : Leanto.Contract.FnContract) : String :=
         if model.isEmpty then "" else
-          if !c.specs.any (·.position == .result) then
+          -- (a project without the convention names its own modules)
+          if !(o.proofs.contains (model.replace "/" "." ++ ".Spec")) && !o.proofs.isEmpty then
+            s!"    add a spec of it, or a stronger one, and its proof, in the modules of --proofs ({", ".intercalate o.proofs})\n"
+          else if !c.specs.any (·.position == .result) then
             s!"    add a spec in {model}/Spec.lean and its proof in {model}/Proof.lean\n"
           else
             -- a vacuous spec has its proof: it is the spec that has to say more

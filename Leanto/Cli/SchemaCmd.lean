@@ -6,7 +6,7 @@ import Leanto.Attr
 
 `leanto schema diff <old> <new>`: compare two `--emit-schema` files. Removed
 or renamed operations, types, fields or variants, a changed parameter list,
-type, passing convention or generated name, an added record field or union
+type, passing convention or generated name, another number of type parameters, an added record field or union
 variant (host code builds and matches those), a removed target, and a
 guarantee that is no longer proved are incompatible (exit 1); added
 operations, types, targets and guarantees are compatible (exit 0). One change per line, incompatible first.
@@ -231,6 +231,11 @@ def diffSchemas (o n : Json) : List String × List String := Id.run do
           bad := bad ++ [s!"incompatible: added variant {lean}.{strGet w "name"} (host code that matches on {lean} must handle it)"]
       let (b, gd) := nameDiffs s!"type {lean}" t g bad good
       bad := b; good := gd
+      -- (an older schema doesn't say them)
+      for (lang, ps) in langVals t "params" do
+        if let some qs := (langVals g "params").lookup lang then
+          if (strArr ps).length != (strArr qs).length then
+            bad := bad ++ [s!"incompatible: type {lean} has other type parameters in {lang}: {", ".intercalate (strArr ps)} became {", ".intercalate (strArr qs)}"]
   for g in nts do
     unless ots.any (fun t => strGet t "lean" == strGet g "lean") do
       good := good ++ [s!"compatible: added type {strGet g "lean"}"]

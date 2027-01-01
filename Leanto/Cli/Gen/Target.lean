@@ -30,15 +30,18 @@ structure Output where
   files : Files
   /-- The exported functions, by their Lean names. -/
   pub : List PublicFn
+  /-- The type parameters that its types are declared with, by their Lean names: an option of one can take a second
+  (Leanto/Backend/TypeParams.lean). -/
+  params : List (String × List String) := []
 
 /-- The text of the module's own file. -/
 def Output.text (r : Output) : Option String := r.files.head?.map (·.2)
 
 -- (nested pairs: what the gen cache has always held)
-instance : ToJson Output := ⟨fun r => toJson (r.size, r.files, r.pub.map fun p => (p.fn, p.name, p.passes))⟩
+instance : ToJson Output := ⟨fun r => toJson (r.size, r.files, r.pub.map fun p => (p.fn, p.name, p.passes), r.params)⟩
 instance : FromJson Output := ⟨fun j => do
-  let (size, files, pub) ← (fromJson? j : Except String (Nat × Files × List (String × String × List String)))
-  return { size, files, pub := pub.map fun (fn, name, passes) => { fn, name, passes } }⟩
+  let (size, files, pub, params) ← (fromJson? j : Except String (Nat × Files × List (String × String × List String) × List (String × List String)))
+  return { size, files, params, pub := pub.map fun (fn, name, passes) => { fn, name, passes } }⟩
 
 /-- What the files that use a module must know of the names in its file, for one language. -/
 structure FileNames where
@@ -144,6 +147,10 @@ structure Target where
   name : String
   /-- The module that proves the language's operations. -/
   imports : Name
+  /-- The modules that say what the language does, and how its text is read: what is trusted (docs/guide.md). -/
+  trusted : List Name
+  /-- What its type parameters can be called. -/
+  params : TypeParams.Style := .blank
   forms : Bool := true
   lang : Name
   ok : Name
@@ -190,6 +197,8 @@ structure Target where
   boxesOptions : Bool := true
   /-- The files that several modules in one directory share, for all of them. -/
   shared : Opts → Name → System.FilePath → Files → IO (Except String Files) := fun _ _ _ files => return .ok files
+  /-- Why this language can't load what gen would write for the module `m`, or with these options. -/
+  noModule : Opts → (m : List String) → Option String := fun _ _ => none
   /-- The language's own options: what the first argument, and those that belong to it, set, and the arguments after them. -/
   option : List String → Opts → Option (Opts × List String) := fun _ _ => none
   usage : String := ""
