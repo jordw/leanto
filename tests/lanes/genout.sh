@@ -34,6 +34,7 @@ what is not of the type of an argument is refused (tests/genout/refuses.sh) | ba
 an argument a million levels deep is checked (tests/genout/deep-values.sh) | bash tests/genout/deep-values.sh "$S"
 what a generated function gave is not checked again, and all else is (tests/genout/given.sh) | bash tests/genout/given.sh "$S"
 names that a language has for something else are refused (tests/genout/taken-names.sh) | bash tests/genout/taken-names.sh "$S"
+a type that is in two files is two types to a check that remembers (tests/genout/one-type-two-files.sh) | bash tests/genout/one-type-two-files.sh "$S"
 what is in a map that a host made is checked, each node once (tests/genout/held-maps.sh) | bash tests/genout/held-maps.sh "$S"
 what the contract says is checked of the arguments, in each language (tests/genout/argument-checks.sh) | bash tests/genout/argument-checks.sh "$S"
 a type's name that no language takes is refused, with what to rename (tests/genout/odd-names.sh) | bash tests/genout/odd-names.sh "$S"

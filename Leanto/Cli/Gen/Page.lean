@@ -145,6 +145,15 @@ def claims (t : Target) (o : Opts) (x : Exports) (core : Core) (deps : List DepI
         else out ++ [(at_, [c])]
   return out
 
+/-- The module whose file declares each of the program's types that has a class of its own. -/
+def homesOf (env : Environment) (o : Opts) (x : Exports) (st : St) : List (Name × Name) :=
+  let from? (c : Name) : Option Name := ((o.deps.find? (·.types.contains c)).map (·.module)).orElse fun _ => do
+    let m ← homeOf env (((x.twinTypes.find? (·.2 == c)).map (·.1)).getD c)
+    ((o.deps.find? (·.model == m)).map (·.module)).orElse fun _ => ((below o).find? (·.model == m)).map (·.module)
+  (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups.filterMap fun c =>
+    if [``List, ``Option, ``Prod, ``Array, ``Map, ``Set].contains c then none
+    else some (c, if st.omitTypes.contains c then (from? c).getD x.mod else x.mod)
+
 /-- Prints the module's files for the target `t`, the `i`th. `contract`: what the functions' comments say of their specs. `copies`: they are
 of a program that calls no other model's functions (`onItsOwn`). `twice`: types that this file takes from one of the models, and that
 another of them declares too. -/
@@ -161,6 +170,7 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
   let others := (closure o.cross).map (·.namesIn t.code)
   let deep ← Deep.found core.st x.roots t.stack
   let st := { core.st with
+    homes := homesOf (← getEnv) o x core.st
     notes := comments (Deep.notes t.stack deep) contract
     coreTypes := (others.flatMap (·.twoForms)).eraseDups.filter core.st.omitTypes.contains }
   let types := st.types.toList.map (·.lean)

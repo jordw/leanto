@@ -931,7 +931,7 @@ What stays trusted, for each language:
   atomics do, and its `unsafe` views of a big number's words as a string; that
   `Asked` can tell a map by its address (`weak`, `unsafe`) and a check by its
   code's (`reflect`); that `bad_map` (Ruby's `map_of`, Java's `badMap`) marks a map's node as checked only if
-  all in it passed; and what Rust's `num-bigint` and `Arc`
+  all in it passed, and that the mark's text, which names each type and the file that has its class, tells the types apart; and what Rust's `num-bigint` and `Arc`
   do; of the errors nothing else is said, nor of a value that is too long (2^31
   or more in Java, 2^60 or more in Go, 2^63 or more in Rust);
 - that freeing a value ends and changes no answer, which in Rust includes leanto's own
@@ -1012,8 +1012,8 @@ A check goes through the whole argument, except for what is known to be right:
   nodes that you froze: those are checked at every call).
 
 So don't change a value in place after passing it in or getting it back: the
-change isn't seen. In TypeScript you can't: what such a function returns is frozen, with all that is in it, and so is an
-object of yours that ends up in it. (Strict mode, which every module is in, throws at such a change.) To make a `Map` or a `Set`, export a function that calls
+change isn't seen. In TypeScript it throws: an object that such a function returns as known is frozen, with all that is in it, and so is an
+object of yours that ends up in it. (A getter on an object of yours can still give another value than it gave the check.) (Strict mode, which every module is in, throws at such a change.) To make a `Map` or a `Set`, export a function that calls
 `Map.ofList` or `Set.ofList`, instead of building the nodes yourself. Two maps with the
 same entries can have different nodes, and then the language's `==` says that they differ.
 To read one, export what you need of it too: `m.toList` gives the host an array of pairs in the keys' order, and

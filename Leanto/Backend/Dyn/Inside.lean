@@ -96,7 +96,7 @@ where
 and whether the constructors of a type check all that their fields hold. -/
 def lookInside (st : St) (data : List (String × Data)) : MetaM (List (String × Data) × List (String × Data) × (Name → Bool)) := do
   let env ← getEnv
-  let data := data.map fun (l, d) => (l, if d.kind == .map then { d with mark := markOf env st l } else d)
+  let data := data.map fun (l, d) => (l, if d.kind == .map then { d with mark := markOf env st l (classes := true) } else d)
   let types := (st.types.toList.zip data).map fun (t, (l, d)) => (t.lean.getAppFn.constName?.getD .anonymous, !t.lean.getAppArgs.isEmpty, l, d)
   let makes := (st.fns.toList.flatMap (made ·.code)).eraseDups
   let twin (c : Name) : Bool := c.getPrefix matches .str _ "host"

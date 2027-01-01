@@ -25,11 +25,13 @@ partial def userTypes (t : Expr) (seen : Array Name) (within : List Name := []) 
 
 /-- What the runtime remembers a check of the type `l` by (`rt.made` and `rt.asked` of rt.ts, `bad_map` of rt.py). Models that know nothing of each other can share one runtime, and each can have a type of
 its own of that name, in a namespace or not: so each type that a module of the user's declares is followed by that module, where it stands in
-`l`. A type that several models take from one module has one name in all of them. (A host twin is declared by gen, and has its module in its name.) -/
-def markOf (env : Environment) (st : St) (l : String) : String :=
+`l`. A type that several models take from one module has one name in all of them. (A host twin is declared by gen, and has its module in its name.)
+`classes`: where a type is a class, one that several files declare is several types, and the module is that of the file (`St.homes`). -/
+def markOf (env : Environment) (st : St) (l : String) (classes := false) : String :=
   let from? (word : String) : Option Name := st.types.toList.findSome? fun ti => do
     let c ← ti.lean.getAppFn.constName?
     guard (toString c == word)
+    if classes then return ← st.homes.lookup c
     let m := env.header.moduleNames[(← env.getModuleIdxFor? c).toNat]!
     guard !([`Init, `Std, `Lean, `Leanto].contains m.getRoot)
     return m
