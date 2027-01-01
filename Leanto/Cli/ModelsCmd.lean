@@ -568,20 +568,42 @@ def buildModels (root : FilePath) (libs : List LakeLib) (ms : List ModelInfo) (p
     if let .error e ← buildModel root libs m "build" proofs then return .error e
   return .ok ()
 
-/-- How many models are checked at once without `--jobs`: as many as there are cores, 4 at most, and 3 GiB of free memory for each (gen of a large model
-takes up to 4, and most of them less). Where the
-system doesn't say (it is Linux's way), 2. -/
+/-- How much memory, in bytes, is left of what this process's control groups (a container's, a service's) let it have: the least of them,
+if one has a limit. `root`: where they are, and `own`: what /proc/self/cgroup says. What the kernel keeps of files is given back when it is needed. -/
+def groupMemory (own : String) (root : FilePath := "/sys/fs/cgroup") : IO (Option Nat) := do
+  let text (f : FilePath) : IO String := do try IO.FS.readFile f catch _ => return ""
+  let num (f : FilePath) : IO (Option Nat) := return (← text f).trimAscii.toString.toNat?
+  let left (d : FilePath) (max now file : String) : IO (Option Nat) := do
+    let some cap ← num (d / max) | return none
+    let used := (← num (d / now)).getD 0
+    let kept := ((← text (d / "memory.stat")).splitOn "\n").findSome? fun l => if l.startsWith (file ++ " ") then (l.drop (file.length + 1)).toString.toNat? else none
+    return some (cap - (used - kept.getD 0))
+  let mut all := []
+  for l in own.splitOn "\n" do
+    let some path := (if l.startsWith "0::" then some (root, (l.drop 3).toString) else match l.splitOn ":" with
+      | _ :: "memory" :: p => some (root / "memory", ":".intercalate p) | _ => none) | continue
+    let mut d := path.1
+    -- (in a container the path can be the host's: then it is the first alone that is there)
+    for part in "" :: (path.2.splitOn "/").filter (!["", ".."].contains ·) do
+      if part != "" then d := d / part
+      all := all ++ (← left d "memory.max" "memory.current" "inactive_file").toList ++
+        (← left d "memory.limit_in_bytes" "memory.usage_in_bytes" "total_inactive_file").toList
+  return all.min?
+
+/-- How many models are checked at once without `--jobs`: as many as there are cores, 4 at most, and 3 GiB of free memory for each (gen of a
+large model takes up to 4, and most of them less). Where the system doesn't say (it is Linux's way), 2. -/
 def defaultJobs : IO Nat := do
   let lines (f : FilePath) : IO (List String) := do try return (← IO.FS.readFile f).splitOn "\n" catch _ => return []
   let cores := (← lines "/proc/cpuinfo").countP (·.startsWith "processor")
   let free := (← lines "/proc/meminfo").findSome? fun l =>
     if l.startsWith "MemAvailable:" then ((l.splitOn " ").filter (· != ""))[1]?.bind (·.toNat?) else none
+  let group ← groupMemory ("\n".intercalate (← lines "/proc/self/cgroup"))
   return match free with
-    | some kb => if cores == 0 then 2 else max 1 (min (min cores 4) (kb / (3 * 1024 * 1024)))
+    | some kb => if cores == 0 then 2 else max 1 (min (min cores 4) (min (kb * 1024) (group.getD (kb * 1024)) / (3 * 1024 * 1024 * 1024)))
     | none => 2
 
 /-- `run` of each of `order`, `jobs` at once, each after those of `deps` that it uses. What `run` gives is done here, in that order: whether the
-model is right, and what to say of it. After one that isn't, no other is begun. -/
+model is right, and what to say of it. After one that isn't, no other is begun; those that are at work are waited for. -/
 partial def inOrder (jobs : Nat) (order : List String) (deps : List (String × List String)) (run : String → IO (Bool × IO Unit)) : IO Bool := do
   let uses (m : String) := ((deps.lookup m).getD []).filter fun d => d != m && order.contains d
   let mut waiting := order
@@ -600,7 +622,9 @@ partial def inOrder (jobs : Nat) (order : List String) (deps : List (String × L
     let mut still := []
     for (m, t) in running do
       if ← IO.hasFinished t then
-        let (right, say) ← IO.ofExcept t.get
+        let (right, say) := match t.get with
+          | .ok r => r
+          | .error e => (false, failed m "files" (toString e))
         done := done ++ [(m, right, say)]
         ok := ok && right
       else still := still ++ [(m, t)]
@@ -955,7 +979,10 @@ unsafe def main (args : List String) : IO UInt32 := do
   let (jobs, args) ← match args with
     | "models" :: cmd :: rest => match takeJobs rest with
       | .ok (jobs, rest) => pure (jobs, "models" :: cmd :: rest)
-      | .error e => IO.eprintln s!"leanto models {cmd}: {e}"; return 2
+      | .error e =>
+        let wrong : IO UInt32 := do IO.eprintln s!"leanto models {cmd}: {e}"; return 2
+        if cmd == "check" && rest.contains "--json" then return ← Report.asJson wrong (return [("models", .arr #[])])
+        return ← wrong
     | args => pure (none, args)
   match args with
   | ["models"] => runList
