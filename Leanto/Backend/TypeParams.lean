@@ -179,20 +179,23 @@ def params (style : Style) (c : Name) (iv : InductiveVal) : MetaM (List String) 
     let s := now.getState (← getEnv)
     return (withHeld (names style s ps) s).flatMap fun (a, b) => a.toList ++ b.toList
 
-/-- What an option of `t` holds: `ty` prints a type, `box` says one in a box, `null` is whether a type has null itself. -/
-def content (style : Style) (ty : Expr → MetaM String) (box : String → String) (t : Expr) (null : Expr → MetaM Bool := nullable) : MetaM String := do
-  if let .fvar x ← whnfR (noId t) then return ← name style x (held := true)
+/-- What an option of `t` holds: `ty` writes a type, `var` a parameter, `box` says one in a box, `null` is whether a type has null itself. -/
+def contentOf (style : Style) (var : String → α) (ty : Expr → MetaM α) (box : α → α) (t : Expr) (null : Expr → MetaM Bool := nullable) : MetaM α := do
+  if let .fvar x ← whnfR (noId t) then return var (← name style x (held := true))
   let s ← ty t
   return if ← null t then box s else s
 /-- The arguments of a user's type `t`, for the parameters that its declaration has. -/
-def args (style : Style) (ty : Expr → MetaM String) (box : String → String) (t : Expr) (null : Expr → MetaM Bool := nullable) : MetaM (List String) := do
+def argsOf (style : Style) (var : String → α) (ty : Expr → MetaM α) (box : α → α) (t : Expr) (null : Expr → MetaM Bool := nullable) : MetaM (List α) := do
   let w := ((now.getState (← getEnv)).ways.lookup (t.getAppFn.constName?.getD .anonymous)).getD []
   return (← (← typeArgs t).zipIdx.mapM fun (a, i) => do
     let w := w[i]?.getD {}
     let mut out := []
     if w.whole then out := out ++ [← ty a]
-    if w.held then out := out ++ [← content style ty box a null]
+    if w.held then out := out ++ [← contentOf style var ty box a null]
     return out).flatten
+/-- Both, of a printer whose types are text. -/
+def content (style : Style) (ty : Expr → MetaM String) (box : String → String) (t : Expr) (null : Expr → MetaM Bool := nullable) : MetaM String := contentOf style id ty box t null
+def args (style : Style) (ty : Expr → MetaM String) (box : String → String) (t : Expr) (null : Expr → MetaM Bool := nullable) : MetaM (List String) := argsOf style id ty box t null
 /-- Whether the host, for whom a list is an array, has null as a value of the type `t`. -/
 def hostNull (t : Expr) : MetaM Bool := do let t ← whnf t; return t.isAppOf ``Option || t.isAppOf ``Map
 

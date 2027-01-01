@@ -22,7 +22,7 @@ def java : Target where
   files o m st roots := do
     let (package, outer) := javaPath o m
     let (text, pub) ← Java.moduleText st roots outer (".".intercalate package)
-    return ([(path (package ++ [outer]) ++ ".java", text), ("leanto/Rt.java", LeantoFiles.Java.rt)], pub.map fun (fn, name, passes) => { fn, name, passes })
+    return .of ([(path (package ++ [outer]) ++ ".java", text), ("leanto/Rt.java", LeantoFiles.Java.rt)], pub.map fun (fn, name, passes) => { fn, name, passes })
   prove f := Java.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (at_ := javaClass f.o f.m) (look := f.look)
   names o m st roots pub := return namesOf (← Java.worldOf st roots (javaPath o m).2) (Java.usedIn · (pub.map ("", ·)))
   refer o _ dm := javaClass o dm

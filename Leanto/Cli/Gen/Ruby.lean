@@ -60,7 +60,7 @@ def rb : Target where
     let text := if depImports.isEmpty then text else
       "\n".intercalate ((text.splitOn "\n").take 1 ++ depImports ++ (text.splitOn "\n").drop 1)
     let p := path (m.map Ruby.snake)
-    return ([(p ++ ".rb", text), ("rt.rb", LeantoFiles.Ruby.rt),
+    return .of ([(p ++ ".rb", text), ("rt.rb", LeantoFiles.Ruby.rt),
       ("sig/" ++ p ++ ".rbs", ← Ruby.moduleSig st roots mod pub), ("sig/rt.rbs", LeantoFiles.Ruby.sig)],
       pub.map fun (f, name) => { fn := f.name, name, passes := List.replicate f.sig.1.length "value" })
   prove f := Ruby.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (at_ := rbPath f.m) (look := f.look)

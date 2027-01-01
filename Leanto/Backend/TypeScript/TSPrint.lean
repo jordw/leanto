@@ -1,5 +1,6 @@
 import Leanto.Backend.Text
 import Leanto.Backend.TypeScript.TSRead
+import Leanto.Backend.TypeScript.TSFile
 import Leanto.Backend.TypeScript.TSStmts
 import Leanto.Backend.TypeScript.Checks
 import Leanto.Backend.TypeScript.Model
@@ -20,17 +21,26 @@ namespace Leanto.Backend.TypeScript
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Check.Read (X S Fun)
 
-/-- A function's text, read back: `head` is its text up to the body. It is an error if it doesn't read as `f`. -/
-def funcText (head : String) (f : Fun) : Except String String := do
-  let text := s!"{head} \{\n{"\n".intercalate ((f.body.flatMap S.lines).map ("  " ++ ·))}\n}"
-  match readBack f text with
-  | .ok () => return text
+/-- It is an error if the text of a function, without its types, doesn't read as it. -/
+def checkRead (f : Fun) : Except String Unit :=
+  match readBack f ("\n".intercalate (Item.lines (.func [] false f (f.args.map fun _ => .simple "any") (.simple "any")))) with
+  | .ok () => return ()
   | .error e => throw s!"leanto wrote {f.name} as TypeScript that it can't read back, which is a bug in leanto: {e}"
 
 /-! ## Types -/
 
 /-- What a box holds, as `rt.Boxed` has it. -/
-def boxOf (t : String) : String := "{ readonly val: " ++ t ++ " }"
+def boxOf (t : TsTy) : TsTy := .obj [("val", t)]
+def rtTy (x : String) (as : List TsTy) : TsTy := .name ["rt", x] as
+
+/-- How a file names what it takes from those of other models. -/
+structure Links where
+  /-- functions of the program, by their names there: `RatesMod.stepCore` -/
+  fns : List (String × String) := []
+  /-- the import that has a type -/
+  types : List (Name × String) := []
+  /-- the imports that there can be, and their paths; the file has those that it names -/
+  imports : List (String × String) := []
 
 def reservedTypeNames : List String :=
   ["Array", "BigInt", "Boolean", "Date", "Error", "Function", "JSON", "Map", "Math", "Number", "Object",
@@ -42,88 +52,50 @@ def dataTypeName (c : Name) : String :=
   let n := c.getString!
   if reservedTypeNames.contains n then n ++ "_" else n
 
-partial def tsType (t : Expr) (mirrors : List Name := []) : MetaM String := do
-  let calledAs ← TypeParams.calledAs
+/-- The type `t`, as the functions have it among themselves, or with `host`, as the host has it: lists are arrays there, and the types that have
+two forms (`mirrors`) in that one. -/
+partial def tsType (L : Links) (mirrors : List Name) (host : Bool) (t : Expr) : MetaM TsTy := do
   let t ← whnfR (noId t)
+  let sub := tsType L mirrors host
   if t.isForall then
-    return ← forallTelescope t fun xs b => do
-      let ps ← xs.toList.zipIdx.mapM fun (x, i) => return s!"a{i}: {← tsType (← inferType x) mirrors}"
-      return s!"({", ".intercalate ps}) => {← tsType b mirrors}"
+    return ← forallTelescope t fun xs b => return .fn (← xs.toList.mapM fun x => do sub (← inferType x)) (← sub b)
   let args := t.getAppArgs
-  let paren (s : String) : String := if (s.splitOn " ").length > 1 && !s.startsWith "{" then s!"({s})" else s
   match t.getAppFn.constName? with
-  | some ``Nat | some ``Int | some ``UInt64 => return "bigint"
-  | some ``UInt8 | some ``UInt16 | some ``UInt32 | some ``Char => return "number"
-  | some ``String => return "string"
-  | some ``Bool => return "boolean"
-  | some ``List => return s!"rt.List<{← tsType args[0]! mirrors}>"
-  | some ``Array => return s!"readonly {paren (← tsType args[0]! mirrors)}[]"
+  | some ``Nat | some ``Int | some ``UInt64 => return .simple "bigint"
+  | some ``UInt8 | some ``UInt16 | some ``UInt32 | some ``Char => return .simple "number"
+  | some ``String => return .simple "string"
+  | some ``Bool => return .simple "boolean"
+  | some ``List => let t ← sub args[0]!; return if host then .arr t else rtTy "List" [t]
+  | some ``Array => return .arr (← sub args[0]!)
   | some ``Option =>
-    if ← nullable args[0]! then return s!"rt.Boxed<{← tsType args[0]! mirrors}>" else return s!"{← TypeParams.content .blank (tsType · mirrors) boxOf args[0]!} | null"
-  | some ``Prod => return s!"readonly [{← tsType args[0]! mirrors}, {← tsType args[1]! mirrors}]"
-  | some ``Map => return s!"rt.Map<{← tsType args[0]! mirrors}, {← tsType args[1]! mirrors}>"
-  | some ``Set => return s!"rt.Set<{← tsType args[0]! mirrors}>"
+    -- (an option of what is `null` itself is a box: `some none` is not `none`. A list is an array for the host.)
+    let null := if host then TypeParams.hostNull else nullable
+    if ← null args[0]! then return rtTy "Boxed" [← sub args[0]!]
+    return (← TypeParams.contentOf .blank .simple sub boxOf args[0]! null).orNull
+  | some ``Prod => return .tup [← sub args[0]!, ← sub args[1]!]
+  | some ``Map => return rtTy "Map" (← [args[0]!, args[1]!].mapM (tsType L mirrors false))
+  | some ``Set => return rtTy "Set" [← tsType L mirrors false args[0]!]
   | some c =>
-    let args ← TypeParams.args .blank (tsType · mirrors) boxOf t
-    let nm := dataTypeName (calledAs c) ++ (if mirrors.contains c then "Core" else "")
-    if args.isEmpty then return nm
-    return s!"{nm}<{", ".intercalate args}>"
+    let args ← TypeParams.argsOf .blank .simple sub boxOf t (if host then TypeParams.hostNull else nullable)
+    return .name ((L.types.lookup c).toList ++ [dataTypeName c ++ (if !host && mirrors.contains c then "Core" else "")]) args
   | none =>
-    if let .fvar x := t then return ← TypeParams.name .blank x
+    if let .fvar x := t then return .simple (← TypeParams.name .blank x)
     throwError "no TypeScript type for{indentExpr t}"
 
-/-- The host (boundary) spelling of a type: lists are arrays, mirrored
-records are the host records, everything else as `tsType`. -/
-partial def tsHostType (t : Expr) (mirrors : List Name) : MetaM String := do
-  let calledAs ← TypeParams.calledAs
-  let t ← whnfR (noId t)
-  if t.isForall then
-    return ← forallTelescope t fun xs b => do
-      let ps ← xs.toList.zipIdx.mapM fun (x, i) => return s!"a{i}: {← tsHostType (← inferType x) mirrors}"
-      return s!"({", ".intercalate ps}) => {← tsHostType b mirrors}"
-  let args := t.getAppArgs
-  let paren (s : String) : String := if (s.splitOn " ").length > 1 && !s.startsWith "{" then s!"({s})" else s
-  match t.getAppFn.constName? with
-  | some ``Nat | some ``Int | some ``UInt64 => return "bigint"
-  | some ``UInt8 | some ``UInt16 | some ``UInt32 | some ``Char => return "number"
-  | some ``String => return "string"
-  | some ``Bool => return "boolean"
-  | some ``List => return s!"readonly {paren (← tsHostType args[0]! mirrors)}[]"
-  | some ``Array => return s!"readonly {paren (← tsHostType args[0]! mirrors)}[]"
-  | some ``Option =>
-    -- an option of a type that is `null` itself (`Option`, `Map`; not a list, which is an array
-    -- here) is a box, as in the core: `some none` is not `none`
-    let t' := (← whnf args[0]!)
-    if t'.isAppOf ``Option || t'.isAppOf ``Map then return s!"rt.Boxed<{← tsHostType args[0]! mirrors}>"
-    else return s!"{← TypeParams.content .blank (tsHostType · mirrors) boxOf args[0]! TypeParams.hostNull} | null"
-  | some ``Prod => return s!"readonly [{← tsHostType args[0]! mirrors}, {← tsHostType args[1]! mirrors}]"
-  | some ``Map | some ``Set => tsType t mirrors
-  | some c =>
-    let targs ← TypeParams.args .blank (tsHostType · mirrors) boxOf t TypeParams.hostNull
-    let nm := dataTypeName (calledAs c)
-    if targs.isEmpty then return nm
-    return s!"{nm}<{", ".intercalate targs}>"
-  | none =>
-    if let .fvar x := t then return ← TypeParams.name .blank x
-    return ← tsType t mirrors
-
-def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := false) : MetaM String := do
-  let calledAs ← TypeParams.calledAs
+def declType (L : Links) (st : St) (c : Name) (mirrors : List Name) (host : Bool := false) : MetaM (Option Item) := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
-  let some ti := st.types.find? (·.lean.isAppOf c) | return ""
+  let some ti := st.types.find? (·.lean.isAppOf c) | return none
   let params ← TypeParams.params .blank c iv
-  let cnm := dataTypeName (calledAs c) ++ (if !host && mirrors.contains c then "Core" else "")
-  let n := if params.isEmpty then cnm else s!"{cnm}<{", ".intercalate params}>"
+  let n := dataTypeName c ++ (if !host && mirrors.contains c then "Core" else "")
+  let doc ← docOf c
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
-      let ts ← (← dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then tsHostType (← inferType y) mirrors else tsType (← inferType y) mirrors
-      return (name, (fs.zip ts).map fun ((f, _), t) => s!"readonly {f}: {t}")
+      let ts ← (← dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do tsType L mirrors host (← inferType y)
+      return (name, (fs.map (·.1)).zip ts)
   match shapeOf ti with
-  | .enum => return s!"export type {n} = {" | ".intercalate (ctors.map (quote ·.1))};\n"
-  | .struct => return s!"export interface {n} \{\n" ++ String.join (ctors.head!.2.map (s!"  {·};\n")) ++ "}\n"
-  | _ =>
-    let cs := ctors.map fun (c, fs) => s!"  | \{ {"; ".intercalate (s!"readonly tag: {quote c}" :: fs)} }"
-    return s!"export type {n} =\n{"\n".intercalate cs};\n"
+  | .enum => return some (.alias doc n params (match ctors with | [(c, _)] => .lit c | cs => .union (cs.map (.lit ·.1))))
+  | .struct => return some (.record doc n params (ctors.head!).2)
+  | _ => return some (.alias doc n params (.union (ctors.map fun (c, fs) => .obj (("tag", .lit c) :: fs))))
 
 /-- The exported functions that get a wrapper, which checks its arguments, with the names of the functions they wrap. -/
 def coreRenames (st : St) (roots : List Name) : List (String × String) :=
@@ -197,10 +169,10 @@ def inWords (st : St) : Nat → Ty → String
         | .pair, [(_, fs)] => s!"an array of {fs.length}: {"; ".intercalate (fs.map fun (_, a) => inWords st n a)}"
         | _, _ => let c := headOfB l; s!"{if ["A", "E", "I", "O", "U"].contains (c.take 1).toString then "an" else "a"} {c}"
 
-/-- The TypeScript of a translated program, and each exported function's public name (here
+/-- The TypeScript file of a translated program, and each exported function's public name (here
 the core name itself: the wrapper, when there is one, is printed under it). `Gen`'s schema
 uses the same list. `look` is given each function's text. -/
-def moduleText (st : St) (roots : List Name) (runtime : String) (look : String → MetaM Unit := fun _ => pure ()) : MetaM (String × List (String × String × List String)) := do
+def moduleText (st : St) (roots : List Name) (runtime : String) (look : String → MetaM Unit := fun _ => pure ()) (L : Links := {}) : MetaM (TsFile × List (String × String × List String)) := do
   let env ← getEnv
   -- host-shaped boundaries: which records mirror, which exported
   -- functions get wrappers (see Backend/Boundary.lean)
@@ -228,14 +200,11 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
     for t in ts.push r do types ← userTypes t types
   -- and those that only a body mentions
   for t in st.types do types ← userTypes t.lean types
-  let mut out := ""
+  let mut out : List Item := []
   for c in types.filter (!st.omitTypes.contains ·) do
-    let d ← declType st c mirrorNamesB
-    unless d.isEmpty do out := out ++ above (starDoc (← docOf c)) ++ d ++ "\n"
-    if mirrorNamesB.contains c && !st.twinTypes.contains c then
-      let md ← declType st c mirrorNamesB true
-      unless md.isEmpty do out := out ++ above (starDoc (← docOf c)) ++ md ++ "\n"
-  let texts ← st.types.toList.mapM fun t => return (t.label, ← tsType t.lean mirrorNamesB)
+    out := out ++ (← declType L st c mirrorNamesB).toList
+    if mirrorNamesB.contains c && !st.twinTypes.contains c then out := out ++ (← declType L st c mirrorNamesB true).toList
+  let texts ← st.types.toList.mapM fun t => return (t.label, ← tsType L mirrorNamesB false t.lean)
   let rec deep (n : Nat) (t : Ty) : Bool :=
     match n, t with
     | n + 1, .arr t => deep n t
@@ -246,35 +215,34 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
     | _, _ => false
   let several (t : Ty) : Option String := do
     let .data l := t | none
-    if deep 8 t then texts.lookup l else none
+    if deep 8 t then (texts.lookup l).map TsTy.text else none
   -- the functions, as they are called in the file, and the names that no variable has
-  let namesB : Cx := ⟨js.map fun (f, _) => (f, (coreRenamesB.lookup f).getD f)⟩
-  let reservedB := "rt" :: globals ++ namesB.names.map (·.2)
+  let namesB : Cx := ⟨js.map fun (f, _) => (f, (L.fns.lookup f).getD ((coreRenamesB.lookup f).getD f))⟩
+  let reservedB := "rt" :: globals ++ L.imports.map (·.1) ++ namesB.names.map (·.2)
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     if ("rt" :: globals ++ reservedWords).contains f.name then
       throwError "{f.name}: a function can't have this name in a TypeScript file, where it means something else; rename it"
     for p in fn.params do if prog.any (·.1 == p) then throwError "{f.name}: the parameter {p} has a function's name"
     for p in fn.params ++ Backend.Text.bound fn.body do if ("rt" :: globals ++ reservedWords).contains p then
       throwError "{f.name}: {p} can't be a variable's name in a TypeScript file, where it means something else: call the argument, or the variable, otherwise"
-    let sig ← lambdaTelescope f.lean fun xs b => do
-      let ps ← (fn.params.zip xs.toList).mapM fun (p, x) => return s!"{p}: {← tsType (← inferType x) mirrorNamesB}"
-      return (", ".intercalate ps, ← tsType (← inferType b) mirrorNamesB)
-    let (psC, retC) := sig
-    -- (the wrapper's: with a host twin, the twin's, which it calls)
-    let host (lean : Expr) (ty : Expr → MetaM String) : MetaM (String × String) := lambdaTelescope lean fun xs b => do
-      let ps ← (fn.params.zip xs.toList).mapM fun (p, x) => return s!"{p}: {← ty (← inferType x)}"
-      return (", ".intercalate ps, ← ty (← inferType b))
+    -- (the wrapper's are the host's: with a twin, the twin's, which it calls)
+    let sig (lean : Expr) (host : Bool) : MetaM (List TsTy × TsTy) := lambdaTelescope lean fun xs b => do
+      return (← (fn.params.zip xs.toList).mapM fun (_, x) => do tsType L mirrorNamesB host (← inferType x), ← tsType L mirrorNamesB host (← inferType b))
+    let (psC, retC) ← sig f.lean false
     let (psH, retH) ← match (st.twins.lookup f.name).bind fun tw => st.fns.toList.find? (·.name == tw) with
-      | some tf => host tf.lean (tsType · mirrorNamesB)
-      | none => host f.lean (tsHostType · mirrorNamesB)
+      | some tf => sig tf.lean false
+      | none => sig f.lean true
     let some g := funcOf namesB (proved namesB several) reservedB ((cfg.S.lookup f.name).map (·.1) |>.getD []) f.name fn |
       throwError "{f.name}: leanto can't write this function in TypeScript in a way that its proofs cover"
     let g := { g with body := g.body.map (Check.Read.mapS clear) }
-    let exp := if isExp f then "export " else ""
+    let func (doc : List String) (exported : Bool) (g : Fun) (ps : List TsTy) (r : TsTy) : MetaM Item := do
+      ofExcept (checkRead g)
+      return .func doc exported g ps r
+    let shown (i : Item) : String := "\n".intercalate i.lines
     if wrappedB.contains f.name then
-      let text ← ofExcept (funcText s!"{exp}function {coreNameOf f.name}({psC}): {retC}" g)
-      look text
-      out := out ++ above (starDoc [s!"`{f.name}`, without the checks of its arguments."]) ++ text ++ "\n\n"
+      let item ← func [s!"`{f.name}`, without the checks of its arguments."] (isExp f) { g with name := coreNameOf f.name } psC retC
+      look (shown item)
+      out := out ++ [item]
       -- of lists, the host's twin (proved, over arrays) does the converting. (Without one gen refuses the function.)
       if let some (target, ts, _) := wrappersB.find? (·.2.2 == f.name) then
         let checks ← (fn.params.zip ts).mapM fun (p, t) => do
@@ -288,17 +256,19 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
           | some g => madeOf st (wrappersB.flatMap fun (w : String × List Ty × String) => w.2.1) [] g.sig.2
           | none => []
         let result := if made.isEmpty then result else .call (.mem (.id "rt") "made") (result :: made.map fun (path, l) => .arr [.str (".".intercalate path), .str (markOf env st l)])
-        let text ← ofExcept (funcText s!"{exp}function {f.name}({psH}): {retH}" ⟨f.name, fn.params.map (·, ""), checks ++ [.ret result]⟩)
-        out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
+        out := out ++ [← func (← fnDoc st roots f) (isExp f) ⟨f.name, fn.params.map (·, ""), checks ++ [.ret result]⟩ psH retH]
     else
-      let text ← ofExcept (funcText s!"{exp}function {f.name}({psC}): {retC}" g)
-      look text
-      out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
+      let item ← func (← fnDoc st roots f) (isExp f) g psC retC
+      look (shown item)
+      out := out ++ [item]
   for (t, n) in checkersB do
     let some b := checkBody cfg.D checkersB t | throwError "leanto can't check that something is a {t.key}"
-    let text ← ofExcept (funcText s!"function {n}(_v: any): boolean" ⟨n, [("_v", "")], b⟩)
-    out := out ++ above (starDoc [s!"Whether `_v` is {inWords st 4 t}."]) ++ text ++ "\n\n"
-  return ((if (out.splitOn "rt.").length > 1 then s!"import * as rt from \"{runtime}\";\n\n" else "") ++ out,
+    let f : Fun := ⟨n, [("_v", "")], b⟩
+    ofExcept (checkRead f)
+    out := out ++ [.func [s!"Whether `_v` is {inWords st 4 t}."] false f [.simple "any"] (.simple "boolean")]
+  let file : TsFile := { items := out, casts := (texts.map (·.2)).eraseDups }
+  let named := file.qualifiers
+  return ({ file with imports := (("rt", runtime) :: L.imports).filter fun (g, _) => named.contains g },
     (st.fns.toList.filter isExp).map fun f => (f.name, f.name, List.replicate f.sig.1.length "value"))
 
 initialize registerTraceClass `small.time
@@ -313,7 +283,7 @@ elab "#small_ts " file:str ids:ident+ : command => liftTermElabM <| withoutModif
   let (st, all) ← HostTwin.translateWith (roots.head! ++ `module) roots (small.forms.get (← getOptions))
   let t1 ← IO.monoMsNow
   let base := roots.head! ++ `module
-  let (text, _) ← moduleText st roots "./rt.ts"
+  let (code, _) ← moduleText st roots "./rt.ts"
   let t2 ← IO.monoMsNow
   proveAll base st false
   let t3 ← IO.monoMsNow
@@ -322,7 +292,7 @@ elab "#small_ts " file:str ids:ident+ : command => liftTermElabM <| withoutModif
   trace[small.time] "translate {t1 - t0} ms, TypeScript {t2 - t1} ms, prove {t3 - t2} ms, prove TypeScript {t4 - t3} ms"
   let path : System.FilePath := file.getString
   if let some d := path.parent then IO.FS.createDirAll d
-  IO.FS.writeFile path text
+  IO.FS.writeFile path code.text
   logInfo m!"proved from Lean to TypeScript, {st.fns.size} functions: {thms}\n{← inferType (mkConst thms.head!)}"
 
 end Leanto.Backend.TypeScript

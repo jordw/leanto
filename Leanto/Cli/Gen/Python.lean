@@ -31,7 +31,7 @@ def py : Target where
       let pos := (ls.findIdx? (fun l => l.startsWith "from __future__")).getD 0
       "\n".intercalate (ls.take pos ++ ["# The functions of other generated files are called behind those checks.", "# pyright: reportPrivateUsage=false"] ++
         (ls.drop pos).take 1 ++ depImports ++ ls.drop (pos + 1))
-    return ([(path m ++ ".py", text), ("rt.py", LeantoFiles.Python.rt), ("py.typed", "")] ++ packages, pub.map fun (fn, name, passes) => { fn, name, passes })
+    return .of ([(path m ++ ".py", text), ("rt.py", LeantoFiles.Python.rt), ("py.typed", "")] ++ packages, pub.map fun (fn, name, passes) => { fn, name, passes })
   prove f := Python.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (at_ := pyPath f.m) (look := f.look)
   names _ _ st roots pub := return namesOf (← Python.worldOf st roots) (Python.usedIn · (pub.map ("", ·)))
   refer _ _ dm := pyPath dm

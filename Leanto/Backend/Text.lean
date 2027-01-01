@@ -2,6 +2,7 @@ import Leanto.Backend.Host
 import Leanto.Backend.Check.World
 import Leanto.Backend.Check.Quote
 import Leanto.Backend.Theorems
+import Leanto.Backend.Source
 /-!
 # From the text of a file to a theorem of each exported function
 
@@ -26,20 +27,20 @@ functions of all of the files are one module's. -/
 
 /-- A file that a file imports, as gen wrote it: its path, its text, the names there of the Lean functions that it has, what each
 function there calls, in order, the names that no variable there was given, what the file imports itself, and what the printer called types
-of it, whose names are those of other types here too, with their own names (`TypeParams.calledAs`). -/
+of it, whose names are those of other types here too, with their own names (`TypeParams.calledAs`); and what its text was printed from. -/
 inductive Dep where
-  | mk (path : String) (text : String) (names : List (Name × String)) (calls : List (String × List String)) (used : List String) (deps : List Dep) (called : List (String × String) := [])
+  | mk (path : String) (text : String) (names : List (Name × String)) (calls : List (String × List String)) (used : List String) (deps : List Dep) (called : List (String × String) := []) (source : Source := .text)
   deriving Inhabited
 def Dep.path : Dep → String | .mk p .. => p
 def Dep.text : Dep → String | .mk _ t .. => t
-partial def Dep.all (d : Dep) : List Dep := match d with | .mk _ _ _ _ _ ds _ => d :: ds.flatMap Dep.all
+partial def Dep.all (d : Dep) : List Dep := match d with | .mk _ _ _ _ _ ds .. => d :: ds.flatMap Dep.all
 /-- The file, and those that it imports, as ones that no function of the program is in. -/
-partial def Dep.typesOnly : Dep → Dep | .mk p t _ _ used ds c => .mk p t [] [] used (ds.map typesOnly) c
+partial def Dep.typesOnly : Dep → Dep | .mk p t _ _ used ds c s => .mk p t [] [] used (ds.map typesOnly) c s
 /-- With what the types of each file were called, by its path. -/
 partial def Dep.withCalled (of : String → List (String × String)) : Dep → Dep
-  | .mk p t names calls used ds _ => .mk p t names calls used (ds.map (withCalled of)) (of p)
+  | .mk p t names calls used ds _ s => .mk p t names calls used (ds.map (withCalled of)) (of p) s
 /-- The file that has the type which the printer called `n`, and its name there. -/
-def calledIn (deps : List Dep) (n : String) : Option (String × String) := deps.findSome? fun | .mk p _ _ _ _ _ c => (c.lookup n).map (p, ·)
+def calledIn (deps : List Dep) (n : String) : Option (String × String) := deps.findSome? fun | .mk p _ _ _ _ _ c _ => (c.lookup n).map (p, ·)
 /-- The files, each once. -/
 def allOf (deps : List Dep) : List Dep := (deps.flatMap Dep.all).foldl (fun ds d => if ds.any (·.path == d.path) then ds else ds ++ [d]) []
 
@@ -58,7 +59,7 @@ def whereIs (names : List String) : Table Nat := .of names.zipIdx
 /-- An imported file's names of the program's functions, its own and those of what it imports. `own`: the functions that it has;
 `name`: what one is called, by the file's path. -/
 partial def Dep.units (P : Prog) (lean : List (Name × String)) (own : String → List String) (at_ : Table Nat) (name : String → String → String) : Dep → List (String × Unit')
-  | .mk path _ ns calls used ds _ =>
+  | .mk path _ ns calls used ds .. =>
     let subs := ds.map (·.units P lean own at_ name)
     let have_ := own path
     let mine := (pairUp P calls (lean.filterMap fun (l, f) => (ns.lookup l).map (f, ·))).map (fun (f, n) => (f, name path n)) |>.filter (have_.contains ·.2)

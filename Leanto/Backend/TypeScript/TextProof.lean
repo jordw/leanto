@@ -4,8 +4,9 @@ import Leanto.Backend.Text
 /-!
 # The theorem of each exported function, from Lean to the file
 
-`proveText` reads the text of a generated file and has the kernel compare its functions with those that the proofs are
-about (FileProof.lean). The theorem `f.typescript.file` is then about the functions that the text reads as, with rt.ts's.
+`proveFile` has the kernel compare the functions of a generated file, as the tree that its text is printed from (TSFile.lean), with those that the
+proofs are about (FileProof.lean). The theorem `f.typescript.file` is then about that tree's functions, with rt.ts's. What is left to the
+printer is that the text is the tree; the text is read back too, and has to be the same (`misread`).
 -/
 namespace Leanto.Backend.TypeScript
 open Check.Read (Fun)
@@ -47,7 +48,7 @@ partial def readTree (C : ToJS.Cfg) (P : Prog) (lean : List (Name × String)) (t
   -- (`pairUp` also gives the functions that this file calls in another)
   let names := names.filter fun (_, n) => own.any (·.name == n)
   let files := (importsOf text).filterMap fun (g, p) => match deps.find? (·.path == p) with
-    | some (.mk _ t ns cs _ ds _) => some (g, (readTree C P lean t (pairUp P cs (lean.filterMap fun (l, f) => (ns.lookup l).map (f, ·))) ds).1)
+    | some (.mk _ t ns cs _ ds ..) => some (g, (readTree C P lean t (pairUp P cs (lean.filterMap fun (l, f) => (ns.lookup l).map (f, ·))) ds).1)
     | none => none
   let theirs : Names' := files.flatMap fun (g, t) => t.names.filterMap fun (f, m) =>
     if t.exports.contains m && (names.lookup f).isNone then some (f, s!"{g}.{m}") else none
@@ -56,6 +57,18 @@ partial def readTree (C : ToJS.Cfg) (P : Prog) (lean : List (Name × String)) (t
   let F := t.file
   let N := if F.free then covered C P F (files.map fun (g, t) => (g, t.names)) (firsts (names ++ theirs)) else []
   (.mk own exports N files, unread)
+
+/-- The same of the tree of a file. What a file of another model is, is in its own tree. -/
+partial def treeOf (C : ToJS.Cfg) (P : Prog) (lean : List (Name × String)) (f : TsFile) (names : Names') (deps : List Dep) : Tree :=
+  let own := f.functions
+  let names := names.filter fun (_, n) => own.any (·.name == n)
+  let files := f.imports.filterMap fun (g, p) => match deps.find? (·.path == p) with
+    | some (.mk _ _ ns cs _ ds _ (.ts t)) => some (g, treeOf C P lean t (pairUp P cs (lean.filterMap fun (l, f) => (ns.lookup l).map (f, ·))) ds)
+    | _ => none
+  let theirs : Names' := files.flatMap fun (g, t) => t.names.filterMap fun (f, m) =>
+    if t.exports.contains m && (names.lookup f).isNone then some (f, s!"{g}.{m}") else none
+  let F := (Tree.mk own f.exports [] files).file
+  .mk own f.exports (if F.free then covered C P F (files.map fun (g, t) => (g, t.names)) (firsts (names ++ theirs)) else []) files
 
 /-- What a file was found to be, against the program that it is the code of. -/
 structure Found where
@@ -69,9 +82,9 @@ def Found.file (f : Found) : File := f.tree.file
 def Found.own (f : Found) : List Fun := f.tree.own
 def Found.names (f : Found) : Names' := f.tree.names
 
-def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (roots : List Name) (deps : List Dep := []) (rt : String := "./rt.ts") : Found :=
+/-- What the file `tree` is found to be, which imports `imports`; `more`: what else isn't right with it. -/
+def foundIn (tree : Tree) (more : List String) (imports : List (String × String)) (cfg : ToJS.Cfg) (st : St) (roots : List Name) (deps : List Dep) (rt : String) : Found :=
   let all := fileNames st roots
-  let (tree, unread) := readTree cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) st.plain.toList text all deps
   let N := tree.names
   let F := tree.file
   let T := checkers st roots
@@ -79,23 +92,41 @@ def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (roots : List Name) (dep
   let calls := (wrappers st roots).filterMap fun (t, ts, f) => if isWrapper F T ts f t then some (ts, f, t) else none
   let renamed := all.filterMap fun (f, n) => if f == n then none else some f
   let known := all.map (·.2) ++ renamed ++ T.map (·.2)
-  let imports := importsOf text
-  let own := tree.own.map (·.name)
   { tree, calls, checkers := T
-    not := unread ++ (all.filterMap fun (f, _) => if (N.lookup f).isSome then none else some f) ++
+    not := more ++ (all.filterMap fun (f, _) => if (N.lookup f).isSome then none else some f) ++
       (renamed.filter fun f => !calls.any (·.2.1 == f)).map (s!"{·}, as the host calls it") ++
       -- a function that is none of the program's
       ((tree.own.map (·.name)).filter (!known.contains ·)) ++
-      -- two of one name, and code that is in no function
-      twice own ++
-      strays text ++
-      -- an import of something else than the runtime, as `rt`, and the files that gen wrote; or of two under one name
-      ((parts text).filterMap fun | .import_ l => if (importOf l).any fun (g, p) => if g == "rt" then p == rt else deps.any (·.path == p) then none else some l | _ => none) ++
-      twice (imports.map (·.1)) ++
-      (if (functionTexts text).any (fun t => (t.splitOn "rt.").length > 1) && !imports.any (·.1 == "rt") then ["no import of the runtime"] else []) ++
-      ((imports.filter fun (g, _) => own.contains g).map fun (g, _) => s!"{g}, which is the name of a function and of an import; rename the function") ++
+      -- an import of something else than the runtime, as `rt`, and the files that gen wrote
+      (imports.filterMap fun (g, p) => if if g == "rt" then p == rt else deps.any (·.path == p) then none else some s!"the import of {p}") ++
       -- what the host calls, it has to find
       ((roots.filterMap fun r => (st.plain.toList.lookup r).filter fun f => !tree.exports.contains f).map (s!"{·}, which isn't exported")) }
+
+/-- What the file `f` is found to be. -/
+def examine (f : TsFile) (cfg : ToJS.Cfg) (st : St) (roots : List Name) (deps : List Dep := []) (rt : String := "./rt.ts") : Found :=
+  let tree := treeOf cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) st.plain.toList f (fileNames st roots) deps
+  let more := f.odd ++ if f.qualifiers.contains "rt" && !f.imports.any (·.1 == "rt") then ["no import of the runtime"] else []
+  foundIn tree more f.imports cfg st roots deps rt
+
+/-- The same of a text, as it reads. -/
+def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (roots : List Name) (deps : List Dep := []) (rt : String := "./rt.ts") : Found :=
+  let (tree, unread) := readTree cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) st.plain.toList text (fileNames st roots) deps
+  let imports := importsOf text
+  let own := tree.own.map (·.name)
+  let more := unread ++ twice own ++ strays text ++ ((parts text).filterMap fun | .import_ l => if (importOf l).isSome then none else some l | _ => none) ++
+    twice (imports.map (·.1)) ++
+    (if (functionTexts text).any (fun t => (t.splitOn "rt.").length > 1) && !imports.any (·.1 == "rt") then ["no import of the runtime"] else []) ++
+    ((imports.filter fun (g, _) => own.contains g).map fun (g, _) => s!"{g}, which is the name of a function and of an import; rename the function")
+  foundIn tree more imports cfg st roots deps rt
+
+/-- What of the text of `f` doesn't read as `f`. -/
+def misread (f : TsFile) : List String :=
+  let text := f.text
+  let (own, unread) := readFunctions text
+  let fns := f.functions
+  unread ++ strays text ++ (if importsOf text == f.imports then [] else ["the imports"]) ++
+    (if own.length == fns.length then [] else ["the functions"]) ++
+    (own.zip fns).filterMap fun (g, h) => if g.name == h.name && g.args == h.args && Check.Read.oneSs (g.body.map (Check.Read.mapS erase)) h.body then none else some s!"{h.name}, as it is read"
 
 /-- Declares a file, and what it imports, and that each function that its names name is written; the file, its names, those of what it imports, and the proof of `Linked`. -/
 partial def declareFile (C P : Expr) (kb : Name) (tails : Array Expr) (t : Tree) : MetaM (Expr × Expr × Expr × Expr) := do
@@ -139,13 +170,14 @@ partial def declareFile (C P : Expr) (kb : Name) (tails : Array Expr) (t : Tree)
   Kernel.addThm { name := kb ++ `linked, levelParams := [], type := mkAppN (mkConst ``Linked) #[C, P, FE, NE], value := mkApp3 mk (mkConst (kb ++ `file_free)) (mkConst (kb ++ `file_written)) all }
   return (FE, NE, Ns, mkConst (kb ++ `linked))
 
-/-- Proves the theorems of the roots, about the file's functions: their names, and what of the file is not as the proofs say. -/
-def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (key : Name := .anonymous) (deps : List Dep := []) (rt : String := "./rt.ts") (look := false) : MetaM (List Name × List String) := do
+/-- Proves the theorems of the roots, about the functions of the file `f`: their names, and what of the file is not as the proofs say. -/
+def proveFile (f : TsFile) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (key : Name := .anonymous) (deps : List Dep := []) (rt : String := "./rt.ts") (look := false) : MetaM (List Name × List String) := do
   let t0 ← IO.monoMsNow
   let kb := base ++ key
-  let { tree, calls, checkers, not } := readFile text cfg st pubRoots deps rt
+  let { tree, calls, checkers, not } := examine f cfg st pubRoots deps rt
+  let not := not ++ misread f
   let N := tree.names
-  smallLog s!"typescript: read and compared in {(← IO.monoMsNow) - t0} ms"
+  smallLog s!"typescript: compared in {(← IO.monoMsNow) - t0} ms"
   if look || N.isEmpty then return ([], not)
   declareCfg cfg kb
   let P := mkConst (base ++ `prog); let C := mkConst (kb ++ `cfg)

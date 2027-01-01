@@ -89,6 +89,8 @@ structure Page where
   /-- The core's program, as the printer had it. -/
   st : St
   files : Files
+  /-- What the first is the text of. -/
+  source : Source
   /-- By their Lean names. -/
   pub : List PublicFn
   /-- What its types' parameters stand for. -/
@@ -192,13 +194,13 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
     unless (homeOf env c).isNone && !x.twinTypes.any (·.2 == c) do continue
     if let some r := x.roots.find? fun r => t.publicName r.getString! == t.typeName c then
       throwError "{← place r}{r}: it would be called {t.typeName c} in {t.name}, as the type `{c}` is, which another model's file has; rename the function"
-  let called := namesApart t (← getEnv) core.st x.twinTypes
+  let called := if t.links then [] else namesApart t env core.st x.twinTypes
   let o := { o with called }
   TypeParams.use ways types (others := st.omitTypes) (taken := o.deps.flatMap (·.types)) (called := called)
   let start ← IO.monoMsNow
   let m := x.parts
   let env ← getEnv
-  let (files, pub) ← try t.files o m st x.roots catch e =>
+  let { files, pub, source } ← try t.files o m st x.roots catch e =>
     let some hint := oddNames env st | throw e
     throwError "{(← e.toMessageData.toString).replace ", which is a bug in leanto" ""}\n{hint}"
   -- (some file systems take two names that differ in their case as one)
@@ -214,18 +216,19 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
       if applyReplaces t.code text (replacesFor t o' st i text) (t.ownPath o m) != text then
         throwError apartWhy t c [toString d.model, "another model that this one uses"]
   let typesIn (model module : Name) : DepInfo := ⟨model, module, [], typesOf env st model⟩
-  let named := (below o).filter fun b =>
+  let linked (module : Name) : Bool := has text s!"from \"{t.refer o m (module.components.map toString)}\";"
+  let named := (below o).filter fun b => if t.links then linked b.module else
     applyReplaces t.code text (replacesFor t { o with deps := [typesIn b.model b.module], cross := [b] } st i text) (t.ownPath o m) != text
   let o := { o with
     deps := (o.deps.map fun d => { d with types := (d.types ++ typesOf env st d.model).eraseDups }) ++ named.map fun b => typesIn b.model b.module
     cross := o.cross ++ named }
   -- (a file that this one doesn't name is not imported: that is an error in Go)
-  let names (d : DepInfo) : Bool := applyReplaces t.code text (replacesFor t { o with deps := [d] } st i text) (t.ownPath o m) != text
+  let names (d : DepInfo) : Bool := if t.links then linked d.module else applyReplaces t.code text (replacesFor t { o with deps := [d] } st i text) (t.ownPath o m) != text
   let imports := (o.deps.filter names).map fun d => (d.model, d.module)
   let reprint := imports != st.deps
   let st := { st with deps := imports }
-  let (files, pub) ← if reprint then t.files o m st x.roots else pure (files, pub)
-  let files := if o.deps.isEmpty then files else transformFiles t o st x.mod i (typesOf env st) files
+  let { files, pub, source } ← if reprint then t.files o m st x.roots else pure { files, pub, source }
+  let files := if t.links || o.deps.isEmpty then files else transformFiles t o st x.mod i (typesOf env st) files
   -- (what is left of the names that `called` gives is in messages and comments)
   let plainly (s : String) : String := called.foldl (fun s (c, n) => s.replace (t.typeName n) (t.typeName c)) s
   let files := files.map fun (p, s) => (p, plainly s)
@@ -242,9 +245,9 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
     let some (.inductInfo iv) := env.find? c | return none
     let ps ← TypeParams.params t.params c iv
     return if ps.isEmpty then none else some (c.toString, ps)
-  return { target := t, i, x, o, core, st, files, pub, ways, params, copies, recursion := deep }
+  return { target := t, i, x, o, core, st, files, source, pub, ways, params, copies, recursion := deep }
 
-def Page.output (p : Page) : Output := { size := p.st.fns.size, files := p.files, pub := p.pub, params := p.params }
+def Page.output (p : Page) : Output := { size := p.st.fns.size, files := p.files, pub := p.pub, params := p.params, source := p.source }
 
 /-- `FileNames.takes`. -/
 def sharedFrom (p : Page) : MetaM (List (Name × Name × Name)) := do
@@ -273,7 +276,7 @@ def Page.printed (p : Page) (env : Environment) (text : String) : Printed :=
     if t.refer p.o p.x.parts (d.module.components.map toString) != path then [] else
       (d.types.filter fun c => (Leanto.declModel env c).isNone).map fun c => (t.typeName c, t.typeName c)
   let pub := p.pub.filterMap fun q => (p.st.plain.toList.find? (·.1.toString == q.fn)).map fun (_, f) => (f, q.name)
-  { text, m := p.x.parts, o := p.o, cfg := t.cfg p.st, base := p.core.base, key := t.cfgKey, st := p.st, roots := p.x.all, pubRoots := p.x.roots, pub
+  { text, source := p.source, m := p.x.parts, o := p.o, cfg := t.cfg p.st, base := p.core.base, key := t.cfgKey, st := p.st, roots := p.x.all, pubRoots := p.x.roots, pub
     -- (a function that nothing here calls is no part of what is proved: of those files there are the types)
     deps := (t.deps p.o p.i p.x.parts p.o.cross).map fun d => (if p.copies then d.typesOnly else d).withCalled fun path => called path ++ shared path }
 
@@ -451,6 +454,8 @@ def Page.prove (p : Page) : MetaM (List Name) := do
   progress s!"proving to {t.name}..."
   -- (before the theorems about the tree: they use that the whole program translates, which this check works out as well)
   let some (_, text) := p.files.head? | throwError "no file"
+  -- (the theorems are about the tree)
+  if p.source.print.any (· != text) then throwError "the file's text isn't that of its tree, which is a bug in leanto"
   let (thms, not) ← t.prove (p.printed (← getEnv) text)
   smallLog s!"proved {thms.length} of {all} functions to the file's text in {(← IO.monoMsNow) - start} ms; not covered: {", ".intercalate not}"
   let not := not ++ (p.x.roots.filter fun r => !(p.pub.any (·.fn == r.toString))).map (s!"{·}, which isn't exported")
