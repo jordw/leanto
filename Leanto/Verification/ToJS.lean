@@ -350,12 +350,16 @@ def assigns (fns : String → Bool) (T : List (String × Ty)) (u : List String) 
       if taken fns u t then none else (assigns fns T (t :: u) (late ++ [(p, t)]) r).map (.const t ((T.lookup p).getD .nat) e :: ·)
     else (assigns fns T u late r).map (.set p e :: ·)
 
-/-- What statements declare that a language may write beside what comes after them: not what is in the arms of a test. -/
+mutual
+/-- What a statement declares that a language may write beside what comes after it: not what is in the arms of a test. -/
+def declaresS : JS → List String
+  | .const x _ _ | .decl x _ => [x]
+  | .block b => declares b
+  | _ => []
 def declares : List JS → List String
   | [] => []
-  | .const x _ _ :: ss | .decl x _ :: ss => x :: declares ss
-  | .block b :: ss => declares b ++ declares ss
-  | _ :: ss => declares ss
+  | s :: ss => declaresS s ++ declares ss
+end
 /-- The value of `a`, as `r` writes it, for `body`: named unless it is a path. What its block declares has other names than what
 comes after: in Rust both are in one scope. -/
 def bindC (fns : String → Bool) (u : List String) (x : String) (r : Option (JE × Ty))
