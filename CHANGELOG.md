@@ -49,6 +49,7 @@ in all six languages found are fixed. Generated code changes: generate it again.
 ### Fixed
 
 - A function was refused as not proved if a helper of it was called only in what a callback is given (`g x (twice f x)`).
+- Rust: two matches beside each other in one expression, each on what a call gives, were refused as not proved.
 - A type of yours called `List` or `Option` was taken for Lean's.
 - `models update` removes the code of a model that is gone, and generates the models again that use a changed one.
 - `gen --compile` for Python took a module called `enum` or `types` for Python's own.

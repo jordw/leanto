@@ -43,6 +43,12 @@ theorem KOK.push {k u jρ y w} (h : KOK JP k u jρ) (hy : y ∉ u) : KOK JP k (y
   | .ret (some (g, ps)), ⟨a, b, c, d⟩ =>
     exact ⟨fun _ h => List.mem_cons_of_mem _ (a h), b, c.push (fun h => hy (a h)), d⟩
 
+theorem KOK.more {k u jρ} (L : List String) (h : KOK JP k u jρ) : KOK JP k (L ++ u) jρ := by
+  match k, h with
+  | .asg x, h => exact List.mem_append_right _ h
+  | .ret none, _ => trivial
+  | .ret (some (g, ps)), ⟨a, b⟩ => exact ⟨fun _ h => List.mem_append_right _ (a h), b⟩
+
 /-- A statement that only names a value, before the rest. -/
 theorem Does.push {D k u jρ y w ss ss' τ v} (hk : KOK JP k u jρ) (hy : y ∉ u) (h : Does D JP k ((y, w) :: jρ) ss τ v)
     (hs : ∀ o, JSs JP ((y, w) :: jρ) ss o → JSs JP jρ ss' o) : Does D JP k jρ ss' τ v := by
@@ -132,9 +138,10 @@ theorem bindC_ok {D k fns u jρ x r blk body ss τ va v} (hk : KOK JP k u jρ) (
       cases e
       obtain ⟨w, ρ', a, b, c⟩ := hb y s t hy h1
       simp only [JEnv.set, ite_true] at b
-      have hv : Evals JP (y :: u) ((y, w) :: jρ) (.var y) w := by
-        intro ρ' ha; exact .var (by rw [← ha y List.mem_cons_self]; simp [List.lookup])
-      refine (hc (y :: u) ((y, w) :: jρ) (.var y) t w ss' _ (fun _ h => List.mem_cons_of_mem _ h) (Agree.push hy) (hk.push hy) h2 hv c).push
+      have hv : Evals JP (declares s ++ y :: u) ((y, w) :: jρ) (.var y) w := by
+        intro ρ' ha; exact .var (by rw [← ha y (List.mem_append_right _ List.mem_cons_self)]; simp [List.lookup])
+      refine (hc (declares s ++ y :: u) ((y, w) :: jρ) (.var y) t w ss' _ (fun _ h => List.mem_append_right _ (List.mem_cons_of_mem _ h)) (Agree.push hy)
+        ((hk.push hy).more _) h2 hv c).push
         hk hy fun o ho => .decl (.subNext .block a ?_)
       rw [b]; exact ho
 

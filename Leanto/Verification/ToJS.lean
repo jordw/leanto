@@ -350,7 +350,14 @@ def assigns (fns : String → Bool) (T : List (String × Ty)) (u : List String) 
       if taken fns u t then none else (assigns fns T (t :: u) (late ++ [(p, t)]) r).map (.const t ((T.lookup p).getD .nat) e :: ·)
     else (assigns fns T u late r).map (.set p e :: ·)
 
-/-- The value of `a`, as `r` writes it, for `body`: named unless it is a path. -/
+/-- What statements declare that a language may write beside what comes after them: not what is in the arms of a test. -/
+def declares : List JS → List String
+  | [] => []
+  | .const x _ _ :: ss | .decl x _ :: ss => x :: declares ss
+  | .block b :: ss => declares b ++ declares ss
+  | _ :: ss => declares ss
+/-- The value of `a`, as `r` writes it, for `body`: named unless it is a path. What its block declares has other names than what
+comes after: in Rust both are in one scope. -/
 def bindC (fns : String → Bool) (u : List String) (x : String) (r : Option (JE × Ty))
     (blk : List String → String → Option (List JS × Ty))
     (body : List String → JE → Ty → Option (List JS × Ty)) : Option (List JS × Ty) :=
@@ -366,7 +373,7 @@ def bindC (fns : String → Bool) (u : List String) (x : String) (r : Option (JE
     let y := fresh fns u x
     if taken fns u y then none else do
       let (s, t) ← blk (y :: u) y
-      let (ss, t') ← body (y :: u) (.var y) t
+      let (ss, t') ← body (declares s ++ y :: u) (.var y) t
       some (.decl y t :: .block s :: ss, t')
 
 /-- A case written as one expression: when it is small, and is not where a loop goes round. -/
