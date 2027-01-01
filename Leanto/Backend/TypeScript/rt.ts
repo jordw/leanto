@@ -178,7 +178,10 @@ class Given { constructor(v: object) { return v; } }
 const types = new WeakMap<object, string>(), gone = new WeakSet<object>();
 class Made extends Given {
   #type = "";
+  /** Whether anything has a mark. */
+  static any = false;
   static mark(v: object, type: string): void {
+    Made.any = true;
     Made.freeze(v);
     if (#type in v) v.#type = type;
     else types.set(v, type);
@@ -224,7 +227,7 @@ export function made<T>(v: T, ...parts: readonly (readonly [string, string])[]):
 }
 /** Whether `v` is of a type: `made` said so, or `is` does. */
 export function asked(type: string, v: unknown, is: (v: any) => boolean): boolean {
-  return typeof v === "object" && v !== null && Made.is(v, type) || is(v);
+  return Made.any && typeof v === "object" && v !== null && Made.is(v, type) || is(v);
 }
 
 export function refused(place: string, want: string, v: unknown): never {
