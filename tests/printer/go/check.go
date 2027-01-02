@@ -4,7 +4,9 @@
 //	go run check.go -show < <lines>  what Go finds in each text
 //
 // A line is {"id", "text", "tree"}: text is a function's body, and tree the list of its statements; or text is an expression, and tree that
-// expression. A last line {"end": n} says how many lines there were before it. With "value" (and "args", strings as their characters'
+// expression; or, with "kind": "file", text is a whole file. A last line {"end": n} says how many lines there were before it. Lines with
+// "fault" hold what a printer with that fault writes: a line before them names all faults, and each has to have a text that is not read as its
+// tree. With "value" (and "args", strings as their characters'
 // numbers), the text is also compiled and run, and has to give that value: {"str": [characters]}, {"num": digits}, {"big": digits} of a
 // *big.Int, or {"bool": b}. An expression that is run may use the parameter x, as a body may: a string if "args" has one, else nothing.
 //
@@ -21,8 +23,18 @@
 //	["var", x, typ | null, e | null]  ["define", [x, ...], [e, ...]]  ["set", x, e]  ["setAt", x, i, e]  ["setF", x, f, e]
 //	["assign", op, [to, ...], [e, ...]]  (any other assignment)  ["expr", e]  ["return", e, ...]  ["continue"]  ["break"]  ["block", body]
 //	["while", body]  ["while", q, body]  ["if", q, then, else | null]  ["ifInit", statement, q, then, else | null]
+//	["for", statement | null, q | null, statement | null, body]  ["range", key, value | null, e, body]  ["inc", "++" | "--", e]
+//	["vars", [x, ...], typ | null, [e, ...]]  (a `var` of several names)  ["slice3", e, i | null, j | null, k | null]
 //	["switch", e | null, [[[label, ...], body], ...], default | null]
 //	["typeswitch", name | null, e, [[[typ, ...], body], ...], default | null]
+//
+// A file is ["file", package, [[name, path], ...], [declaration, ...]]. A declaration is
+//
+//	["struct", doc, name, [type parameter, ...], [[doc, name, typ], ...]]  ["type", doc, name, typ]  ["consts", doc, [[name, typ, e], ...]]
+//	["iface", doc, name, [type parameter, ...], [[method, [typ, ...]], ...]]  ["const", doc, name, e]  ["var", doc, name, typ]
+//	["func", doc, receiver | null, name, [type parameter, ...], [[name | null, typ], ...], [typ, ...], body]
+//
+// where a doc is the words of a comment's lines, without the marks of a list.
 //
 // Anything else is ["other", what], which no tree is. (A default that isn't the last case is one.)
 package main
@@ -122,7 +134,7 @@ func expr(e ast.Expr) any {
 		return tree{"idxs", expr(e.X), list(e.Indices, expr)}
 	case *ast.SliceExpr:
 		if e.Slice3 {
-			return other(e)
+			return tree{"slice3", expr(e.X), maybe(e.Low), maybe(e.High), maybe(e.Max)}
 		}
 		return tree{"slice", expr(e.X), maybe(e.Low), maybe(e.High)}
 	case *ast.CallExpr:
@@ -196,7 +208,10 @@ func stmt(s ast.Stmt) any {
 			break
 		}
 		v := d.Specs[0].(*ast.ValueSpec)
-		if len(v.Names) != 1 || len(v.Values) > 1 {
+		if len(v.Names) > 1 {
+			return tree{"vars", list(v.Names, func(x *ast.Ident) any { return x.Name }), typ(v.Type), list(v.Values, expr)}
+		}
+		if len(v.Values) > 1 {
 			break
 		}
 		var t, e any
@@ -246,6 +261,20 @@ func stmt(s ast.Stmt) any {
 			}
 			return tree{"while", expr(s.Cond), block(s.Body.List)}
 		}
+		var init, post any
+		if s.Init != nil {
+			init = stmt(s.Init)
+		}
+		if s.Post != nil {
+			post = stmt(s.Post)
+		}
+		return tree{"for", init, maybe(s.Cond), post, block(s.Body.List)}
+	case *ast.RangeStmt:
+		if s.Tok == token.DEFINE {
+			return tree{"range", maybe(s.Key), maybe(s.Value), expr(s.X), block(s.Body.List)}
+		}
+	case *ast.IncDecStmt:
+		return tree{"inc", s.Tok.String(), expr(s.X)}
 	case *ast.IfStmt:
 		var no any
 		switch b := s.Else.(type) {
@@ -279,6 +308,157 @@ func stmt(s ast.Stmt) any {
 	return other(s)
 }
 
+// the words of a comment, without `//` and the mark of a list
+func doc(g *ast.CommentGroup) tree {
+	out := tree{}
+	if g == nil {
+		return out
+	}
+	for _, c := range g.List {
+		l := strings.TrimLeft(strings.TrimPrefix(c.Text, "//"), " \t")
+		if len(l) >= 2 && strings.ContainsRune("*-+", rune(l[0])) && l[1] == ' ' {
+			l = strings.TrimLeft(l[2:], " ")
+		}
+		if l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func typ(e ast.Expr) any {
+	if e == nil {
+		return nil
+	}
+	return types.ExprString(e)
+}
+
+// the fields of a list, one for each name (and one for a type with no name)
+func fields(l *ast.FieldList, f func(name any, t ast.Expr, doc *ast.CommentGroup) any) tree {
+	out := tree{}
+	if l == nil {
+		return out
+	}
+	for _, x := range l.List {
+		if len(x.Names) == 0 {
+			out = append(out, f(nil, x.Type, x.Doc))
+		}
+		for _, n := range x.Names {
+			out = append(out, f(n.Name, x.Type, x.Doc))
+		}
+	}
+	return out
+}
+
+func param(name any, t ast.Expr, _ *ast.CommentGroup) any { return tree{name, typ(t)} }
+
+func typeOnly(_ any, t ast.Expr, _ *ast.CommentGroup) any { return typ(t) }
+
+func typeParams(l *ast.FieldList) tree {
+	return fields(l, func(name any, t ast.Expr, _ *ast.CommentGroup) any {
+		if types.ExprString(t) != "any" {
+			return other(t)
+		}
+		return name
+	})
+}
+
+func decl(d ast.Decl) any {
+	switch d := d.(type) {
+	case *ast.FuncDecl:
+		if d.Body == nil {
+			break
+		}
+		var recv any
+		if d.Recv != nil {
+			r := fields(d.Recv, param)
+			if len(r) != 1 {
+				break
+			}
+			recv = r[0]
+		}
+		return tree{"func", doc(d.Doc), recv, d.Name.Name, typeParams(d.Type.TypeParams), fields(d.Type.Params, param),
+			fields(d.Type.Results, typeOnly), block(d.Body.List)}
+	case *ast.GenDecl:
+		if d.Tok == token.CONST && d.Lparen.IsValid() {
+			return tree{"consts", doc(d.Doc), list(d.Specs, func(s ast.Spec) any {
+				v := s.(*ast.ValueSpec)
+				if len(v.Names) != 1 || len(v.Values) > 1 {
+					return other(s)
+				}
+				var e any
+				if len(v.Values) == 1 {
+					e = expr(v.Values[0])
+				}
+				return tree{v.Names[0].Name, typ(v.Type), e}
+			})}
+		}
+		if len(d.Specs) != 1 {
+			break
+		}
+		switch s := d.Specs[0].(type) {
+		case *ast.TypeSpec:
+			if s.Assign.IsValid() {
+				break
+			}
+			switch t := s.Type.(type) {
+			case *ast.StructType:
+				return tree{"struct", doc(d.Doc), s.Name.Name, typeParams(s.TypeParams), fields(t.Fields, func(name any, t ast.Expr, d *ast.CommentGroup) any {
+					return tree{doc(d), name, typ(t)}
+				})}
+			case *ast.InterfaceType:
+				return tree{"iface", doc(d.Doc), s.Name.Name, typeParams(s.TypeParams), fields(t.Methods, func(name any, t ast.Expr, _ *ast.CommentGroup) any {
+					f, ok := t.(*ast.FuncType)
+					if !ok || f.Results != nil {
+						return other(t)
+					}
+					return tree{name, fields(f.Params, typeOnly)}
+				})}
+			default:
+				if s.TypeParams == nil {
+					return tree{"type", doc(d.Doc), s.Name.Name, typ(t)}
+				}
+			}
+		case *ast.ValueSpec:
+			if len(s.Names) != 1 {
+				break
+			}
+			if d.Tok == token.CONST && len(s.Values) == 1 && s.Type == nil {
+				return tree{"const", doc(d.Doc), s.Names[0].Name, expr(s.Values[0])}
+			}
+			if d.Tok == token.VAR && len(s.Values) == 0 {
+				return tree{"var", doc(d.Doc), s.Names[0].Name, typ(s.Type)}
+			}
+		}
+	}
+	return other(d)
+}
+
+// what Go finds in a whole file
+func parsedFile(text string) (any, error) {
+	f, err := parser.ParseFile(token.NewFileSet(), "f.go", text, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	imports, decls := tree{}, tree{}
+	for _, d := range f.Decls {
+		if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.IMPORT {
+			for _, s := range g.Specs {
+				i := s.(*ast.ImportSpec)
+				name := ""
+				if i.Name != nil {
+					name = i.Name.Name
+				}
+				path, _ := strconv.Unquote(i.Path.Value)
+				imports = append(imports, tree{name, path})
+			}
+		} else {
+			decls = append(decls, decl(d))
+		}
+	}
+	return tree{"file", f.Name.Name, imports, decls}, nil
+}
+
 // what Go finds in a text: a function's body, or an expression
 func parsed(text string, isExpr bool) (any, error) {
 	before := "package p\nfunc f() {\n"
@@ -303,12 +483,17 @@ func parsed(text string, isExpr bool) (any, error) {
 }
 
 type line struct {
-	ID    string
-	Text  string
-	Tree  json.RawMessage
-	Value json.RawMessage
-	Args  [][]rune
-	End   *int
+	Kind   string
+	Fault  string
+	Faults []string
+	// faults that no text shows, and why that is no harm
+	Harmless map[string]string
+	ID       string
+	Text     string
+	Tree     json.RawMessage
+	Value    json.RawMessage
+	Args     [][]rune
+	End      *int
 }
 
 // (an expression's tree begins with its name, a body's is a list of statements)
@@ -474,6 +659,9 @@ func main() {
 		}
 	}
 	var runs []line
+	var faults []string
+	var harmless map[string]string
+	found, faulty := map[string]bool{}, 0
 	for {
 		b, err := in.ReadBytes('\n')
 		if len(b) == 0 && err == io.EOF {
@@ -486,6 +674,10 @@ func main() {
 		}
 		if l.End != nil {
 			end = *l.End
+			continue
+		}
+		if l.Faults != nil {
+			faults, harmless = l.Faults, l.Harmless
 			continue
 		}
 		count++
@@ -505,7 +697,18 @@ func main() {
 			}
 			continue
 		}
-		t, e := parsed(l.Text, l.isExpr())
+		read := parsedFile
+		if l.Kind != "file" {
+			read = func(s string) (any, error) { return parsed(s, l.isExpr()) }
+		}
+		t, e := read(l.Text)
+		if l.Fault != "" {
+			faulty++
+			if j, _ := json.Marshal(t); e != nil || canon(j) != canon(l.Tree) {
+				found[l.Fault] = true
+			}
+			continue
+		}
 		if e != nil {
 			fail("%s: %v\n%s", l.ID, e, l.Text)
 			continue
@@ -539,7 +742,27 @@ func main() {
 	if count == 0 {
 		fail("no trees")
 	}
-	fmt.Printf("printer go: %d trees, %d run; %d failures\n", count, len(runs), failed)
+	if faults != nil {
+		missed, known := []string{}, []string{}
+		for _, f := range faults {
+			_, ok := harmless[f]
+			switch {
+			case found[f] && ok:
+				fail("the fault %q is listed as harmless, and was found", f)
+			case !found[f] && ok:
+				known = append(known, f)
+			case !found[f]:
+				missed = append(missed, f)
+			}
+		}
+		if len(missed) > 0 {
+			fail("faults that were not found: %s", strings.Join(missed, "; "))
+		}
+		fmt.Printf("printer go faults: %d of %d faults found; not found, and harmless: %s; %d faulty texts; %d failures\n",
+			len(faults)-len(missed)-len(known), len(faults), strings.Join(known, ", "), faulty, failed)
+	} else {
+		fmt.Printf("printer go: %d trees, %d run; %d failures\n", count, len(runs), failed)
+	}
 	if failed > 0 {
 		os.Exit(1)
 	}
