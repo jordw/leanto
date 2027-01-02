@@ -43,7 +43,7 @@ def rb : Target where
   noModule o m :=
     match o.rbNamespace.find? fun n => !(n.front.isUpper && n.all fun c => c.isAlphanum || c == '_') with
     | some _ => some s!"--rb-namespace {"::".intercalate o.rbNamespace}: a Ruby module's name is of constants, as in Billing::Logic"
-    | none => match o.rbNamespace ++ m.map Ruby.constant with
+    | none => if let some x := beyondAscii m then some s!"its Ruby module would have «{x}» in its name, and rbs reads only names of ASCII: rename the module" else match o.rbNamespace ++ m.map Ruby.constant with
       | [n] => if rbClasses.contains n || rbModules.contains n then some (rbTaken o n) else none
       | n :: _ => if rbClasses.contains n then some (rbTaken o n) else none
       | [] => none

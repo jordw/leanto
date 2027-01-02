@@ -32,7 +32,7 @@ def reservedTypeNames : List String :=
   ["Array", "BigInt", "Boolean", "Date", "Error", "Function", "JSON", "Map", "Math", "Number", "Object",
    "Promise", "Proxy", "RegExp", "Set", "String", "Symbol", "WeakMap", "WeakSet",
    -- (TypeScript's own, which no interface can be called)
-   "any", "bigint", "boolean", "never", "null", "number", "object", "string", "symbol", "undefined", "unknown", "void"]
+   "any", "bigint", "boolean", "infer", "keyof", "never", "null", "number", "object", "readonly", "string", "symbol", "undefined", "unique", "unknown", "void"]
 /-- A user type's name, renamed with `_` when it would shadow a built-in
 the generated module itself uses (`Date`, `RegExp`, …), matching the
 other printers' collision rule (Go/Java/Python/Rust rename theirs). -/

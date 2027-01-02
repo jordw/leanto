@@ -152,6 +152,9 @@ structure Compile where
   /-- It runs beside the files' directory, which is called `generated` there. -/
   outside : Bool := false
 
+/-- The first of a module's names with a letter beyond ASCII. -/
+def beyondAscii (m : List String) : Option String := m.find? fun (s : String) => s.any fun (c : Char) => decide (c.toNat > 127)
+
 /-- A language: all that `gen` asks of it. A question that has another answer in one language is a field here, not a comparison
 with its `code` in `gen`. -/
 structure Target where

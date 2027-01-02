@@ -14,4 +14,11 @@ leanto gen $F $(to "$d/fields" ts py rb go java rs) --compile > "$d/log" 2>&1 ||
 ! leanto gen $M --to rb --out "$d/rb" > "$d/log" 2>&1 || fail "Ruby took a type's name that rbs can't read" "$d/log"
 grep -q "«Maß».*Rename them" "$d/log" || fail "it doesn't say what to rename" "$d/log"
 [ -z "$(find "$d/rb" -type f 2>/dev/null)" ] || fail "files were written" "$d/log"
+# a module's name, which is a path: TypeScript, Python and Java take it
+S=tests.fixtures.machine.Straße; dev_build "$S"
+leanto gen $S $(to "$d/module" ts py java) --compile > "$d/log" 2>&1 || fail "a module" "$d/log"
+for l in go rs rb; do
+  ! leanto gen $S --to $l --out "$d/no/$l" > "$d/log" 2>&1 || fail "$l took a module's name that it can't have" "$d/log"
+  grep -q "«Straße».*rename the module" "$d/log" || fail "$l: it doesn't say what to rename" "$d/log"
+done
 echo "genout letters: passed"

@@ -61,7 +61,7 @@ def rust : Target where
   -- (the tree, how it is written, and what it means; the same of the runtime)
   trusted := [`Leanto.Backend.Rust.RustFn, `Leanto.Backend.Rust.RustSyntax, `Leanto.Backend.Rust.RustAst, `Leanto.Backend.Rust.RustFree, `Leanto.Backend.Rust.RustModel,
     `Leanto.Backend.Rust.RustRtTree, `Leanto.Backend.Rust.RustRt]; params := .plain
-  noModule _ m := match m.map Ruby.snake with
+  noModule _ m := if let some x := beyondAscii m then some s!"its file's path would have «{x}» in it, and Rust finds only modules of ASCII names: rename the module" else match m.map Ruby.snake with
     -- (cargo takes these for programs of their own)
     | ["main"] => some "its file would be src/main.rs, which cargo takes for a program: rename the module"
     | "bin" :: _ :: _ => some "its file would be in src/bin, where cargo looks for programs: rename the module"

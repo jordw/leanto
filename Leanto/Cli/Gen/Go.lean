@@ -19,6 +19,7 @@ def go : Target where
     let parts := o.goModule.splitOn "/"
     if parts.any fun p => p.isEmpty || !(p.all fun (c : Char) => c.isAlphanum || ['-', '.', '_', '~'].contains c) then
       some s!"--module {o.goModule}: a Go module's path is of ASCII letters, digits and - . _ ~, between single slashes, as in example.com/shop/logic"
+    else if let some x := beyondAscii m then some s!"its Go package's path would have «{x}» in it, and Go imports only paths of ASCII: rename the module"
     else if m.map (fun s => s.toLower.replace "_" "") == ["rt"] then some "its Go package would be rt, which is leanto's own: rename the module" else none
   files o m st roots := do
     let m := m.map fun s => s.toLower.replace "_" ""
