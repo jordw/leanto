@@ -116,11 +116,16 @@ partial def E.look (e : E) : Look Unit := do
                e.look
   | .bin o a b => unless ["||", "&&", "==", "!=", "<", "<=", ">", ">=", "+", "-", "^", "*", ">>", "&"].contains o do strange o
                   a.look; b.look
-  | .call f es _ => f.look; es.forM E.look
+  | .call f es dots => do
+    if dots && es.isEmpty then strange "`...` of no argument"
+    f.look; es.forM E.look
   | .conv t e => t.look; e.look
   | .mem e f => e.look; noted f
   | .idx e i => e.look; i.look
-  | .lit t fs => t.look; fs.forM fun (f, e) => do noted f; e.look
+  | .lit t fs => do
+    -- (`*T{}` is what `T{}` points to, and `func(){}` a function)
+    unless t matches .app .. | .slice _ do strange "a literal of what is no struct or slice"
+    t.look; fs.forM fun (f, e) => do noted f; e.look
   | .is e t => e.look; t.look
   | .type _ | .slice .. => strange "an expression that no generated file has"
 /-- Before a block, whose `{` would be a literal's. -/
@@ -132,7 +137,9 @@ partial def S.look (s : S) : Look Unit := do
   let var (x : String) : Look Unit := unless x == "_" do noted x
   let to (l : E) : Look Unit := unless l == .id "_" do l.look
   match s with
-  | .decl xs es => xs.forM var; es.forM E.look
+  | .decl xs es => do
+    if xs.all (· == "_") then strange "`:=` that declares nothing"
+    xs.forM var; es.forM E.look
   | .var xs t e => xs.forM var; t.look; e.toList.forM E.look
   | .set ls es => ls.forM to; es.forM E.look
   | .ret es => es.forM E.look
@@ -140,8 +147,12 @@ partial def S.look (s : S) : Look Unit := do
   | .cont => pure ()
   | .block b | .forS none none none b => all b
   | .ifS i q a b => i.toList.forM S.look; q.before; all a; all b
-  | .switch e cs d => e.toList.forM E.before; cs.forM (fun (ls, b) => do ls.forM E.look; all b); all (d.getD [])
-  | .typeSwitch y e cs d => y.toList.forM noted; e.look; cs.forM (fun (ts, b) => do ts.forM Ty.look; all b); all (d.getD [])
+  | .switch e cs d => do
+    if cs.any (·.1.isEmpty) then strange "a case of no label"
+    e.toList.forM E.before; cs.forM (fun (ls, b) => do ls.forM E.look; all b); all (d.getD [])
+  | .typeSwitch y e cs d => do
+    if cs.any (·.1.isEmpty) then strange "a case of no type"
+    y.toList.forM noted; e.look; cs.forM (fun (ts, b) => do ts.forM Ty.look; all b); all (d.getD [])
   | .setOp .. | .inc .. | .brk | .forS .. | .range .. => strange "a statement that no generated file has"
 def Item.docs : Item → List String
   | .struct d _ _ fs => d ++ fs.flatMap (·.doc) | .enum d .. | .iface d .. | .const d .. | .var d .. => d | .fn f => f.doc
@@ -150,7 +161,7 @@ def Item.declares : Item → List String
   | .struct _ n .. | .iface _ n .. | .const _ n _ | .var _ n _ => [n] | .enum _ n cs => n :: cs | .fn f => if f.recv.isSome then [] else [f.name]
 def Item.look (i : Item) : Look Unit := do
   i.declares.forM noted
-  if i.docs.any (·.any (['\n', '\r', '\x00'].contains ·)) then strange "a comment's line"
+  if i.docs.any (·.any (['\n', '\r', '\x00', '\uFEFF'].contains ·)) then strange "a comment's line"
   match i with
   | .struct _ _ gs fs => gs.forM noted; fs.forM fun f => do noted f.name; f.type.look
   | .enum _ n cs => if cs.isEmpty then strange s!"{n}, of no constants"
@@ -158,7 +169,12 @@ def Item.look (i : Item) : Look Unit := do
   | .fn f => do
     match f.recv with
     -- that a type is one of an interface's: a method that does nothing
-    | some (x, t) => do t.look; noted f.name; f.params.forM (·.2.look); unless x.isEmpty && f.body.isEmpty && f.rets.isEmpty && f.generics.isEmpty do strange s!"the method {f.name}"
+    | some (x, t) => do
+      unless t matches .app .. | .ptr (.app ..) do strange s!"the method {f.name} of what has none"
+      -- (all of the parameters are named, or none)
+      unless f.params.all (·.1.isEmpty) || f.params.all (!·.1.isEmpty) do strange s!"the parameters of {f.name}"
+      t.look; noted f.name; f.params.forM fun (y, t) => do (unless y.isEmpty do noted y); t.look
+      unless x.isEmpty && f.body.isEmpty && f.rets.isEmpty && f.generics.isEmpty do strange s!"the method {f.name}"
     | none => do
       f.params.forM fun (x, t) => do noted x; t.look
       f.rets.forM Ty.look; f.body.forM S.look

@@ -114,6 +114,13 @@ where
   /-- What a function returns, after its parameters. (A function that a function returns is as it is: nothing is after it.) -/
   given (rs : List Ty) : String := match rs with | [] => "" | [t] => " " ++ t.text | ts => s!" ({commas (ts.map Ty.text)})"
 
+/-- Whether it ends in a `func` that returns nothing: a `(` after it would begin its result. -/
+def Ty.open : Ty → Bool
+  | .ptr t | .slice t | .array _ t | .dots t => t.open
+  | .func _ [] => true
+  | .func _ [t] => t.open
+  | _ => false
+
 /-- A character of a literal: as it is from a space to `~`, and else by its number. -/
 def charText (quote c : Char) : String :=
   let n := c.toNat
@@ -142,8 +149,10 @@ partial def E.text (deep : Nat := 1) (e : E) : String :=
     a.inner (deep + 1) ++ o ++ b.inner (deep + 1)
   | .call f es dots =>
     let deep := if es.length > 1 then deep + 1 else deep
-    s!"{f.head deep}({commas (es.map (E.text deep))}{if dots then "..." else ""})"
-  | .conv t e => (if t matches .app .. | .slice _ then t.text else s!"({t.text})") ++ s!"({e.text deep})"
+    let args := es.map (E.text deep)
+    let args := match dots, args.getLast? with | true, some a => args.dropLast ++ [beforeDots a] | _, _ => args
+    s!"{f.head deep}({commas args}{if dots then "..." else ""})"
+  | .conv t e => (if (t matches .app .. | .slice _) && !t.open then t.text else s!"({t.text})") ++ s!"({e.text deep})"
   | .type t => t.text
   | .mem e f => s!"{e.head deep}.{f}"
   | .idx e i => s!"{e.head 1}[{i.text (deep + 1)}]"
@@ -152,6 +161,9 @@ partial def E.text (deep : Nat := 1) (e : E) : String :=
     s!"{e.head 1}[{at_ i}:{at_ j}{match k with | some k => ":" ++ at_ (some k) | none => ""}]"
   | .lit t fs => s!"{t.text}\{{commas (fs.map fun (f, e) => if f.isEmpty then e.text else s!"{f}: {e.text}")}}"
   | .is e t => s!"{e.head deep}.({t.text})"
+/-- The last argument before `...`: `5...` begins with the number `5.`. -/
+partial def beforeDots (a : String) : String :=
+  if (a.toList.reverse.takeWhile fun c => c.isAlphanum || c == '_').getLast?.any Char.isDigit then s!"({a})" else a
 /-- Beside an operator. -/
 partial def E.inner (deep : Nat) (e : E) : String := if e.closed then e.text deep else s!"({e.text (if deep > 1 then deep - 1 else 1)})"
 /-- Before `.f`, `[i]` or `(a)`: `5.f` is no field of 5. -/
@@ -159,36 +171,39 @@ partial def E.head (deep : Nat) (e : E) : String := match e with | .int n => s!"
 end
 
 def inner (b : List String) : List String := b.map fun l => if l.isEmpty then l else "\t" ++ l
-/-- What is on one line: before a `;`, or by itself. -/
-def S.short : S → String
-  | .decl xs es => s!"{commas xs} := {commas (es.map (E.text (if xs.length > 1 && es.length > 1 then 2 else 1)))}"
-  | .var xs t e => s!"var {commas xs} {t.text}{match e with | some e => " = " ++ e.text | none => ""}"
-  | .set ls es => let d := if ls.length > 1 && es.length > 1 then 2 else 1; s!"{commas (ls.map (E.text d))} = {commas (es.map (E.text d))}"
-  | .setOp o l e => s!"{l.text} {o}= {e.text}"
-  | .inc o l => s!"{l.text 2}{o}{o}"
+/-- An expression, before a block or else. Before a block, the `{` of a literal would be taken for the block's. -/
+def E.at (header : Bool) (deep : Nat := 1) (e : E) : String :=
+  if header && e matches .lit .. | .un _ (.lit ..) then s!"({e.text deep})" else e.text deep
+/-- What is on one line: before a `;`, or by itself. `header`: a block comes after it. -/
+def S.short (header : Bool := false) : S → String
+  | .decl xs es => s!"{commas xs} := {commas (es.map (E.at header (if xs.length > 1 && es.length > 1 then 2 else 1)))}"
+  | .var xs t e => s!"var {commas xs} {t.text}{match e with | some e => " = " ++ e.at header | none => ""}"
+  | .set ls es => let d := if ls.length > 1 && es.length > 1 then 2 else 1; s!"{commas (ls.map (E.at header d))} = {commas (es.map (E.at header d))}"
+  | .setOp o l e => s!"{l.at header} {o}= {e.at header}"
+  | .inc o l => s!"{l.at header 2}{o}{o}"
   | .ret [] => "return"
-  | .ret es => s!"return {commas (es.map E.text)}"
-  | .run e => e.text
+  | .ret es => s!"return {commas (es.map (E.at header))}"
+  | .run e => e.at header
   | .brk => "break"
   | .cont => "continue"
   | _ => "?"
 partial def S.lines (s : S) : List String :=
   let body (b : List S) : List String := inner (b.flatMap S.lines)
-  let before (init : Option S) : String := match init with | some s => s.short ++ "; " | none => ""
+  let before (init : Option S) : String := match init with | some s => s.short true ++ "; " | none => ""
   let cases (head : String) (cs : List (String × List S)) (d : Option (List S)) : List String :=
     [s!"switch {head}\{"] ++ cs.flatMap (fun (l, b) => s!"case {l}:" :: body b) ++ (match d with | some d => "default:" :: body d | none => []) ++ ["}"]
   match s with
   | .block b => ["{"] ++ body b ++ ["}"]
   | .ifS init q a b =>
-    [s!"if {before init}{q.text} \{"] ++ body a ++ match b with
+    [s!"if {before init}{q.at true} \{"] ++ body a ++ match b with
       | [] => ["}"]
       | [s@(.ifS ..)] => match s.lines with | l :: ls => ("} else " ++ l) :: ls | [] => []
       | b => ["} else {"] ++ body b ++ ["}"]
-  | .forS none q none b => [s!"for {match q with | some q => q.text ++ " " | none => ""}\{"] ++ body b ++ ["}"]
+  | .forS none q none b => [s!"for {match q with | some q => q.at true ++ " " | none => ""}\{"] ++ body b ++ ["}"]
   | .forS init q post b =>
-    [s!"for {match init with | some s => s.short | none => ""}; {(q.map E.text).getD ""}; {match post with | some s => s.short ++ " " | none => ""}\{"] ++ body b ++ ["}"]
-  | .range i x e b => [s!"for {if x.isEmpty then i else s!"{i}, {x}"} := range {e.text} \{"] ++ body b ++ ["}"]
-  | .switch e cs d => cases (match e with | some e => e.text ++ " " | none => "") (cs.map fun (es, b) => (commas (es.map E.text), b)) d
+    [s!"for {match init with | some s => s.short true | none => ""}; {(q.map (E.at true)).getD ""}; {match post with | some s => s.short true ++ " " | none => ""}\{"] ++ body b ++ ["}"]
+  | .range i x e b => [s!"for {if x.isEmpty then i else s!"{i}, {x}"} := range {e.at true} \{"] ++ body b ++ ["}"]
+  | .switch e cs d => cases (match e with | some e => e.at true ++ " " | none => "") (cs.map fun (es, b) => (commas (es.map E.text), b)) d
   | .typeSwitch y e cs d => cases (s!"{match y with | some y => y ++ " := " | none => ""}{e.head 1}.(type) ") (cs.map fun (ts, b) => (commas (ts.map Ty.text), b)) d
   | s => [s.short]
 
