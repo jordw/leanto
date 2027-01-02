@@ -1,6 +1,6 @@
 import Leanto.Backend.Rust.RustRtStep
 /-!
-# `Nat`, from the text of num.rs
+# `Nat`, from the tree of num.rs
 
 Each function that was read gives what its copy in Rust.lean gives, which is proved there to be Lean's.
 -/

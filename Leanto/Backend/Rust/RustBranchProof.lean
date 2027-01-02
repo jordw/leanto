@@ -67,12 +67,12 @@ theorem name_data (hs : State W c ρ σ) {e n body p} (h : naming c e n body = s
   rw [ht] at ht'; cases ht'; exact ⟨_, hd⟩
 
 omit [JHost] in
-theorem after_letE {y x b} (hb : Normal b) (h : RunsE M σ x fun | .val v σ1 => Runs M ((y, v) :: σ1) b Q | r => Q r) : Runs M σ (after (.letS y [] (some x)) b) Q := by
+theorem after_letE {y x b} (hb : Normal b) (h : RunsE M σ x fun | .val v σ1 => Runs M ((y, v) :: σ1) b Q | r => Q r) : Runs M σ (after (.letS y none (some x)) b) Q := by
   obtain ⟨r, hr, hq⟩ := h; obtain ⟨n, hn⟩ := fuel hr
   cases r with
   | val v σ1 =>
     refine then_runs hb (runs_one (r := .val .unit ((y, v) :: σ1)) ⟨n + 2, ?_⟩ nofun (go_unit hq))
-    simp only [Model.stmts]; rw [eval_more (Nat.le_succ n) _ hn]; cases v <;> simp [next, typed]
+    simp only [Model.stmts]; rw [eval_more (Nat.le_succ n) _ hn]; simp [next, typed_none]
   | ret v => exact then_runs hb (runs_one (r := .ret v) ⟨n + 1, by simp only [Model.stmts]; rw [hn]; rfl⟩ nofun hq)
   | cont σ1 => exact then_runs hb (runs_one (r := .cont σ1) ⟨n + 1, by simp only [Model.stmts]; rw [hn]; rfl⟩ nofun hq)
 omit [JHost] in

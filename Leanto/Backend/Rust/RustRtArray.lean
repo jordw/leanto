@@ -1,6 +1,6 @@
 import Leanto.Backend.Rust.RustRtList
 /-!
-# Arrays, strings and maps, from the text of rt.rs
+# Arrays, strings and maps, from the tree of rt.rs
 -/
 namespace Leanto.Backend.Rust.Rt
 open Correctness.Runtime Correctness.Runtime.Rust Correctness.Runtime.RustList

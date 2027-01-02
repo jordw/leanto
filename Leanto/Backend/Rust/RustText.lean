@@ -6,58 +6,14 @@ import Leanto.Backend.Idents
 /-!
 # The theorem of each exported function, from Lean to the Rust file
 
-`proveText` reads the text of a generated file and has the kernel compare its functions with those that the proofs are about
-(RustFile.lean). The theorem `f.rust.file` is then about the functions that the text reads as, with those that were read from rt.rs and
+`proveFile` has the kernel compare the functions of a generated file with those that the proofs are about (RustFile.lean). The theorem
+`f.rust.file` is then about the functions of the file, which its text is written from (RustSyntax.lean), with those that were read from rt.rs and
 num.rs (RustReal.lean).
 -/
 namespace Leanto.Backend.Rust
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data)
 open Leanto.Backend.Tree Leanto.Backend.Text
-
-/-! ## What the text of a file is made of -/
-
-inductive Part where
-  | function (text : String) | import_ (line : String) | type (name : String)
-  /-- one of the items that free values (RustFree.lean), by its place among those that the file is to have -/
-  | free (i : Nat)
-  /-- anything else, which is code outside of a function -/
-  | stray (line : String)
-/-- The parts, in order. gen writes each at the start of a line, and ends it with a line that is `}`. `free`: the items that
-free values, each of which is read where all of its lines are there as they are, and nowhere else. -/
-partial def parts (text : String) (free : List (List String) := []) : List Part :=
-  let rec go : List String → List Part
-    | [] => []
-    | l :: ls =>
-      match free.findIdx? fun item => !item.isEmpty && item.isPrefixOf (l :: ls) with
-      | some i => .free i :: go (ls.drop ((free[i]!).length - 1))
-      | none =>
-      let to (k : List String → Part) : List Part := match ls.findIdx? (· == "}") with
-        | some i => k (l :: ls.take (i + 1)) :: go (ls.drop (i + 1))
-        | none => .stray l :: go ls
-      -- (a carriage return is no end of a line in Rust, and is in no line that gen writes)
-      if l.contains '\r' then .stray l :: go ls
-      else if l.isEmpty || l.startsWith "//" then go ls
-      else if l.startsWith "#[derive(" && l.endsWith ")]" && ((ls.headD "").startsWith "pub struct " || (ls.headD "").startsWith "pub enum ") then go ls
-      else if l.startsWith "use " then .import_ l :: go ls
-      else if l.startsWith "pub fn " || l.startsWith "fn " then to fun ls => .function ("\n".intercalate ls)
-      else if (l.startsWith "pub struct " || l.startsWith "pub enum ") && l.endsWith "{" then
-        to fun ls =>
-          let inside := "".intercalate (ls.drop 1)
-          if inside.any (['=', '"', '!', '#', ';', '\''].contains ·) then .stray l
-          else .type (String.ofList ((((l.splitOn " ")[2]?).getD "").toList.takeWhile fun c => c.isAlphanum || c == '_'))
-      else .stray l :: go ls
-  go (text.splitOn "\n")
-
-/-- `use` of the runtime alone, and of nothing that isn't written just so. -/
-def isRuntime (l : String) : Bool := l == "use crate::rt;" ||
-  (l.startsWith "use crate::rt::{" && l.endsWith "};" && (((l.drop 16).dropEnd 2).toString.splitOn ", ").all (["self", "Int", "Nat"].contains ·))
-
-/-- The functions that can be read, and the texts of the others. -/
-def readFunctions (text : String) (free : List (List String) := []) : List Read.Fn × List String :=
-  (parts text free).foldr (init := ([], [])) fun p (fs, no) => match p with
-    | .function t => match Read.readFn t with | .ok f => (f :: fs, no) | .error _ => (fs, (t.splitOn "\n").headD "" :: no)
-    | _ => (fs, no)
 
 /-! ## The files of a crate
 
@@ -96,6 +52,20 @@ partial def St.rename : St → St
 partial def B.rename : B → B | .mk ss e => .mk (ss.map (·.rename)) (e.map (·.rename))
 end
 end
+mutual
+/-- With `f` of what each `let` says of its type. -/
+partial def RE.types (f : Ast.Ty → Option Ast.Ty) : RE → RE
+  | .un o e => .un o (e.types f) | .bin o a b => .bin o (a.types f) (b.types f) | .cast e t => .cast (e.types f) t
+  | .call g es => .call (g.types f) (es.map (·.types f)) | .method e m es => .method (e.types f) m (es.map (·.types f))
+  | .field e g => .field (e.types f) g | .index e i => .index (e.types f) (i.types f) | .tuple es => .tuple (es.map (·.types f))
+  | .struct p fs b => .struct p (fs.map fun (g, e) => (g, e.types f)) (b.map (·.types f)) | .isMatch e ps => .isMatch (e.types f) ps
+  | .ifE q a b => .ifE (q.types f) (a.types f) (b.map (·.types f)) | .ifLet p e a b => .ifLet p (e.types f) (a.types f) (b.map (·.types f))
+  | .matchE e as => .matchE (e.types f) (as.map fun (ps, e) => (ps, e.types f)) | .block b => .block (b.types f) | .ret e => .ret (e.types f) | e => e
+partial def St.types (f : Ast.Ty → Option Ast.Ty) : St → St
+  | .letS x t e => .letS x (t.bind f) (e.map (·.types f)) | .letElse p e b => .letElse p (e.types f) (b.types f)
+  | .assign x e => .assign x (e.types f) | .run e => .run (e.types f)
+partial def B.types (f : Ast.Ty → Option Ast.Ty) : B → B | .mk ss e => .mk (ss.map (·.types f)) (e.map (·.types f))
+end
 def Pat.names : Pat → List String | .struct _ fs _ => fs.map (·.2) | .tuple _ (some x) => [x] | _ => []
 mutual
 /-- The variables that a function declares. -/
@@ -111,15 +81,13 @@ partial def St.names : St → List String
 partial def B.names : B → List String | .mk ss e => ss.flatMap (·.names) ++ ((e.map (·.names)).getD [])
 end
 end Read
-/-- The names of the types that a file declares. -/
-def typesIn (text : String) : List String := (parts text).filterMap fun | .type n => some n | _ => none
-/-- The functions of a file, by their paths; not one with a variable that has the name of a function of the file. -/
-def linked (files : List (List String)) (at_ : List String) (text : String) (free : List (List String) := []) : List Read.Fn × List String :=
-  let (own, unread) := readFunctions text free
+/-- The functions of a file, by their paths, and those with a variable that has the name of a function of the file. -/
+def linked (files : List (List String)) (at_ : List String) (f : RsFile) : List Read.Fn × List String :=
+  let own := f.functions
   let names := own.map (·.name)
-  let g := resolve files at_ (names ++ typesIn text)
-  let (ok, no) := own.partition fun f => !(f.params ++ f.body.names).any names.contains
-  (ok.map fun f => { f with name := joined (at_ ++ [f.name]), body := f.body.rename g }, unread ++ no.map (·.name))
+  let g := resolve files at_ (names ++ f.types)
+  (own.map fun f => { f with name := joined (at_ ++ [f.name]), body := f.body.rename g },
+    (own.filter fun f => (f.params ++ f.body.names).any names.contains).map (·.name))
 
 /-! ## The program that it is compared with -/
 
@@ -136,69 +104,65 @@ structure Found where
   /-- what isn't written as the proofs say -/
   not : List String
 
-/-- `pub`: the names under which the exported functions are called; `free`: the items that free values, with the types
-under the names that this file declares them by. -/
-def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : JProg) (pub : List (String × String)) (deps : List Dep := [])
-    (free : List (List String) := []) : Found :=
+/-- `pub`: the names under which the exported functions are called; `free`: the items that free values. -/
+def lookAt (f : RsFile) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : JProg) (pub : List (String × String)) (deps : List Dep := [])
+    (free : List Ast.Item := []) : Found :=
   let P : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
   let deps' := allOf deps
   let files := deps'.map (·.path.splitOn "::")
-  let theirs0 := deps'.map fun d => (d.path, typesIn d.text)
-  let imported : List (String × String) := theirs0.flatMap fun (p, ts) =>
-    (ts.filter (!(typesIn text).contains ·)).map fun n => (n, joined [p, n])
-  let imported := imported ++ deps'.flatMap fun | .mk p _ _ _ _ _ c _ => c.map fun (was, n) => (was, joined [p, n])
-  -- (as gen points the file's own lines at what another declares)
-  let free := free.map fun item => (applyReplaces "rs" ("\n".intercalate item) imported).splitOn "\n"
-  let (own, unread) := linked files [] text free
-  let theirs := deps'.map fun d => (d.path, (linked files (d.path.splitOn "::") d.text).1, typesIn d.text)
+  let (own, hidden) := linked files [] f
+  let theirs := deps'.map fun d => match d.source with
+    | .rs g => let (fns, hidden) := linked files (d.path.splitOn "::") g; (d.path, fns, hidden ++ g.odd)
+    | _ => (d.path, [], [s!"{d.path}, which is no tree"])
   let mine := own.map (·.name)
   let all := own ++ theirs.flatMap (·.2.1)
   let (fns, units) := unitsOf P st deps w.fns mine (theirs.map fun (p, fs, _) => (p, fs.map (·.name))) (fun p x => joined [p, x]) (keywords ++ w.fns.map (·.2) ++ w.used)
-  -- a type that another file has goes by its path
-  let types := typesIn text
-  let types := w.types.map fun (l, d) => if let some (p, n) := calledIn deps' d.base then (l, { d with base := joined [p, n] }) else
-    if types.contains d.base then (l, d) else match theirs.find? (·.2.2.contains d.base) with
-    | some (p, _) => (l, { d with base := joined [p, d.base] }) | none => (l, d)
-  let w := { w with types, fns }
+  let w := { w with fns }
   let sp := spelling w js safe ["value"]
   let calls := st.twins.filterMap fun (f, t) => match pub.lookup f, w.fns.lookup t, w.sigs.lookup t with
     | some p, some n, some (ts, r) => if Tree.isWrapper all ts r p n then some (p, n, ts, r) else none
     | _, _, _ => none
   let known := w.fns.map (·.2) ++ calls.map (·.1)
-  let ps := parts text free
-  let types := ps.filterMap fun | .type n => some n | _ => none
-  let found := ps.filterMap fun | .free i => some i | _ => none
+  let lines (items : List Ast.Item) : List (List String) := items.map (·.lines)
   { own := all, world := w, units, spelling := sp, calls
-    not := unread ++ ((st.fns.toList.filter fun f => !fnWritten cfg (Tree.fnAgrees (Tree.unit sp (.of w.types) (.of w.sigs)) all) units (f.name, f.params, f.code)).map (·.name)) ++
+    not := f.odd ++ hidden ++ theirs.flatMap (·.2.2) ++ ((st.fns.toList.filter fun f => !fnWritten cfg (Tree.fnAgrees (Tree.unit sp (.of w.types) (.of w.sigs)) all) units (f.name, f.params, f.code)).map (·.name)) ++
       -- a function that the file has no name for, though one of it calls it: of an exported one alone it is asked here
       ((pub.filter fun (f, _) => (w.fns.lookup f).isNone).map (·.1)) ++
       ((pub.filter fun (f, p) => w.fns.lookup f != some p && !calls.any (·.1 == p)).map fun (_, p) => s!"{p}, as the host calls it") ++
       -- a function that is none of the program's
       ((own.map (·.name)).filter (!known.contains ·)) ++
-      -- two of one name, a type that has the name of one of Rust's, and code that is in no function
-      twice (own.map (·.name)) ++ twice types ++ types.filter (reservedTypes.contains ·) ++
-      ps.filterMap (fun | .stray l => some l | .import_ l => if isRuntime l then none else some l | _ => none) ++
-      twice (ps.filterMap fun | .import_ l => some l | _ => none) ++
-      -- each item that frees values, once
-      (free.zipIdx.filterMap fun (item, i) => if found.count i == 1 then none else
-        some s!"what frees a value, {if found.contains i then "twice" else "which is not as gen writes it"}: {(item.find? fun l => !(l.startsWith "#" || l.startsWith "//")).getD ""}") ++
+      -- two of one name, and a type that has the name of one of Rust's
+      twice (own.map (·.name)) ++ twice f.types ++ f.types.filter (reservedTypes.contains ·) ++
+      -- what frees values is what it should be (RustFree.lean)
+      (if lines (f.items.filterMap fun | .free i => some i | _ => none) == lines free then [] else ["what frees a value"]) ++
       (if (Tree.world sp (.of w.types) (.of w.fns) (.of w.sigs)).ok then [] else ["the types"]) }
 
+/-- What of the text of `f` doesn't read as `f`. -/
+def misread (f : RsFile) : List String :=
+  -- (a reader says of a type only whether it is a number's)
+  let plain : Read.B → Read.B := Read.B.types fun t => if Model.number (some t) == "" then none else some t
+  f.items.filterMap fun
+    | .fn g => match Read.readFn { g with doc := [] }.text with
+      | .ok h => if h.name == g.fn.name && h.params == g.fn.params && h.loop == g.fn.loop && (plain h.body).lines == (plain g.fn.body).lines then none else some s!"{g.fn.name}, as it is read"
+      | .error e => some s!"{g.fn.name}: {e}"
+    | _ => none
+
 /-- What the printer was given. -/
-def worldOf (st : St) (roots : List Name) : MetaM (Option Check.World) := do
+def worldOf (st : St) (roots : List Name) (L : Links := {}) : MetaM (Option Check.World) := do
   let seen ← IO.mkRef (none : Option Check.World)
-  discard <| moduleText st roots fun w _ _ _ => seen.set (some w)
+  discard <| moduleText st roots (fun w _ _ _ => seen.set (some w)) L
   seen.get
 /-- Proves the theorems of the roots, about the file's functions: their names, and what of the file is not as the proofs say. -/
-def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (look := false) : MetaM (List Name × List String) := do
+def proveFile (f : RsFile) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (look := false) (L : Links := {}) : MetaM (List Name × List String) := do
   let t0 ← IO.monoMsNow
   let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Rust"
-  let some w ← worldOf st pubRoots | return ([], ["no functions"])
+  let some w ← worldOf st pubRoots L | return ([], ["no functions"])
   let mirrors := (← plan st pubRoots "Rust" (Rust.cfgOf st)).mirrorNames
-  let (free, _) ← freeing st mirrors
-  let found := readFile text cfg st w js pub deps free
+  let (free, _) ← freeing L st mirrors
+  let found := lookAt f cfg st w js pub deps free
+  let found := { found with not := found.not ++ misread f }
   let w := found.world
-  smallLog s!"rust: read and compared in {(← IO.monoMsNow) - t0} ms"
+  smallLog s!"rust: compared in {(← IO.monoMsNow) - t0} ms"
   if look || !found.not.isEmpty then return ([], found.not)
   let sp := toExpr found.spelling; let types := toExpr (Table.of w.types); let sigs := toExpr (Table.of w.sigs); let fns := toExpr (Table.of w.fns)
   let thms ← Text.prove

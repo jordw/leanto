@@ -1,4 +1,5 @@
 import Leanto.Backend.Check.World
+import Leanto.Backend.Links
 import Leanto.Backend.Rust.RustRead
 import Leanto.Backend.Rust.RustSyntax
 import Leanto.Backend.Ruby.RbPrint
@@ -7,7 +8,7 @@ import Leanto.Backend.Rust.RustFree
 /-!
 # The same trees to Rust text, and modules
 
-The trees of Leanto/Verification/JS.lean, with Rust's operations (Leanto/Backend/Rust/RustOps.lean). The text is the Rust that
+The trees of Leanto/Verification/JS.lean, with Rust's operations (Leanto/Backend/Rust/RustOps.lean). What is written is the Rust that
 does what the tree means, which gen proves of every file that it writes (RustText.lean):
 
 * `null` is `None`, or an empty list or map; an object of fields is a struct;
@@ -26,7 +27,7 @@ namespace Leanto.Backend.Rust
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind Fact freeName cap uncap camel labelOf arrOf paren pathKey says)
 open Leanto.Backend.Ruby (snake held unknown typeOf called)
-open Read (RE B Pat inner lines)
+open Read (RE B Pat)
 
 /-! ## Names -/
 
@@ -50,6 +51,8 @@ def withCore (nm : String) : String :=
 
 structure Env where
   go : Go.Ctx
+  /-- how each type of the program is written -/
+  tys : List (String × Ast.Ty) := []
   /-- for each function, whether it owns each argument -/
   owns : List (String × List Bool)
   /-- variables (names in the tree) that are references, or fields that a pattern has named -/
@@ -192,20 +195,14 @@ def Env.pins (c : Env) (xs : List String) : List String := xs ++ xs.flatMap fun 
 
 /-! ## Types -/
 
-/-- The Rust of a type; `by`: as an argument that is borrowed. -/
-partial def text (types : List (String × Data)) (t : Ty) : String :=
+/-- The Rust of a type; `types`: what each that the program names is. -/
+partial def typeIn (types : List (String × Ast.Ty)) (t : Ty) : Ast.Ty :=
   match t with
-  | .nat => "Nat" | .int => "Int" | .str => "String" | .char => "char" | .u w => s!"u{w}"
-  | .arr t => s!"rt::Array<{text types t}>"
-  | t@(.fn ..) => let (as, r) := t.uncurry; s!"&dyn Fn({", ".intercalate (as.map (text types))}) -> {text types r}"
-  | .data l => if l == "Bool" then "bool" else
-    match types.lookup l with
-    | none => "?"
-    | some d => match d.kind, d.ctors with
-      | .opt, [_, (_, [(_, t)])] => s!"Option<{text types t}>"
-      | .pair, [(_, fs)] => s!"({", ".intercalate (fs.map fun (_, t) => text types t)})"
-      | _, _ => d.base ++ d.args
-def borrowed (types : List (String × Data)) (t : Ty) : String := if t == .str then "&str" else "&" ++ text types t
+  | .nat => .path ["Nat"] | .int => .path ["Int"] | .str => .path ["String"] | .char => .path ["char"] | .u w => .path [s!"u{w}"]
+  | .arr t => .app ["rt", "Array"] [typeIn types t]
+  | t@(.fn ..) => let (as, r) := t.uncurry; .dynFn (as.map (typeIn types)) (typeIn types r)
+  | .data l => if l == "Bool" then .path ["bool"] else (types.lookup l).getD (.path ["?"])
+def borrowed (types : List (String × Ast.Ty)) (t : Ty) : Ast.Ty := .ref none false (if t == .str then .path ["str"] else typeIn types t)
 
 /-! ## Expressions -/
 
@@ -585,7 +582,6 @@ def orElse (b : B) : Option B := if isEmpty b then none else some b
 def same (a b : B) : Bool := a.lines == b.lines
 /-- `b` where one value is written. -/
 def asValue : B → RE | .mk [] (some e) => e | b => .block b
-def typeWords (s : String) : P (List String) := return (← Read.words #[] s.toList).toList.map Read.Tok.show
 
 /-- What comes after some statements: something else, the next round of the loop, the function's end (the last value is
 the result), or the end of what gives a variable its value. -/
@@ -630,10 +626,10 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
       let s := (← expr c' t e).ref
       let pins := match r with | some r => if c.refs.contains r then (c.roots.lookup r).getD [] else [r] | none => []
       let (c, y) ← declare c x t true pins
-      return after (.letS y [] (some s)) (← stmts f c last later rest)
+      return after (.letS y none (some s)) (← stmts f c last later rest)
     let s ← value c' t e
     let (c, y) ← declare c x t false
-    let ty ← if e matches .null then typeWords (text c.go.types t) else pure []
+    let ty := if e matches .null then some (typeIn c.tys t) else none
     return after (.letS y ty (some s)) (← stmts f c last later rest)
   | .decl x t :: .block b :: rest => do
     let (pre, fin) := (b.dropLast, b.getLast?.toList)
@@ -652,7 +648,7 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
       let b ← stmts f c' (.gives x) reads [st]
       modify ({ · with temps := saved })
       let (c, y) ← declare (past c st) x t false
-      return after (.letS y [] (some (asValue b))) (← stmts f c last later rest)
+      return after (.letS y none (some (asValue b))) (← stmts f c last later rest)
     else declared f c last later x t (st :: rest)
   | .decl x t :: rest => declared f c last later x t rest
   | .set x e :: rest => do
@@ -697,12 +693,9 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
     let reads := live f.loop later rest
     let c' := { c with busy := c.pins (cs.flatMap (live f.loop reads ·.2) ++ live f.loop reads d) }
     let other ← assuming f c la reads (cs.map fun (n, _) => (false, .eqs k n)) d
-    -- on one line if that is not long
-    let arm (ps : List Pat) (b : B) : RE :=
-      let short := match b.lines with | [l] => l.length + (Read.patsText ps).length ≤ 100 | _ => false
-      match b with
-      | .mk [.run (.ret e)] none => if short then .ret e else .block b
-      | .mk [] (some e) => if short && la matches .result | .gives _ then e else .block b
+    let arm (b : B) : RE := match b with
+      | .mk [.run (.ret e)] none => .ret e
+      | .mk [] (some e) => if la matches .result | .gives _ then e else .block b
       | b => .block b
     let (x, arms, others, data, t) ← match k with
       | .mem e "tag" => do
@@ -738,12 +731,12 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
     if let [(ps, .mk [] (some (.path [a])), false), (_, .mk [] (some (.path [b])), false)] := arms then
       if la != .round && (a, b) == ("true", "false") then return andThen (gives (.isMatch x ps)) more
       if la != .round && (a, b) == ("false", "true") then return andThen (gives (not (.isMatch x ps))) more
-    return after (.run (.matchE x (arms.map fun (ps, b, _) => (ps, arm ps b)))) more
+    return after (.run (.matchE x (arms.map fun (ps, b, _) => (ps, arm b)))) more
 where name (d : Data) (n : String) : Pat := .path ((variant d n).splitOn "::")
 
 partial def declared (f : Fn') (c : Env) (last : Tail) (later : List String) (x : String) (t : Ty) (rest : List JS) : P B := do
   let (c, y) ← declare c x t false
-  return after (.letS y (← typeWords (text c.go.types t)) none) (← stmts f c last later rest)
+  return after (.letS y (some (typeIn c.tys t)) none) (← stmts f c last later rest)
 
 /-- `b` where each of `qs` is what it says: values whose constructors that settles get names for their fields. -/
 partial def assuming (f : Fn') (c : Env) (last : Tail) (later : List String) (qs : List (Bool × JE)) (b : List JS) : P B := do
@@ -767,30 +760,29 @@ end
 
 /-! ## Modules -/
 
-partial def rustType (t : Expr) (mirrors : List Name := []) : MetaM String := do
-  let calledAs ← TypeParams.calledAs
-  if (← whnfR (noId t)).isForall then
-    return ← forallTelescope (← whnfR (noId t)) fun xs b => do
-      return s!"&dyn Fn({", ".intercalate (← xs.toList.mapM fun x => do rustType (← inferType x) mirrors)}) -> {← rustType b mirrors}"
+/-- What a type of the program is called: its name, or its twin's core's, and with the path of the file that has it, if that is another. -/
+def nameOf (L : Links) (c : Name) (core : Bool) : MetaM (List String) := do
+  let n := typeName ((← TypeParams.calledAs) c).getString!
+  return (L.types.lookup c).toList ++ [if core then withCore n else n]
+partial def rustType (L : Links) (t : Expr) (mirrors : List Name := []) : MetaM Ast.Ty := do
+  let go (t : Expr) := rustType L t mirrors
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do return .dynFn (← xs.toList.mapM fun x => do go (← inferType x)) (← go b)
   let args := t.getAppArgs
-  let of (n : String) (as : List Expr) : MetaM String := return s!"{n}<{", ".intercalate (← as.mapM fun a => rustType a mirrors)}>"
   match t.getAppFn.constName? with
-  | some ``Nat => return "Nat" | some ``Int => return "Int"
-  | some ``UInt64 => return "u64" | some ``UInt8 => return "u8" | some ``UInt16 => return "u16" | some ``UInt32 => return "u32"
-  | some ``Char => return "char" | some ``String => return "String" | some ``Bool => return "bool"
-  | some ``List => of "rt::List" [args[0]!]
-  | some ``Array => of "rt::Array" [args[0]!]
-  | some ``Option => of "Option" [args[0]!]
-  | some ``Prod => return s!"({← rustType args[0]! mirrors}, {← rustType args[1]! mirrors})"
-  | some ``Map => of "rt::Map" [args[0]!, args[1]!]
-  | some ``Set => of "rt::Set" [args[0]!]
-  | some c =>
-    let args ← typeArgs t
-    let nm := if mirrors.contains c then withCore (typeName (calledAs c).getString!) else typeName (calledAs c).getString!
-    if args.isEmpty then return nm else of nm args
+  | some ``Nat => return .path ["Nat"] | some ``Int => return .path ["Int"]
+  | some ``UInt64 => return .path ["u64"] | some ``UInt8 => return .path ["u8"] | some ``UInt16 => return .path ["u16"] | some ``UInt32 => return .path ["u32"]
+  | some ``Char => return .path ["char"] | some ``String => return .path ["String"] | some ``Bool => return .path ["bool"]
+  | some ``List => return .app ["rt", "List"] [← go args[0]!]
+  | some ``Array => return .app ["rt", "Array"] [← go args[0]!]
+  | some ``Option => return .app ["Option"] [← go args[0]!]
+  | some ``Prod => return .tup [← go args[0]!, ← go args[1]!]
+  | some ``Map => return .app ["rt", "Map"] [← go args[0]!, ← go args[1]!]
+  | some ``Set => return .app ["rt", "Set"] [← go args[0]!]
+  | some c => return .app (← nameOf L c (mirrors.contains c)) (← (← typeArgs t).mapM go)
   | none =>
-    if let .fvar x := t then return ← TypeParams.name .plain x
+    if let .fvar x := t then return .path [← TypeParams.name .plain x]
     throwError "no Rust type for{indentExpr t}"
 
 /-- The types that a value of type `t` has values of without a pointer between: a type of Rust's has a size, so one that is found in a
@@ -815,19 +807,16 @@ def pointers (c : Name) : MetaM (List (List Bool)) := do
   iv.ctors.mapM fun k => do forallTelescope (← getConstInfo k).type fun ys _ => do
     (← Leanto.Frontend.dataOf k (ys.toList.drop iv.numParams)).mapM fun y => do return (← heldIn (← inferType y)).contains c
 
-def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
+def dataOf (L : Links) (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM (Data × Ast.Ty) := do
   let e ← whnfR (noId t.lean)
-  let full ← rustType e mirrors
-  let (base, args) := match full.splitOn "<" with
-    | [a] => (a, "")
-    | a :: r => (a, "<" ++ "<".intercalate r)
-    | [] => ("?", "")
+  let full ← rustType L e mirrors
+  let base := match full with | .app p _ => Ast.join p | t => t.text
   let kind : Kind := match e.getAppFn.constName? with
     | some ``List => .list | some ``Map => .map | some ``Set => .set | some ``Option => .opt | some ``Prod => .pair | _ => .user
   let boxed ← match e.getAppFn.constName? with
     | some c => if kind == .user then pure ((t.ctors.zip (← pointers c)).flatMap fun ((k, fs), bs) => (fs.zip bs).filterMap fun ((f, _), b) => if b then some (k, f) else none) else pure []
     | none => pure []
-  return { kind, shape := s, base, args, ctors := t.ctors, boxed }
+  return ({ kind, shape := s, base, args := "", ctors := t.ctors, boxed }, full)
 
 /-! ## Host-shaped boundaries (see Backend/Boundary.lean) -/
 
@@ -837,56 +826,46 @@ partial def exprNeedsConvRs (mirrors : List Name) (t : Expr) : Bool :=
   | some c => mirrors.contains c || t.getAppArgs.any (exprNeedsConvRs mirrors)
   | none => t.getAppArgs.any (exprNeedsConvRs mirrors)
 
-partial def rustHostType (t : Expr) (mirrors : List Name) : MetaM String := do
-  let calledAs ← TypeParams.calledAs
+partial def rustHostType (L : Links) (t : Expr) (mirrors : List Name) : MetaM Ast.Ty := do
+  let go (t : Expr) := rustHostType L t mirrors
   let t ← whnfR (noId t)
   if t.isForall then
-    return ← forallTelescope t fun xs b => do
-      return s!"&dyn Fn({", ".intercalate (← xs.toList.mapM fun x => do rustHostType (← inferType x) mirrors)}) -> {← rustHostType b mirrors}"
+    return ← forallTelescope t fun xs b => do return .dynFn (← xs.toList.mapM fun x => do go (← inferType x)) (← go b)
   let args := t.getAppArgs
-  let of (n : String) (as : List Expr) : MetaM String := return s!"{n}<{", ".intercalate (← as.mapM fun a => rustHostType a mirrors)}>"
   match t.getAppFn.constName? with
-  | some ``Nat => return "Nat" | some ``Int => return "Int"
-  | some ``UInt64 => return "u64" | some ``UInt8 => return "u8" | some ``UInt16 => return "u16" | some ``UInt32 => return "u32"
-  | some ``Char => return "char" | some ``String => return "String" | some ``Bool => return "bool"
-  | some ``List => of "Vec" [args[0]!]
-  | some ``Array => if exprNeedsConvRs mirrors args[0]! then of "Vec" [args[0]!] else of "rt::Array" [args[0]!]
-  | some ``Option => of "Option" [args[0]!]
-  | some ``Prod => return s!"({← rustHostType args[0]! mirrors}, {← rustHostType args[1]! mirrors})"
-  | some ``Map | some ``Set => rustType t mirrors
+  | some ``List => return .app ["Vec"] [← go args[0]!]
+  | some ``Array => return .app (if exprNeedsConvRs mirrors args[0]! then ["Vec"] else ["rt", "Array"]) [← go args[0]!]
+  | some ``Option => return .app ["Option"] [← go args[0]!]
+  | some ``Prod => return .tup [← go args[0]!, ← go args[1]!]
   | some c =>
-    let targs ← typeArgs t
-    let nm := typeName (calledAs c).getString!
-    if targs.isEmpty then return nm
-    return s!"{nm}<{", ".intercalate (← targs.mapM fun a => rustHostType a mirrors)}>"
-  | none =>
-    if let .fvar x := t then return ← TypeParams.name .plain x
-    return ← rustType t mirrors
+    if [``Nat, ``Int, ``UInt64, ``UInt8, ``UInt16, ``UInt32, ``Char, ``String, ``Bool, ``Map, ``Set].contains c then return ← rustType L t mirrors
+    return .app (← nameOf L c false) (← (← typeArgs t).mapM go)
+  | none => rustType L t mirrors
 
 /-! ## What freeing has to know of the types -/
 
 structure Typed where
   nodes : List Free.Node := []
   /-- the Lean types of the nodes, by their keys -/
-  lean : List (String × Name) := []
+  lean : List (Ast.Ty × Name) := []
 
 mutual
 /-- What a field of type `t` holds, as `rustType` writes it, and as `rustHostType` does if `host`. -/
-partial def slotOf (st : St) (mirrors : List Name) (host : Bool) (t : Expr) : StateT Typed MetaM Free.Slot := do
+partial def slotOf (L : Links) (st : St) (mirrors : List Name) (host : Bool) (t : Expr) : StateT Typed MetaM Free.Slot := do
   let t ← whnfR (noId t)
   let args := t.getAppArgs
-  let at_ (i : Nat) := slotOf st mirrors host args[i]!
+  let at_ (i : Nat) := slotOf L st mirrors host args[i]!
   -- (the host's maps and sets are the runtime's)
-  let core (i : Nat) := slotOf st mirrors false args[i]!
-  if t.isForall then return .leaf "fn" none
-  let text : StateT Typed MetaM String := do if host then rustHostType t mirrors else rustType t mirrors
+  let core (i : Nat) := slotOf L st mirrors false args[i]!
+  if t.isForall then return .leaf (.path ["fn"]) none
+  let type : StateT Typed MetaM Ast.Ty := do if host then rustHostType L t mirrors else rustType L t mirrors
   match t.getAppFn.constName? with
-  | some ``Nat => return .leaf "Nat" (some "Nat::ZERO")
-  | some ``Int => return .leaf "Int" (some "Int::ZERO")
-  | some ``UInt64 | some ``UInt8 | some ``UInt16 | some ``UInt32 => return .leaf (← text) (some "0")
-  | some ``Char => return .leaf "char" (some "'\\0'")
-  | some ``String => return .leaf "String" (some "String::new()")
-  | some ``Bool => return .leaf "bool" (some "false")
+  | some ``Nat => return .leaf (.path ["Nat"]) (some (.path ["Nat", "ZERO"]))
+  | some ``Int => return .leaf (.path ["Int"]) (some (.path ["Int", "ZERO"]))
+  | some ``UInt64 | some ``UInt8 | some ``UInt16 | some ``UInt32 => return .leaf (← type) (some (.int 0))
+  | some ``Char => return .leaf (.path ["char"]) (some (.chr 0))
+  | some ``String => return .leaf (.path ["String"]) (some (.call (.path ["String", "new"]) []))
+  | some ``Bool => return Free.boolSlot
   | some ``List => do
     let a ← at_ 0
     return if host then .vec a else .list a
@@ -897,18 +876,18 @@ partial def slotOf (st : St) (mirrors : List Name) (host : Bool) (t : Expr) : St
   | some ``Prod => return .pair (← at_ 0) (← at_ 1)
   | some ``Map => return .map (← core 0) (← core 1)
   | some ``Set => return .set (← core 0)
-  | some c => nodeOf st mirrors host c t (← text) false
-  | none => return .leaf (← text) none
+  | some c => nodeOf L st mirrors host c t (← type) false
+  | none => return .leaf (← type) none
 /-- The node of the type `t`, which is `c` at some arguments, written `key`; `decl`: at its own parameters. -/
-partial def nodeOf (st : St) (mirrors : List Name) (host : Bool) (c : Name) (t : Expr) (key : String) (decl : Bool) : StateT Typed MetaM Free.Slot := do
+partial def nodeOf (L : Links) (st : St) (mirrors : List Name) (host : Bool) (c : Name) (t : Expr) (key : Ast.Ty) (decl : Bool) : StateT Typed MetaM Free.Slot := do
   let some (.inductInfo iv) := (← getEnv).find? c | return .leaf key none
   let some ti := st.types.find? (·.lean.isAppOf c) | return .leaf key none
   if let some n := Free.node? (← get).nodes key then
     if decl && !n.decl then modify fun d => { d with nodes := d.nodes.map fun m => if m.key == key then { m with decl := true } else m }
     return .data key
-  let path := (key.splitOn "<").headD key
+  let path := match key with | .app p _ => Ast.join p | t => t.text
   let struct := shapeOf ti matches .struct
-  let n : Free.Node := { key, path, generics := (key.drop path.length).toString, struct, ctors := [], decl, here := !st.omitTypes.contains c }
+  let n : Free.Node := { key, path, generics := match key with | .app _ as => as.map (·.text) | _ => [], struct, ctors := [], decl, here := !st.omitTypes.contains c }
   modify fun d => { nodes := d.nodes ++ [n], lean := d.lean ++ [(key, c)] }
   let params := t.getAppArgs.extract 0 iv.numParams
   let ctors ← (iv.ctors.zip (ti.ctors.zip (← pointers c))).mapM fun (cn, (k, fs), bs) => do
@@ -917,7 +896,7 @@ partial def nodeOf (st : St) (mirrors : List Name) (host : Bool) (c : Name) (t :
     let types ← (forallTelescope type fun ys _ => do (← Leanto.Frontend.dataOf cn ys.toList).mapM fun y => inferType y : MetaM (List Expr))
     -- (the fields' types name no other field)
     let fields ← (fs.zip (types.zip bs)).mapM fun ((f, _), y, b) => do
-      let s ← slotOf st mirrors host y
+      let s ← slotOf L st mirrors host y
       return (safe f, if b then Free.Slot.boxed s else s)
     return ({ name := if struct then "" else variantName k, fields } : Free.Ctor)
   modify fun d => { d with nodes := d.nodes.map fun m => if m.key == key then { m with ctors } else m }
@@ -925,14 +904,14 @@ partial def nodeOf (st : St) (mirrors : List Name) (host : Bool) (c : Name) (t :
 end
 
 /-- The types that the file declares, those that it takes from another, and all that they name. -/
-def typed (st : St) (mirrors : List Name) : MetaM Typed := do
+def typed (L : Links) (st : St) (mirrors : List Name) : MetaM Typed := do
   let one (c : Name) (host : Bool) : StateT Typed MetaM Unit := do
     let some (.inductInfo iv) := (← getEnv).find? c | return
     let some _ := st.types.find? (·.lean.isAppOf c) | return
     forallBoundedTelescope iv.type iv.numParams fun xs _ => do
       let t := mkAppN (mkConst c (iv.levelParams.map mkLevelParam)) xs
-      let key ← if host then rustHostType t mirrors else rustType t mirrors
-      discard <| nodeOf st mirrors host c t key true
+      let key ← if host then rustHostType L t mirrors else rustType L t mirrors
+      discard <| nodeOf L st mirrors host c t key true
   let here ← usedTypes st
   let omitted := st.omitTypes.filter fun c => st.types.any (·.lean.isAppOf c)
   let all : StateT Typed MetaM Unit := do
@@ -942,33 +921,29 @@ def typed (st : St) (mirrors : List Name) : MetaM Typed := do
   return (← all.run {}).2
 
 /-- The items that free the file's values without nesting, and the Lean types whose freeing nests all the same. -/
-def freeing (st : St) (mirrors : List Name) : MetaM (List (List String) × List Name) := do
-  let d ← typed st mirrors
+def freeing (L : Links) (st : St) (mirrors : List Name) : MetaM (List Ast.Item × List Name) := do
+  let d ← typed L st mirrors
   return (Free.blocks d.nodes, (Free.nesting d.nodes).filterMap fun k => d.lean.lookup k)
 
 /-- The Rust declaration of a user's type. -/
-def declType (st : St) (c : Name) (mirrors : List Name := []) : MetaM (List String) := do
-  let calledAs ← TypeParams.calledAs
+def declType (L : Links) (st : St) (c : Name) (mirrors : List Name := []) : MetaM (List Ast.Item) := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
-  let params ← TypeParams.params .plain c iv
-  let n0 := variantName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
-  let n := if reservedTypes.contains n0 then n0 ++ "_" else n0
-  let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"
+  let generics := (← TypeParams.params .plain c iv).map fun x => ({ name := x } : Ast.Param)
+  let n := Ast.join (← nameOf L c (mirrors.contains c))
   let ctors ← (iv.ctors.zip (ti.ctors.zip (← pointers c))).mapM fun (cn, (k, fs), bs) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
       let ts ← ((← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).zip bs).mapM fun (y, b) => do
-        let t ← rustType (← inferType y) mirrors
-        return if b then s!"{"::".intercalate arc}<{t}>" else t
+        let t ← rustType L (← inferType y) mirrors
+        return if b then .app arc [t] else t
       let fs := fs.map fun (f, _) => safe f
       distinct s!"{n}.{k}" fs
-      return (variantName k, (fs.zip ts).map fun (f, t) => s!"{f}: {t}")
+      return (variantName k, (fs.zip ts).map fun (f, t) => ({ name := f, type := t } : Ast.Field))
   distinct n (ctors.map (·.1))
-  let derive (copy : Bool) := s!"#[derive(Clone, {if copy then "Copy, " else ""}Debug, PartialEq, Eq)]"
-  match shapeOf ti with
-  | .enum => return [derive true, s!"pub enum {n} \{"] ++ ctors.map (fun (k, _) => s!"    {k},") ++ ["}"]
-  | .struct => return [derive false, s!"pub struct {n}{ps} \{"] ++ ((ctors.map (·.2)).headD []).map (fun f => s!"    pub {f},") ++ ["}"]
-  | _ => return [derive false, s!"pub enum {n}{ps} \{"] ++ ctors.flatMap (fun (k, fs) => if fs.isEmpty then [s!"    {k},"] else inner (lines ((fun h as => Read.list (h ++ " ") "{" "}" as " ") k fs ++ ","))) ++ ["}"]
+  let doc ← docOf c
+  let derive := ["Clone"] ++ (if shapeOf ti matches .enum then ["Copy"] else []) ++ ["Debug", "PartialEq", "Eq"]
+  if shapeOf ti matches .struct then return [.struct doc derive [] true n generics (.named ((ctors.map (·.2)).headD []))]
+  return [.enum doc derive [] true n generics (ctors.map fun (k, fs) => ([], k, if fs.isEmpty then .none else .named fs))]
 
 /-- The types that a type's fields name. -/
 partial def labelsIn : Ty → List String
@@ -992,7 +967,7 @@ def cfgOf (st : St) (wrapped : List String := []) : Cfg :=
 
 /-- The Lean types whose freeing nests, in the file of `roots`. -/
 def nests (st : St) (roots : List Name) : MetaM (List Name) := do
-  return (← freeing st (← plan st roots "Rust" (cfgOf st)).mirrorNames).2
+  return (← freeing {} st (← plan st roots "Rust" (cfgOf st)).mirrorNames).2
 
 /-- A parameter of `c` that no field has a value of, but as a parameter of `c` itself: Rust refuses such a type. -/
 def phantom? (c : Name) : MetaM (Option Name) := do
@@ -1006,32 +981,33 @@ def phantom? (c : Name) : MetaM (Option Name) := do
     let some p := ps.find? fun p => !used.any (·.containsFVar p.fvarId!) | return none
     return some (← p.fvarId!.getUserName)
 
-/-- The module's text, and each exported function's public name with how each parameter
-is passed. `Gen`'s schema uses the same list. `look` sees each function's text: the tests look at more. -/
-def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
+/-- What a test looks at: each function, given its proved tree. -/
+abbrev Look := Check.World → String → JFn → RsFn → MetaM Unit
+
+/-- The module's file, and each exported function's public name with how each parameter
+is passed. `Gen`'s schema uses the same list. `look` sees each function: the tests look at more. -/
+def moduleText (st : St) (roots : List Name) (look : Look := fun _ _ _ _ => pure ()) (L : Links := {}) : MetaM (RsFile × List (String × String × List String)) := do
   let calledAs ← TypeParams.calledAs
   let plan ← plan st roots "Rust" (cfgOf st)
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
   distinctTypes ((types.toList.filter (!st.twinTypes.contains ·)).map fun c => (c, [typeName (calledAs c).getString!]))
-  let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
-  let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "///" else s!"/// {l}"
+  let known ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf L t d.shape mirrorNamesB)
+  let data := known.map fun (l, d, _) => (l, d)
+  let tys := known.map fun (l, _, t) => (l, t)
   for c in types.filter (!st.twinTypes.contains ·) do
     if let some p ← phantom? c then
       throwError "{c}: no field has a value of its parameter `{p}`, and Rust doesn't take such a type: leave the parameter out"
-  let ds ← types.toList.mapM fun c => do
-    let d ← declType st c mirrorNamesB
-    if d.isEmpty then return d
-    return comment (← docOf c) ++ d
+  let ds ← types.toList.flatMapM fun c => declType L st c mirrorNamesB
   let isRoot := isRoot st roots
   let mut fns : List (String × String) := []
   for f in st.fns.toList.filter isRoot ++ st.fns.toList.filter (!isRoot ·) do
     let base := if wrappedB.contains f.name then safe f.name ++ "_core" else safe f.name
-    fns := fns ++ [(f.name, freeName (keywords ++ fns.map (·.2)) base)]
+    fns := fns ++ [(f.name, (L.fns.lookup f.name).getD (freeName (keywords ++ fns.map (·.2)) base))]
   let pubB := (st.fns.toList.filter fun f => wrappedB.contains f.name).foldl (fun acc f =>
     acc ++ [(f.name, freeName (keywords ++ fns.map (·.2) ++ acc.map (·.2)) (safe f.name))]) []
-  let env : Env := { go := { types := ("Bool", { kind := .bool, shape := .bool, base := "bool", args := "", ctors := boolDef.ctors }) :: data, sigs := cfg.S, fns }, owns := [], pubs := pubB.map (·.2) }
+  let env : Env := { go := { types := ("Bool", { kind := .bool, shape := .bool, base := "bool", args := "", ctors := boolDef.ctors }) :: data, sigs := cfg.S, fns }, tys, owns := [], pubs := pubB.map (·.2) }
   -- what a function keeps depends on what the functions that it calls keep
   let owning (owns : List (String × List Bool)) : List (String × List Bool) := js.map fun (f, fn) =>
     let ss := sets fn.body
@@ -1043,7 +1019,7 @@ def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ =
       | es => !es.all fun (_, e) => root e == some x)
   let owns := (List.range 20).foldl (fun o _ => owning o) []
   let env := { env with owns }
-  let mut out : List (List String) := []
+  let mut out : List RsItem := []
   let mut passes : List (String × List String) := []
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
@@ -1064,59 +1040,54 @@ def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ =
         -- copies it, as the twin takes it)
         | _ => passKind (own.getD i false || copy env tw) tw
     let set := (sets fn.body).map (·.1)
-    let go : P (List String) := do
+    let some name := fns.lookup f.name | throwError f.name
+    let go : P RsFn := do
       let (c, ps) ← ((fn.params.zip ts).zip own).foldlM (init := ({ env with set }, [])) fun (c, ps) ((x, t), own) => do
         let own := own || copy c t
         let (c, y) ← declare c x t (!own)
-        return (c, ps ++ [s!"{if set.contains x then "mut " else ""}{y}: {if own then text data t else borrowed data t}"])
+        return (c, ps ++ [(y, Ast.P.bind (set.contains x) y, if own then typeIn tys t else borrowed tys t)])
       let start := if fn.loop then live [] [] fn.body ++ fn.params else []
       let body ← stmts ⟨r, start⟩ c (if fn.loop then .round else .result) [] fn.body
-      let name := (fns.lookup f.name).get!
-      let head := Read.list s!"{if isRoot f then "pub " else ""}fn {name}" "(" ")" ps
-      return Read.lines s!"{head} -> {text data r} \{" ++ inner (Read.Fn.lines ⟨name, [], fn.loop, body⟩) ++ ["}"]
+      return { pub := isRoot f, params := ps.map (·.2), ret := typeIn tys r, fn := ⟨name, ps.map (·.1), fn.loop, body⟩ }
     if isRoot f then
       passes := passes ++ [(f.name,
         if let some ks := twinPass then ks
         else (fn.params.zip ts).zip own |>.map fun ((_, t), ow) => passKind (ow || copy env t) t)]
     match go.run {} with
     | .ok (t, _) =>
-      look { types := env.go.types, sigs := cfg.S, fns, field := safe, variant := variantName, used := env.pubs } f.name fn ("\n".intercalate t)
-      out := out ++ [comment (← fnDoc st roots f) ++ t]
+      look { types := env.go.types, sigs := cfg.S, fns, field := safe, variant := variantName, used := env.pubs } f.name fn t
+      let doc ← fnDoc st roots f
+      out := out ++ [.fn { t with doc }]
       if wrappedB.contains f.name then
-        let pubN := (pubB.lookup f.name).getD ((fns.lookup f.name).get!)
+        let pubN := (pubB.lookup f.name).getD name
         -- the wrapper calls the host twin: a vector argument moves into an array (a slice is copied), each
         -- other argument goes as the twin takes it, and the twin's array result becomes the
         -- vector (no copy: nothing else holds it)
         let (some (twN, twOwn, twTs, twR), some ks) := (twin, twinPass) | throwError "{f.name}: it has no form for the host"
-        let parts : List (String × String) := (List.range twTs.length).map fun i =>
+        let params : List (String × Ast.Ty × RE) := (List.range twTs.length).map fun i =>
           let p := safe fn.params[i]!
+          let x : RE := .path [p]
           let tw := twTs[i]!
+          let array (x : RE) : RE := let a := RE.call (.path ["rt", "Array", "from"]) [x]; if twOwn.getD i false then a else .un "&" a
           match tw, ks[i]! with
-          | .arr e, "owned" =>
-            (s!"{p}: Vec<{text data e}>", (if twOwn.getD i false then "" else "&") ++ s!"rt::Array::from({p})")
-          | .arr e, _ =>
-            (s!"{p}: &[{text data e}]", (if twOwn.getD i false then "" else "&") ++ s!"rt::Array::from({p}.to_vec())")
+          | .arr e, "owned" => (p, .app ["Vec"] [typeIn tys e], array x)
+          | .arr e, _ => (p, .ref none false (.slice (typeIn tys e)), array (.method x "to_vec" []))
           | _, k =>
             let tOwned := twOwn.getD i false || copy env tw
-            let arg := if (k == "owned") == tOwned then p else if k == "owned" then "&" ++ p else p ++ ".to_owned()"
-            (s!"{p}: {if k == "owned" then text data tw else borrowed data tw}", arg)
-        let call := s!"{twN}({", ".intercalate (parts.map (·.2))})"
-        let (psH, ret, retH) : List String × String × String := match twR with
-          | .arr e => (parts.map (·.1), s!"rt::into_vec({call})", s!"Vec<{text data e}>")
-          | _ => (parts.map (·.1), call, text data twR)
-        out := out ++ [[s!"pub fn {pubN}({", ".intercalate psH}) -> {retH} \{", s!"    {ret}", "}"]]
+            (p, if k == "owned" then typeIn tys tw else borrowed tys tw,
+              if (k == "owned") == tOwned then x else if k == "owned" then .un "&" x else .method x "to_owned" [])
+        let call : RE := .call (path twN) (params.map (·.2.2))
+        let (e, ret) : RE × Ast.Ty := match twR with
+          | .arr e => (.call (.path ["rt", "into_vec"]) [call], .app ["Vec"] [typeIn tys e])
+          | _ => (call, typeIn tys twR)
+        out := out ++ [.fn { pub := true, params := params.map fun (p, t, _) => (.bind false p, t), ret, fn := ⟨pubN, params.map (·.1), false, .mk [] (some e)⟩ }]
     | .error e => throwError "{f.name}: {e}"
-  let (free, _) ← freeing st mirrorNamesB
-  let body := [""].intercalate (ds.filter (!·.isEmpty) ++ free ++ out)
-  let code := body.filter fun l => !l.trimAsciiStart.startsWith "//"
-  let has (s : String) : Bool := code.any fun l => (l.splitOn s).length > 1
-  let word (s : String) : Bool := code.any fun l => (l.split fun c => !(c.isAlphanum || c == '_')).toList.any (·.toString == s)
-  let names := (if has "rt::" then ["self"] else []) ++ (if word "Int" then ["Int"] else []) ++ (if word "Nat" then ["Nat"] else [])
-  let imports := if names.isEmpty then [] else if names == ["self"] then ["use crate::rt;", ""] else [s!"use crate::rt::\{{", ".intercalate names}};", ""]
+  let (free, _) ← freeing L st mirrorNamesB
+  let file : RsFile := { items := ds.map .type ++ free.map .free ++ out }
+  let paths := (Ast.namesOf (file.items.map (·.ast))).paths.map parts
   let pub := (st.fns.toList.filter isRoot).map fun f =>
     (f.name, ((pubB.lookup f.name) <|> (fns.lookup f.name)).get!, (passes.lookup f.name).getD [])
-  return ("\n".intercalate (["// Generated by leanto. Do not edit."]
-    ++ imports ++ body ++ [""]), pub)
+  return ({ file with imports := L.imports.map (·.2) |>.filter fun m => paths.any (m.splitOn "::").isPrefixOf }, pub)
 
 open Elab Command in
 /-- `#small_rust "file.rs" f g`: prove `f`, `g` and what they call, Lean to Rust, and write the Rust. -/
@@ -1129,7 +1100,7 @@ elab "#small_rust " file:str ids:ident+ : command => liftTermElabM <| (withTheRe
   proveAll base st false
   let thms ← proveLang ``rustLang ``rustOK `rust (cfgOf st) base st all
   if let some d := path.parent then IO.FS.createDirAll d
-  IO.FS.writeFile path text
+  IO.FS.writeFile path text.text
   logInfo m!"proved from Lean to Rust, {st.fns.size} functions: {thms}"
 
 end Leanto.Backend.Rust

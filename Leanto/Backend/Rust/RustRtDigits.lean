@@ -1,6 +1,6 @@
 import Leanto.Backend.Rust.RustRtInt
 /-!
-# What turns a number into something else, and back, from the text of num.rs
+# What turns a number into something else, and back, from the tree of num.rs
 -/
 namespace Leanto.Backend.Rust.Rt
 open Correctness.Runtime.Rust Correctness.Runtime.RustStd Correctness.Runtime.RustNumber Leanto.Verification

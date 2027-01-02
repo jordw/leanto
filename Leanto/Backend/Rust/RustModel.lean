@@ -238,12 +238,17 @@ structure Module where
   fns : List Fn
   host : Nat → List Val → Option Val := fun _ _ => Option.none
 
+/-- The type of numbers that `let` says, if it says one. -/
+def number : Option Ast.Ty → String
+  | .some (.app [t] []) => if ["u8", "u16", "u32", "u64", "Nat", "Int"].contains t then t else ""
+  | _ => ""
 /-- `let x: T = e;` gives a literal its type. -/
-def typed (ty : List String) (v : Val) : Option Val := match v, ty with
-  | .lit _, [t] => match width t with
+def typed (ty : Option Ast.Ty) (v : Val) : Option Val := match v with
+  | .lit _ => match width (number ty) with
     | .some w => like (.u w 0) v
-    | Option.none => if t = "Nat" ∨ t = "Int" then Option.none else .some v
-  | v, _ => .some v
+    | Option.none => if number ty = "Nat" ∨ number ty = "Int" then Option.none else .some v
+  | v => .some v
+theorem typed_none (v : Val) : typed Option.none v = .some v := by cases v <;> simp [typed, number, width]
 
 variable [R : RtRust]
 mutual

@@ -1,3 +1,4 @@
+import Leanto.Backend.Rust.RustText
 import Leanto.Backend.Rust.RustPrint
 import Leanto.Backend.Rust.RustSyntax
 import tests.fixtures.small.Ops
@@ -14,10 +15,9 @@ import Examples.Validators
 import Examples.Consent
 import Examples.Paxos
 /-!
-# A Rust tree, written and read again, is the same tree
+# A Rust tree, written and read, is the same tree
 
-For each function of the samples: what RustRead.lean reads, RustSyntax.lean writes and RustRead.lean reads again. The text
-is the same too, but for a few functions with long lines.
+For each function of the samples: what RustRead.lean reads of the text that RustAst.lean writes.
 -/
 open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Rust
 deriving instance Repr for Read.RE, Read.St, Read.B
@@ -25,20 +25,17 @@ deriving instance Repr for Read.RE, Read.St, Read.B
 elab "#write_rust " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `writeRust) roots true
-  let n ← IO.mkRef 0; let same ← IO.mkRef 0
-  discard <| moduleText st roots fun _ name _ text => do
-    let f ← Lean.ofExcept (Read.readFn text)
-    -- (the head is the printer's: the tree has no types)
-    let ls := text.splitOn "\n"
-    let head := ls.takeWhile (!·.endsWith "{") ++ (ls.find? (·.endsWith "{")).toList
-    let text' := "\n".intercalate (head ++ Read.inner f.lines ++ ["}"])
-    let g ← match Read.readFn text' with | .ok g => pure g | .error e => throwError "{name}: {e}\n{text'}"
-    unless f.name == g.name && f.params == g.params && f.loop == g.loop && reprStr f.body == reprStr g.body do
-      let d := ((reprStr f.body).splitOn "\n" |>.zip ((reprStr g.body).splitOn "\n")).dropWhile (fun (a, b) => a == b)
-      throwError "{name}: another tree\nread: {d.take 6 |>.map (·.1)}\nwritten: {d.take 6 |>.map (·.2)}\n{text'}"
-    n.modify (· + 1); if text == text' then same.modify (· + 1)
-  let (n, same) := (← n.get, ← same.get)
-  if n < ids.size || same * 10 < n * 9 then throwError "of {n} functions, {same} have the same text"
+  let n ← IO.mkRef 0
+  discard <| moduleText st roots fun _ name _ f => do
+    let g ← match Read.readFn f.text with | .ok g => pure g | .error e => throwError "{name}: {e}\n{f.text}"
+    -- (of a type of several words the reader only says that there is one)
+    let plain (b : Read.B) : String := reprStr (b.types fun t => if Model.number (some t) == "" then none else some t)
+    let f := f.fn
+    unless f.name == g.name && f.params == g.params && f.loop == g.loop && plain f.body == plain g.body do
+      let d := ((plain f.body).splitOn "\n" |>.zip ((plain g.body).splitOn "\n")).dropWhile (fun (a, b) => a == b)
+      throwError "{name}: another tree\nwritten: {d.take 6 |>.map (·.1)}\nread: {d.take 6 |>.map (·.2)}"
+    n.modify (· + 1)
+  if (← n.get) < ids.size then throwError "only {← n.get} functions"
 
 #write_rust Examples.Cart.subtotal Examples.Cart.tierPct
 #write_rust Examples.Paxos.step Examples.Paxos.simulate Examples.Paxos.Cluster.agrees

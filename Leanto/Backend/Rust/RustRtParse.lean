@@ -1,6 +1,6 @@
 import Leanto.Backend.Rust.RustRtDigits
 /-!
-# Reading a number's digits, from the text of num.rs
+# Reading a number's digits, from the tree of num.rs
 -/
 namespace Leanto.Backend.Rust.Rt
 open Correctness.Runtime Correctness.Runtime.Rust Correctness.Runtime.RustNumber Leanto.Verification

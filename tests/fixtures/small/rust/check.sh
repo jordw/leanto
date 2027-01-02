@@ -10,7 +10,7 @@ if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
   rm -f dev/.lake/build/lib/lean/tests/fixtures/small/ShowRust.{trace,olean}  # so that it writes its files again
   dev lake build Proofs Leanto.Backend.Rust.RustOps tests.fixtures.small.ShowRust > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
 fi
-cp Leanto/Backend/Rust/{rt,num}.rs tests/fixtures/small/rust/check.rs $out/src/
+cp tests/fixtures/small/rust/check.rs $out/src/
 cp tests/fixtures/small/rust/Cargo.toml tests/fixtures/small/rust/Cargo.lock $out/
 { grep -o '#!\[allow([^]]*)\]' Leanto/Cli/Gen/Rust.lean; echo 'mod num;'; echo 'pub mod rt;'
   for f in $out/src/*.rs; do b=$(basename $f .rs); case $b in num|rt|check|lib) ;; *) echo "pub mod $b;" ;; esac; done; } > $out/src/lib.rs
@@ -20,11 +20,11 @@ cp tests/fixtures/small/rust/Cargo.toml tests/fixtures/small/rust/Cargo.lock $ou
 # At once: the generated code, and that the model that the proofs are about gives what rustc's programs give (functions made at
 # random; a crate of its own, for the two are built differently)
 { bash -c "cd $out && cargo clippy -q --locked --color never --lib -- -D warnings && cargo run -q --release --locked --bin check ."; } & a=$!
-{ mkdir -p $out/model/src && cp Leanto/Backend/Rust/{rt,num}.rs $out/model/src/ && cp tests/fixtures/small/rust/Cargo.{toml,lock} $out/model/ &&
+{ mkdir -p $out/model/src && cp $out/src/{rt,num}.rs $out/model/src/ && cp tests/fixtures/small/rust/Cargo.{toml,lock} $out/model/ &&
   { dev lake env lean --run ../tests/fixtures/small/RandomRust.lean > $out/model/src/check.rs || { head -c 2000 $out/model/src/check.rs; false; }; } &&
   bash -c "cd $out/model && cargo run -q --locked --color never --bin check"; } & b=$!
 # (and that the model of the runtime's own text gives what rustc's programs give, of lists that are held twice or once)
-{ t=$out/rt; mkdir -p $t/src && cp Leanto/Backend/Rust/{rt,num}.rs $t/src/ && cp tests/fixtures/small/rust/Cargo.{toml,lock} $t/ &&
+{ t=$out/rt; mkdir -p $t/src && cp $out/src/{rt,num}.rs $t/src/ && cp tests/fixtures/small/rust/Cargo.{toml,lock} $t/ &&
   { dev lake env lean --run ../tests/fixtures/small/RandomRtRust.lean > $t/src/check.rs || { head -c 2000 $t/src/check.rs; false; }; } &&
   bash -c "cd $t && cargo run -q --locked --color never --bin check"; } & c=$!
 # (and that leanto reads what syn, the parser that Rust's macros use, reads: random functions, and the generated files' own)

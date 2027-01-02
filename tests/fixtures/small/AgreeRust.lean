@@ -56,8 +56,8 @@ elab "#agree_rust " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `agreeRust) roots true
   let n ← IO.mkRef 0
-  discard <| moduleText st roots fun _ name _ text => do
-    let f ← Lean.ofExcept (readFn text)
+  discard <| moduleText st roots fun _ name _ f => do
+    let f := f.fn
     unless Model.agreesB ((bareB f.body).run 0).1 f.body do throwError "{name} doesn't agree with itself"
     -- (0 changes nothing, and counts from there)
     for k in List.range 400 do

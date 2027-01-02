@@ -1,15 +1,14 @@
-import LeantoFiles.Rust
 import Leanto.Backend.Check.Quote
-import Leanto.Backend.Check.Read
 import Leanto.Backend.Rust.RustArray
+import Leanto.Backend.Rust.RustRtTree
 import Leanto.Backend.Rust.RustModel
 import Leanto.Backend.Rust.RustNumber
 /-!
-# rt.rs and num.rs, read, and what they do
+# What rt.rs and num.rs do
 
-`rt` is the functions of the runtime that gen writes beside generated code, as `functions` reads them from those files when this file is
-built. The theorems are about `rt`. `ev` and `call` say what they do. Trusted: that Rust does this. What has no meaning here (`none`) is
-a panic, or code that the runtime doesn't have.
+`rt` is the functions of the runtime that gen writes beside generated code, as `ofItems` makes them of its trees (RustRtTree.lean) when this file
+is built: without types, and with the names of paths as one. The theorems are about `rt`. `ev` and `call` say what they do. Trusted: that Rust does
+this. What has no meaning here (`none`) is a panic, or code that the runtime doesn't have.
 
 * A reference and what an `Arc` or a `Box` holds are the value itself: the files have no `unsafe`, so nobody changes what somebody else
   can see. `&mut` is the way to a variable, or to a part of it (`V.mut`), of the function that runs.
@@ -18,13 +17,12 @@ a panic, or code that the runtime doesn't have.
   returns. `==` of a type that derives it is of all its parts, and `clone` gives the same value.
 * What num-bigint, `Vec`, `Option`, iterators and the integers do is said by `method`, `binop` and `static`. An iterator is what it has
   still to give; one of the file's own (`Iter`) is run until it gives `None`.
-* `Debug`, `Hash` and `Drop` are not read: nothing is said of what they do. That freeing a value changes no answer is taken for
+* `Debug`, `Hash` and `Drop` are left out: nothing is said of what they do. That freeing a value changes no answer is taken for
   granted, of the `impl Drop` that gen writes for a generated type too (RustFree.lean) and of what only it calls here (`List::alone`,
-  `List::pop_alone`, `Array::vec_alone`, `Map::alone`, `Map::into_node`): these are read with the rest, but no theorem is about them.
+  `List::pop_alone`, `Array::vec_alone`, `Map::alone`, `Map::into_node`): these are there with the rest, but no theorem is about them.
 -/
 namespace Leanto.Backend.Rust.Rt
-open Lean Check.Read
-open Rust.Read (inWord)
+open Lean
 
 /-! ## The code -/
 
@@ -82,178 +80,7 @@ structure Func where
   body : E
   deriving Repr, Inhabited
 
-/-! ## Reading -/
-
-def lang : Lang where
-  syms := Read.syms.filter (· != ">>=") ++ ["?", "#"]
-  unused := ["<<", "<<=", "...", "..=", "%=", "^=", "&=", "|=", "/=", "*="]
-  escapes := ['{']
-  chars := true
-  suffixes := ["u32"]
-def primitive : List String := ["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize", "char"]
-/-- A type's text, without the names of its own arguments, which are any type. -/
-partial def type (inArgs : Bool := false) : R String := do
-  match ← peek with
-  | .sym "&" => skip1; if ← isWord "mut" then skip1; return "&mut " ++ (← type inArgs) else return "&" ++ (← type inArgs)
-  | .sym "[" => skip1; let t ← type inArgs; eat "]"; return s!"[{t}]"
-  | .sym "(" => skip1; eat ")"; return "()"
-  | .word x =>
-    skip1
-    let x ← if ← isSym "::" then (do skip1; return (← type inArgs)) else pure x
-    if ← isSym "<" then
-      skip1
-      let rec args (acc : List String) : R (List String) := do
-        if ← isSym ">" then skip1; return acc.reverse
-        if ← isSym ">>" then
-          -- (the first closes this, the other what is around it)
-          modify fun s => { s with toks := s.toks.set! s.at_ { s.toks[s.at_]! with w := .sym ">" } }
-          return acc.reverse
-        if ← isSym "," then skip1; return ← args acc
-        -- `Item = T`
-        if ← isSym "=" 1 then skip1; skip1
-        args ((← type true) :: acc)
-      let as := (← args []).filter fun a => !["T", "K", "V", "Self", "A", "B", "&T"].contains a
-      return if as.isEmpty then x else s!"{x}<{",".intercalate as}>"
-    return x
-  | _ => fail "expected a type"
-/-- `<…>` after `fn f` or `impl`. -/
-partial def params (depth : Nat := 0) : R Unit := do
-  let t ← peek
-  skip1
-  match t with
-  | .sym "<" => params (depth + 1)
-  | .sym ">" => if depth ≤ 1 then return else params (depth - 1)
-  | .sym ">>" => if depth ≤ 2 then return else params (depth - 2)
-  | .eof => throw "no >"
-  | _ => params depth
-partial def segs : R String := do
-  let x ← anyName
-  if ← isSym "::" then
-    if ← isSym "<" 1 then return x
-    skip1; return x ++ "::" ++ (← segs)
-  return x
-partial def pat : R P := do
-  match ← peek with
-  | .word "_" => skip1; return .wild
-  | .word "mut" => skip1; return .bind (← anyName)
-  | .sym "(" => return .tup (← parts pat ")")
-  | .word _ =>
-    let p ← segs
-    if ← isSym "(" then return .con p (← parts pat ")")
-    return if (p.toList.head?.any Char.isUpper) then .path p else .bind p
-  | _ => fail "expected a pattern"
-/-- What `x += e` is. -/
-def and_ : String → Option String | "+=" => some "+" | "-=" => some "-" | _ => none
-mutual
-partial def expr (bare : Bool := false) : R E := do
-  match ← peek with
-  | .word "return" => skip1; return .ret (← expr bare)
-  -- `|x, y| e`
-  | .sym "|" => skip1; let xs ← names; return .fn xs (← expr bare)
-  | .sym ".." => skip1; if (← isSym "]") then return .range none none else return .range none (some (← ops bare 1))
-  | _ =>
-    let e ← ops bare 1
-    if ← isSym ".." then skip1; if (← isSym "]") then return .range (some e) none else return .range (some e) (some (← ops bare 1))
-    return e
-partial def names : R (List String) := do
-  if ← isSym "|" then skip1; return []
-  let x ← anyName
-  if ← isSym "," then skip1
-  return x :: (← names)
-partial def ops (bare : Bool) (p : Nat) : R E := do more bare p (← castE bare)
-partial def more (bare : Bool) (p : Nat) (a : E) : R E := do
-  let .sym o ← peek | return a
-  let some q := Read.level o | return a
-  if q < p then return a
-  skip1
-  let b ← ops bare (q + 1)
-  if q == 3 then if let .sym o ← peek then if Read.level o == some 3 then fail "expected no other comparison"
-  more bare p (.bin o a b)
-partial def castE (bare : Bool) : R E := do
-  let rec go (e : E) : R E := do if ← isWord "as" then skip1; go (.cast (← anyName) e) else return e
-  go (← unary bare)
-partial def unary (bare : Bool) : R E := do
-  match ← peek with
-  | .sym "&" => skip1; if ← isWord "mut" then skip1; return .un "&mut" (← unary bare) else return .un "&" (← unary bare)
-  | .sym "&&" => fail "expected one &"
-  | .sym o => if ["*", "!"].contains o then skip1; return .un o (← unary bare) else suffixes (← primary bare)
-  | _ => suffixes (← primary bare)
-partial def args : R (List E) := parts (expr false) ")"
-partial def suffixes (e : E) : R E := do
-  match ← peek with
-  | .sym "?" => skip1; suffixes (.ask e)
-  | .sym "(" => suffixes (.call e (← args))
-  | .sym "[" => skip1; let i ← expr; eat "]"; suffixes (.index e i)
-  | .sym "." =>
-    skip1
-    match ← peek with
-    | .int n "" => skip1; suffixes (.field e (toString n))
-    | _ =>
-      let f ← anyName
-      let ty ← if ← isSym "::" then (do skip1; eat "<"; let t ← type; if ← isSym ">" then skip1; return t else fail "expected >") else pure ""
-      if ← isSym "(" then suffixes (.method e f ty (← args)) else suffixes (.field e f)
-  | _ => return e
-partial def cond : R E := do
-  let one : R E := do
-    if ← isWord "let" then skip1; let p ← pat; eat "="; return .isP p (← ops true 3) else ops true 3
-  let mut e ← one
-  while ← isSym "&&" do
-    skip1
-    e := .bin "&&" e (← one)
-  return e
-partial def primary (bare : Bool) : R E := do
-  match ← peek with
-  | .int n s => skip1; return .int n s
-  | .chr n => skip1; return .chr n
-  | .str s => skip1; return .str s
-  | .sym "(" => match ← parts (expr false) ")" with | [e] => return e | es => return .tup es
-  | .sym "[" => return .vec (← parts (expr false) "]")
-  | .sym "{" => block
-  -- `<Nat>::from`
-  | .sym "<" => skip1; let t ← type; eat ">"; eat "::"; return .path s!"{t}::{← anyName}"
-  | .word "if" => ifE
-  | .word "match" => skip1; let e ← expr true; eat "{"; return .cases e (← arms)
-  | .word "while" => skip1; let q ← cond; return .whileE q (← block)
-  | .word "loop" => skip1; return .whileE (.path "true") (← block)
-  | .word "vec" => skip1; eat "!"; return .vec (← parts (expr false) "]")
-  | .word x =>
-    if Read.keywords.contains x && !["self", "true", "false", "Self"].contains x then fail "expected a value"
-    let p ← segs
-    if !bare && (p.toList.head?.any Char.isUpper) && (← isSym "{") then
-      return .obj p (← parts (do let f ← anyName; if ← isSym ":" then skip1; return (f, ← expr) else return (f, .path f)) "}")
-    return .path p
-  | _ => fail "expected an expression"
-partial def ifE : R E := do
-  eatWord "if"
-  let q ← cond
-  let a ← block
-  unless ← isWord "else" do return .ifE q a none
-  skip1
-  return .ifE q a (some (← if ← isWord "if" then ifE else block))
-partial def arms : R (List (P × Option E × E)) := do
-  if ← isSym "}" then skip1; return []
-  let p ← pat
-  let g ← if ← isWord "if" then (do skip1; return some (← expr true)) else pure none
-  eat "=>"
-  let b ← if ← isSym "{" then block else expr
-  if ← isSym "," then skip1
-  return (p, g, b) :: (← arms)
-partial def block : R E := do eat "{"; lines []
-partial def lines (acc : List E) : R E := do
-  if ← isSym "}" then skip1; return .block acc.reverse none
-  if ← isWord "let" then
-    skip1; let p ← pat
-    if ← isSym ":" then skip1; discard type
-    eat "="; let e ← expr; eat ";"
-    return ← lines (.letE p e :: acc)
-  let head := (← isWord "if") || (← isWord "match") || (← isWord "while") || (← isWord "loop")
-  let e ← if head then primary false else expr
-  if ← isSym "}" then skip1; return .block acc.reverse (some e)
-  if ← isSym "=" then skip1; let r ← expr; eat ";"; return ← lines (.set e r :: acc)
-  if let .sym o ← peek then if let some o := and_ o then skip1; let r ← expr; eat ";"; return ← lines (.set e (.bin o e r) :: acc)
-  if !head || (← isSym ";") then eat ";"
-  lines (e :: acc)
-end
+/-! ## From the trees -/
 
 mutual
 /-- `parse`, `into` and `collect` without a type are to the one that the function returns; but what `collect` makes for a call is a `Vec`. -/
@@ -286,97 +113,82 @@ partial def namesIn : E → List String × List String := fun e =>
   | .ifE q a b => all ([q, a] ++ b.toList) | .block es e => all (es ++ e.toList)
   | .cases e as => as.foldl (fun r (p, g, b) => let s := all (g.toList ++ [b]); (gives p ++ s.1 ++ r.1, s.2 ++ r.2)) (namesIn e)
   | _ => ([], [])
-
-/-- `own`: what the function is in: `List`, `Add<&Nat> for Nat`. -/
-def func (own : String) : R Func := do
-  if ← isWord "pub" then skip1
-  if ← isWord "const" then skip1
-  eatWord "fn"
-  let name ← anyName
-  if ← isSym "<" then params
-  let ps ← parts (do
-    let ref ← isSym "&"; if ref then skip1
-    let m ← isWord "mut"; if m then skip1
-    let x ← anyName
-    if x == "self" then return (x, ref && m)
-    eat ":"; discard type; return (x, false)) ")"
-  let ret ← if ← isSym "->" then (do skip1; type) else pure "()"
-  let b ← block
-  unless (← tok).w == .eof do fail "expected the end"
-  let t := (own.splitOn " for ").getLast!
-  let (given, ways) := namesIn b
-  let given := ps.map (·.1) ++ given
-  -- (a way to a variable goes by its name)
-  if ways.any (given.count · > 1) then throw "two variables of a name that &mut goes to"
-  return ⟨if own == "" then name else s!"{own}::{name}", (t, name), ps.map (·.1), ps.any (·.2), ret, typed (if ret == "Self" then t else ret) true b⟩
-
-/-- A line without its comment and lifetimes; `\0` as the reader knows it. -/
-partial def clean (l : String) : String :=
-  let rec go (inside : Bool) : List Char → List Char
-    | [] => []
-    | '\\' :: c :: r => if inside then '\\' :: c :: go true r else '\\' :: go false (c :: r)
-    | '"' :: r => '"' :: go (!inside) r
-    | '/' :: '/' :: r => if inside then '/' :: '/' :: go inside r else []
-    | '\'' :: '\\' :: '0' :: '\'' :: r => "'\\u{0}'".toList ++ go inside r
-    | '\'' :: c :: '\'' :: r => '\'' :: c :: '\'' :: go inside r
-    | '\'' :: r => if inside then '\'' :: go inside r else go inside (r.dropWhile inWord)
-    -- (`x.0.f` isn't a number)
-    | '.' :: c :: '.' :: r => if !inside && c.isDigit then '.' :: c :: ' ' :: go inside ('.' :: r) else '.' :: go inside (c :: '.' :: r)
-    | c :: r => c :: go inside r
-  (String.ofList (go false l.toList)).trimAsciiEnd.toString
-/-- The items of some lines, each with what is inside it: what starts at the margin, up to `}` there. -/
-partial def items : List String → List (List String)
-  | [] => []
-  | l :: ls =>
-    if l.isEmpty then items ls
-    else if l.endsWith "{" then let more := ls.takeWhile (fun l => !(l.startsWith "}")); (l :: more ++ ["}"]) :: items (ls.drop (more.length + 1))
-    else [l] :: items ls
-def dedent (ls : List String) : List String := ls.map fun l => (l.drop 4).toString
-/-- What `name!(…)` stands for: the lines of `macro_rules!`, with what was given for its names. -/
-def expand (ls : List String) : List String := Id.run do
-  let is := items ls
-  let mut out := ls
-  for i in is do
-    let some h := i.head? | continue
-    unless h.startsWith "macro_rules! " do continue
-    let name := ((h.drop 13).takeWhile inWord).toString
-    let body := dedent (i.drop 1).dropLast
-    let some rule := body.head? | continue
-    let ps := ((rule.splitOn "$").drop 1).map fun p => "$" ++ (p.takeWhile inWord).toString
-    for l in ls do
-      if l.startsWith s!"{name}!(" then
-        let given := ((l.drop (name.length + 2)).dropEnd 2).toString.splitOn ", "
-        out := out ++ (dedent (body.drop 1).dropLast).map fun l => (ps.zip given).foldl (fun l (p, g) => l.replace p g) l
-  return out
-/-- Where a line ends says nothing in Rust. -/
-def read {α} (p : R α) (text : String) : Option α := (Check.Read.run lang (inside p) text).toOption
+/-- The traits that nothing is said of. -/
 def notRead : List String := ["Debug", "fmt::Debug", "Drop", "Eq", "Hash"]
-/-- Functions, constants, and what wasn't read. -/
-def functions (text : String) : List Func × List (String × E) × List String :=
-  let ls := expand ((text.splitOn "\n").map clean)
-  let bare (l : String) : String := if l.startsWith "pub " then (l.drop 4).toString else l
-  let isFn (l : String) : Bool := (bare l).startsWith "fn " || (bare l).startsWith "const fn "
-  let one (own : String) (i : List String) : List Func × List (String × E) × List String :=
-    let l := bare (i.headD "")
-    if isFn l then
-      -- a function in a function is one beside it
-      let inner := (items (dedent (i.drop 1).dropLast)).filter fun i => isFn (i.headD "")
-      let rec without : List String → List String
-        | [] => [] | l :: ls => if l.startsWith "    fn " then (ls.dropWhile (· != "    }")).drop 1 else l :: without ls
-      ((if inner.isEmpty then [i] else [without i, inner.head!]).map fun i => (read (func own) ("\n".intercalate i)).elim (Sum.inr s!"{own} {l}") Sum.inl).foldr
-        (fun r (fs, cs, no) => match r with | .inl f => (f :: fs, cs, no) | .inr s => (fs, cs, s :: no)) ([], [], [])
-    else if l.startsWith "const " then match read (do eatWord "const"; let x ← anyName; eat ":"; let t ← type; eat "="; let e ← expr; eat ";"; return (x, match e with | .int n "" => .int n t | e => e)) ("\n".intercalate (l :: i.drop 1)) with
-      | some (x, e) => ([], [(if own == "" then x else s!"{own}::{x}", e)], []) | none => ([], [], [l])
-    else ([], [], [])
-  (items ls).foldr (fun i (fs, cs, no) =>
-    let l := i.headD ""
-    if l.startsWith "impl" then
-      match read (do eatWord "impl"; if ← isSym "<" then params
-                                     let t ← type; if ← isWord "for" then (do skip1; return (t, s!"{t} for {← type}")) else return ("", t)) l with
-      | none => (fs, cs, l :: no)
-      | some (trait, own) => if notRead.contains trait then (fs, cs, no) else
-        (items (dedent (i.drop 1).dropLast)).foldr (fun i (fs, cs, no) => let (a, b, c) := one own i; (a ++ fs, b ++ cs, c ++ no)) (fs, cs, no)
-    else let (a, b, c) := one "" i; (a ++ fs, b ++ cs, c ++ no)) ([], [], [])
+
+/-- A type's text, as `Func` has it: the last name of a path, without the names of its own arguments, which are any type. -/
+partial def tyText : Ast.Ty → String
+  | .app p as =>
+    let as := (as.filter fun | .life _ => false | _ => true).map tyText |>.filter fun a => !["T", "K", "V", "Self", "A", "B", "&T"].contains a
+    let x := p.getLastD ""
+    if as.isEmpty then x else s!"{x}<{",".intercalate as}>"
+  | .ref _ m t => (if m then "&mut " else "&") ++ tyText t
+  | .slice t => s!"[{tyText t}]"
+  | .tup ts => s!"({",".intercalate (ts.map tyText)})"
+  | .life _ => ""
+  | .bind _ t => tyText t
+  | .dynFn .. => "dyn"
+partial def ofPat : Ast.P → Option P
+  | .wild => some .wild | .bind _ x => some (.bind x) | .path p => some (.path (Ast.join p))
+  | .con p ps => return .con (Ast.join p) (← ps.mapM ofPat) | .tup ps => return .tup (← ps.mapM ofPat)
+  | .struct .. => none
+/-- `none`: what the model has no word for. -/
+partial def ofE : Ast.E → Option E
+  | .path p => some (.path (Ast.join p)) | .of t f => some (.path s!"{tyText t}::{f}")
+  | .int n s => some (.int n s) | .chr n => some (.chr n) | .str s => some (.str s)
+  | .un o e => return .un o (← ofE e) | .bin o a b => return .bin o (← ofE a) (← ofE b) | .cast e t => return .cast (tyText t) (← ofE e)
+  | .call f es => return .call (← ofE f) (← es.mapM ofE)
+  | .method e m ts es => return .method (← ofE e) m (← match ts with | [] => some "" | [t] => some (tyText t) | _ => none) (← es.mapM ofE)
+  | .field e f => return .field (← ofE e) f | .index e i => return .index (← ofE e) (← ofE i)
+  | .range a b => return .range (← a.mapM ofE) (← b.mapM ofE)
+  | .tup es => return .tup (← es.mapM ofE) | .vec es | .arr es => return .vec (← es.mapM ofE)
+  | .struct p fs none => return .obj (Ast.join p) (← fs.mapM fun (f, e) => return (f, ← ofE e))
+  | .fn ps e => return .fn (← ps.mapM fun | .bind _ x => some x | _ => none) (← ofE e)
+  | .ifE qs a b => return .ifE (← cond qs) (← ofB a) (← b.mapM fun | .mk [] (some (.ifE qs a b)) => ofE (.ifE qs a b) | b => ofB b)
+  | .matchE e as => return .cases (← ofE e) (← as.mapM fun | ([p], g, e) => return (← ofPat p, ← g.mapM ofE, ← ofE e) | _ => none)
+  | .block b => ofB b | .ret (some e) => return .ret (← ofE e) | .ask e => return .ask (← ofE e)
+  | .struct .. | .isMatch .. | .unreachable | .ret none | .cont => none
+where
+  cond (qs : List Ast.Q) : Option E := do
+    let q : Ast.Q → Option E := fun | .is e => ofE e | .isP p e => return .isP (← ofPat p) (← ofE e)
+    match ← qs.mapM q with | [] => none | q :: qs => some (qs.foldl (.bin "&&") q)
+  ofS : Ast.S → Option E
+    | .letS p _ (some e) => return .letE (← ofPat p) (← ofE e)
+    | .set l e => return .set (← ofE l) (← ofE e) | .setOp o l e => do let l ← ofE l; return .set l (.bin o l (← ofE e))
+    | .run e => ofE e | .whileS qs b => return .whileE (← cond qs) (← ofB b) | .loop b => return .whileE (.path "true") (← ofB b)
+    | .letS _ _ none | .letElse .. => none
+  ofB : Ast.B → Option E
+    | .mk ss e => do
+      let es ← ss.mapM ofS
+      -- (a loop that ends a block is the block's value)
+      if e.isNone && (ss.getLast? matches some (.whileS ..) | some (.loop _)) then return .block es.dropLast es.getLast?
+      return .block es (← e.mapM ofE)
+/-- `own`: what the function is in: `List`, `Add<&Nat> for Nat`. -/
+def ofFn (own : String) (f : Ast.Fn) : Option Func := do
+  let b ← ofE (.block f.body)
+  let ps ← f.params.mapM fun | (.bind _ x, _) => some x | _ => none
+  let ps := if f.self == .no then ps else "self" :: ps
+  let t := (own.splitOn " for ").getLast!
+  let ret := f.ret.elim "()" tyText
+  let (given, ways) := namesIn b
+  -- (a way to a variable goes by its name)
+  if ways.any ((ps ++ given).count · > 1) then none
+  return ⟨if own == "" then f.name else s!"{own}::{f.name}", (t, f.name), ps, f.self == .refMut, ret, typed (if ret == "Self" then t else ret) true b⟩
+/-- Functions, constants, and the names of those that the model has no word for. -/
+def ofItems (items : List Ast.Item) : List Func × List (String × E) × List String :=
+  items.foldr (fun i (fs, cs, no) =>
+    let all (own : String) (gs : List Ast.Fn) := gs.foldr (fun g (fs, no) => match ofFn own g with | some f => (f :: fs, no) | none => (fs, s!"{own} {g.name}" :: no)) (fs, no)
+    match i with
+    | .fn f => let (fs, no) := all "" [f]; (fs, cs, no)
+    | .impl _ _ _ trait t _ ks gs =>
+      let trait := trait.map tyText
+      if trait.any notRead.contains then (fs, cs, no) else
+      let own := trait.elim (tyText t) fun x => s!"{x} for {tyText t}"
+      let (fs, no) := all own gs
+      let ks := ks.map fun (x, t, e) => (x, t, ofE e)
+      (fs, ks.filterMap (fun (x, t, e) => e.map fun e => (s!"{own}::{x}", match e with | .int n "" => .int n (tyText t) | e => e)) ++ cs,
+        (ks.filter (·.2.2.isNone)).map (fun (x, _) => s!"{own} {x}") ++ no)
+    | _ => (fs, cs, no)) ([], [], [])
 
 /-! ## Values -/
 
@@ -802,13 +614,12 @@ end
 deriving instance ToExpr for P
 deriving instance ToExpr for E
 deriving instance ToExpr for Func
-def rtText : String := LeantoFiles.Rust.num ++ LeantoFiles.Rust.rt
-def readRt : List Func × List (String × E) × List String := functions rtText
-elab "rust_rt_functions" : term => return toExpr readRt.1
-elab "rust_rt_constants" : term => return toExpr readRt.2.1
+def ofRt : List Func × List (String × E) × List String := ofItems (numItems ++ rtItems)
+elab "rust_rt_functions" : term => return toExpr ofRt.1
+elab "rust_rt_constants" : term => return toExpr ofRt.2.1
 /-- `rust_rt_function "f"`: the function `f` of the files, written out. -/
 elab "rust_rt_function " n:str : term => do
-  let some f := readRt.1.find? (·.name == n.getString) | throwError "rt.rs and num.rs have no function {n.getString} that can be read: {readRt.2.2}"
+  let some f := ofRt.1.find? (·.name == n.getString) | throwError "rt.rs and num.rs have no function {n.getString} that the model has words for: {ofRt.2.2}"
   return toExpr f
 def rt : List Func := rust_rt_functions
 def rtConsts : List (String × E) := rust_rt_constants

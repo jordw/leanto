@@ -16,15 +16,15 @@ theorem set_eq {y v} : ∀ {σ : Model.Env}, Flow.Body.set σ y v = Model.set σ
   B := B
   X := RE
   empty := .mk [] none
-  letE _ y x b := after (.letS y [] (some x)) b
-  letN _ y b := after (.letS y [] none) b
+  letE _ y x b := after (.letS y none (some x)) b
+  letN _ y b := after (.letS y none none) b
   assign y x b := after (.assign y x) b
   ret x := block [.run (.ret x)]
   cont := block [.run .cont]
   seq a b := andThen a b
   tail := true
   value := gives
-  letB y a b := after (.letS y [] (some (asValue a))) b
+  letB y a b := after (.letS y none (some (asValue a))) b
 /-- `reserved`: the names that no variable has. -/
 def body (reserved : List String) (M : Module) : Body.Lang Val where
   toCode := code

@@ -14,8 +14,7 @@ Model-based proofs about `Leanto/Backend/Rust/num.rs` (continued from `Rust.lean
 the division and remainder it left open are proved here), `char_of_nat`, and
 the `List` and ordered-map operations the generated Rust calls.
 
-Each function is quoted verbatim in a source block (checked by
-tests/fixtures/small/quotes.py) and transcribed over the host clauses below.
+Each function is transcribed over the host clauses below (RustRtDigits.lean proves it of the tree of num.rs).
 
 ## Trusted: host clauses (the `-- model:` definitions of this file)
 
@@ -70,14 +69,7 @@ end Map
 -- model: Rust `char::from_u32`: `Some(c)` exactly when the value is a Unicode scalar value (not a surrogate, at most U+10FFFF), and `c` is that code point.
 def charFromU32 (x : Nat) : Option Char := if x.isValidChar then some (Char.ofNat x) else none
 
-/- source: Leanto/Backend/Rust/num.rs
-pub fn char_of_nat(n: &Nat) -> char {
-    n.to_u64()
-        .and_then(|v| u32::try_from(v).ok())
-        .and_then(char::from_u32)
-        .unwrap_or('\0')
-}
--/
+/-! `pub fn char_of_nat(n: &Nat) -> char` of num.rs -/
 def charOfNat (n : N) : Char :=
   (n.toU64.bind (fun v => (u32TryFrom v).bind charFromU32)).getD '\x00'
 

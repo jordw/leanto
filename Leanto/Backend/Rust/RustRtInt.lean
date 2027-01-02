@@ -1,6 +1,6 @@
 import Leanto.Backend.Rust.RustRtNat
 /-!
-# `Int`, from the text of num.rs
+# `Int`, from the tree of num.rs
 -/
 namespace Leanto.Backend.Rust.Rt
 open Correctness.Runtime.Rust

@@ -93,11 +93,12 @@ elab "#rust_runs " id:ident wrong:(" writing " str " for " str)? " on " xss:term
   let fns ← IO.mkRef ([] : List Read.Fn)
   let world ← IO.mkRef (none : Option World)
   let changed ← IO.mkRef 0
-  discard <| moduleText st [root] fun w name _ text => do
+  discard <| moduleText st [root] fun w name _ f => do
+    let text := f.text
     let text ← match wrong with
       | some (a, b) => do changed.modify (· + (text.splitOn b).length - 1); pure (text.replace b a)
       | none => pure text
-    match Read.readFn text with
+    match if wrong.isNone then .ok f.fn else Read.readFn text with
     | .ok f => fns.modify (f :: ·); world.set (some w)
     | .error e => throwError "{name}: {e}\n{text}"
   let some w ← world.get | throwError "no function"

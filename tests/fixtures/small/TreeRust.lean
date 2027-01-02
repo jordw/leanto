@@ -16,7 +16,7 @@ import Examples.Paxos
 /-!
 # The tree that the proofs are about is the file's
 
-For each function of the samples: the tree that `Tree.fn` (RustFnProof.lean) writes and the one that RustPrint.lean's text is read as agree
+For each function of the samples: the tree that `Tree.fn` (RustFnProof.lean) writes and the one that RustPrint.lean writes agree
 (RustAgree.lean).
 -/
 open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Rust
@@ -26,15 +26,15 @@ elab "#tree_rust " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv 
   let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `treeRust) roots true
   let n ← IO.mkRef (0 : Nat)
   let bad ← IO.mkRef ([] : List MessageData)
-  discard <| moduleText st roots fun w name f text => do
-    let g ← Lean.ofExcept (Read.readFn text)
+  discard <| moduleText st roots fun w name f g => do
+    let text := g.text; let g := g.fn
     n.modify (· + 1)
     let c : Tree.Cx := { types := .of w.types, sigs := .of w.sigs, fns := .of w.fns, field := w.field, variant := w.variant, free := fun taken x => Leanto.Backend.Go.freeName taken (safe x), taken := keywords ++ w.fns.map (·.2) }
     let some (ts, r) := w.sigs.lookup name | throwError "{name}"
     match Tree.fn 1000 c g.name f ts r with
     | none => bad.modify (m!"{name}: no tree\n{text}" :: ·)
     | some t => unless t.params == g.params && t.loop == g.loop && Model.agreesB t.body g.body do
-        bad.modify (m!"{name}: another tree\n{text}\n{"\n".intercalate t.lines}" :: ·)
+        bad.modify (m!"{name}: another tree\n{text}\n{"\n".intercalate t.ast.lines}" :: ·)
   let bad ← bad.get
   unless bad.isEmpty do throwError "{bad.length} of {← n.get}\n{MessageData.joinSep (bad.reverse.take 3) "\n"}"
   if (← n.get) < ids.size then throwError "only {← n.get} functions"

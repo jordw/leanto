@@ -14,8 +14,8 @@ comparison operators, the conversions the generated Rust calls, and the
 `Int8`..`Int64` helpers `sint_of_int*` and `sint_pow*`.
 
 Method (as `Go.lean`):
-* Each runtime function is transcribed and quoted verbatim in a source block
-  (checked by tests/fixtures/small/quotes.py).
+* Each runtime function is transcribed. That the function of num.rs gives what the transcription says is proved of its tree
+  (RustRtNat.lean, RustRtInt.lean, RustRtDigits.lean).
 * The representation invariant (`N.Ok`, `Z.Ok`): `Small` holds values that fit
   a `u64` (`i64`), `Big` only values outside. Each operation preserves it and
   denotes Lean's primitive on the values, e.g. `(natAdd a b).val = a.val + b.val`.
@@ -38,27 +38,13 @@ open HostRust
 
 /-! ## Nat -/
 
-/- source: Leanto/Backend/Rust/num.rs
-    fn of_big(b: BigUint) -> Nat {
-        match b.to_u64() {
-            Some(n) => Nat(N::Small(n)),
-            None => Nat(N::Big(Arc::new(b))),
-        }
-    }
--/
+/-! `fn of_big(b: BigUint) -> Nat` of num.rs -/
 def N.ofBig (b : Nat) : N :=
   match bigUToU64 b with
   | some n => .small n
   | none => .big b
 
-/- source: Leanto/Backend/Rust/num.rs
-    fn to_big(&self) -> BigUint {
-        match &self.0 {
-            N::Small(n) => BigUint::from(*n),
-            N::Big(b) => (**b).clone(),
-        }
-    }
--/
+/-! `fn to_big(&self) -> BigUint` of num.rs -/
 def N.toBig (n : N) : Nat :=
   match n with
   | .small n => n
@@ -72,14 +58,7 @@ theorem N.ofBig_spec (b : Nat) : (N.ofBig b).Ok ∧ (N.ofBig b).val = b := by
 
 theorem N.toBig_val (n : N) : n.toBig = n.val := by cases n <;> rfl
 
-/- source: Leanto/Backend/Rust/num.rs
-    pub fn to_u64(&self) -> Option<u64> {
-        match &self.0 {
-            N::Small(n) => Some(*n),
-            N::Big(_) => None,
-        }
-    }
--/
+/-! `pub fn to_u64(&self) -> Option<u64>` of num.rs -/
 def N.toU64 (n : N) : Option Nat :=
   match n with
   | .small n => some n
@@ -91,14 +70,7 @@ theorem N.toU64_spec {n : N} (h : n.Ok) :
   | small x => left; exact ⟨rfl, h⟩
   | big b => right; exact ⟨rfl, h⟩
 
-/- source: Leanto/Backend/Rust/num.rs
-    pub fn to_u64_wrapping(&self) -> u64 {
-        match &self.0 {
-            N::Small(n) => *n,
-            N::Big(b) => b.iter_u64_digits().next().unwrap_or(0),
-        }
-    }
--/
+/-! `pub fn to_u64_wrapping(&self) -> u64` of num.rs -/
 def N.toU64Wrapping (n : N) : Nat :=
   match n with
   | .small n => n
@@ -113,16 +85,7 @@ theorem N.toU64Wrapping_spec {n : N} (h : n.Ok) : n.toU64Wrapping = n.val % 2 ^ 
 
 /-! ### Comparison and the four-way arithmetic -/
 
-/- source: Leanto/Backend/Rust/num.rs
-    fn cmp(&self, other: &Nat) -> Ordering {
-        match (&self.0, &other.0) {
-            (N::Small(a), N::Small(b)) => a.cmp(b),
-            (N::Small(_), N::Big(_)) => Ordering::Less,
-            (N::Big(_), N::Small(_)) => Ordering::Greater,
-            (N::Big(a), N::Big(b)) => a.cmp(b),
-        }
-    }
--/
+/-! `fn cmp(&self, other: &Nat) -> Ordering` of num.rs -/
 def natCmp (a b : N) : Ordering :=
   match a, b with
   | .small a, .small b => compare a b
@@ -176,16 +139,7 @@ theorem natIsZero_spec {b : N} (hb : b.Ok) : natIsZero b = decide (b.val = 0) :=
     have : y ≠ 0 := by omega
     simp [natIsZero, N.val, this]
 
-/- source: Leanto/Backend/Rust/num.rs
-fn nat_add(a: &Nat, b: &Nat) -> Nat {
-    if let (N::Small(x), N::Small(y)) = (&a.0, &b.0)
-        && let Some(z) = x.checked_add(*y)
-    {
-        return Nat(N::Small(z));
-    }
-    Nat::of_big(a.to_big() + b.to_big())
-}
--/
+/-! `fn nat_add(a: &Nat, b: &Nat) -> Nat` of num.rs -/
 def natAdd (a b : N) : N :=
   match a, b with
   | .small x, .small y =>
@@ -204,17 +158,7 @@ theorem natAdd_spec {a b : N} (ha : a.Ok) (hb : b.Ok) :
     · simp only [u64CheckedAdd, hlt, if_false]; exact key _
   all_goals exact key _
 
-/- source: Leanto/Backend/Rust/num.rs
-fn nat_sub(a: &Nat, b: &Nat) -> Nat {
-    if a <= b {
-        return Nat::ZERO;
-    }
-    if let (N::Small(x), N::Small(y)) = (&a.0, &b.0) {
-        return Nat(N::Small(x - y));
-    }
-    Nat::of_big(a.to_big() - b.to_big())
-}
--/
+/-! `fn nat_sub(a: &Nat, b: &Nat) -> Nat` of num.rs -/
 def natSub (a b : N) : N :=
   if natCmp a b ≠ .gt then N.small 0
   else
@@ -239,16 +183,7 @@ theorem natSub_spec {a b : N} (ha : a.Ok) (hb : b.Ok) :
     · exact ⟨by omega, trivial⟩
     all_goals exact key _
 
-/- source: Leanto/Backend/Rust/num.rs
-fn nat_mul(a: &Nat, b: &Nat) -> Nat {
-    if let (N::Small(x), N::Small(y)) = (&a.0, &b.0)
-        && let Some(z) = x.checked_mul(*y)
-    {
-        return Nat(N::Small(z));
-    }
-    Nat::of_big(a.to_big() * b.to_big())
-}
--/
+/-! `fn nat_mul(a: &Nat, b: &Nat) -> Nat` of num.rs -/
 def natMul (a b : N) : N :=
   match a, b with
   | .small x, .small y =>
@@ -267,17 +202,7 @@ theorem natMul_spec {a b : N} (ha : a.Ok) (hb : b.Ok) :
     · simp only [u64CheckedMul, hlt, if_false]; exact key _
   all_goals exact key _
 
-/- source: Leanto/Backend/Rust/num.rs
-fn nat_div(a: &Nat, b: &Nat) -> Nat {
-    if *b == 0 {
-        return Nat::ZERO;
-    }
-    if let (N::Small(x), N::Small(y)) = (&a.0, &b.0) {
-        return Nat(N::Small(x / y));
-    }
-    Nat::of_big(a.to_big() / b.to_big())
-}
--/
+/-! `fn nat_div(a: &Nat, b: &Nat) -> Nat` of num.rs -/
 def natDiv (a b : N) : N :=
   if natIsZero b then N.small 0
   else
@@ -298,17 +223,7 @@ theorem natDiv_spec {a b : N} (ha : a.Ok) (hb : b.Ok) :
     · exact ⟨Nat.lt_of_le_of_lt (Nat.div_le_self _ _) ha, trivial⟩
     all_goals exact key _
 
-/- source: Leanto/Backend/Rust/num.rs
-fn nat_rem(a: &Nat, b: &Nat) -> Nat {
-    if *b == 0 {
-        return a.clone();
-    }
-    if let (N::Small(x), N::Small(y)) = (&a.0, &b.0) {
-        return Nat(N::Small(x % y));
-    }
-    Nat::of_big(a.to_big() % b.to_big())
-}
--/
+/-! `fn nat_rem(a: &Nat, b: &Nat) -> Nat` of num.rs -/
 def natRem (a b : N) : N :=
   if natIsZero b then a
   else
@@ -331,27 +246,13 @@ theorem natRem_spec {a b : N} (ha : a.Ok) (hb : b.Ok) :
 
 /-! ## Int -/
 
-/- source: Leanto/Backend/Rust/num.rs
-    fn of_big(b: BigInt) -> Int {
-        match b.to_i64() {
-            Some(n) => Int(I::Small(n)),
-            None => Int(I::Big(Arc::new(b))),
-        }
-    }
--/
+/-! `fn of_big(b: BigInt) -> Int` of num.rs -/
 def Z.ofBig (b : Int) : Z :=
   match bigToI64 b with
   | some n => .small n
   | none => .big b
 
-/- source: Leanto/Backend/Rust/num.rs
-    fn to_big(&self) -> BigInt {
-        match &self.0 {
-            I::Small(n) => BigInt::from(*n),
-            I::Big(b) => (**b).clone(),
-        }
-    }
--/
+/-! `fn to_big(&self) -> BigInt` of num.rs -/
 def Z.toBig (n : Z) : Int :=
   match n with
   | .small n => n
@@ -365,14 +266,7 @@ theorem Z.ofBig_spec (b : Int) : (Z.ofBig b).Ok ∧ (Z.ofBig b).val = b := by
 
 theorem Z.toBig_val (n : Z) : n.toBig = n.val := by cases n <;> rfl
 
-/- source: Leanto/Backend/Rust/num.rs
-    fn cmp(&self, other: &Int) -> Ordering {
-        match (&self.0, &other.0) {
-            (I::Small(a), I::Small(b)) => a.cmp(b),
-            _ => self.to_big().cmp(&other.to_big()),
-        }
-    }
--/
+/-! `fn cmp(&self, other: &Int) -> Ordering` of num.rs -/
 def intCmp (a b : Z) : Ordering :=
   match a, b with
   | .small a, .small b => compare a b
@@ -410,16 +304,7 @@ theorem intIsZero_spec {b : Z} (hb : b.Ok) : intIsZero b = decide (b.val = 0) :=
     have : y ≠ 0 := fun h => hb (by subst h; simp [I64])
     simp [intIsZero, Z.val, this]
 
-/- source: Leanto/Backend/Rust/num.rs
-fn int_add(a: &Int, b: &Int) -> Int {
-    if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
-        && let Some(z) = x.checked_add(*y)
-    {
-        return Int(I::Small(z));
-    }
-    Int::of_big(a.to_big() + b.to_big())
-}
--/
+/-! `fn int_add(a: &Int, b: &Int) -> Int` of num.rs -/
 def intAdd (a b : Z) : Z :=
   match a, b with
   | .small x, .small y =>
@@ -428,16 +313,7 @@ def intAdd (a b : Z) : Z :=
     | none => Z.ofBig (bigAdd a.toBig b.toBig)
   | _, _ => Z.ofBig (bigAdd a.toBig b.toBig)
 
-/- source: Leanto/Backend/Rust/num.rs
-fn int_sub(a: &Int, b: &Int) -> Int {
-    if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
-        && let Some(z) = x.checked_sub(*y)
-    {
-        return Int(I::Small(z));
-    }
-    Int::of_big(a.to_big() - b.to_big())
-}
--/
+/-! `fn int_sub(a: &Int, b: &Int) -> Int` of num.rs -/
 def intSub (a b : Z) : Z :=
   match a, b with
   | .small x, .small y =>
@@ -446,16 +322,7 @@ def intSub (a b : Z) : Z :=
     | none => Z.ofBig (bigSub a.toBig b.toBig)
   | _, _ => Z.ofBig (bigSub a.toBig b.toBig)
 
-/- source: Leanto/Backend/Rust/num.rs
-fn int_mul(a: &Int, b: &Int) -> Int {
-    if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
-        && let Some(z) = x.checked_mul(*y)
-    {
-        return Int(I::Small(z));
-    }
-    Int::of_big(a.to_big() * b.to_big())
-}
--/
+/-! `fn int_mul(a: &Int, b: &Int) -> Int` of num.rs -/
 def intMul (a b : Z) : Z :=
   match a, b with
   | .small x, .small y =>
@@ -563,25 +430,7 @@ def intRemBig (a b : Z) : Z :=
   let r := bigRem a.toBig b.toBig
   Z.ofBig (if r < 0 then r + bigAbs b.toBig else r)
 
-/- source: Leanto/Backend/Rust/num.rs
-fn int_div(a: &Int, b: &Int) -> Int {
-    if *b == 0 {
-        return Int::ZERO;
-    }
-    if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
-        && let Some(q) = x.checked_div_euclid(*y)
-    {
-        return Int(I::Small(q));
-    }
-    let (a, b) = (a.to_big(), b.to_big());
-    let (q, r) = a.div_rem(&b);
-    Int::of_big(if r.is_negative() {
-        if b.is_positive() { q - 1 } else { q + 1 }
-    } else {
-        q
-    })
-}
--/
+/-! `fn int_div(a: &Int, b: &Int) -> Int` of num.rs -/
 def intDiv (a b : Z) : Z :=
   if intIsZero b then .small 0
   else
@@ -592,21 +441,7 @@ def intDiv (a b : Z) : Z :=
       | none => intDivBig a b
     | _, _ => intDivBig a b
 
-/- source: Leanto/Backend/Rust/num.rs
-fn int_rem(a: &Int, b: &Int) -> Int {
-    if *b == 0 {
-        return a.clone();
-    }
-    if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
-        && let Some(r) = x.checked_rem_euclid(*y)
-    {
-        return Int(I::Small(r));
-    }
-    let (a, b) = (a.to_big(), b.to_big());
-    let r = &a % &b;
-    Int::of_big(if r.is_negative() { r + b.abs() } else { r })
-}
--/
+/-! `fn int_rem(a: &Int, b: &Int) -> Int` of num.rs -/
 def intRem (a b : Z) : Z :=
   if intIsZero b then a
   else
@@ -688,14 +523,7 @@ theorem intRem_spec {a b : Z} (ha : a.Ok) (hb : b.Ok) :
 
 /-! ### Conversions between `Nat` and `Int` -/
 
-/- source: Leanto/Backend/Rust/num.rs
-    pub fn to_nat(&self) -> Nat {
-        match &self.0 {
-            I::Small(n) => Nat::from(u64::try_from(*n).unwrap_or(0)),
-            I::Big(b) => b.to_biguint().map(Nat::of_big).unwrap_or(Nat::ZERO),
-        }
-    }
--/
+/-! `pub fn to_nat(&self) -> Nat` of num.rs -/
 def Z.toNat (n : Z) : N :=
   match n with
   | .small n => .small ((u64TryFromI64 n).getD 0)
@@ -722,30 +550,13 @@ theorem Z.toNat_spec {a : Z} (ha : a.Ok) : (Z.toNat a).Ok ∧ (Z.toNat a).val = 
     · simp only [h, if_false, Option.map_none, Option.getD_none]
       exact ⟨by show 0 < 2 ^ 64; omega, by show 0 = b.toNat; omega⟩
 
-/- source: Leanto/Backend/Rust/num.rs
-    pub fn nat_abs(&self) -> Nat {
-        match &self.0 {
-            I::Small(n) => Nat::from(n.unsigned_abs()),
-            I::Big(b) => Nat::of_big(b.magnitude().clone()),
-        }
-    }
--/
+/-! `pub fn nat_abs(&self) -> Nat` of num.rs -/
 def Z.natAbs (n : Z) : N :=
   match n with
   | .small n => .small (i64UnsignedAbs n)
   | .big b => N.ofBig (bigMagnitude b)
 
-/- source: Leanto/Backend/Rust/num.rs
-    fn from(n: Nat) -> Int {
-        match n.0 {
-            N::Small(x) => match i64::try_from(x) {
-                Ok(y) => Int(I::Small(y)),
-                Err(_) => Int(I::Big(Arc::new(BigInt::from(x)))),
-            },
-            N::Big(b) => Int(I::Big(Arc::new(BigInt::from((*b).clone())))),
-        }
-    }
--/
+/-! `fn from(n: Nat) -> Int` of num.rs -/
 def Z.ofNat (n : N) : Z :=
   match n with
   | .small x =>

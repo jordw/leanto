@@ -8,15 +8,8 @@ Taken for granted: rt.rs has no `unsafe`, so a value that something else holds d
 are documented to; `iter` gives the elements of one block after another (`val`).
 -/
 namespace Correctness.Runtime.RustList
-/- source: Leanto/Backend/Rust/rt.rs
-pub struct List<T>(Option<Arc<Block<T>>>, usize);
--/
-/- source: Leanto/Backend/Rust/rt.rs
-struct Block<T> {
-    items: Vec<T>,
-    tail: List<T>,
-}
--/
+/-! `pub struct List<T>(Option<Arc<Block<T>>>, usize);` of rt.rs -/
+/-! `struct Block<T>` of rt.rs -/
 /-- `List(None, 0)`, or `List(Some(Block { items, tail }), n)`. -/
 inductive L (α : Type) where
   | none
@@ -31,68 +24,23 @@ def Ok : L α → Prop
   | .none => True
   | .some items tail n => 0 < n ∧ n ≤ items.length ∧ tail.Ok
 
-/- source: Leanto/Backend/Rust/rt.rs
-pub fn cons<T>(head: T, mut tail: List<T>) -> List<T> {
-    let n = tail.1;
-    if let Some(block) = tail.0.as_mut().and_then(Arc::get_mut) {
-        block.items.truncate(n);
-        block.items.push(head);
-        tail.1 = n + 1;
-        return tail;
-    }
-    List(Some(Arc::new(Block { items: vec![head], tail })), 1)
-}
--/
+/-! `pub fn cons<T>(head: T, mut tail: List<T>) -> List<T>` of rt.rs -/
 def cons (alone : Bool) (x : α) (l : L α) : L α :=
   match l, alone with
   | .some items tail n, true => .some (items.take n ++ [x]) tail (n + 1)
   | l, _ => .some [x] l 1
-/- source: Leanto/Backend/Rust/rt.rs
-    pub fn is_empty(&self) -> bool {
-        self.0.is_none()
-    }
--/
+/-! `pub fn is_empty(&self) -> bool` of rt.rs -/
 def isEmpty : L α → Bool | .none => true | .some .. => false
-/- source: Leanto/Backend/Rust/rt.rs
-    pub fn head(&self) -> &T {
-        &self.block().items[self.1 - 1]
-    }
--/
+/-! `pub fn head(&self) -> &T` of rt.rs -/
 /-- `Option.none`: the panic of `expect` or of an index out of range. -/
 def head : L α → Option α | .none => Option.none | .some items _ n => items[n - 1]?
-/- source: Leanto/Backend/Rust/rt.rs
-    pub fn tail(mut self) -> List<T> {
-        if self.1 > 1 {
-            self.1 -= 1;
-            return self;
-        }
-        self.block().tail.clone()
-    }
--/
+/-! `pub fn tail(mut self) -> List<T>` of rt.rs -/
 def tail : L α → Option (L α)
   | .none => Option.none
   | .some items t n => if n > 1 then Option.some (.some items t (n - 1)) else Option.some t
-/- source: Leanto/Backend/Rust/rt.rs
-    fn of(items: Vec<T>, tail: List<T>) -> List<T> {
-        let n = items.len();
-        if n == 0 { tail } else { List(Some(Arc::new(Block { items, tail })), n) }
-    }
--/
+/-! `fn of(items: Vec<T>, tail: List<T>) -> List<T>` of rt.rs -/
 def of (items : List α) (t : L α) : L α := if items.length = 0 then t else .some items t items.length
-/- source: Leanto/Backend/Rust/rt.rs
-pub fn reverse_onto<T: Clone>(mut l: List<T>, rest: List<T>) -> List<T> {
-    let n = l.1;
-    if rest.is_empty()
-        && let Some(block) = l.0.as_mut().and_then(Arc::get_mut)
-        && block.tail.is_empty()
-    {
-        block.items.truncate(n);
-        block.items.reverse();
-        return l;
-    }
-    l.iter().fold(rest, |r, x| cons(x.clone(), r))
-}
--/
+/-! `pub fn reverse_onto<T: Clone>(mut l: List<T>, rest: List<T>) -> List<T>` of rt.rs -/
 /-- Each `cons` of the fold has its own answer from `get_mut`. -/
 def revSlow (alone : Nat → Bool) : List α → L α → L α
   | [], r => r

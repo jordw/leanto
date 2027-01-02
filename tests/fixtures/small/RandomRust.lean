@@ -276,6 +276,7 @@ def chosen : List (T × List String) := [
   (.str, ["s.to_string()"]),
   (.arr, ["rt::Array::from(xs.to_vec())"]),
   (.arr, ["rt::Array::from(rt::into_vec(xs))"]),
+  (.nat, ["let n = 2;", "if n < 3 { a } else { b }"]),
   (.nat, ["let m: rt::Map<Nat, String> = rt::Map::new();", "if m.is_empty() { a } else { b }"]),
   (.str, ["let m: rt::Map<Nat, String> = rt::node(Nat::from(1), a, s, rt::Map::new(), rt::Map::new());",
     "if m.is_empty() || !m.node().left.is_empty() { \"\".to_owned() } else { m.node().val.clone() + &m.node().key.to_string() + &m.node().size.to_string() }"]),

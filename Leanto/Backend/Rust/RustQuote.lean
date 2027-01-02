@@ -9,6 +9,7 @@ namespace Leanto.Backend.Rust.Read
 open Lean
 
 deriving instance ToExpr for Pat
+deriving instance ToExpr for Ast.Ty
 private def list (t : Expr) (es : List Expr) : Expr := es.foldr (mkApp3 (mkConst ``List.cons [0]) t) (mkApp (mkConst ``List.nil [0]) t)
 private def opt (t : Expr) : Option Expr → Expr | none => mkApp (mkConst ``Option.none [0]) t | some e => mkApp2 (mkConst ``Option.some [0]) t e
 private def pairT (a b : Expr) : Expr := mkApp2 (mkConst ``Prod [0, 0]) a b

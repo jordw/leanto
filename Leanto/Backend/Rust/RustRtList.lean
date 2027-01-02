@@ -1,6 +1,6 @@
 import Leanto.Backend.Rust.RustRtParse
 /-!
-# Lists, from the text of rt.rs
+# Lists, from the tree of rt.rs
 
 `cons` and `reverse_onto` ask `Arc::get_mut`; what is proved is for every answer that it gives.
 -/

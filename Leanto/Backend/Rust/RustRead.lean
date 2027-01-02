@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Backend.Rust.RustAst
 /-!
 # Reading generated Rust
 
@@ -45,8 +46,8 @@ inductive RE where
   | ret (e : RE)
   | cont
 inductive St where
-  /-- `let x: T = e;`; `ty`: the type's words -/
-  | letS (x : String) (ty : List String) (e : Option RE)
+  /-- `let x: T = e;` -/
+  | letS (x : String) (ty : Option Ast.Ty) (e : Option RE)
   | letElse (p : Pat) (e : RE) (b : B)
   | assign (x : String) (e : RE)
   | run (e : RE)
@@ -338,7 +339,8 @@ partial def stmts (acc : List St) : R B := do
     let p ← pat
     match p with
     | .path [x] =>
-      let ty ← if ← isSym ":" then (do skip1; type) else pure []
+      -- (of a type of several words it only matters that there is one)
+      let ty ← if ← isSym ":" then (do skip1; return some (.path (← type))) else pure none
       let e ← if ← isSym "=" then (do skip1; return some (← expr)) else pure none
       eat ";"
       return ← stmts (.letS x ty e :: acc)

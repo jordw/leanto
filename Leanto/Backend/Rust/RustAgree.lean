@@ -23,8 +23,7 @@ def patsAgree : List Pat → List Pat → Bool
   | _, _ => false
 
 /-- What `let` says of a type matters for a literal alone. -/
-def tyAgrees (t u : List String) : Bool := decide (t = u) ||
-  t.isEmpty && !["u8", "u16", "u32", "u64", "Nat", "Int"].any fun n => decide (u = [n])
+def tyAgrees (t u : Option Ast.Ty) : Bool := decide (number t = number u)
 
 mutual
 /-- `y` is `x`, with references and copies. -/
@@ -101,12 +100,7 @@ termination_by structural y
 end
 
 theorem ty_agrees {t u v} (h : tyAgrees t u = true) : typed t v = typed u v := by
-  simp only [tyAgrees, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, List.isEmpty_iff] at h
-  rcases h with rfl | ⟨rfl, h⟩
-  · rfl
-  · match u with
-    | [] | _ :: _ :: _ => cases v <;> rfl
-    | [u] => cases v <;> simp_all [typed, width]
+  simp only [typed, of_decide_eq_true h]
 
 /-! ## Patterns -/
 

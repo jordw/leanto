@@ -195,12 +195,12 @@ theorem Runs.gives {e} (h : RunsE M σ e Q) : Runs M σ (gives e) Q := by
   exact ⟨r, gives_stmts ⟨n + 1, by simp only [stmts]; exact hn⟩, hq⟩
 theorem runs_one {s r} (h : ∃ n, stmts n M σ [s] none = some r) (hl : ∀ e, s = .run e → blockLike e = false) (hq : Q r) : Runs M σ (block [s]) Q := by
   rw [block_none (by intro e he; simp at he; exact hl e he)]; exact ⟨r, gives_stmts h, hq⟩
-theorem after_let {y x v b} (hb : Normal b) (h : Evals M σ x v) (hr : Runs M ((y, v) :: σ) b Q) : Runs M σ (after (.letS y [] (some x)) b) Q := by
+theorem after_let {y x v b} (hb : Normal b) (h : Evals M σ x v) (hr : Runs M ((y, v) :: σ) b Q) : Runs M σ (after (.letS y none (some x)) b) Q := by
   obtain ⟨n, h⟩ := h
   refine then_runs hb (runs_one (r := .val .unit ((y, v) :: σ)) ⟨n + 2, ?_⟩ nofun (go_unit hr))
   have h := h (n + 1) (by omega); dsimp only at h
-  simp only [stmts]; rw [h]; cases v <;> simp [next, typed]
-theorem after_decl {y b} (hb : Normal b) (hr : Runs M ((y, .unit) :: σ) b Q) : Runs M σ (after (.letS y [] none) b) Q :=
+  simp only [stmts]; rw [h]; simp [next, typed_none]
+theorem after_decl {y b} (hb : Normal b) (hr : Runs M ((y, .unit) :: σ) b Q) : Runs M σ (after (.letS y none none) b) Q :=
   then_runs hb (runs_one (r := .val .unit ((y, .unit) :: σ)) ⟨2, by simp only [stmts]⟩ nofun (go_unit hr))
 theorem after_assign {y x v b} (hb : Normal b) (h : Evals M σ x v) (hy : (σ.lookup y).isSome) (hr : Runs M (Model.set σ y v) b Q) :
     Runs M σ (after (.assign y x) b) Q := by

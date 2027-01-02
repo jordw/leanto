@@ -41,7 +41,7 @@ partial def xj : RE → Json
 partial def xs (es : List RE) : Json := .arr (es.map xj).toArray
 partial def oj : Option RE → Json | some e => xj e | none => .null
 partial def sj : St → Json
-  | .letS x ty e => .arr #["let", x, "".intercalate ty, oj e]
+  | .letS x ty e => .arr #["let", x, match ty with | some (.app ws _) => "".intercalate ws | _ => "", oj e]
   | .letElse p e b => .arr #["letElse", pj p, xj e, bj b]
   | .assign x e => .arr #["assign", x, xj e]
   | .run e => .arr #["run", xj e]
@@ -138,6 +138,11 @@ def function (i : Nat) : G String := do
 
 def line (text : String) : IO Unit :=
   IO.println (Json.mkObj [("text", .str text), ("tree", match readFn text with | .ok f => fj f | .error _ => .null)]).compress
+/-- The functions of a file: from a line that begins with `fn`, or with `pub` before it, to `}` at the start of one. -/
+partial def functionsOf : List String → List String
+  | [] => []
+  | l :: ls => if !(l.startsWith "fn " || l.startsWith "pub fn ") then functionsOf ls else if l.endsWith "}" then l :: functionsOf ls else
+    let (a, b) := ls.span (· != "}"); "\n".intercalate (l :: a ++ ["}"]) :: functionsOf (b.drop 1)
 def main : List String → IO UInt32
   | ["random", n] => do
     let mut g := mkStdGen 1
@@ -149,7 +154,7 @@ def main : List String → IO UInt32
   | "files" :: n :: files => do
     let mut g := mkStdGen 1
     for file in files do
-      let fns := (parts (← IO.FS.readFile file)).filterMap fun | .function t => some t | _ => none
+      let fns := functionsOf ((← IO.FS.readFile file).splitOn "\n")
       for t in fns do line t
       if fns.isEmpty then continue
       for _ in List.range n.toNat! do
