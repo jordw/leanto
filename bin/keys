@@ -33,7 +33,7 @@ own() {
     workflows) echo "apps/refund apps/consent tests/lanes/workflows.sh" ;;
     fixtures) echo "tests/fixtures/small/fixtures.sh tests/fixtures/small/refusals.sh tests/lanes/fixtures.sh" ;;
     ts) echo "tests/fixtures/small/ts tests/printer/TS.lean tests/printer/TSFaulty.lean tests/printer/ts tests/printer/ts.sh tests/lanes/ts.sh" ;;
-    py) echo "tests/fixtures/small/py tests/lanes/py.sh" ;;
+    py) echo "tests/fixtures/small/py tests/printer/Python.lean tests/printer/PythonFaulty.lean tests/printer/PythonSamples.lean tests/printer/python tests/printer/python.sh tests/lanes/py.sh" ;;
     rb) echo "tests/fixtures/small/rb tests/lanes/rb.sh" ;;
     go) echo "tests/fixtures/small/go tests/printer/Go.lean tests/printer/GoFaulty.lean tests/printer/go tests/printer/go.sh tests/lanes/go.sh" ;;
     java) echo "tests/fixtures/small/java tests/lanes/java.sh" ;;
