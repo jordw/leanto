@@ -446,6 +446,7 @@ def chosen : List (T × List Ast.S) :=
   (.u 64, [ret ((call_ "rt.NatFromString" [.str s!"{2 ^ 64 + 2 ^ 63 + 5}"]).dot "Low64")]),
   -- a value that nothing uses, and a mention of a variable that has none yet
   (.nat, set (v "_") (a.dot "Add" [b]) :: later ++ used "x" :: either),
+  (.nat, later ++ [ifS q [set x a], ret x]),
   (.bool, [decl "x" (node (num 1) a nils), decl "y" (node (num 70) b x), ret (bin "&&" (bin "&&" (few y) (few x)) (few y))])]
 /-- One that `Asked` asks. -/
 def isFew : Ast.Fn :=
