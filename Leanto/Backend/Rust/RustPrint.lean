@@ -227,7 +227,8 @@ def not (e : RE) : RE := .un "!" e
 def ifE (q a b : RE) : RE := .ifE q (.mk [] (some a)) (some (.mk [] (some b)))
 
 def fresh (c : Env) (x : String) : P String := do
-  let y := freeName (keywords ++ c.go.fns.map (·.2) ++ c.pubs ++ (← get).temps) (safe x)
+  -- (`bool` is a type that the functions' own text has)
+  let y := freeName ("bool" :: keywords ++ c.go.fns.map (·.2) ++ c.pubs ++ (← get).temps) (safe x)
   modify fun s => { s with temps := y :: s.temps }
   return y
 
@@ -597,6 +598,21 @@ partial def giving (x : String) (b : List JS) : Bool :=
   | some (.ifS _ a b) => giving x a && giving x b
   | some (.switch _ cs d) => cs.all (giving x ·.2) && giving x d
   | _ => false
+mutual
+/-- Whether nothing in a value tells Rust its type: each way through it ends in `None` or an empty list or map. -/
+partial def untyped : RE → Bool
+  | .path ["None"] | .call (.path ["rt", "List", "new"]) [] | .call (.path ["rt", "Map", "new"]) [] | .ret _ | .cont => true
+  | .call (.path ["Some"]) [e] => untyped e
+  | .ifE _ a (some b) => untypedB a && untypedB b
+  | .ifLet _ _ a (some b) => untypedB a && untypedB b
+  | .matchE _ arms => arms.all (untyped ·.2)
+  | .block b => untypedB b
+  | _ => false
+partial def untypedB : B → Bool
+  | .mk _ (some e) => untyped e
+  | .mk ss none => ss.getLast? matches some (.run (.ret _)) | some (.run .cont)
+end
+
 def declares : JS → List String | .const x .. | .decl x _ => [x] | _ => []
 
 structure Fn' where
@@ -629,7 +645,7 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
       return after (.letS y none (some s)) (← stmts f c last later rest)
     let s ← value c' t e
     let (c, y) ← declare c x t false
-    let ty := if e matches .null then some (typeIn c.tys t) else none
+    let ty := if e matches .null || untyped s then some (typeIn c.tys t) else none
     return after (.letS y ty (some s)) (← stmts f c last later rest)
   | .decl x t :: .block b :: rest => do
     let (pre, fin) := (b.dropLast, b.getLast?.toList)
@@ -648,7 +664,8 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
       let b ← stmts f c' (.gives x) reads [st]
       modify ({ · with temps := saved })
       let (c, y) ← declare (past c st) x t false
-      return after (.letS y none (some (asValue b))) (← stmts f c last later rest)
+      let s := asValue b
+      return after (.letS y (if untyped s then some (typeIn c.tys t) else none) (some s)) (← stmts f c last later rest)
     else declared f c last later x t (st :: rest)
   | .decl x t :: rest => declared f c last later x t rest
   | .set x e :: rest => do

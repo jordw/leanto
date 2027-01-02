@@ -248,9 +248,11 @@ def Fn.lines (f : Fn) : List String :=
   let recv := match f.recv with | some p => s!"({paramText p}) " | none => ""
   let head := s!"func {recv}{f.name}{anyOf f.generics}({commas (f.params.map paramText)}){Ty.text.given f.rets} \{"
   docs f.doc ++ if f.body.isEmpty then [head ++ "}"] else [head] ++ inner (f.body.flatMap S.lines) ++ ["}"]
+/-- What the constants are numbers of. -/
+def enumType (cs : List String) : String := if cs.length ≤ 256 then "uint8" else "uint16"
 def Item.lines : Item → List String
   | .struct d n gs fs => docs d ++ if fs.isEmpty then [s!"type {n}{anyOf gs} struct\{}"] else [s!"type {n}{anyOf gs} struct \{"] ++ inner (fields fs) ++ ["}"]
-  | .enum d n cs => docs d ++ [s!"type {n} uint8", "", "const ("] ++ inner (match cs with | c :: cs => s!"{c} {n} = iota" :: cs | [] => []) ++ [")"]
+  | .enum d n cs => docs d ++ [s!"type {n} {enumType cs}", "", "const ("] ++ inner (match cs with | c :: cs => s!"{c} {n} = iota" :: cs | [] => []) ++ [")"]
   | .iface d n gs m => docs d ++ [s!"type {n}{anyOf gs} interface\{ {m}({commas gs}) }"]
   | .const d n e => docs d ++ [s!"const {n} = {e.text}"]
   | .var d n t => docs d ++ [s!"var {n} {t.text}"]

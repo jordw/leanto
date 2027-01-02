@@ -39,6 +39,8 @@ def snake (s : String) : String :=
   let s := "_".intercalate parts
   if s.isEmpty then "x" else if s.front.isDigit then "x" ++ s else s
 def constant (s : String) : String := let s := cap (camel s); if s.front.isUpper then s else "X" ++ s
+/-- The class of a constructor. It stands in its type's module, where a class `Rt` would hide the runtime. -/
+def ctorName (s : String) : String := let s := constant s; if s == "Rt" then "Rt_" else s
 
 /-- A type's name: `Rt` is the runtime's. -/
 def reservedTypeNames : List String :=
@@ -117,7 +119,7 @@ def declType (L : Links) (st : St) (modules : List String) (W : List (String × 
   let some ti := st.types.find? (·.lean.isAppOf c) | return ([], [])
   let n ← userName L c (mirrors.contains c)
   -- inside the module of a type, a constructor hides a type of the same name
-  let hidden := if shapeOf ti == .union then ti.ctors.map (constant ·.1) else []
+  let hidden := if shapeOf ti == .union then ti.ctors.map (ctorName ·.1) else []
   let W := W (data.map fun (l, d) => (l, if hidden.contains d.base then { d with base := s!"::{"::".intercalate modules}::{d.base}" } else d))
   -- a type with parameters is written once: a field is checked if every use of the type asks the same, here and in the files that import it
   let all := st.types.toList.filter (·.lean.isAppOf c)
@@ -138,7 +140,7 @@ def declType (L : Links) (st : St) (modules : List String) (W : List (String × 
     return ([.enum doc n cs], [n])
   | .struct => return ([.cls { ← body 0 n none true with doc }], [n])
   | _ =>
-    let cs := ti.ctors.map (constant ·.1)
+    let cs := ti.ctors.map (ctorName ·.1)
     distinct n (n :: cs)
     return ([.union doc n (← cs.zipIdx.mapM fun (k, i) => body i k (some n) false)], [n])
 
@@ -173,7 +175,7 @@ def moduleText (st : St) (roots : List Name) (modules : List String) (rt : Strin
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf L t d.shape mirrorNamesB)
   let (made, data, deep) ← Dyn.Tree.lookInside st data
   let whole (data : List (String × Data)) : List (String × Data) := ("Bool", { kind := .bool, shape := .bool, base := "", args := "", ctors := boolDef.ctors }) :: data
-  let variant (k : String) : String := "::" ++ constant k
+  let variant (k : String) : String := "::" ++ ctorName k
   let W (data : List (String × Data)) : Dyn.W := ⟨.of (Dyn.Tree.optional (whole data)), fieldName, variant, snake, .of [], .of cfg.S⟩
   let ds ← types.toList.mapM fun c => declType L st modules W made (deep c) c mirrorNamesB
   distinctTypes ((`Rt, ["Rt"]) :: types.toList.zip (ds.map (·.2)))

@@ -123,7 +123,7 @@ def sigDecl (st : St) (ns : Name → String) (c : Name) (mirrors : List Name := 
     return [s!"type {snake c.getString!}{ps} = {" | ".intercalate (cs.map (":" ++ ·))}", "", s!"module {n}", "  VALUES: ::Array[::Symbol]", "end"]
   | .struct => return record n true ctors.head!.2 []
   | _ =>
-    let cs := ctors.map fun (k, fs) => record (constant k) false fs [s!"include {me}"]
+    let cs := ctors.map fun (k, fs) => record (ctorName k) false fs [s!"include {me}"]
     return [s!"module {n}{ps}"] ++ inner ([""].intercalate cs) ++ ["end"]
 
 /-- The signature file of a module: its types and the public functions `pub`, as `moduleText` gives them. -/
