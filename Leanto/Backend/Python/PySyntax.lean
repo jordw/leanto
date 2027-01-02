@@ -19,7 +19,8 @@ def keptChar (c : Char) : Bool :=
   n < 0x80 || (0xc0 ≤ n && n ≤ 0x17f && ![0xd7, 0xf7, 0x132, 0x133, 0x13f, 0x140, 0x149, 0x17f].contains n) || (0x391 ≤ n && n ≤ 0x3c9 && n != 0x3a2) ||
     (0x400 ≤ n && n ≤ 0x481) || (0x4e00 ≤ n && n ≤ 0x9fa5)
 def inWord (c : Char) : Bool := c.isAlphanum || c == '_' || (c.toNat ≥ 0x80 && keptChar c)
-def isName (x : String) : Bool := !x.isEmpty && x.all inWord && !x.front.isDigit && !keywords.contains x
+/-- (`__debug__` is no word of Python's, and nothing may give it a value.) -/
+def isName (x : String) : Bool := !x.isEmpty && x.all inWord && !x.front.isDigit && !keywords.contains x && x != "__debug__"
 
 def hex (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
 /-- In decimal Python takes 4300 digits of a number, and can be told to take as few as 640: a longer one is written in hexadecimal, of which it
@@ -265,6 +266,16 @@ partial def oddX (imports : List String) (e : X) : List String :=
   odd1 imports e ++ (match e with | .call (.id "in") es => es | e => e.kids).flatMap (oddX imports)
 partial def oddAll (imports notes : List String) (s : S) : List String :=
   oddS notes s ++ (match s with | .run (.call (.id "raise") es) => es | s => s.kids.1).flatMap (oddX imports) ++ s.kids.2.flatMap (oddAll imports notes)
+/-- A class takes a name in it that starts with two underscores, and doesn't end with them, for another: `__x` is `_C__x`. -/
+def mangled (x : String) : Bool := x.startsWith "__" && !x.endsWith "__"
+/-- Those in the checks of a class. -/
+def mangledIn (cs : List S) : List String :=
+  cs.flatMap (S.all (fun | .set x _ | .decl x _ _ => if mangled x then [x] else [] | _ => []) fun
+    | .id x | .new x _ => (x.splitOn ".").filter mangled
+    | .mem _ f => if mangled f then [f] else []
+    | .isA _ ts _ => (ts.flatMap (·.splitOn ".")).filter mangled
+    | .obj "lambda" [(y, _)] => if mangled y then [y] else []
+    | _ => [])
 /-- What keeps the file from being written, or from being loaded. -/
 def PyFile.odd (f : PyFile) : List String :=
   let gs := f.imports.map (·.1); let names := f.names
@@ -278,7 +289,7 @@ def PyFile.odd (f : PyFile) : List String :=
     f.items.flatMap fun
       | .alias d _ ps _ => line d ++ ps.flatMap name ++ repeated ps
       -- (a name that starts with two is another in a class)
-      | .record d _ ps fs cs => line d ++ ps.flatMap name ++ repeated ps ++ repeated (fs.map (·.1)) ++ body cs ++
+      | .record d _ ps fs cs => line d ++ ps.flatMap name ++ repeated ps ++ repeated (fs.map (·.1)) ++ body cs ++ mangledIn cs ++
           fs.flatMap fun (x, _) => name x ++ if x.startsWith "__" || x == "self" then [x] else []
       | .func d g ts _ =>
         let (given, noted) := given g.body
