@@ -16,10 +16,10 @@ def rbModule (o : Opts) (m : List String) : String := "::" ++ "::".intercalate (
 
 /-- How the file of the module `m` loads that of `dm`. -/
 def rbRequire (m dm : List String) : String := relParts (m.map Ruby.snake).dropLast (dm.map Ruby.snake)
-/-- How the file of the module `m` names what is in those of other models: by their Ruby modules. It loads those that its own model uses. -/
+/-- How the file of the module `m` names what is in those of other models: by their Ruby modules. -/
 def rbLinks (o : Opts) (m : List String) (st : St) : MetaM Links := do
   let L ← linksOf "rb" id (fun dm => "::" ++ "::".intercalate (rbConsts o dm)) o st (whole := some "::")
-  let used := (st.deps.map fun (_, dm) => dm.components.map toString).eraseDups
+  let used := ((o.deps.map (·.module) ++ (closure o.cross).map (·.module)).eraseDups).map fun dm => dm.components.map toString
   return { L with imports := used.map fun dm => ("::" ++ "::".intercalate (rbConsts o dm), rbRequire m dm) }
 
 /-- Ruby's own classes: `module Data` is an error where `Data` is a class. -/

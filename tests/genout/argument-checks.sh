@@ -23,7 +23,8 @@ for l in ts go py rb java rs; do
   grep -q "refined argument types (not checked at the call.*ok : opens ≤ closes" "$f" || fail "$l: it doesn't say that the window's proof isn't checked" "$f"
   ! grep -qi "JSON" "$f" || fail "$l: it speaks of decoders" "$f"
   # that the function has such checks, or has none
-  case $l in ts|py|rb|java) grep -q "pay: r\|Reason" <(grep -i "refused\|one_of" "$f") || fail "$l: no check of the reason" "$f";;
+  case $l in rb) grep -qF 'Rt.one_of(r, [:broken, :late], "r")' "$f" || fail "rb: no check of the reason" "$f";;
+    ts|py|java) grep -q "pay: r\|Reason" <(grep -i "refused\|one_of" "$f") || fail "$l: no check of the reason" "$f";;
     go) grep -A1 "if !isReason(r)" "$f" | grep -q 'panic("Pay: r: expected' || fail "go: no check of the reason" "$f";;
     rs) ! grep -qi "refused" "$f" || fail "rs: it has a check: its compiler does that" "$f";; esac
 done

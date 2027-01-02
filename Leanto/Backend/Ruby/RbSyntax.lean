@@ -189,6 +189,13 @@ def RbFile.parts (f : RbFile) : Parts where
   fns := f.fns.map (·.2) ++ f.hidden
   hidden := f.hidden.map (·.name)
 
+/-- Whether something in it is in the module `m`, `::A::B`. -/
+def RbFile.names? (f : RbFile) (m : String) : Bool :=
+  let at_ (x : String) : Bool := x.startsWith (m ++ "::")
+  let x : X → List Unit := fun | .id x | .cls x | .new x _ => if at_ x then [()] else [] | .isA _ cs _ => if cs.any at_ then [()] else [] | _ => []
+  let p := f.parts
+  p.classes.any (fun c => !(c.inits.flatMap (X.all x)).isEmpty) || p.fns.any fun g => !(g.body.flatMap (S.all (fun _ => []) x)).isEmpty
+
 /-! ## What can be written
 
 The printer writes names and operators as they are in the tree: here is which of them it can write, so that what Ruby reads is the tree. -/

@@ -217,6 +217,7 @@ def moduleText (st : St) (roots : List Name) (modules : List String) (rt : Strin
       else if isRoot f then shown := shown ++ [(doc, { tree with body := checks ts ++ tree.body })]
       else hidden := hidden ++ [tree]
   let pub := st.fns.toList.filter isRoot |>.map fun f => (f, ((pubB.lookup f.name) <|> (shared.lookup f.name) <|> (fns.lookup f.name)).get!)
-  return ({ modules, rt, requires := L.imports, items := ds.flatMap (·.1), fns := shown, hidden }, pub)
+  let file : RbFile := { modules, rt, items := ds.flatMap (·.1), fns := shown, hidden }
+  return ({ file with requires := L.imports.filter fun (m, _) => file.names? m }, pub)
 
 end Leanto.Backend.Ruby
