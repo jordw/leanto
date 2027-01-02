@@ -9,11 +9,10 @@ import tests.printer.RustFaulty
 file) and the tree's JSON. Nothing here reads text: leanto's reader has no part in it.
 
 Parts: `pairs` (every form of an expression, a pattern and a type in every place of every other, and statements after statements), `lexical`,
-`numbers`, `types`, `files` (items, and the runtime), `random`, and `faults` (the printer, and the check of names, with one fault at a time,
+`numbers`, `types`, `files` (items, and the runtime), `random`, and `faults` (the printer with one fault at a time,
 each of which has to be found).
 
-What a line expects: `same`, that `syn` reads the tree; `file`, nothing, since `RsFile.odd` refuses it, which it may; `known`, that `syn` does
-not read the tree, for a fault of the printer's that `knownText` names.
+What a line expects: `same`, that `syn` reads the tree; `refused`, that `RsFile.odd` refuses it; `file`, either, where the tree may be refused.
 
 The JSON is the tree's, but for what the text cannot tell apart, which is one program to Rust: a pattern that is one name is a binding; a
 block's last statement, if it is an `if`, a `match` or a block with no value after it, is the block's value; and a condition that is `a && b`
@@ -22,7 +21,7 @@ is two conditions.
 open Lean Leanto.Backend.Rust Leanto.Backend.Rust.Ast PrinterTest
 
 namespace PrinterTest.Rust
-open PrinterTest.RustFaulty (binOps assignOps)
+open PrinterTest.RustFaulty (allBinOps allAssignOps)
 
 /-! ## The JSON of a tree -/
 
@@ -137,6 +136,8 @@ structure Case where
   of : Of
   /-- whether it may be refused -/
   mayRefuse : Bool := false
+  /-- whether it has to be -/
+  refused : Bool := false
 
 def wrapper (f : Ast.Fn) : Item := .impl [] [] [] none (.path ["T"]) [] [] [f]
 def asFile (l : List Item) : RsFile :=
@@ -145,20 +146,10 @@ def rsFile : Of → RsFile
   | .block b => asFile [.fn { name := "f", params := [], ret := none, body := b }]
   | .file f => f
   | .items _ l => asFile l
-/-- What `RsFile.odd` says of a tree. Of a tree that is no generated file it says also that a comment, say, is no type, and of a lifetime
-parameter that `'a` is no name, which would keep the runtime's kind of items from being tried: both are left out there. -/
-def oddly (o : Of) (w : List String) : List String :=
-  match o with
-  | .items _ l =>
-    let params := l.flatMap fun
-      | .struct _ _ _ _ _ gs _ | .enum _ _ _ _ _ gs _ => gs
-      | .impl _ _ gs _ _ _ _ fns => gs ++ fns.flatMap (·.generics)
-      | .fn f => f.generics
-      | _ => []
-    let lifetimes := params.filterMap fun p => if p.name == "'a" then some p.name else none
-    w.filter fun w => w != "an item that is no type" && !lifetimes.contains w
-  | _ => w
-def odd (o : Of) : List String := oddly o (rsFile o).odd
+/-- What `RsFile.odd` says of a tree. Of a tree that is no generated file it says also that a comment, say, is no type: that is left out. -/
+def odd (o : Of) : List String :=
+  let w := (rsFile o).odd
+  match o with | .items .. => w.filter (· != "an item that is no type") | _ => w
 
 def astItems (f : RsFile) : List Item :=
   let items := f.items.map (·.ast)
@@ -176,123 +167,13 @@ def tree : Of → Json
   | .items _ l => filej l
 def kind : Of → String | .block _ => "block" | _ => "file"
 
-/-! ## What is known to be written wrong -/
-
-def knownText : List (String × String) :=
-  [("field-callee", "a call of a field, `x.f(…)`, is read as a call of the method `f`: it needs `(x.f)(…)`"),
-   ("assigned-bare", "what is assigned to is written as it is, so `a..b = c` or `|y| a = c` is read otherwise: no place that can be assigned to"),
-   ("self-name", "`self` as the name of a field, a method, a declaration, a parameter or a `mut` binding is not refused"),
-   ("range-as-base", "a struct's base that is a range with no start is written after `..` with no space: `....c`"),
-   ("crate-alone", "`crate` by itself as a path or a struct's name is not refused"),
-   ("bool-path", "`true` or `false` as the start of a longer path, or as a struct's, a constructor's or a type's name, is not refused"),
-   ("name-beyond-ascii", "any character beyond ASCII is taken for part of a name: `x₁`, `😀`, a no-break space"),
-   ("lifetime-name", "a lifetime's name is not checked at all"),
-   ("no-pattern", "a match arm, or `matches!`, of no pattern is not refused"),
-   ("no-such-char", "a character that is no scalar value is written as `\\u{0}`"),
-   ("not-a-type", "a lifetime or a binding by itself, where a type is, is not refused")]
-
-def badNames : List String := ["x₁", "x¹", "a′", "a\u00a0b", "a\u2028", "😀", "\u0301"]
-def nameKey (w : String) : List String := (if badNames.contains w then ["name-beyond-ascii"] else [])
-/-- A name where `self` is none. -/
-def declared (w : String) : List String := nameKey w ++ if w == "self" then ["self-name"] else []
-def lifeKey (l : String) : List String := nameKey l ++ if ["'a", "a b", "1a", "a-b", ""].contains l || Read.keywords.contains l && l != "static" then ["lifetime-name"] else []
-/-- A path: `named`, where it names a struct, a constructor or a type. -/
-def pathKeys (p : List String) (named : Bool := false) : List String :=
-  let q := parts p
-  q.flatMap nameKey ++ if ["true", "false"].contains (q.headD "") && (named || q.length > 1) then ["bool-path"] else []
-
-partial def tk : Ty → List String
-  | .app p as => pathKeys p true ++ as.flatMap fun
-      | .life x => lifeKey x | .bind x t => nameKey x ++ tk t | t => tk t
-  | .ref l _ t => (l.map lifeKey).getD [] ++ tk t
-  | .tup ts => ts.flatMap tk
-  | .slice t => tk t
-  | .life _ | .bind .. => ["not-a-type"]
-  | .dynFn as r => as.flatMap tk ++ tk r
-partial def pk : P → List String
-  | .wild => []
-  | .bind m x => nameKey x ++ if m && x == "self" then ["self-name"] else []
-  | .path p => pathKeys p
-  | .con p ps => pathKeys p true ++ (if parts p == ["self"] then ["self-name"] else []) ++ ps.flatMap pk
-  | .struct p fs _ => pathKeys p true ++ fs.flatMap fun (f, q) => declared f ++ pk q
-  | .tup ps => ps.flatMap pk
-
-def endsDyn : Ty → Bool
-  | .dynFn .. => true
-  | .ref _ _ (.dynFn ..) => true
-  | _ => false
-/-- Whether `l = …` is read as assigning to all of `l`. -/
-def bare : E → Bool | .range .. | .fn .. | .ret (some _) | .ifE .. | .matchE .. | .block _ => true | _ => false
-
-mutual
-partial def ek : E → List String
-  | .path p => pathKeys p ++ if parts p == ["crate"] then ["crate-alone"] else []
-  | .of t f => tk t ++ nameKey f
-  | .int .. | .str _ | .unreachable | .cont => []
-  | .chr n => if n.isValidChar then [] else ["no-such-char"]
-  | .un _ e | .ask e => ek e
-  | .bin _ a b | .index a b => ek a ++ ek b
-  | .cast e t => ek e ++ tk t
-  | .call f es => (match f with | .field _ g => if g.toNat?.isSome then [] else ["field-callee"] | _ => []) ++ ek f ++ es.flatMap ek
-  | .method e m ts es => ek e ++ declared m ++ ts.flatMap tk ++ es.flatMap ek
-  | .field e f => ek e ++ declared f
-  | .range a b => (a.map ek).getD [] ++ (b.map ek).getD []
-  | .tup es | .vec es | .arr es => es.flatMap ek
-  | .struct p fs base => (if base matches some (.range none _) then ["range-as-base"] else []) ++ pathKeys p true ++ (if parts p == ["crate"] then ["crate-alone"] else []) ++
-      fs.flatMap (fun (f, e) => declared f ++ ek e) ++ (base.map ek).getD []
-  | .isMatch e ps => ek e ++ (if ps.isEmpty then ["no-pattern"] else []) ++ ps.flatMap pk
-  | .fn ps e => ps.flatMap pk ++ ek e
-  | .ifE qs a b => qs.flatMap qk ++ bk a ++ (b.map bk).getD []
-  | .matchE e arms => ek e ++ arms.flatMap fun (ps, g, e) => (if ps.isEmpty then ["no-pattern"] else []) ++ ps.flatMap pk ++ (g.map ek).getD [] ++ ek e
-  | .block b => bk b
-  | .ret e => (e.map ek).getD []
-partial def qk : Q → List String
-  | .is e => ek e
-  | .isP p e => pk p ++ ek e
-partial def sk : S → List String
-  | .letS p t e => pk p ++ (t.map tk).getD [] ++ (e.map ek).getD []
-  | .letElse p e b => pk p ++ ek e ++ bk b
-  | .set l e => (if bare l then ["assigned-bare"] else []) ++ ek l ++ ek e
-  -- (`a as &dyn Fn() -> u8 += b`: rustc reads the `+` as part of the type)
-  | .setOp o l e => (if bare l || o == "+" && (match l with | .cast _ t => endsDyn t | _ => false) then ["assigned-bare"] else []) ++ ek l ++ ek e
-  | .run e => ek e
-  | .whileS qs b => qs.flatMap qk ++ bk b
-  | .loop b => bk b
-partial def bk : B → List String
-  | .mk ss e => ss.flatMap sk ++ (e.map ek).getD []
-end
-
-def paramKeys (p : Param) : List String := (if p.name.startsWith "'" then [] else declared p.name) ++ p.bounds.flatMap tk
-def fnKeys (f : Ast.Fn) : List String :=
-  declared f.name ++ f.generics.flatMap paramKeys ++ (f.params.flatMap fun (p, t) =>
-    (match p with | .bind _ x => declared x | p => pk p) ++ tk t) ++ (f.ret.map tk).getD [] ++ bk f.body
-def fieldKeys : Fields → List String
-  | .none => []
-  | .named fs => fs.flatMap fun f => declared f.name ++ tk f.type
-  | .tuple ts => ts.flatMap tk
-def itemKeys : Item → List String
-  | .comment _ | .use .. => []
-  | .struct _ _ _ _ n gs fs => declared n ++ gs.flatMap paramKeys ++ fieldKeys fs
-  | .enum _ _ _ _ n gs cs => declared n ++ gs.flatMap paramKeys ++ cs.flatMap fun (_, c, fs) => declared c ++ fieldKeys fs
-  | .fn f => fnKeys f
-  | .impl _ _ gs tr t types consts fns => gs.flatMap paramKeys ++ (tr.map tk).getD [] ++ tk t ++ (types.flatMap fun (x, t) => declared x ++ tk t) ++
-      (consts.flatMap fun (x, t, e) => declared x ++ tk t ++ ek e) ++ fns.flatMap fnKeys
-
-/-- The fault of the printer's that a tree runs into, if it is one of those listed. -/
-def known : Of → Option String
-  | .block b => (bk b).head?
-  | .file f => ((astItems f).flatMap itemKeys).head?
-  | .items _ l => (l.flatMap itemKeys).head?
-
 def line (k : Case) : List (String × Json) :=
   let w := odd k.of
-  let (expect, why) :=
-    if !w.isEmpty then (if k.mayRefuse then "file" else "unexpected", some (", ".intercalate w.eraseDups))
-    else match known k.of with
-      | some key => ("known", some key)
-      | none => ("same", none)
+  let expect :=
+    if k.refused then (if w.isEmpty then "unrefused" else "refused")
+    else if w.isEmpty then "same" else if k.mayRefuse then "file" else "unexpected"
   [("id", Json.str k.id), ("kind", kind k.of), ("text", text k.of), ("tree", tree k.of), ("expect", expect)] ++
-  match why with | some w => [("why", Json.str w)] | none => []
+  if w.isEmpty then [] else [("why", Json.str (", ".intercalate w.eraseDups))]
 
 /-! ## Expressions, patterns and types: one of each, and every place for each -/
 
@@ -330,12 +211,12 @@ def children : List (String × E) :=
    ("match guard", .matchE b [([pv "y"], some c, d), ([.wild], none, d)]),
    ("block none", .block none_), ("block", .block (yes b)), ("block of statements", .block (.mk [.letV (pv "y") b] (some c))),
    ("return", .ret none), ("return value", .ret (some b)), ("continue", .cont), ("ask", .ask b)] ++
-  binOps.map fun o => (s!"bin {o}", E.bin o b c)
+  allBinOps.map fun o => (s!"bin {o}", E.bin o b c)
 
 /-- Every operand position. -/
 def places : List (String × (E → E)) :=
   (["!", "-", "*", "&", "&mut"].map fun o => (s!"under {o}", (E.un o ·))) ++
-  (binOps.flatMap fun o => [(s!"left of {o}", (E.bin o · d)), (s!"right of {o}", (E.bin o d ·))]) ++
+  (allBinOps.flatMap fun o => [(s!"left of {o}", (E.bin o · d)), (s!"right of {o}", (E.bin o d ·))]) ++
   [("cast of", (.cast · u8)), ("cast to dyn of", (.cast · (.dynFn [] u8))), ("callee", (.call · [d])), ("argument", (.call d [·])),
    ("first argument", (.call d [·, c])), ("second argument", (.call d [c, ·])), ("receiver", (.method · "m" [] [d])),
    ("method argument", (.method d "m" [] [·])), ("field base", (.field · "g")), ("field 0 base", (.field · "0")), ("indexed", (.index · d)),
@@ -393,11 +274,14 @@ def expressionPlaces : List (String × (E → B)) :=
    ("added", fun e => .does [.setOp "+" (x "y") e]), ("while condition", fun e => .does [.whileS [.is e] none_]),
    ("while chain", fun e => .does [.whileS [.is b, .is e] none_]), ("while let", fun e => .does [.whileS [.isP (some_ (pv "y")) e] none_])]
 
+/-- Of `children`, those that can be assigned to. -/
+def placeNames : List String := ["path", "long path", "true", "field", "field 0", "index", "deref"]
+
 /-- A place that can be assigned to. -/
 def lefts : List (String × E) :=
   [("path", x "y"), ("long path", .path ["m", "y"]), ("field", .field (x "y") "g"), ("field 0", .field (x "y") "0"),
    ("index", .index (x "y") d), ("deref", .un "*" (x "y")), ("deref of call", .un "*" (call "g")), ("field of deref", .field (.un "*" (x "y")) "g"),
-   ("tup", .tup [x "y", x "z"]), ("field of if", .field (.ifE [.is b] (yes c) (some (yes d))) "g")]
+   ("field of a tup", .field (.tup [x "y", x "z"]) "0"), ("field of if", .field (.ifE [.is b] (yes c) (some (yes d))) "g")]
 
 def expressionPairs : List Case :=
   places.flatMap fun (pn, p) => children.map fun (cn, e) => { id := s!"{cn} as {pn}", of := .block (.gives (p e)) }
@@ -407,9 +291,11 @@ def statementCases : List Case :=
   (lefts.flatMap fun (n, l) => [{ id := s!"assign to {n}", of := .block (.does [.set l b]) },
     { id := s!"add to {n}", of := .block (.does [.setOp "+" l b]) }]) ++
   -- (and every other expression there: most are no places, and what is written still has to be read as the tree)
-  (children.flatMap fun (n, l) => [{ id := s!"{n} assigned to", of := .block (.does [.set l d]) },
-    { id := s!"{n} added to", of := .block (.does [.setOp "+" l d]) }]) ++
-  (assignOps.map fun o => { id := s!"{o}=", of := .block (.does [.setOp o (x "y") (.bin o b c)]) }) ++
+  (children.flatMap fun (n, l) =>
+    let no := !placeNames.contains n
+    [{ id := s!"{n} assigned to", of := .block (.does [.set l d]), refused := no },
+     { id := s!"{n} added to", of := .block (.does [.setOp "+" l d]), refused := no }]) ++
+  (allAssignOps.map fun o => { id := s!"{o}=", of := .block (.does [.setOp o (x "y") (.bin o b c)]) }) ++
   (statementPlaces.flatMap fun (pn, p) => statements.map fun (cn, s) => { id := s!"{cn} as {pn}", of := Of.block (p s) }) ++
   (statements.flatMap fun (an, a) => statements.map fun (bn, s) => { id := s!"{an}, then {bn}", of := Of.block (.does [a, s]) }) ++
   [{ id := "else with statements and an if", of := .block (.gives (.ifE [.is b] (yes c)
@@ -421,7 +307,7 @@ def statementCases : List Case :=
 
 /-! ## Patterns -/
 
-def patterns : List (String × P) :=
+def somePatterns : List (String × P) :=
   [("wild", .wild), ("name", pv "y"), ("mut name", .bind true "y"), ("path", .path ["O", "None"]), ("one name", .path ["None"]),
    ("true", .path ["true"]), ("con none", .con ["A"] []), ("con", .con ["A"] [pv "y"]), ("con two", .con ["m", "A"] [pv "y", .wild]),
    ("struct", .struct ["S"] [("f", pv "y"), ("g", .wild)] false), ("struct short", .struct ["S"] [("f", pv "f")] false),
@@ -441,7 +327,7 @@ def patternUses : List (String × (P → B)) :=
    ("matches alternative", fun p => .gives (.isMatch b [.wild, p])), ("closure", fun p => .gives (.fn [p] c)),
    ("second closure parameter", fun p => .gives (.fn [pv "z", p] c))]
 def patternCases : List Case :=
-  patterns.flatMap fun (cn, p) => patternPlaces.flatMap fun (pn, f) => patternUses.map fun (un, u) =>
+  somePatterns.flatMap fun (cn, p) => patternPlaces.flatMap fun (pn, f) => patternUses.map fun (un, u) =>
     -- (a field that is a number is refused in a pattern and in a struct, though it is read back where it is read)
     { id := s!"pattern {cn}, {pn}, {un}", of := .block (u (f p)), mayRefuse := cn == "struct of 0" }
 
@@ -492,15 +378,6 @@ def typeCases : List Case :=
     [{ id := s!"{n} of a function", of := .items [] [.fn { name := "g", generics := [⟨"'a", []⟩, ⟨"A", [t, t]⟩, ⟨"B", []⟩], params := [], ret := none, body := body_ }] },
      { id := s!"{n} of a struct", of := .items [] [.struct [] [] [] false "S" (genericOne t) .none] },
      { id := s!"{n} of an impl", of := .items [] [.impl [] [] (genericOne t) (some t) (.app ["S"] [.path ["A"]]) [] [] []] }])
-
-/-! ## Trees that mean nothing
-
-The types of the tree allow these, and `RsFile.odd` does not refuse them. -/
-
-def degenerate : List Case :=
-  [("an arm of no pattern", .matchE b [([], none, c)]), ("matches! of no pattern", .isMatch b []),
-   ("a character that is none", .chr 0xD800), ("a lifetime by itself", .cast b (.life "a")),
-   ("a binding by itself", .cast b (.bind "Item" u8))].map fun (n, e) => { id := n, of := .block (.gives e) }
 
 /-! ## Lexical boundaries -/
 
@@ -562,9 +439,9 @@ def lexical : List Case :=
 
 /-! ## Numbers -/
 
-def suffixes : List String := ["", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize"]
+def allSuffixes : List String := ["", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize"]
 def numberCases : List Case :=
-  (numbers.zipIdx.flatMap fun (v, i) => suffixes.flatMap fun s =>
+  (numbers.zipIdx.flatMap fun (v, i) => allSuffixes.flatMap fun s =>
     let lit : E := if v < 0 then .un "-" (.int v.natAbs s) else .int v.natAbs s
     [("itself", lit), ("receiver", .method lit "m" [] []), ("cast", .cast lit u8), ("field base", .field lit "g"), ("indexed", .index lit b),
      ("from", .range (some lit) none), ("between", .range (some lit) (some lit)), ("to", .range none (some lit)),
@@ -577,7 +454,7 @@ def numberCases : List Case :=
 
 /-! ## Random trees -/
 
-def names := ["a", "b", "x1", "_y", "head", "union", "raw", "naïve", "Some", "T"]
+def names := ["a", "b", "x1", "_y", "head", "union", "raw", "naive", "Some", "T"]
 def paths : R (List String) := do
   return ← pick [[← pick names], [← pick names], ["m", ← pick names], ["crate::a::b"], ["Vec", "new"], ["self"], ["Self", "f"]]
 def someStrings := ["", "a", "\"", "\\", "\n\t\r", "é", "😀", "\u2028", "\x00\x1f\x7f", "*/", "//", "\\u{41}", "{}", "'"]
@@ -606,7 +483,7 @@ partial def pat (n : Nat) : R P := do
 def leaf : R E := do
   match ← upto 10 with
   | 0 | 1 => return .path (← paths)
-  | 2 => return .int (← pick [0, 7, 2 ^ 63, 2 ^ 128]) (← pick suffixes)
+  | 2 => return .int (← pick [0, 7, 2 ^ 63, 2 ^ 128]) (← pick allSuffixes)
   | 3 => return .chr (← pick moreChars)
   | 4 => let rare ← chance 3; return .str (← pick (if rare then strings else someStrings))
   | 5 => return .unreachable
@@ -614,10 +491,7 @@ def leaf : R E := do
   | 7 => return .ret none
   | _ => return x (← pick names)
 
-/-- A named field that is called is one of the faults that are listed: a pair's field instead. -/
-def callable : E → E
-  | .field a g => .field a (if g.toNat?.isSome then g else "0")
-  | e => e
+
 mutual
 partial def maybeOf {α} (oneIn : Nat) (g : R α) : R (Option α) := do
   if ← chance oneIn then return none else return some (← g)
@@ -628,9 +502,9 @@ partial def expr (n : Nat) : R E := do
   let pats : R (List P) := do let p ← pat 2; let ps ← few 2 (pat 1); return p :: ps
   match ← upto 30 with
   | 0 => let o ← pick ["!", "-", "*", "&", "&mut"]; return .un o (← e)
-  | 1 | 2 | 3 => let o ← pick binOps; let a ← e; return .bin o a (← e)
+  | 1 | 2 | 3 => let o ← pick allBinOps; let a ← e; return .bin o a (← e)
   | 4 => let a ← e; return .cast a (← ty 2)
-  | 5 => let f ← e; return .call (callable f) (← few 3 e)
+  | 5 => let f ← e; return .call f (← few 3 e)
   | 6 => let r ← e; let m ← pick names; let ts ← few 2 (ty 1); return .method r m ts (← few 3 e)
   | 7 => let a ← e; return .field a (← pick ["0", "1", "g"])
   | 8 => let a ← e; return .index a (← e)
@@ -639,8 +513,7 @@ partial def expr (n : Nat) : R E := do
   | 11 =>
     let s ← pick names
     let fs ← few 3 do let f ← pick names; return (f, ← e)
-    -- (a range with no start is one of the faults that are listed)
-    let base ← if ← chance 4 then (fun | .range none _ => none | b => some b) <$> e else pure none
+    let base ← if ← chance 4 then some <$> e else pure none
     return .struct [s] fs base
   | 12 => return .vec (← few 3 e)
   | 13 => return .arr (← few 3 e)
@@ -679,7 +552,7 @@ partial def statement (n : Nat) : R S := do
     return .letS p t v
   | 1 => let p ← pat 2; let v ← expr n; return .letElse p v (← block (n - 1))
   | 2 => let l ← pick [x "y", .field (x "y") "g", .un "*" (x "y"), .index (x "y") (x "i")]; return .set l (← expr n)
-  | 3 => let o ← pick assignOps; let l ← pick [x "y", .field (x "y") "g"]; return .setOp o l (← expr n)
+  | 3 => let o ← pick allAssignOps; let l ← pick [x "y", .field (x "y") "g"]; return .setOp o l (← expr n)
   | 4 => let qs ← conds (n - 1); return .whileS qs (← block (n - 1))
   | 5 => return .loop (← block (n - 1))
   | _ => return .run (← expr n)
@@ -693,8 +566,8 @@ end
 def deep (n : Nat) : R E := do
   let mut e ← leaf
   for _ in [0:n] do
-    let (pn, p) ← pick places
-    unless pn == "struct base of" && e matches .range none _ do e := p (if pn == "callee" then callable e else e)
+    let (_, p) ← pick places
+    e := p e
   return e
 
 /-- The `i`th function of a run. -/
@@ -752,11 +625,57 @@ def fileCases : List Case :=
       .free (.impl [] [] [] (some (.path ["Drop"])) (.path ["En"]) [] [] [{ name := "drop", self := .refMut, params := [], ret := none, body := none_ }]),
       rsFn gfn ["y", "z"] ["d"], rsFn { gfn with loop := true, name := "l", body := .mk [.assign "y" (.path ["z"])] (some .cont) } ["y", "z"] [] false] } },
    { id := "a file that uses rt", of := .file { items := [rsFn { gfn with body := .mk [] (some (.call (.path ["rt", "f"]) [.path ["Nat", "zero"]])) } ["y", "z"]] } },
-   { id := "other parameters than its tree's", of := .file { items := [rsFn gfn ["z", "y"]] }, mayRefuse := true },
-   { id := "a function as a type", of := .file { items := [.type (.fn full)] }, mayRefuse := true }]
+   { id := "other parameters than its tree's", of := .file { items := [rsFn gfn ["z", "y"]] }, refused := true },
+   { id := "a function as a type", of := .file { items := [.type (.fn full)] }, refused := true }]
+
+/-! ## Trees that have to be refused
+
+Each would be read as another tree, or not at all. -/
+
+def refusedCases : List Case :=
+  let st (s : S) : Of := .block (.does [s])
+  let val (e : E) : Of := .block (.gives e)
+  let item (i : Item) : Of := .items [] [i]
+  let fn (f : Ast.Fn) : Of := item (.fn f)
+  let plain : Ast.Fn := { name := "g", params := [], ret := none, body := none_ }
+  let typed (t : Ty) : Of := st (.letS (pv "y") (some t) none)
+  ([("assigned a range", st (.set (.range (some b) (some c)) d)), ("assigned a closure", st (.set (.fn [pv "y"] b) d)),
+    ("assigned a return", st (.set (.ret (some b)) d)), ("assigned a block", st (.set (.block (yes b)) d)),
+    ("+= of a cast to a dyn Fn", st (.setOp "+" (.cast b (.dynFn [u8] u8)) d)),
+    ("a field self", val (.field b "self")), ("a method self", val (.method b "self" [] [])),
+    ("a struct's field self", val (.struct ["S"] [("self", b)] none)), ("a pattern's field self", st (.letV (.struct ["S"] [("self", pv "y")] false) b)),
+    ("a constructor self", st (.letV (.con ["self"] []) b)), ("a binding self", st (.letV (pv "self") b)),
+    ("a mut binding self", st (.letV (.bind true "self") b)), ("a pattern self", st (.letV (.path ["self"]) b)),
+    ("a function self", fn { plain with name := "self" }), ("a parameter self", fn { plain with params := [(pv "self", u8)] }),
+    ("a type parameter self", fn { plain with generics := [⟨"self", []⟩] }), ("a type self", typed (.path ["self"])),
+    ("a struct self", item (.struct [] [] [] false "self" [] .none)), ("an enum self", item (.enum [] [] [] false "self" [] [])),
+    ("a variant self", item (.enum [] [] [] false "En" [] [([], "self", .none)])),
+    ("an associated type self", item (.impl [] [] [] (some (.path ["Tr"])) T [("self", u8)] [] [])),
+    ("a constant self", item (.impl [] [] [] none T [] [("self", u8, .int 1)] [])),
+    ("crate by itself", val (x "crate")), ("a struct crate", val (.struct ["crate"] [] none)),
+    ("true, then a name", val (.path ["true", "a"])), ("a type false", typed (.path ["false"])), ("a struct true", val (.struct ["true"] [] none)),
+    ("a constructor true", st (.letV (.con ["true"] []) b)),
+    ("a name x₁", val (x "x₁")), ("a name x¹", val (x "x¹")), ("a name a′", val (x "a′")), ("a name é", val (x "é")),
+    ("a name naïve", val (x "naïve")), ("a name of a symbol", val (x "😀")), ("a name with a no-break space", val (x "a\u00a0b")),
+    ("a name with U+2028", val (x "a\u2028")), ("a name of a combining mark", val (x "\u0301")),
+    ("a lifetime fn", typed (.ref (some "fn") false u8)), ("an empty lifetime", typed (.ref (some "") false u8)),
+    ("a lifetime of two words", typed (.app ["V"] [.life "a b"])), ("a lifetime parameter 'static", fn { plain with generics := [⟨"'static", []⟩] }),
+    ("a trait as a bound of a lifetime", fn { plain with generics := [⟨"'a", [T]⟩] }),
+    ("an arm of no pattern", val (.matchE b [([], none, c)])), ("matches! of no pattern", val (.isMatch b [])),
+    ("a character that is none", val (.chr 0xD800)), ("a lifetime by itself", val (.cast b (.life "a"))),
+    ("a binding by itself", val (.cast b (.bind "Item" u8))), ("a lifetime in a turbofish", val (.method b "m" [.life "a"] [])),
+    ("a reference as a bound", fn { plain with generics := [⟨"A", [.ref none false T]⟩] }),
+    ("an impl of a tuple", item (.impl [] [] [] (some (.tup [])) T [] [] [])),
+    ("an operator that is none", val (.bin "=>" b c)), ("a unary operator that is none", val (.un "+" b)),
+    ("an assigning operator that is none", st (.setOp "==" (x "y") b)), ("a suffix that is none", val (.int 1 "f")),
+    ("a lint that is no name", item (.struct [] [] ["a b"] false "S" [] .none)),
+    ("a derived trait that is no name", item (.enum [] ["a)"] [] false "En" [] [])),
+    ("a comment's line with a line's end", item (.comment ["a\nb"]))] ++
+   (Read.keywords.filter (!["self", "Self", "true", "false"].contains ·)).map (fun w => (s!"a binding {w}", st (.letV (pv w) b)))).map
+    fun (n, o) => { id := n, of := o, refused := true }
 
 def all : List (String × List Case) :=
-  [("pairs", expressionPairs ++ statementCases ++ patternCases ++ degenerate), ("types", typeCases), ("lexical", lexical),
+  [("pairs", expressionPairs ++ statementCases ++ patternCases), ("types", typeCases), ("lexical", lexical ++ refusedCases),
    ("numbers", numberCases), ("files", fileCases)]
 
 /-! ## Faults -/
@@ -776,7 +695,7 @@ def faults (seed : Nat) : IO Unit := do
   let rand ← IO.mkRef ([] : List Case)
   random seed 300 fun k => rand.modify (k :: ·)
   let groups := all.map (·.2) ++ [← rand.get]
-  emit [("faults", ja ((RustFaulty.faults ++ RustFaulty.oddFaults).map .str)),
+  emit [("faults", ja (RustFaulty.faults.map .str)),
     ("harmless", Json.mkObj (harmless.map fun (f, w) => (f, Json.str w)))]
   let mut n := 0
   for cases in groups do
@@ -785,25 +704,14 @@ def faults (seed : Nat) : IO Unit := do
    for k in cases do
      let real := text k.of
      unless faulty "" k.of == real do throw <| IO.userError s!"RustFaulty.lean writes {k.id} otherwise than RustAst.lean does:\n{faulty "" k.of}\n{real}"
-     let f' := rsFile k.of
-     unless RustFaulty.odd "" f' == f'.odd do throw <| IO.userError s!"RustFaulty.lean says otherwise of {k.id} than RustSyntax.lean does"
-     if (odd k.of).isEmpty then
-       if (known k.of).isSome then continue
-       for f in RustFaulty.faults do
-         if seen.getD f 0 ≥ 60 then continue
-         let t := faulty f k.of
-         if t != real then
-           emit [("fault", f), ("id", k.id), ("kind", kind k.of), ("text", t), ("tree", tree k.of)]
-           seen := seen.insert f (seen.getD f 0 + 1)
-           n := n + 1
-     else
-       -- a check of names that is gone lets through what has to read as its tree, or it was for nothing
-       for f in RustFaulty.oddFaults do
-         if seen.getD f 0 ≥ 60 then continue
-         if (oddly k.of (RustFaulty.odd f f')).isEmpty then
-           emit [("fault", f), ("id", k.id), ("kind", kind k.of), ("text", real), ("tree", tree k.of)]
-           seen := seen.insert f (seen.getD f 0 + 1)
-           n := n + 1
+     unless (odd k.of).isEmpty do continue
+     for f in RustFaulty.faults do
+       if seen.getD f 0 ≥ 60 then continue
+       let t := faulty f k.of
+       if t != real then
+         emit [("fault", f), ("id", k.id), ("kind", kind k.of), ("text", t), ("tree", tree k.of)]
+         seen := seen.insert f (seen.getD f 0 + 1)
+         n := n + 1
   done n
 
 end PrinterTest.Rust

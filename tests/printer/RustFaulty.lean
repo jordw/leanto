@@ -1,17 +1,16 @@
-import Leanto.Backend.Rust.RustSyntax
+import Leanto.Backend.Rust.RustAst
 /-!
 # Rust's printer with one fault
 
-The writing of RustAst.lean, and the check of names of RustSyntax.lean, again, with a place for each fault. With no fault they say what those
-say, which Rust.lean checks of every tree: the copy can't come to differ from them unnoticed.
+The writing of RustAst.lean again, with a place for each fault. With no fault it writes what that writes, which Rust.lean checks of every tree:
+the copy can't come to differ from it unnoticed.
 -/
 namespace PrinterTest.RustFaulty
-open Leanto.Backend.Rust Leanto.Backend.Rust.Ast
-open Leanto.Backend.Rust.Read (inWord keywords)
+open Leanto.Backend.Rust.Ast
 
-/-- The operators that the printer is given: any, since it writes all alike. -/
-def binOps : List String := ["||", "&&", "==", "!=", "<", "<=", ">", ">=", "|", "^", "&", "<<", ">>", "+", "-", "*", "/", "%"]
-def assignOps : List String := ["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>"]
+/-- The operators that there are: all are written alike. -/
+def allBinOps : List String := ["||", "&&", "==", "!=", "<", "<=", ">", ">=", "|", "^", "&", "<<", ">>", "+", "-", "*", "/", "%"]
+def allAssignOps : List String := ["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>"]
 
 /-- The places where `inner`, `head`, `asked` or `given` may put parentheses. -/
 def sites : List String :=
@@ -20,7 +19,7 @@ def sites : List String :=
 
 def faults : List String :=
   sites.map ("no parentheses: " ++ ·) ++
-  ["no parentheses: && after let =", "no parentheses: a number before . [ ?",
+  ["no parentheses: field called", "no parentheses: a range as base", "no parentheses: && after let =", "no parentheses: a number before . [ ?",
    "no escape: the quote in a string", "no escape: the quote in a character", "no escape: backslash in a string",
    "no escape: backslash in a character", "no escape: line feed", "no escape: other controls", "no escape: delete", "no escape: beyond ASCII",
    "no escape: braces", "escape in decimal",
@@ -129,7 +128,7 @@ partial def eLines (e : E) : List String :=
   | .un o e => around (if o == "&mut" then "&mut " else o) ((einner e "unary")) ""
   | .bin o a b => let (a, b) := swap2 (F == "swapped: operands") ((einner a "left")) ((einner b "right")); glue (around "" a s!" {o} ") b
   | .cast e t => around "" ((einner e "cast")) (if F == "dropped: cast" then "" else s!" as {(tyText F t)}")
-  | .call f es => list (around "" ((einner f "callee")) "(") (swap (F == "swapped: arguments") es) ")"
+  | .call f es => list (around "" ((callee f)) "(") (swap (F == "swapped: arguments") es) ")"
   | .method e m ts es => list (around "" ((head e "receiver")) s!".{m}{turbofish F ts}(") (swap (F == "swapped: arguments of a method") es) ")"
   | .field e f => around "" ((head e "field base")) s!".{f}"
   | .index e i => let (a, b) := swap2 (F == "swapped: index") ((head e "indexed")) (eLines i); glue (around "" a "[") (around "" b "]")
@@ -145,7 +144,10 @@ partial def eLines (e : E) : List String :=
       | .path [x] => if x == f || F == "always short: struct" then [f] else [s!"{f}: {x}"]
       | e => around s!"{f}: " (eLines e) ""
     let base := if F == "dropped: base of a struct" then none else base
-    around1 [join p ++ " { "] (between ((swap (F == "swapped: fields of a struct") fs).map field ++ (base.map fun e => around ".." (eLines e) "").toList)) " }"
+    let rest (e : E) : List String := match e with
+      | .range none _ => if F == "no parentheses: a range as base" then around ".." (eLines e) "" else around "..(" (eLines e) ")"
+      | e => around ".." (eLines e) ""
+    around1 [join p ++ " { "] (between ((swap (F == "swapped: fields of a struct") fs).map field ++ (base.map rest).toList)) " }"
   | .isMatch e ps => around (if F == "dropped: ! of matches!" then "matches(" else "matches!(") (eLines e) s!", {anyOf F ps})"
   | .unreachable => [if F == "dropped: ! of unreachable!" then "unreachable()" else "unreachable!()"]
   | .fn ps e => around s!"|{commas (swap (F == "swapped: parameters of a closure") (ps.map (pText F)))}| " (eLines e) ""
@@ -169,6 +171,11 @@ partial def eLines (e : E) : List String :=
   | .ret (some e) => if F == "dropped: value of return" then ["return"] else around "return " (eLines e) ""
   | .cont => ["continue"]
   | .ask e => around "" ((head e "asked with ?")) (if F == "dropped: ?" then "" else "?")
+/-- Before `(`. -/
+partial def callee (e : E) : List String := match e with
+  | .field _ f =>
+    if f.all Char.isDigit then einner e "callee" else if F == "no parentheses: field called" then (eLines e) else around "(" (eLines e) ")"
+  | e => einner e "callee"
 /-- Beside an operator, or before a `{`. -/
 partial def einner (e : E) (site : String) : List String := if closed e || F == s!"no parentheses: {site}" then (eLines e) else around "(" (eLines e) ")"
 /-- Before `.f`, `[i]` or `?`: `5.f` is no field of 5. -/
@@ -260,24 +267,5 @@ def file (top : List String) (items : List Item) : String :=
   let uses := items.filterMap fun | i@(.use ..) => some i | _ => none
   let rest := items.filter fun | .use .. => false | _ => true
   "\n".intercalate (top ++ uses.flatMap (itemLines F) ++ (if uses.isEmpty then [] else [""]) ++ [""].intercalate ((swap (F == "swapped: items") rest).map (itemLines F)) ++ [""])
-
-/-! ## The check of names -/
-
-/-- Each check that can be left out: a word of the language taken for a name, and the others. -/
-def oddFaults : List String := keywords.map ("keyword as a name: " ++ ·) ++ ["no check: names", "no check: paths", "no check: a comment's line"]
-
-def isName (x : String) : Bool :=
-  !x.isEmpty && x.all inWord && !x.front.isDigit && x != "_" && (!keywords.contains x || F == s!"keyword as a name: {x}")
-def odd (f : RsFile) : List String :=
-  let items := f.items.map (·.ast)
-  let n := Ast.namesOf items
-  let pathOk (p : List String) : Bool := !p.isEmpty && (parts p).zipIdx.all fun (x, i) => isName F x || i == 0 && ["crate", "self", "Self", "true", "false"].contains x
-  (if F == "no check: names" then [] else n.names.toList.filter (fun x => !isName F x && x != "self")) ++
-    (if F == "no check: paths" then [] else (n.paths.toList.filter (!pathOk ·)).map Ast.join) ++
-    (if F != "no check: a comment's line" && items.any (·.docs.any (·.any (['\n', '\r'].contains ·))) then ["a comment's line"] else []) ++
-    f.items.flatMap fun
-      | .type (.struct ..) | .type (.enum ..) | .free (.enum ..) | .free (.impl ..) => []
-      | .type _ | .free _ => ["an item that is no type"]
-      | .fn g => if g.params.map (fun | (.bind _ x, _) => x | _ => "") == g.fn.params then [] else [s!"{g.fn.name}'s parameters"]
 
 end PrinterTest.RustFaulty

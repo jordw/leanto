@@ -3,8 +3,8 @@
 //!
 //!     printer-rust <part> < <lines>
 //!
-//! A line is `{"id", "kind": "block" | "file", "text", "tree", "expect", "why"?}`. `expect`: "same"; "file", the file is refused, for `why`;
-//! "known", a fault of the printer's that is listed, which has to be there still; "unexpected" fails. A line with "fault" is what the printer
+//! A line is `{"id", "kind": "block" | "file", "text", "tree", "expect", "why"?}`. `expect`: "same"; "refused" and "file", the file is
+//! refused, for `why`; "unrefused", one that had to be and isn't, and "unexpected", one that is, both fail. A line with "fault" is what the printer
 //! with that fault writes: every fault has to make some line differ, but for those that the first line says are harmless.
 //! `printer-rust show < <texts as JSON strings>` prints what is read.
 //!
@@ -710,7 +710,6 @@ fn main() {
     let mut expected: BTreeMap<String, u64> = BTreeMap::new();
     let mut why: BTreeMap<String, u64> = BTreeMap::new();
     let mut texts = vec![];
-    let mut known: BTreeMap<String, u64> = BTreeMap::new();
     let (mut faults, mut harmless, mut found) = (vec![], serde_json::Map::new(), BTreeSet::new());
     let fail = |failed: &mut u64, s: String| {
         *failed += 1;
@@ -753,14 +752,7 @@ fn main() {
                     fail(&mut failed, format!("{id}: {d}\n{text}"));
                 }
             }
-            "known" => {
-                let k = line["why"].as_str().unwrap().to_string();
-                // (what `syn` reads as its tree and `rustc` does not read is wrong too)
-                if differs(&line).is_none() && rustc_reads(&[(id.to_string(), text.to_string(), line["kind"] == "file")]).is_ok() {
-                    fail(&mut failed, format!("{id}: listed as {k}, and it is read as its tree\n{text}"));
-                }
-                *known.entry(k).or_default() += 1;
-            }
+            "refused" => {}
             "file" => *why.entry(line["why"].as_str().unwrap().to_string()).or_default() += 1,
             _ => fail(&mut failed, format!("{id}: {expect}: {}\n{text}", line["why"])),
         }
@@ -795,8 +787,7 @@ fn main() {
             found.len(), faults.len(), harmless.keys().cloned().collect::<Vec<_>>().join(", "));
     } else {
         let tally = |m: &BTreeMap<String, u64>| m.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ");
-        println!("printer {part}: {count} trees: {}{}{}; {failed} failures", tally(&expected),
-            if known.is_empty() { String::new() } else { format!(" (known: {})", tally(&known)) },
+        println!("printer {part}: {count} trees: {}{}; {failed} failures", tally(&expected),
             if why.is_empty() { String::new() } else { format!(" (file: {})", cut(&tally(&why))) });
     }
     if failed > 0 {
