@@ -102,7 +102,8 @@ def lookAt (runtime : String) (f : GoFile) (cfg : ToJS.Cfg) (st : St) (w : Check
 def misread (f : GoFile) : List String :=
   -- (the reader knows no literal of a type of another package)
   let plain (s : String) : String := f.imports.foldl (fun s (a, _) => if a == "rt" then s else s.replace (a ++ ".") (a ++ "_")) s
-  let bare (b : List S) : List S := Dyn.Tree.bareS (b.map (mapS (renameX plain)))
+  let words : X → X := mapX fun | .str s => .str (plain s) | e => e
+  let bare (b : List S) : List S := Dyn.Tree.bareS (b.map (mapS (words ∘ renameX plain)))
   f.items.filterMap fun
   | .fn g => do
     let h ← g.erase
