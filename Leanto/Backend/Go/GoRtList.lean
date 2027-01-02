@@ -3,7 +3,7 @@ import Leanto.Backend.Go.GoSlice
 /-!
 # The lists and slices of rt.go
 
-What each function that was read from rt.go returns, of lists and slices whose elements it knows nothing of. None of them changes what was in memory.
+What each function of rt.go returns, of lists and slices whose elements it knows nothing of. None of them changes what was in memory.
 -/
 namespace Leanto.Backend.Go.Rt
 open RuntimeGo HostGo

@@ -58,7 +58,7 @@ moves Leanto/Backend/TypeScript/marks.ts $'\nconst keysProbe = "// not a comment
 same tests/fixtures/small/rust/check.rs $'\n// a note\n/// a doc note\n'
 moves tests/fixtures/small/rust/check.rs $'\nconst KEYS_PROBE: &str = r#"// not a comment"#;\n'
 same Leanto/Backend/Java/Rt.java $'\n// a note\n'
-same Leanto/Backend/Go/rt/rt.go $'\n// a note\n'
+same tests/fixtures/small/go/rt/num_test.go $'\n// a note\n'
 same Leanto/Backend/Python/rt.py $'\n# a note\n'
 moves Leanto/Backend/Python/rt.py $'\nKEYS_PROBE = "# not a comment"\n'
 same Leanto/Backend/Ruby/rt.rb $'\n# a note\n'

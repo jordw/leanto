@@ -4,7 +4,7 @@ import Leanto.Backend.Go.GoStd
 /-!
 # The naturals of num.go
 
-What each method of `Nat` that was read from num.go returns: what Go.lean proves right. `H ++ T`: a call may leave more in memory than there
+What each method of `Nat` of num.go returns: what Go.lean proves right. `H ++ T`: a call may leave more in memory than there
 was, and changes nothing of that.
 -/
 namespace Leanto.Backend.Go.Rt

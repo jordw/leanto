@@ -2,7 +2,7 @@ import Leanto.Backend.Go.GoRtNat
 /-!
 # The integers of num.go
 
-What each method of `Int` that was read from num.go returns: what Go.lean proves right.
+What each method of `Int` of num.go returns: what Go.lean proves right.
 -/
 namespace Leanto.Backend.Go.Rt
 open RuntimeGo HostGo

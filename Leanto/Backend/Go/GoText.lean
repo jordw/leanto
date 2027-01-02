@@ -3,89 +3,40 @@ import Leanto.Backend.Go.GoPrint
 import Leanto.Backend.Go.GoReal
 import Leanto.Backend.Check.Quote
 import Leanto.Backend.Text
+import Leanto.Backend.Dyn.Stmts
 /-!
 # The theorem of each exported function, from Lean to the Go file
 
-`proveText` reads the text of a generated file and has the kernel compare its functions with those that the proofs are about
-(GoFile.lean). The theorem `f.golang.file` is then about the functions that the text reads as, with those that were read from the files in
-rt/ (GoReal.lean).
+`proveFile` has the kernel compare the functions of a generated file, as the tree that its text is printed from (GoSyntax.lean), with those that the
+proofs are about (GoFile.lean). The theorem `f.golang.file` is then about that tree's, with the functions of the files in rt/ (GoReal.lean). What is
+left to the printer is that the text is the tree; the text is read back too, and has to be the same (`misread`).
 -/
 namespace Leanto.Backend.Go
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree Leanto.Backend.Text
 open Check.Read (X S Fun Tok Word mapX mapS)
 
-/-! ## What the text of a file is made of -/
+/-! ## The files -/
 
-inductive Part where
-  | function (text : String)
-  /-- the name that the file has for a package, and the package -/
-  | import_ (alias path : String)
-  /-- types and constants: the names that they declare -/
-  | names (ns : List String)
-  /-- anything else, which is code outside of a function -/
-  | stray (line : String)
-/-- `a "p"`, or `"p"`. -/
-def importOf (l : String) : Part := match l.splitOn "\"" with
-  | [a, p, ""] => if a.isEmpty then .import_ "" p else if a.endsWith " " && nameOf a ++ " " == a then .import_ (nameOf a) p else .stray l
-  | _ => .stray l
-/-- The parts, in order. gen writes each at the start of a line, and ends it with a line that is `}` or `)`. -/
-partial def parts (text : String) : List Part :=
-  let rec go : List String → List Part
-    | [] => []
-    | l :: ls =>
-      let to (close : String) (k : List String → Part) : List Part := match ls.findIdx? (· == close) with
-        | some i => k (l :: ls.take (i + 1)) :: go (ls.drop (i + 1))
-        | none => .stray l :: go ls
-      -- (a carriage return is no end of a line in Go, and is in no line that gen writes; a comment without a space may be for the compiler)
-      if l.contains '\r' then .stray l :: go ls
-      else if l.isEmpty || l == "//" || l.startsWith "// " || l.startsWith "//\t" then go ls
-      else if l.startsWith "package " && nameOf (l.drop 8).toString == l.drop 8 then go ls
-      else if l.startsWith "import " then importOf (l.drop 7).toString :: go ls
-      else if l == "const (" then
-        -- each constant is one more than the one before
-        to ")" fun ls =>
-          let inside := (ls.drop 1).dropLast
-          let xs := inside.map fun l => (l.drop 1).toString
-          let first := match (xs.headD "").splitOn " " with | [x, t, "=", "iota"] => nameOf x == x && nameOf t == t && !t.isEmpty | _ => false
-          let ok := inside.all (·.startsWith "\t") && first && (xs.drop 1).all fun x => nameOf x == x
-          if ok && xs.all (fun x => !(nameOf x).isEmpty) then .names (xs.map nameOf) else .stray l
-      -- `func (T) isU() {}`: that a `T` is a `U`, which the compiler checks
-      else if l.startsWith "func (" then (if l.endsWith " {}" && (l.splitOn "{").length == 2 && (l.splitOn ") is").length == 2 then [] else [.stray l]) ++ go ls
-      else if l.startsWith "func " then to "}" fun ls => .function ("\n".intercalate ls)
-      else if l.startsWith "type " then
-        let one := .names [nameOf (l.drop 5).toString]
-        if l.contains '=' then .stray l :: go ls
-        else if l.endsWith " struct {" then to "}" fun ls => if ("".intercalate (ls.drop 1)).any (['=', '"', '`', ';', '/'].contains ·) then .stray l else one
-        else (if l.endsWith " struct{}" || (l.contains "interface{ is" && l.endsWith ") }") || l.endsWith " uint8" then one else .stray l) :: go ls
-      else .stray l :: go ls
-  go (text.splitOn "\n")
-
-/-- What a file is, whose path is `path` (none: the file that is proved): its functions, the names that it declares, and what isn't as
-gen writes it. `runtime`: rt.go's package. -/
+/-- What a file is, whose path is `path` (none: the file that is proved): its functions, by their names here, and what keeps it from being what gen
+writes. -/
 structure FileOf where
   fns : List Fun
-  names : List String
   not : List String
-def readFile (runtime path : String) (packages : List String) (text : String) : FileOf :=
-  let ps := parts text
-  let imports := ps.filterMap fun | .import_ a p => some (a, p) | _ => none
-  let badImports := imports.filterMap fun (a, p) =>
-    if a.isEmpty && p == runtime || !a.isEmpty && a != "rt" && packages.contains p && p != runtime then none else some s!"import {a} {p}"
-  let aliases := imports.filter (!·.1.isEmpty)
-  let read (t : String) : Except String Fun := do
-    let toks ← Check.Read.words Read.lang #[] true true 0 t.toList
-    Read.fn.run' { toks := (join aliases .eof toks.toList).toArray }
-  let (fns, unread) := ps.foldr (init := ([], [])) fun p (fs, no) => match p with
-    | .function t => match read t with | .ok f => (f :: fs, no) | .error e => (fs, s!"{(t.splitOn "\n").headD ""}: {e}" :: no)
-    | _ => (fs, no)
-  let names := fns.map (·.name) ++ ps.flatMap fun | .names ns => ns | _ => []
-  let g (x : String) : String := if names.contains x then pathed path x else x
-  let taken := names ++ aliases.map (·.1)
-  let (ok, no) := fns.partition fun f => !(f.params.map (·.1) ++ declaredIn f.body).any taken.contains
-  { fns := ok.map fun f => { f with name := pathed path f.name, body := f.body.map (mapS (renameX g)) }, names := names.map (pathed path)
-    not := unread ++ no.map (·.name) ++ badImports ++ twice (imports.map (·.1)) ++ twice names ++ names.filter (reserved.contains ·) ++
-      ps.filterMap fun | .stray l => some l | _ => none }
+/-- … and how what it names is named here. `runtime`: rt.go's package; `packages`: those of the other files. -/
+def partOf (runtime path : String) (packages : List String) (f : GoFile) : FileOf × (String → String) :=
+  let aliases := f.imports.filter fun (_, p) => packages.contains p
+  let names := f.names
+  let g (x : String) : String := if names.contains x then pathed path x else match x.splitOn "." with
+    | [a, y] => match aliases.lookup a with | some p => pathed p y | none => x
+    | _ => x
+  let taken := names ++ f.imports.map (·.1) ++ reserved.filter (· != "_")
+  let fns := f.functions
+  ({ fns := fns.map fun h => { h with name := pathed path h.name, body := h.body.map (mapS (renameX g)) }
+     not := f.odd ++ (if f.rt == runtime then [] else [s!"the runtime in {f.rt}"]) ++
+       (f.imports.filterMap fun (a, p) => if packages.contains p then none else some s!"import {a} {p}") ++
+       ((fns.filter fun h => (h.params.map (·.1) ++ declaredIn h.body).any taken.contains).map (·.name)) ++
+       twice (names ++ f.imports.map (·.1)) ++ (names ++ f.imports.map (·.1)).filter reserved.contains }, g)
 
 /-! ## The program that it is compared with -/
 
@@ -116,22 +67,20 @@ structure Found where
   not : List String
 
 /-- `pub`: the names under which the exported functions are called. -/
-def lookAt (runtime text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : JProg) (pub : List (String × String)) (deps : List Dep := []) : Found :=
+def lookAt (runtime : String) (f : GoFile) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : JProg) (pub : List (String × String)) (deps : List Dep := []) : Found :=
   let P : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
   let deps' := allOf deps
   let packages := deps'.map (·.path)
-  let main := readFile runtime "" packages text
-  let theirs := deps'.map fun d => (d.path, readFile runtime d.path packages d.text)
+  let (main, here) := partOf runtime "" packages f
+  let theirs := deps'.map fun d => (d.path, match d.source with
+    | .go f => (partOf runtime d.path packages f).1
+    | _ => { fns := [], not := [s!"{d.path}, which is no tree"] })
   let mine := main.fns.map (·.name)
   let all := main.fns ++ theirs.flatMap (·.2.fns)
   let (fns, units) := unitsOf P st deps w.fns mine (theirs.map fun (p, f) => (p, f.fns.map (·.name))) pathed w.used
   let units := units.map fun u => { u with vars := .of ((u.fns.list.filter (u.own.has ·.2)).filterMap fun (f, _) => return (f, localsOf u.used (← js.lookup f) (← w.sigs.lookup f).1)) }
   -- a type that another file has goes by its path
-  let types := w.types.map fun (l, d) => if let some (p, n) := calledIn deps' d.base then (l, { d with base := pathed p n }) else
-    if d.base.startsWith "rt." || main.names.contains d.base then (l, d) else
-    -- (another one can have a function of that name)
-    match theirs.find? fun (p, f) => f.names.contains (pathed p d.base) && !f.fns.any (·.name == pathed p d.base) with
-    | some (p, _) => (l, { d with base := pathed p d.base }) | none => (l, d)
+  let types := w.types.map fun (l, d) => (l, { d with base := here d.base })
   let w := { w with types, fns }
   let sp := spellingOf w js units
   let types := Table.of w.types; let sigs := Table.of w.sigs
@@ -149,16 +98,31 @@ def lookAt (runtime text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) 
       (if W.field "head" == "Head" && W.field "tail" == "Tail" then [] else ["the names of a list's fields"]) ++
       ((w.types.filter fun (l, d) => !W.okData l d).map fun (l, _) => s!"the type {l}") ++ (Tree.builtins.filter (all.map (·.name)).contains) }
 
+/-- What of the text of `f` doesn't read as `f`. -/
+def misread (f : GoFile) : List String :=
+  -- (the reader knows no literal of a type of another package)
+  let plain (s : String) : String := f.imports.foldl (fun s (a, _) => if a == "rt" then s else s.replace (a ++ ".") (a ++ "_")) s
+  let bare (b : List S) : List S := Dyn.Tree.bareS (b.map (mapS (renameX plain)))
+  f.items.filterMap fun
+  | .fn g => do
+    let h ← g.erase
+    match Read.readFn (plain ("\n".intercalate { g with doc := [] }.lines)) with
+    | .ok r => if r.name == h.name && r.args == h.args && Check.Read.oneSs (bare r.body) (bare h.body) then none else some s!"{g.name}, as it is read"
+    | .error e => some s!"{g.name}: {e}"
+  | _ => none
+
 /-- What the printer was given. -/
-def worldOf (st : St) (roots : List Name) : MetaM (Option Check.World) := do
+def worldOf (st : St) (roots : List Name) (L : Links := {}) : MetaM (Option Check.World) := do
   let seen ← IO.mkRef (none : Option Check.World)
-  discard <| moduleText st roots "p" (look := fun w _ _ _ => seen.set (some w))
+  discard <| moduleText st roots "p" (look := fun w _ _ _ => seen.set (some w)) (L := L)
   seen.get
 /-- Proves the theorems of the roots, about the file's functions: their names, and what of the file is not as the proofs say. -/
-def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (runtime : String := "leanto/rt") (look := false) : MetaM (List Name × List String) := do
+def proveFile (f : GoFile) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (runtime : String := "leanto/rt") (look := false)
+    (L : Links := {}) : MetaM (List Name × List String) := do
   let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Go"
-  let some w ← worldOf st pubRoots | return ([], ["no functions"])
-  let found := lookAt runtime text cfg st w js pub deps
+  let some w ← worldOf st pubRoots L | return ([], ["no functions"])
+  let found := lookAt runtime f cfg st w js pub deps
+  let found := { found with not := found.not ++ misread f }
   if look || !found.not.isEmpty then return ([], found.not)
   let w := found.world
   let sp := toExpr found.spelling; let types := toExpr (Table.of w.types); let sigs := toExpr (Table.of w.sigs); let fns := toExpr (Table.of w.fns)

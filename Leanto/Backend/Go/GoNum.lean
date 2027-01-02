@@ -6,7 +6,7 @@ depend on Go's arithmetic proofs.
 -/
 namespace RuntimeGo
 
-/-- rt.go:278 `Nat`. `small` is the value when `big` is `none` (Go's `big == ""`),
+/-- `Nat`. `small` is the value when `big` is `none` (Go's `big == ""`),
 otherwise the zero value of the field, which `==` compares. -/
 structure GoNat where
   small : Nat
@@ -17,7 +17,7 @@ namespace GoNat
 /-- The value a Go Nat denotes. -/
 def val (n : GoNat) : Nat := n.big.getD n.small
 
-/-- The representation invariant of rt.go:275-277 ("each value has exactly
+/-- The representation invariant of ("each value has exactly
 one representation"): `big` is used exactly for values ≥ 2^64, with `small` 0,
 and `small` holds the rest, a uint64. -/
 def Ok (n : GoNat) : Prop :=
@@ -27,7 +27,7 @@ def Ok (n : GoNat) : Prop :=
 
 end GoNat
 
-/-- rt.go:617 `Int`. `small` is the value when `big` is `none`; otherwise its
+/-- `Int`. `small` is the value when `big` is `none`; otherwise its
 sign, and `big` holds the value itself (outside the int64 range). -/
 structure GoInt where
   small : Int
@@ -38,7 +38,7 @@ namespace GoInt
 /-- The value a Go Int denotes. -/
 def val (a : GoInt) : Int := a.big.getD a.small
 
-/-- The representation invariant (rt.go:614-616, "one representation per value"):
+/-- The representation invariant ("one representation per value"):
 `big` is used exactly for values outside int64, with `small` their sign; `small`
 holds the rest, an int64. -/
 def Ok (a : GoInt) : Prop :=

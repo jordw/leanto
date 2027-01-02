@@ -2,7 +2,7 @@ import Leanto.Backend.Go.GoStd
 /-!
 # What rt.go's `Slice` and `StrLt` give is Lean's
 
-GoRtList.lean proves that the functions, as they are read from rt.go, return this.
+GoRtList.lean proves that the functions, of rt.go, return this.
 -/
 namespace RuntimeGo.Slice
 variable {α : Type}

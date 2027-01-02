@@ -3,7 +3,7 @@ import Leanto.Backend.Go.GoRtDigits
 /-!
 # The lists of characters of chars.go
 
-What each function that was read from chars.go returns. None of them changes what was in memory.
+What each function of chars.go returns. None of them changes what was in memory.
 -/
 namespace Leanto.Backend.Go.Rt
 open RuntimeGo HostGo

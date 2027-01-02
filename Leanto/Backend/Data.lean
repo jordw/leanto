@@ -21,7 +21,7 @@ def exported (s : String) : String := let s := cap (camel s); if s.front.isUpper
 
 /-- `chars`: a list of characters. -/
 inductive Kind where | bool | list | chars | opt | map | pair | set | user deriving BEq, Inhabited
-/-- A type with constructors: `text`, its Go name with its arguments `args`. -/
+/-- A type with constructors: its name, `base`, and its arguments, `args`, as the languages whose printer needs them write them. -/
 structure Data where
   kind : Kind
   shape : Shape
@@ -38,8 +38,5 @@ structure Data where
   /-- The fields, by constructor, that Rust has behind a pointer. -/
   boxed : List (String × String) := []
   deriving Inhabited
-def Data.text (d : Data) : String := if d.kind == .bool then "bool" else if d.kind == .chars then "rt.Chars" else if d.shape == .nul then s!"*{d.base}{d.args}" else d.base ++ d.args
-/-- The struct of a constructor. -/
-def Data.ctor (d : Data) (c : String) : String := d.base ++ exported c ++ d.args
 
 end Leanto.Backend.Go
