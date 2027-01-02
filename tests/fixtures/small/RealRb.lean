@@ -12,9 +12,9 @@ elab "#real_rb " id:ident : command => liftTermElabM <| withoutModifyingEnv do
   let root ← realizeGlobalConstNoOverloadWithInfo id.raw
   let base := root ++ `rbFile
   let (st, all) ← HostTwin.translateWith base [root] true
-  let (text, pub) ← moduleTexts st [root] "Shop::Api"
+  let (file, pub) ← moduleText st [root] ["Shop", "Api"]
   proveAll base st false
-  let (thms, bad) ← proveText text (Leanto.Backend.cfgOf st) base st all [root] (pub.map fun (f, n) => (f.name, n))
+  let (thms, bad) ← proveFile file (Leanto.Backend.cfgOf st) base st all [root] (pub.map fun (f, n) => (f.name, n))
   unless bad.isEmpty && !thms.isEmpty do throwError "not covered: {bad}"
   for t in thms do
     let used := (← getConstInfo t).type.getUsedConstants

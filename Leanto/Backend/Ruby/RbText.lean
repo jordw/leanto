@@ -2,9 +2,9 @@ import Leanto.Backend.Ruby.RbFile
 /-!
 # The theorem of each exported function, from Lean to the Ruby file
 
-`proveText` reads the text of a generated file and has the kernel compare its methods and classes with those that the proofs are
-about (RbHost.lean). The theorem `f.ruby.file` is then about the methods and classes that the text reads as, with those of
-rt.rb as they were read from it (RbReal.lean).
+`proveFile` has the kernel compare the methods and classes of a generated file, as the tree that its text is printed from (RbSyntax.lean), with
+those that the proofs are about (RbHost.lean). The theorem `f.ruby.file` is then about that tree's, with those of rt.rb (RbReal.lean). What is left
+to the printer is that the text is the tree; the text is read back too, and has to be the same (`misread`).
 -/
 namespace Leanto.Backend.Ruby
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
@@ -45,30 +45,39 @@ def ofText : Dyn.Text.Language where
   wrappedOk := ``Tree.wrapped_ok
   realOk := ``Real.real_ok
 /-- `pub`: the names under which the exported functions are called. `at_`: the file's path. -/
-def lookAt (at_ text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : JProg) (pub : List (String × String)) (deps : List Dep := []) : Found :=
-  match (do
-    let main ← File.parse text
-    let theirs ← (allOf deps).mapM fun d => do let p ← File.parse d.text; return (d.path, (⟨p.module_, p⟩ : File.At))
-    return (main, theirs) : Except String _) with
-  | .error e => { world := w, not := [e] }
-  | .ok (parts, theirs) =>
+def lookAt (at_ : String) (f : RbFile) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : JProg) (pub : List (String × String)) (deps : List Dep := []) : Found :=
+  let all := (allOf deps).map fun d => match d.source with
+    | .rb g => let p := g.parts; (d.path, (⟨p.module_, p⟩ : File.At), g.odd)
+    | _ => (d.path, ⟨d.path, { module_ := d.path, requires := [] }⟩, [s!"{d.path}, which is no tree"])
+  let theirs := all.map fun (p, f, _) => (p, f)
+  let parts := f.parts
   let files (p : String) := theirs.map fun (q, f) => (relative p q, f)
   let main := File.read ⟨"", parts⟩ (runtimeOf at_) (files at_)
   let read := theirs.map fun (p, f) => (p, File.read f (runtimeOf p) (files p))
-  let type (d : Data) := if let some (p, n) := calledIn (allOf deps) d.base then { d with base := File.pathed (((theirs.lookup p).map (·.as)).getD "?") n } else
-    if d.base.startsWith "Rt::" || parts.types.contains d.base then d else
-    match theirs.find? fun (_, f) => f.has.types.contains d.base with | some (_, f) => { d with base := File.pathed f.as d.base } | none => d
+  -- (the name of a type of another file is that file's module's, and as it is written here)
   Dyn.Text.lookAt ofText
-    { main, theirs := read, called := fun p x => File.pathed (((theirs.lookup p).map (·.as)).getD "?") x, type
-      hidden := parts.hidden.contains, not := twice (parts.module_ :: theirs.map (·.2.as)) } cfg st w js pub deps
+    { main, theirs := read, called := fun p x => File.pathed (((theirs.lookup p).map (·.as)).getD "?") x, type := id
+      hidden := parts.hidden.contains, not := f.odd ++ all.flatMap (·.2.2) ++ twice (parts.module_ :: theirs.map (·.2.as)) } cfg st w js pub deps
+
+/-- What of the text of `f` doesn't read as `f`. -/
+def misread (f : RbFile) : List String := match File.parse f.text with
+  | .error e => [e]
+  | .ok b =>
+    let a := f.parts
+    (if a.module_ == b.module_ && a.requires == b.requires && a.classes == b.classes && a.unions == b.unions && a.enums == b.enums && a.hidden.all b.hidden.contains && a.hidden.length == b.hidden.length &&
+      a.fns.length == b.fns.length then [] else ["the file, as it is read"]) ++
+      (a.fns.zip b.fns).filterMap fun (g, h) => if g.name == h.name && g.args == h.args && Check.Read.oneSs (Dyn.Tree.bareS g.body) (Dyn.Tree.bareS h.body) then none else some s!"{g.name}, as it is read"
 
 /-- What the printer was given. -/
-def worldOf (st : St) (roots : List Name) : MetaM (Option Check.World) := do
+def worldOf (st : St) (roots : List Name) (L : Links := {}) : MetaM (Option Check.World) := do
   let seen ← IO.mkRef (none : Option Check.World)
-  discard <| moduleTexts st roots "M" (look := fun w _ _ _ => seen.set (some w))
+  discard <| moduleText st roots ["M"] (look := fun w _ _ _ => seen.set (some w)) (L := L)
   seen.get
 /-- Proves the theorems of the roots, about the file's methods: their names, and what of the file is not as the proofs say. -/
-def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (at_ : String := "p") (look := false) : MetaM (List Name × List String) :=
-  Dyn.Text.prove (compareOnly := look) ofText cfg base key st roots pub (worldOf st pubRoots) fun w js => lookAt at_ text cfg st w js pub deps
+def proveFile (f : RbFile) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (at_ : String := "p") (look := false)
+    (L : Links := {}) : MetaM (List Name × List String) :=
+  Dyn.Text.prove (compareOnly := look) ofText cfg base key st roots pub (worldOf st pubRoots L) fun w js =>
+    let found := lookAt at_ f cfg st w js pub deps
+    { found with not := found.not ++ misread f }
 
 end Leanto.Backend.Ruby

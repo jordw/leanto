@@ -1,5 +1,5 @@
 import LeantoFiles.Ruby
-import Leanto.Cli.Gen.Target
+import Leanto.Cli.Gen.Linked
 import Leanto.Backend.Ruby.RbText
 import Leanto.Backend.Ruby.RbSig
 
@@ -14,17 +14,13 @@ def rbConsts (o : Opts) (m : List String) : List String := (if m.head? == some "
 /-- The Ruby module that the file of the module `m` defines, as others name it. -/
 def rbModule (o : Opts) (m : List String) : String := "::" ++ "::".intercalate (rbConsts o m) ++ "::"
 
-/-- `text` with each occurrence of `path` that ends an identifier (the next
-character is not an identifier character) replaced by `repl`. -/
-partial def replacePath (text path repl : String) : String :=
-  let p := path.toList
-  let rec go : List Char → List Char → List Char
-    | [], acc => acc.reverse
-    | cs@(c :: rest), acc =>
-      if cs.take p.length == p && !((cs.drop p.length).head?.map identChar).getD false then
-        go (cs.drop p.length) (repl.toList.reverse ++ acc)
-      else go rest (c :: acc)
-  if p.isEmpty then text else String.ofList (go text.toList [])
+/-- How the file of the module `m` loads that of `dm`. -/
+def rbRequire (m dm : List String) : String := relParts (m.map Ruby.snake).dropLast (dm.map Ruby.snake)
+/-- How the file of the module `m` names what is in those of other models: by their Ruby modules. It loads those that its own model uses. -/
+def rbLinks (o : Opts) (m : List String) (st : St) : MetaM Links := do
+  let L ← linksOf "rb" id (fun dm => "::" ++ "::".intercalate (rbConsts o dm)) o st (whole := some "::")
+  let used := (st.deps.map fun (_, dm) => dm.components.map toString).eraseDups
+  return { L with imports := used.map fun dm => ("::" ++ "::".intercalate (rbConsts o dm), rbRequire m dm) }
 
 /-- Ruby's own classes: `module Data` is an error where `Data` is a class. -/
 def rbClasses : List String := ["Array", "BasicObject", "Binding", "Class", "Complex", "ConditionVariable", "Data", "Dir", "Encoding", "Enumerator", "Exception",
@@ -42,8 +38,9 @@ def rbTaken (o : Opts) (n : String) : String :=
   s!"the Ruby module {n} would have the name of a {if rbModules.contains n then "module" else "class"} of {if n == "Rt" then "leanto's" else "Ruby's"} own: rename {if o.rbNamespace.isEmpty then "the Lean module, or put it in a module of yours with --rb-namespace <Name>" else "the one that --rb-namespace gives"}"
 
 def rb : Target where
+  links := true
   code := "rb"; name := "Ruby"; imports := `Leanto.Backend.Ruby.RbText; lang := ``Leanto.Backend.Ruby.rbLang; ok := ``Leanto.Backend.Ruby.rbOK; suffix := `ruby
-  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Ruby.RbRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Ruby.RbModel, `Leanto.Backend.Ruby.RbRt]; params := .capital
+  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Ruby.RbSyntax, `Leanto.Backend.Ruby.RbRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Ruby.RbModel, `Leanto.Backend.Ruby.RbRtTree, `Leanto.Backend.Ruby.RbRt]; params := .capital
   noModule o m :=
     match o.rbNamespace.find? fun n => !(n.front.isUpper && n.all fun c => c.isAlphanum || c == '_') with
     | some _ => some s!"--rb-namespace {"::".intercalate o.rbNamespace}: a Ruby module's name is of constants, as in Billing::Logic"
@@ -52,37 +49,22 @@ def rb : Target where
       | n :: _ => if rbClasses.contains n then some (rbTaken o n) else none
       | [] => none
   files o m st roots := do
-    let mod := "::".intercalate (rbConsts o m)
-    let (text, pub) ← Ruby.moduleTexts st roots mod (up m ++ "rt")
-    let depImports : List String := st.deps.map fun (_, dm) =>
-      let rel := relParts (m.map Ruby.snake).dropLast ((dm.components.map toString).map Ruby.snake)
-      s!"require_relative \"{rel}\""
-    let text := if depImports.isEmpty then text else
-      "\n".intercalate ((text.splitOn "\n").take 1 ++ depImports ++ (text.splitOn "\n").drop 1)
+    let L ← rbLinks o m st
+    let (file, pub) ← Ruby.moduleText st roots (rbConsts o m) (up m ++ "rt") (L := L)
     let p := path (m.map Ruby.snake)
-    return .of ([(p ++ ".rb", text), ("rt.rb", LeantoFiles.Ruby.rt),
-      ("sig/" ++ p ++ ".rbs", ← Ruby.moduleSig st roots mod pub), ("sig/rt.rbs", LeantoFiles.Ruby.sig)],
-      pub.map fun (f, name) => { fn := f.name, name, passes := List.replicate f.sig.1.length "value" })
-  prove f := Ruby.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (at_ := rbPath f.m) (look := f.look)
-  names _ _ st roots pub := return namesOf (← Ruby.worldOf st roots) (Ruby.usedIn · (pub.map ("", ·)))
+    return {
+      files := [(p ++ ".rb", file.text), ("rt.rb", Ruby.rtText),
+        ("sig/" ++ p ++ ".rbs", ← Ruby.moduleSig st roots ("::".intercalate (rbConsts o m)) pub L), ("sig/rt.rbs", LeantoFiles.Ruby.sig)],
+      pub := pub.map fun (f, name) => { fn := f.name, name, passes := List.replicate f.sig.1.length "value" }, source := .rb file }
+  prove f := do
+    let .rb file := f.source | throwError "no tree of the file"
+    Ruby.proveFile file f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (at_ := rbPath f.m) (look := f.look) (L := ← rbLinks f.o f.m f.st)
+  names o m st roots pub := return namesOf (← Ruby.worldOf st roots (← rbLinks o m st)) (Ruby.usedIn · (pub.map ("", ·)))
   refer _ _ dm := rbPath dm
+  imported _ := rbRequire
   qualifier o dep := rbModule o (dep.module.components.map toString)
-  ownPath := rbModule
   coreName pub text := if has text s!"def unchecked_{pub}(" then "unchecked_" ++ pub else pub
   callNames plain := [Ruby.fieldName plain, plain]
-  -- RBS names every type by its full path under this model's own
-  -- namespace (`::…::A::Api::Decision`): a dependency's type is that
-  -- path with its own namespace instead. A signature file holds types
-  -- only, so the whole path is the token.
-  repoint o m reps path text := if path.endsWith ".rbs" then
-      let last (r : String) : String := ((r.splitOn "::").getLast?).getD ""
-      -- (an enumeration's type is its name in small letters)
-      let small (s : String) : String := Ruby.snake (if s.endsWith "_" then (s.dropEnd 1).toString else s)
-      reps.foldl (fun acc (w, r) => if r.startsWith "::" then
-          let acc := replacePath acc (rbModule o m ++ w) r
-          if w.front.isUpper then replacePath acc (rbModule o m ++ small w) ((r.dropEnd (last r).length).toString ++ small (last r)) else acc
-        else acc) text
-    else text
   publicName := Ruby.fieldName
   typeName c := Ruby.typeName c.getString!
   usage := "[--rb-namespace <A::B>]"

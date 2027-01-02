@@ -1,5 +1,6 @@
 import Leanto.Backend.Ruby.RbOps
 import Leanto.Backend.Ruby.RbPrint
+import Leanto.Backend.Links
 /-!
 # The signatures of the Ruby, in RBS
 
@@ -24,8 +25,8 @@ def rtName (n : String) : String := s!"::Leanto::Rt::{n}"
 def heldBy (ty : Expr → MetaM String) (null : Expr → MetaM Bool) (t : Expr) : MetaM String := do
   TypeParams.content .capital ty (s!"{rtName "Some"}[{·}]") t null
 
-/-- The RBS type of values of the Lean type `t`. `ns`: the Ruby module that the user's types are in, as `::A::B`. -/
-partial def sigType (st : St) (ns : String) (t : Expr) (mirrors : List Name := []) : MetaM String := do
+/-- The RBS type of values of the Lean type `t`. `ns`: the Ruby module that a user's type is in, as `::A::B`. -/
+partial def sigType (st : St) (ns : Name → String) (t : Expr) (mirrors : List Name := []) : MetaM String := do
   let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   let args := t.getAppArgs
@@ -47,7 +48,7 @@ partial def sigType (st : St) (ns : String) (t : Expr) (mirrors : List Name := [
   | some c =>
     let targs ← TypeParams.args .capital sub (s!"{rtName "Some"}[{·}]") t
     let enum := match st.types.find? (·.lean.isAppOf c) with | some ti => (shapeOf ti matches .enum) | none => false
-    let n := if enum then ns ++ "::" ++ snake (calledAs c).getString! else ns ++ "::" ++ typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
+    let n := if enum then ns c ++ "::" ++ snake (calledAs c).getString! else ns c ++ "::" ++ typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
     if targs.isEmpty then return n
     return s!"{n}[{", ".intercalate targs}]"
   | none =>
@@ -56,7 +57,7 @@ partial def sigType (st : St) (ns : String) (t : Expr) (mirrors : List Name := [
 
 /-- The host (boundary) RBS type: lists are arrays, options are plain
 nullable, mirrored records keep their host name. -/
-partial def sigHostType (st : St) (ns : String) (t : Expr) (mirrors : List Name) : MetaM String := do
+partial def sigHostType (st : St) (ns : Name → String) (t : Expr) (mirrors : List Name) : MetaM String := do
   let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   let args := t.getAppArgs
@@ -79,7 +80,7 @@ partial def sigHostType (st : St) (ns : String) (t : Expr) (mirrors : List Name)
   | some c =>
     let targs ← TypeParams.args .capital sub (s!"{rtName "Some"}[{·}]") t TypeParams.hostNull
     let enum := match st.types.find? (·.lean.isAppOf c) with | some ti => (shapeOf ti matches .enum) | none => false
-    let n := if enum then ns ++ "::" ++ snake (calledAs c).getString! else ns ++ "::" ++ typeName (calledAs c).getString!
+    let n := if enum then ns c ++ "::" ++ snake (calledAs c).getString! else ns c ++ "::" ++ typeName (calledAs c).getString!
     if targs.isEmpty then return n
     return s!"{n}[{", ".intercalate targs}]"
   | none =>
@@ -96,27 +97,25 @@ def sigParams (es : List Expr) : MetaM (List String) := do
         unless out.contains n do out := out ++ [n]
   return out
 
-def comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "#" else s!"# {l}"
-def indent (b : List String) : List String := b.map fun l => if l.isEmpty then l else "  " ++ l
 
 /-- `[A, B]`, or nothing. -/
 def brackets (ps : List String) : String := if ps.isEmpty then "" else s!"[{", ".intercalate ps}]"
 
 /-- The declaration of a user's type. -/
-def sigDecl (st : St) (ns : String) (c : Name) (mirrors : List Name := []) (host : Bool := false) : MetaM (List String) := do
+def sigDecl (st : St) (ns : Name → String) (c : Name) (mirrors : List Name := []) (host : Bool := false) : MetaM (List String) := do
   let calledAs ← TypeParams.calledAs
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
   let params := ← TypeParams.params .capital c iv
   let ps := brackets params
   let n := typeName (calledAs c).getString! ++ (if host then "" else if mirrors.contains c then "Core" else "")
-  let me := ns ++ "::" ++ n ++ ps
+  let me := ns c ++ "::" ++ n ++ ps
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
       let ts ← (← _root_.Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then sigHostType st ns (← inferType y) mirrors else sigType st ns (← inferType y) mirrors
       return (name, (fs.zip ts).map fun ((f, _), t) => (fieldName f, t))
   let record (cls : String) (copy : Bool) (fs : List (String × String)) (more : List String) : List String :=
-    [s!"class {cls}{ps} < {rtName "Record"}"] ++ indent (more ++
+    [s!"class {cls}{ps} < {rtName "Record"}"] ++ inner (more ++
       (fs.map fun (f, t) => s!"attr_reader {f}: {t}") ++
       (if fs.isEmpty then [] else
         [s!"def initialize: ({", ".intercalate (fs.map (·.2))}) -> void"] ++
@@ -128,12 +127,12 @@ def sigDecl (st : St) (ns : String) (c : Name) (mirrors : List Name := []) (host
   | .struct => return record n true ctors.head!.2 []
   | _ =>
     let cs := ctors.map fun (k, fs) => record (constant k) false fs [s!"include {me}"]
-    return [s!"module {n}{ps}"] ++ indent ([""].intercalate cs) ++ ["end"]
+    return [s!"module {n}{ps}"] ++ inner ([""].intercalate cs) ++ ["end"]
 
-/-- The signature file of a module: its types and the public functions `pub`, as `moduleTexts` gives them. -/
-def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn × String)) : MetaM String := do
-  let ns := "::" ++ modName
-  -- (the same as the Ruby's: RbPrint.moduleTexts)
+/-- The signature file of a module: its types and the public functions `pub`, as `moduleText` gives them. -/
+def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn × String)) (L : Links := {}) : MetaM String := do
+  let ns (c : Name) : String := (L.types.lookup c).getD ("::" ++ modName)
+  -- (the same as the Ruby's: RbPrint.moduleText)
   let plan ← plan st roots "Ruby" (cfgOf st)
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped
   -- roots whose core is also public in the Ruby (wrapped, or shared with a
@@ -173,7 +172,7 @@ def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn �
     fns := fns ++ [comment (← fnDoc st roots f) ++ sig]
   let body := [["Rt: singleton(::Leanto::Rt)"]] ++ decls ++ [fns.flatten]
   let sep (ls : List (List String)) : List String := [""].intercalate (ls.filter (!·.isEmpty))
-  let wrapped := (modName.splitOn "::").foldr (fun m b => s!"module {m}" :: indent b ++ ["end"]) (sep body)
+  let wrapped := (modName.splitOn "::").foldr (fun m b => s!"module {m}" :: inner b ++ ["end"]) (sep body)
   return "\n".intercalate (["# Generated by leanto. Do not edit.", ""] ++ wrapped ++ [""])
 
 open Elab Command in
@@ -184,12 +183,13 @@ elab "#small_rb " file:str ids:ident+ : command => liftTermElabM <| (withTheRead
   let (st, all) ← HostTwin.translateWith base roots true
   let path : System.FilePath := file.getString
   let mod := constant (path.fileStem.getD "generated")
-  let (text, pub) ← moduleTexts st roots mod
+  let (file, pub) ← moduleText st roots [mod]
   let sig ← moduleSig st roots mod pub
   proveAll base st false
+  unless file.odd.isEmpty do throwError "{file.odd}"
   let thms ← proveLang ``rbLang ``rbOK `ruby (cfgOf st) base st all
   if let some d := path.parent then IO.FS.createDirAll d
-  IO.FS.writeFile path text
+  IO.FS.writeFile path file.text
   let sigPath := (path.parent.getD ".") / "sig" / s!"{path.fileStem.getD "generated"}.rbs"
   IO.FS.createDirAll (sigPath.parent.getD ".")
   IO.FS.writeFile sigPath sig

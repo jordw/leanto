@@ -5,7 +5,6 @@ cd "$(dirname "$0")/../../../.."
 # (in the dev image: tests/lanes/<lane>.sh, or bin/dev bash tests/fixtures/small/rb/check.sh)
 dev() { (cd dev && "$@"); }
 out=.lake/rb-new; mkdir -p $out
-cp Leanto/Backend/Ruby/rt.rb $out/
 if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
   rm -f dev/.lake/build/lib/lean/tests/fixtures/small/ShowRb.{trace,olean}  # so that it writes its files again
   dev lake build Proofs Leanto.Backend.Ruby.RbText tests.fixtures.small.ShowRb > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
@@ -15,12 +14,12 @@ fi
 # At once: the generated code, that the model that the proofs are about gives what Ruby gives (methods made at random), and that
 # leanto reads Ruby as Ruby's own parser does
 ruby -w tests/fixtures/small/rb/check.rb & a=$!
-{ m=.lake/rb-model; mkdir -p $m && cp Leanto/Backend/Ruby/rt.rb $m/ &&
+{ m=.lake/rb-model; mkdir -p $m && cp $out/rt.rb $m/ &&
   { dev lake env lean --run ../tests/fixtures/small/RandomRb.lean > $m/main.rb || { head -c 2000 $m/main.rb; false; }; } && ruby $m/main.rb; } & b=$!
 { r=.lake/rb-read; mkdir -p $r && read() { dev lake env lean --run ../tests/fixtures/small/ReadRb.lean "$@"; } &&
   { read random 12000 > $r/random.jsonl & read files 400 "$PWD"/$out/*.rb > $r/files.jsonl && wait $!; } &&
   ruby tests/fixtures/small/rb/read.rb $r/random.jsonl 1000 && ruby tests/fixtures/small/rb/read.rb $r/files.jsonl 400; } & c=$!
-{ m=.lake/rb-rt; mkdir -p $m && cp Leanto/Backend/Ruby/rt.rb $m/ &&
+{ m=.lake/rb-rt; mkdir -p $m && cp $out/rt.rb $m/ &&
   { dev lake env lean --run ../tests/fixtures/small/RandomRtRb.lean > $m/main.rb || { head -c 2000 $m/main.rb; false; }; } && ruby $m/main.rb; } & d=$!
 failed=0; for p in $a $b $c $d; do wait $p || failed=1; done
 [ $failed = 0 ] || exit 1

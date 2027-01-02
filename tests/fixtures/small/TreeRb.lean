@@ -18,7 +18,7 @@ import Examples.Paxos
 /-!
 # The tree that the proofs are about is the file's
 
-For each function of the samples: the tree of Dyn/Stmts.lean and the one that RbPrint.lean's text is read as are one, but for types.
+For each function of the samples: the tree of Dyn/Stmts.lean and the one that RbPrint.lean writes are one, but for types.
 -/
 open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Ruby Leanto.Backend.Dyn.Tree
 open Leanto.Backend.Go (freeName)
@@ -28,8 +28,8 @@ elab "#tree_rb " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `treeRb) roots true
   let n ← IO.mkRef (0 : Nat)
   let bad ← IO.mkRef ([] : List MessageData)
-  discard <| moduleTexts st roots "M" (look := fun w name f text => do
-    let g ← match Read.readFn text with | .ok g => pure g | .error e => throwError "{name}: {e}\n{text}"
+  discard <| moduleText st roots ["M"] (look := fun w name f g => do
+    let text := "\n".intercalate (methodLines [] g)
     n.modify (· + 1)
     let some (ts, r) := w.sigs.lookup name | throwError "{name}"
     let c : Cx := { types := .of (optional w.types), sigs := .of w.sigs, fns := .of w.fns, field := w.field, variant := fun k => "::" ++ constant k, word := snake, free := fun l x => freeName l x }
@@ -39,7 +39,7 @@ elab "#tree_rb " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
     match fn Tree.wr Tree.how 1000 { c with free := naming .empty locals } g.name f ts r with
     | none => bad.modify (m!"{name}: no tree\n{text}" :: ·)
     | some t => unless t.params.map (·.1) == g.params.map (·.1) && Leanto.Backend.Check.Read.oneSs t.body (bareS g.body) do
-        bad.modify (m!"{name}: another tree\n{text}\n{(repr t.body).pretty.replace "Leanto.Backend.Check.Read." ""}\n--- read\n{(repr (bareS g.body)).pretty.replace "Leanto.Backend.Check.Read." ""}" :: ·))
+        bad.modify (m!"{name}: another tree\n{text}\n{(repr t.body).pretty.replace "Leanto.Backend.Check.Read." ""}\n--- written\n{(repr (bareS g.body)).pretty.replace "Leanto.Backend.Check.Read." ""}" :: ·))
   let bad ← bad.get
   unless bad.isEmpty do throwError "{bad.length} of {← n.get}\n{MessageData.joinSep (bad.reverse.take 3) "\n"}"
   if (← n.get) < ids.size then throwError "only {← n.get} functions"

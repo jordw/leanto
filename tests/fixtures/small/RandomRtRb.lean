@@ -41,10 +41,10 @@ def args : List (String × List T) := [("nat_sub", [.nat, .nat]), ("nat_div", [.
 /-- What raises, or is for tests of the host's, and is said nothing of. -/
 def notRead : List String := ["map_of", "refuse", "from_host", "list_map", "array_map"]
 
-def quote (s : String) := "\"" ++ String.join (s.toList.map fun c => if c == '"' || c == '\\' || c == '#' then s!"\\{c}" else if c.toNat < 32 then s!"\\u\{{String.ofList (Nat.toDigits 16 c.toNat)}}" else c.toString) ++ "\""
+def quoted (s : String) := "\"" ++ String.join (s.toList.map fun c => if c == '"' || c == '\\' || c == '#' then s!"\\{c}" else if c.toNat < 32 then s!"\\u\{{String.ofList (Nat.toDigits 16 c.toNat)}}" else c.toString) ++ "\""
 /-- Ruby that gives a value. -/
 partial def shown : Val → Option String
-  | .int i => some (toString i) | .bool b => some (toString b) | .str s => some (quote s) | .sym s => some s!":{s}" | .nil => some "nil" | .fn k => some s!"&HOSTS[{k}]"
+  | .int i => some (toString i) | .bool b => some (toString b) | .str s => some (quoted s) | .sym s => some s!":{s}" | .nil => some "nil" | .fn k => some s!"&HOSTS[{k}]"
   | .tup vs => return s!"[{", ".intercalate (← vs.mapM shown)}]"
   | .data "class" [(c, _)] => some (if c.startsWith "::" then c else s!"Leanto::{c}")
   | .data "Rt::Cons" [(_, a), (_, b)] => return s!"Leanto::Rt::Cons.new({← shown a}, {← shown b})"
@@ -75,10 +75,10 @@ end
 "
 def main (as : List String) : IO UInt32 := do
   let n := (as.head?.bind String.toNat?).getD 60
-  let names := (methods (linesIn "    class << self" "    end" 6 rtText)).filterMap fun t => if t.startsWith "def " then some (String.ofList (((t.drop 4).toString.toList).takeWhile fun c => c.isAlphanum || c == '_')) else none
+  let names := rtFns.map (·.name)
   if names.length < 30 then IO.eprintln s!"only {names.length} functions in rt.rb"; return 1
   for f in names do
-    unless (rt.any (·.name == f) && args.any (·.1 == f)) || notRead.contains f do IO.eprintln s!"rt.rb's {f} isn't read, or isn't called here: {(functions rtText).2}"; return 1
+    unless (rt.any (·.name == f) && args.any (·.1 == f)) || notRead.contains f do IO.eprintln s!"rt.rb's {f} isn't in the model, or isn't called here: {(modelled rtFns).2}"; return 1
   let mut g := mkStdGen 1
   let mut known := 0
   IO.println start

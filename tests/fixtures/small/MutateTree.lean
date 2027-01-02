@@ -30,6 +30,7 @@ partial def X.mutants (e : X) : List (String × X) :=
     | .chr n => [(s!"{n} + 1", .chr (n + 1))]
     | .str s => [(s!"{repr s} and more", .str (s ++ "x"))]
     | .sym "true" => [("true", .sym "false")] | .sym "false" => [("false", .sym "true")]
+    | .sym s => [(s!":{s} renamed", .sym (s ++ "_x"))] | .cls c => [(s!"{c} renamed", .cls (c ++ "X"))] | .kw f e => [(s!"{f}: renamed", .kw (f ++ "_x") e)]
     | .un o e => [(s!"no {o}", e)]
     | .bin o a b => (others o).map (fun p => (s!"{o} as {p}", .bin p a b)) ++ [(s!"the left of {o}", a), (s!"the right of {o}", b)]
     | .cond q a b => [("the other way", .cond q b a), ("always", a)]

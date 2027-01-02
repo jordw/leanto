@@ -12,30 +12,10 @@ the module of the class first, then in the file's module.
 namespace Leanto.Backend.Ruby
 open Leanto.Backend.Text
 open Leanto.Backend.Dyn (Cls)
-open Leanto.Backend.Dyn.Layout (lines)
 open Check.Read (X S Fun mapX mapS)
 namespace File
 
 /-! ## The parts of a file -/
-
-/-- A class: its name in the file's module, the module that it is of, its fields, what each is set to, and whether it has `with`. -/
-structure Class where
-  name : String
-  of : Option String := none
-  fields : List String := []
-  inits : List X := []
-  copies : Bool := false
-structure Parts where
-  /-- `::A::B` -/
-  module_ : String
-  requires : List String
-  classes : List Class := []
-  /-- the modules whose classes are the constructors of a type -/
-  unions : List String := []
-  enums : List (String × List String) := []
-  fns : List Fun := []
-  /-- the methods that only this file can call -/
-  hidden : List String := []
 
 /-- The lines that are left. -/
 abbrev L := StateT (List String) (Except String)
@@ -73,7 +53,7 @@ def class_ (n : Nat) (short : String) (of : Option String) : L Class := do
   expect (pad (n + 2) "end")
   skip
   -- a copy: these lines, as they are
-  let copy := lines (call "def with" (fields.map fun f => s!"{f}: @{f}")) ++ inner (lines (call s!"{short}.new" fields)) ++ ["end"]
+  let copy := s!"def with({", ".intercalate (fields.map fun f => s!"{f}: @{f}")})" :: inner [s!"{short}.new({", ".intercalate fields})"] ++ ["end"]
   let copies := (← get).take copy.length == copy.map (pad (n + 2))
   if copies then modify (·.drop copy.length)
   skip
@@ -111,8 +91,8 @@ partial def items (n : Nat) (p : Parts) : L Parts := do
   if l == pad n "class << self" then return ← methods (n + 2) false p
   if let some c := const (pad n "class ") " < Rt::Record" l then return ← items n { p with classes := p.classes ++ [← class_ n c none] }
   let some m := const (pad n "module ") "" l | stray l
-  if let some vs := within (pad (n + 2) "VALUES = %i[") "].freeze" (← peek) then
-    let vs := vs.splitOn " "
+  if let some vs := within (pad (n + 2) "VALUES = [:") "].freeze" (← peek) then
+    let vs := vs.splitOn ", :"
     unless vs.all isName do stray l
     discard next
     expect (pad n "end")
@@ -148,8 +128,6 @@ def parse (text : String) : Except String Parts := do
   if let some n := names.find? fun n => (n.splitOn "::").getLast? == some "Rt" then throw s!"the name {n}"
   if ((p.module_.splitOn "::").drop 2).contains "Leanto" || ((p.module_.splitOn "::").drop 1).contains "Rt" then throw s!"the name {p.module_}"
   return p
-def Parts.types (p : Parts) : List String := p.classes.map (·.name) ++ p.unions ++ p.enums.map (·.1)
-
 /-! ## What the names are -/
 
 /-- `m::x`; of the file that is proved the names are as they are written. -/
@@ -175,11 +153,8 @@ def method (others : List At) (x : String) : String :=
   | [y] => y | _ => "? " ++ x
 def expr (f : At) (others : List At) (of : Option String) : X → X :=
   let r := resolve f others of
-  let enums := (f :: others).flatMap fun g => g.has.enums.map fun (n, vs) => (pathed g.as n, vs)
   mapX fun
-  | .cls c => match within "" "::VALUES" c with
-    | some m => match enums.lookup (r m) with | some vs => .arr (vs.map .sym) | none => .cls ("? " ++ c)
-    | none => .cls (r c)
+  | .cls c => .cls (r c)
   | .new c es => .new (r c) es
   | .isA e cs y => .isA e (cs.map r) y
   | .id x => if x.startsWith "::" then .id (method others x) else if f.has.fns.any (·.name == x) then .id (pathed f.as x) else .id x

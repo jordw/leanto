@@ -207,8 +207,6 @@ structure Target where
   enumsNamed : Bool := true
   /-- Its printer names what other models' files have by itself: the text isn't pointed at them afterwards. -/
   links : Bool := false
-  /-- Points a file beside the module's own at the dependencies' (`replacesFor`'s pairs, the file's path and its text). -/
-  repoint : Opts → List String → List (String × String) → String → String → String := fun _ _ _ _ text => text
   /-- The public name that an exported function's plain name gives: the printer's own transform (what it hands `freeName`, before any
   renaming that would silently give one Lean name another's public name). -/
   publicName : String → String

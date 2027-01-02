@@ -54,7 +54,7 @@ def crateFiles (o : Opts) (mod : Name) (out : System.FilePath) (files : List (St
     else (p, text)
 
 /-- How a file names what is in those of other models. -/
-def rsLinks (o : Opts) (st : St) : MetaM Links := linksOf "rs" id (fun dm => Rust.joined (rsPath dm)) o st (whole := true)
+def rsLinks (o : Opts) (st : St) : MetaM Links := linksOf "rs" id (fun dm => Rust.joined (rsPath dm)) o st (whole := some "::")
 
 def rust : Target where
   links := true

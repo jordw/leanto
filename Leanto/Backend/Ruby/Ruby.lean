@@ -1,15 +1,14 @@
 import Leanto.Backend.Dyn.Floor
 
 /-!
-# Runtime/Ruby: the arithmetic core of `Leanto/Backend/Ruby/rt.rb` equals Lean's
+# Runtime/Ruby: the arithmetic core of rt.rb (RbRtTree.lean) equals Lean's
 
 Model-based, as
 Runtime/Python.lean: the host's operations are explicit *trusted* definitions
 (`HostRb*`, each marked `-- model:` and justified against the Ruby reference);
-every runtime function is transcribed line by line over them, its source
-quoted verbatim in a source block (tests/fixtures/small/quotes.py fails if the quote
-leaves the file); and a theorem says the transcription equals the Lean
-Lean operation it stands for.
+every runtime function is written over them, and a theorem says that this
+equals the Lean operation it stands for. RbRtProof.lean proves that the
+runtime's own tree gives the same.
 Nothing is an axiom, `sorry` or `native_decide`.
 
 ## H-clauses (the trusted host model)
@@ -62,22 +61,16 @@ def HostRbChr (n : Nat) : Nat := n
 -- model: Ruby string literal `"\0"` (Ruby reference, "String literals").
 def HostRbNulChar : Nat := 0
 
-/- source: Leanto/Backend/Ruby/rt.rb
-def nat_sub(a, b) = a > b ? a - b : 0
--/
+/-! `def nat_sub(a, b)` -/
 -- model: generated code also writes this body in place, `a > b ? a - b : 0`, where `a` and
 -- `b` are locals or literals (Leanto/Backend/Ruby/RbPrint.lean): reading a local twice
 -- gives its value twice, so it is the same `Integer#>` and `Integer#-` on the same values.
 def rb_nat_sub (a b : Int) : Int := if a > b then a - b else 0
 
-/- source: Leanto/Backend/Ruby/rt.rb
-def nat_div(a, b) = b.zero? ? 0 : a / b
--/
+/-! `def nat_div(a, b)` -/
 def rb_nat_div (a b : Int) : Int := if b = 0 then 0 else HostRbFloorDiv a b
 
-/- source: Leanto/Backend/Ruby/rt.rb
-def nat_mod(a, b) = b.zero? ? a : a % b
--/
+/-! `def nat_mod(a, b)` -/
 def rb_nat_mod (a b : Int) : Int := if b = 0 then a else HostRbFloorMod a b
 
 theorem rb_nat_sub_eq (a b : Nat) : rb_nat_sub a b = ((a - b : Nat) : Int) := Floor.nat_sub_eq a b
@@ -88,26 +81,13 @@ theorem rb_nat_mod_eq (a b : Nat) : rb_nat_mod a b = ((a % b : Nat) : Int) := Fl
 
 /-! ## Int: `int_div` (Lean's `/` is `Int.ediv`), `int_mod` (`Int.emod`) -/
 
-/- source: Leanto/Backend/Ruby/rt.rb
-      def int_div(a, b)
-        return 0 if b.zero?
-
-        q = a.div(b) # floors
-        a - b * q >= 0 ? q : q + 1 # only when b < 0 is the floored remainder negative
-      end
--/
+/-! `      def int_div(a, b)` -/
 def rb_int_div (a b : Int) : Int :=
   if b = 0 then 0 else
     let q := HostRbFloorDiv a b
     if a - b * q ≥ 0 then q else q + 1
 
-/- source: Leanto/Backend/Ruby/rt.rb
-      def int_mod(a, b)
-        return a if b.zero?
-
-        a % b.abs
-      end
--/
+/-! `      def int_mod(a, b)` -/
 def rb_int_mod (a b : Int) : Int := if b = 0 then a else HostRbFloorMod a (HostRbAbs b)
 
 /-- `int_div` is `Int.ediv`, Lean's `/` on `Int`. -/
@@ -118,9 +98,7 @@ theorem rb_int_mod_eq (a b : Int) : rb_int_mod a b = a % b := Floor.int_mod_eq a
 
 /-! ## Characters: `char_of_nat` (`Char.ofNat`) -/
 
-/- source: Leanto/Backend/Ruby/rt.rb
-      def char_of_nat(n) = n < 0xD800 || (n > 0xDFFF && n <= 0x10FFFF) ? n : 0
--/
+/-! `      def char_of_nat(n)` -/
 def rb_char_of_nat (n : Nat) : Nat :=
   if n < 0xD800 ∨ (0xDFFF < n ∧ n ≤ 0x10FFFF) then HostRbChr n else HostRbNulChar
 
