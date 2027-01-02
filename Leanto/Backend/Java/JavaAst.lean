@@ -111,6 +111,11 @@ partial def Ty.text : Ty → String
   | .any => "?"
   | .sub t => "? extends " ++ t.text
 
+/-- What an array is of in the end, and the brackets that say how deep. -/
+def Ty.element : Ty → Ty × String
+  | .arr t => let (u, more) := t.element; (u, more ++ "[]")
+  | t => (t, "")
+
 /-- A character of a literal: as it is from a space to `~`, and else by its UTF-16 units. -/
 def charText (quote c : Char) : String :=
   let n := c.toNat
@@ -139,15 +144,18 @@ partial def E.text (e : E) : String :=
   | .bin o a b => s!"{a.inner} {o} {b.inner}"
   | .cond q a b => s!"{q.inner} ? {a.inner} : {b.inner}"
   | .call f es => s!"{f.inner}({args es})"
-  | .mem e f => s!"{e.inner}.{f}"
-  | .idx e i => s!"{e.inner}[{i.text}]"
+  | .mem e f => s!"{e.head}.{f}"
+  | .idx e i => s!"{e.head}[{i.text}]"
   | .new c diamond es => s!"new {c}{if diamond then "<>" else ""}({args es})"
-  | .array t n => s!"new {t.text}[{n.text}]"
+  -- (of an array of arrays the size is in the first brackets: `new int[n][]`)
+  | .array t n => let (u, more) := t.element; s!"new {u.text}[{n.text}]{more}"
   | .type t => t.text ++ ".class"
   | .is e t y => s!"{e.inner} instanceof {t.text}{match y with | some y => " " ++ y | none => ""}"
   | .cast t e => s!"({t.text}) {e.inner}"
   | .lambda x e => s!"{x} -> {e.inner}"
 partial def E.inner (e : E) : String := if e.closed then e.text else s!"({e.text})"
+/-- Before `.f` or `[i]`: `5.f` begins with the number `5.`, and of `-5[i]` javac makes `(-5)[i]`. -/
+partial def E.head (e : E) : String := match e with | .int .. => s!"({e.text})" | e => e.inner
 end
 
 def inner (b : List String) : List String := b.map fun l => if l.isEmpty then l else "  " ++ l
@@ -251,33 +259,53 @@ def isName (x : String) : Bool := isWord x && !keywords.contains x
 /-- A class's: no word of Java's for declaring one. -/
 def isClass (x : String) : Bool := isName x && !["permits", "sealed"].contains x
 def isPath (c : String) : Bool := (c.splitOn ".").all isName
+/-- A class that is used: its own name, the last, is one that a class can have. -/
+def isType (c : String) : Bool := isPath c && ((c.splitOn ".").getLast?.any isClass)
 
+def primitives : List String := ["long", "int", "boolean", "char"]
+def isPrimitive : Ty → Bool | .app c [] => primitives.contains c | _ => false
 mutual
+/-- A type of a value: not `?`, `? extends T` or `T...`, which can only be where `oddArg` and `oddLast` are asked. -/
 partial def oddT : Ty → List String
-  | .app c as => (if isPath c || (as.isEmpty && ["long", "int", "boolean", "char"].contains c) then [] else [s!"the type {c}"]) ++ as.flatMap oddT
-  | .arr t | .dots t | .sub t => oddT t
+  | .app c as => (if isType c || (as.isEmpty && primitives.contains c) then [] else [s!"the type {c}"]) ++ as.flatMap oddArg
+  | .arr t => oddT t
+  | t => [s!"{t.text} where a type of a value is"]
+/-- A type that is no primitive. -/
+partial def oddRef (t : Ty) : List String := (if isPrimitive t then [s!"{t.text}, a primitive, where a class is"] else []) ++ oddT t
+partial def oddArg : Ty → List String
   | .any => []
+  | .sub t => oddRef t
+  | t => oddRef t
+end
+/-- A class or an interface: what is extended or implemented. -/
+def oddClass (t : Ty) : List String := (if t matches .app .. then [] else [s!"{t.text} where a class is"]) ++ oddRef t
+def generic : Ty → Bool | .app _ as => !as.isEmpty | .arr t => generic t | _ => false
+/-- The type of a pattern of a `case`: javac takes `C<T>[] y` for no pattern. -/
+def oddPattern (t : Ty) : List String := (if t matches .arr _ && generic t then [s!"a case of {t.text}"] else []) ++ oddRef t
+/-- Names that are values, and can't be assigned to or called. -/
+def literalNames : List String := ["true", "false", "null", "this"]
+mutual
 partial def oddE : E → List String
-  | .id x => if isPath x || ["true", "false", "null", "this"].contains x then [] else [s!"the name {x}"]
+  | .id x => if isPath x || literalNames.contains x then [] else [s!"the name {x}"]
   | .int n long => if n < (if long then 2 ^ 64 else 2 ^ 31) then [] else [s!"the number {n}"]
   | .chr c => if c.toNat < 0x10000 then [] else ["a character"]
   | .str _ => []
   | .un o e => (if ["!", "-", "~"].contains o then [] else [o]) ++ oddE e
   | .bin o a b => (if ["||", "&&", "^", "&", "==", "!=", "<", "<=", ">", ">=", ">>>", "+", "-", "*", "/", "%"].contains o then [] else [o]) ++ oddE a ++ oddE b
   | .cond q a b => oddE q ++ oddE a ++ oddE b
-  | .call f es => (match f with | .id _ | .mem .. => [] | _ => ["a call"]) ++ oddE f ++ es.flatMap oddE
+  | .call f es => (match f with | .id x => if literalNames.contains x then ["a call"] else [] | .mem .. => [] | _ => ["a call"]) ++ oddE f ++ es.flatMap oddE
   | .mem e f => (if isName f then [] else [s!"the name {f}"]) ++ oddE e
   | .idx e i => oddE e ++ oddE i
-  | .new c _ es => (if isPath c then [] else [s!"new {c}"]) ++ es.flatMap oddE
+  | .new c _ es => (if isType c then [] else [s!"new {c}"]) ++ es.flatMap oddE
   | .array t n => oddT t ++ oddE n
-  | .type t => oddT t
-  | .is e t y => oddE e ++ oddT t ++ (y.toList.filter (!isName ·))
+  | .type t => (if generic t then [s!"the class of {t.text}"] else []) ++ oddT t
+  | .is e t y => oddE e ++ oddRef t ++ (y.toList.filter (!isName ·))
   | .cast t e => oddT t ++ oddE e
   | .lambda x e => (if isName x then [] else [x]) ++ oddE e
 end
 partial def oddS : S → List String
   | .decl x t e => (if isName x then [] else [x]) ++ oddT t ++ e.toList.flatMap oddE
-  | .set l e => (match l with | .id _ | .mem .. | .idx .. => [] | _ => ["="]) ++ oddE l ++ oddE e
+  | .set l e => (match l with | .id x => if literalNames.contains x then ["="] else [] | .mem .. | .idx .. => [] | _ => ["="]) ++ oddE l ++ oddE e
   | .ret e | .throw e => oddE e
   | .run e => (if e matches .call .. then [] else ["a statement"]) ++ oddE e
   | .cont => []
@@ -285,21 +313,36 @@ partial def oddS : S → List String
   | .ifS q a b => oddE q ++ (a ++ b).flatMap oddS
   | .whileS q b => oddE q ++ b.flatMap oddS
   | .forS t x e b => oddS (.decl x t (some e)) ++ b.flatMap oddS
-  | .switch e cs d => oddE e ++ cs.flatMap (fun (c, b) => (match c with | .consts cs => cs.filter (!isName ·) ++ (if cs.isEmpty then ["case"] else []) | .type t y => oddT t ++ [y].filter (!isName ·)) ++ b.flatMap oddS) ++
+  | .switch e cs d => oddE e ++ cs.flatMap (fun (c, b) => (match c with | .consts cs => cs.filter (!isName ·) ++ (if cs.isEmpty then ["case"] else []) | .type t y => oddPattern t ++ [y].filter (!isName ·)) ++ b.flatMap oddS) ++
       (d.getD []).flatMap oddS
-def oddFields (ps : List (String × Ty)) : List String := (ps.map (·.1)).filter (!isName ·) ++ ps.flatMap (oddT ·.2)
+/-- Parameters, or a record's components: only the last can be `T...`. -/
+def oddFields (ps : List (String × Ty)) : List String :=
+  let undotted : Ty → Ty | .dots t => t | t => t
+  (ps.map (·.1)).filter (!isName ·) ++ ps.dropLast.flatMap (oddT ·.2) ++ ps.getLast?.toList.flatMap (oddT <| undotted ·.2)
 def oddDoc (ls : List String) : List String := if ls.any (·.any fun c => c.toNat < 32 || c.toNat == 127) then ["a comment's line"] else []
-def Method.odd (m : Method) : List String := oddDoc m.doc ++ (m.name :: m.generics).filter (!isName ·) ++ oddT m.gives ++ oddFields m.params ++ m.body.flatMap oddS
-partial def Item.odd : Item → List String
-  | .field doc _ t x e => oddDoc doc ++ oddS (.decl x t e)
-  | .ctor _ _ n ps b => [n].filter (!isClass ·) ++ oddFields (ps.getD []) ++ b.flatMap oddS
+/-- The modifiers of a declaration, and after them the word of its kind, if it has one here. -/
+def oddMods (mods : String) (kind : Option String := none) : List String :=
+  let ws := (mods.splitOn " ").filter (!·.isEmpty)
+  let (ws, ok) := match kind with | some k => (ws.dropLast, ws.getLast? == some k) | none => (ws, true)
+  if ok && ws.all ["public", "private", "static", "final"].contains && ws.eraseDups == ws && !(ws.contains "public" && ws.contains "private") then [] else [s!"the modifiers {mods}"]
+/-- The annotations that there are. -/
+def annotations : List String := ["@Override", "@SafeVarargs", "@SuppressWarnings(\"unchecked\")", "@SuppressWarnings(\"varargs\")"]
+def oddNotes (ns : List String) : List String := ns.filter (!annotations.contains ·)
+def Method.odd (m : Method) : List String :=
+  oddDoc m.doc ++ oddNotes m.notes ++ oddMods m.mods ++ (m.name :: m.generics).filter (!isName ·) ++ oddT m.gives ++ oddFields m.params ++ m.body.flatMap oddS
+/-- `of`: the class that it is in, and whether that is a record. -/
+partial def Item.odd (of_ : String × Bool) : Item → List String
+  | .field doc mods t x e => oddDoc doc ++ oddMods mods ++ oddS (.decl x t e)
+  | .ctor notes mods n ps b =>
+    -- (a constructor is called as its class is; only a record has one without parameters)
+    (if n == of_.1 && (ps.isSome || of_.2) then [] else [s!"the constructor {n}"]) ++ oddNotes notes ++ oddMods mods ++ oddFields (ps.getD []) ++ b.flatMap oddS
   | .method m => m.odd
   | .enum doc n cs => oddDoc doc ++ [n].filter (!isClass ·) ++ cs.filter (!isName ·)
-  | .record doc _ n gs fs of is => oddDoc doc ++ (n :: gs).filter (!isClass ·) ++ oddFields fs ++ of.flatMap oddT ++ is.flatMap Item.odd
-  | .union doc n gs is => oddDoc doc ++ (n :: gs).filter (!isClass ·) ++ is.flatMap Item.odd
-  | .cls doc _ n gs ext of is => oddDoc doc ++ (n :: gs).filter (!isClass ·) ++ (ext.toList ++ of).flatMap oddT ++ is.flatMap Item.odd
+  | .record doc mods n gs fs of is => oddDoc doc ++ oddMods mods "record" ++ (n :: gs).filter (!isClass ·) ++ oddFields fs ++ of.flatMap oddClass ++ is.flatMap (Item.odd (n, true))
+  | .union doc n gs is => oddDoc doc ++ (n :: gs).filter (!isClass ·) ++ is.flatMap (Item.odd (n, false))
+  | .cls doc mods n gs ext of is => oddDoc doc ++ oddMods mods "class" ++ (n :: gs).filter (!isClass ·) ++ (ext.toList ++ of).flatMap oddClass ++ is.flatMap (Item.odd (n, false))
 /-- What keeps the file from being written. -/
 def File.odd (f : File) : List String :=
-  oddDoc f.doc ++ oddDoc f.note ++ (if (f.note.any (·.contains '\\')) then ["a comment"] else []) ++ ([f.package] ++ f.imports).filter (!isPath ·) ++ [f.name].filter (!isClass ·) ++ f.has.flatMap Item.odd
+  oddDoc f.doc ++ oddDoc f.note ++ (if (f.note.any (·.contains '\\')) then ["a comment"] else []) ++ ([f.package] ++ f.imports).filter (!isPath ·) ++ [f.name].filter (!isClass ·) ++ f.has.flatMap (Item.odd (f.name, false))
 
 end Leanto.Backend.Java.Ast
