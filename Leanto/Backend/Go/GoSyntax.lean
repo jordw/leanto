@@ -1,5 +1,6 @@
 import Leanto.Backend.Go.GoAst
 import Leanto.Backend.Check.Code
+import Leanto.Backend.Letters
 /-!
 # A generated Go file, as a tree
 
@@ -164,7 +165,7 @@ def Item.look (i : Item) : Look Unit := do
   if i.docs.any (·.any (['\n', '\r', '\x00', '\uFEFF'].contains ·)) then strange "a comment's line"
   match i with
   | .struct _ _ gs fs => gs.forM noted; fs.forM fun f => do noted f.name; f.type.look
-  | .enum _ n cs => if cs.isEmpty then strange s!"{n}, of no constants"
+  | .enum _ n cs => if cs.isEmpty || cs.length > 2 ^ 16 then strange s!"{n}, of {cs.length} constants"
   | .iface _ _ gs m => gs.forM noted; noted m
   | .fn f => do
     match f.recv with
@@ -205,7 +206,7 @@ def keywords : List String :=
   ["break", "case", "chan", "const", "continue", "default", "defer", "else", "fallthrough", "for", "func", "go", "goto", "if", "import", "interface", "map",
    "package", "range", "return", "select", "struct", "switch", "type", "var"]
 def isName (x : String) : Bool :=
-  let letter (c : Char) : Bool := 'a' ≤ c && c ≤ 'z' || 'A' ≤ c && c ≤ 'Z' || c == '_'
+  let letter (c : Char) : Bool := 'a' ≤ c && c ≤ 'z' || 'A' ≤ c && c ≤ 'Z' || c == '_' || Backend.letter c
   (match x.toList with | c :: cs => letter c && cs.all fun c => letter c || '0' ≤ c && c ≤ '9' | [] => false) && x != "_" && !keywords.contains x
 /-- What keeps the file from being written: a name that is none, or a word of the language; a package that isn't imported; a form that no
 generated file has. -/

@@ -1,4 +1,5 @@
 import Leanto.Backend.Rust.RustFn
+import Leanto.Backend.Letters
 /-!
 # A generated Rust file, as a tree
 
@@ -54,7 +55,7 @@ namespace Leanto.Backend.Rust
 /-! ## What is in a tree: its paths, and what is wrong in it -/
 
 def isName (x : String) : Bool :=
-  !x.isEmpty && x.all (fun c => c.isAlphanum || c == '_') && !x.front.isDigit && x != "_" && !Code.keywords.contains x
+  !x.isEmpty && x.all (fun c => c.isAlphanum || c == '_' || letter c) && !x.front.isDigit && x != "_" && !Code.keywords.contains x
 /-- A path's names: some of those in a tree are several. -/
 def parts (p : List String) : List String := p.flatMap (·.splitOn "::")
 

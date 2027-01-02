@@ -435,7 +435,8 @@ def lexical : List Case :=
   (moreChars.flatMap fun n =>
     [{ id := s!"character {n}", of := .block (.gives (.chr n)) }, { id := s!"string of {n}", of := .block (.gives (.str (str n))) },
      { id := s!"characters {n} in a range", of := .block (.gives (.range (some (.chr n)) (some (.chr n)))) }]) ++
-  docCases ++ nameCases
+  docCases ++ nameCases ++
+  letters.map fun xs => { id := s!"the letters from {xs.headD ""}", of := .block (.does [.run (.call (x "g") (xs.map x))]) }
 
 /-! ## Numbers -/
 
@@ -454,7 +455,7 @@ def numberCases : List Case :=
 
 /-! ## Random trees -/
 
-def names := ["a", "b", "x1", "_y", "head", "union", "raw", "naive", "Some", "T"]
+def names := ["a", "b", "x1", "_y", "head", "union", "raw", "naive", "Some", "T", "é", "Maß", "名"]
 def paths : R (List String) := do
   return ← pick [[← pick names], [← pick names], ["m", ← pick names], ["crate::a::b"], ["Vec", "new"], ["self"], ["Self", "f"]]
 def someStrings := ["", "a", "\"", "\\", "\n\t\r", "é", "😀", "\u2028", "\x00\x1f\x7f", "*/", "//", "\\u{41}", "{}", "'"]
@@ -655,8 +656,7 @@ def refusedCases : List Case :=
     ("crate by itself", val (x "crate")), ("a struct crate", val (.struct ["crate"] [] none)),
     ("true, then a name", val (.path ["true", "a"])), ("a type false", typed (.path ["false"])), ("a struct true", val (.struct ["true"] [] none)),
     ("a constructor true", st (.letV (.con ["true"] []) b)),
-    ("a name x₁", val (x "x₁")), ("a name x¹", val (x "x¹")), ("a name a′", val (x "a′")), ("a name é", val (x "é")),
-    ("a name naïve", val (x "naïve")), ("a name of a symbol", val (x "😀")), ("a name with a no-break space", val (x "a\u00a0b")),
+    ("a name x₁", val (x "x₁")), ("a name x¹", val (x "x¹")), ("a name a′", val (x "a′")), ("a name of a symbol", val (x "😀")), ("a name with a no-break space", val (x "a\u00a0b")),
     ("a name with U+2028", val (x "a\u2028")), ("a name of a combining mark", val (x "\u0301")),
     ("a lifetime fn", typed (.ref (some "fn") false u8)), ("an empty lifetime", typed (.ref (some "") false u8)),
     ("a lifetime of two words", typed (.app ["V"] [.life "a b"])), ("a lifetime parameter 'static", fn { plain with generics := [⟨"'static", []⟩] }),

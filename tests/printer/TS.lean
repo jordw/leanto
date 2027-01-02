@@ -244,6 +244,7 @@ def lexical : List Case :=
     let o : X := .obj "" [(w, .int i)]
     [{ id := s!"field {w}", body := [.ret (.mem o w)], run := some (numV i, []) },
      { id := s!"field {w} after a spread", body := [.ret (.mem (.obj "" [("", .dots o), ("v", .int 1)]) w)], run := some (numV i, []) }]) ++
+  letters.map (fun xs => { id := s!"the letters from {xs.headD ""}", body := [.run (.call (.id "f") (xs.map .id))] }) ++
   ["true", "false", "null"].map (fun w => { id := s!"field {w} with that value", body := [.ret (.mem (.obj "" [(w, .sym w)]) w)] })
 
 def numberCases : List Case :=
@@ -461,7 +462,8 @@ def harmless : List (String × String) :=
    ("no parentheses: field", "`{ f: a < b }` can't be read as types, since `:` stands in no list of them"),
    ("no parentheses: then", "`q ? a : b` takes another `?:` as its branch, and no list of types goes on past `:`"),
    ("no parentheses: else", "the same of the other branch"),
-   ("no escape: other controls", "a control character other than a line's end may stand in a string as it is")]
+   ("no escape: other controls", "a control character other than a line's end may stand in a string as it is"),
+   ("no escape: delete", "the same"), ("no escape: beyond ASCII", "TypeScript reads the character in the string as itself")]
 
 def faults (seed : Nat) : IO Unit := do
   let mut cases := pairs ++ lexical ++ numberCases

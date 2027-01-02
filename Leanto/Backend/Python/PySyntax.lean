@@ -1,4 +1,5 @@
 import Leanto.Backend.Check.Kids
+import Leanto.Backend.Letters
 /-!
 # A Python file as a tree, and how it is written
 
@@ -13,12 +14,7 @@ open Check.Code
 def keywords : List String :=
   ["False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally",
    "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield"]
-/-- Letters that Python takes as they are written: of others it may take two names for one (NFKC). -/
-def keptChar (c : Char) : Bool :=
-  let n := c.toNat
-  n < 0x80 || (0xc0 ≤ n && n ≤ 0x17f && ![0xd7, 0xf7, 0x132, 0x133, 0x13f, 0x140, 0x149, 0x17f].contains n) || (0x391 ≤ n && n ≤ 0x3c9 && n != 0x3a2) ||
-    (0x400 ≤ n && n ≤ 0x481) || (0x4e00 ≤ n && n ≤ 0x9fa5)
-def inWord (c : Char) : Bool := c.isAlphanum || c == '_' || (c.toNat ≥ 0x80 && keptChar c)
+def inWord (c : Char) : Bool := c.isAlphanum || c == '_' || letter c
 /-- (`__debug__` is no word of Python's, and nothing may give it a value.) -/
 def isName (x : String) : Bool := !x.isEmpty && x.all inWord && !x.front.isDigit && !keywords.contains x && x != "__debug__"
 

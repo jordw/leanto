@@ -21,7 +21,8 @@ def faults : List String :=
   sites.map ("no parentheses: " ++ ·) ++
   ["no parentheses: a number before . [ (", "no parentheses: a character before . [ (", "no parentheses: an object before . [ (",
    "no parentheses: array of", "no parentheses: in a union", "no parentheses: line of a union",
-   "no escape: quote", "no escape: backslash", "no escape: line feed", "no escape: carriage return", "no escape: other controls",
+   "no escape: quote", "no escape: backslash", "no escape: line feed", "no escape: carriage return", "no escape: other controls", "no escape: delete",
+   "no escape: beyond ASCII", "swapped: surrogates",
    "escape too short", "no escape: literal type", "no escape: import path", "no escape: end of comment",
    "swapped: operands", "swapped: branches of ?:", "swapped: index", "swapped: arguments", "swapped: elements", "swapped: fields",
    "swapped: branches of if", "swapped: index and value", "swapped: statements", "swapped: labels", "swapped: cases",
@@ -43,14 +44,19 @@ def swap2 {α} (on : Bool) (a b : α) : α × α := if on then (b, a) else (a, b
 def less {α} (on : Bool) (l : List α) : List α := if on then l.dropLast else l
 
 def hex (n : Nat) : Char := "0123456789abcdef".toList.getD n '0'
-/-- As `Lean.Json.str` writes it. -/
+def unit (n : Nat) : String := "\\u" ++ String.ofList [hex (n / 4096), hex (n / 256 % 16), hex (n / 16 % 16), hex (n % 16)]
+/-- As `Lean.Json.str` writes it, and what is not of ASCII as its UTF-16 units. -/
 def quoteChar (c : Char) : String :=
   let n := c.toNat
   if c == '"' then (if F == "no escape: quote" then "\"" else "\\\"")
   else if c == '\\' then (if F == "no escape: backslash" then "\\" else "\\\\")
   else if c == '\n' then (if F == "no escape: line feed" then "\n" else "\\n")
   else if c == '\r' then (if F == "no escape: carriage return" then "\r" else "\\r")
-  else if 0x20 ≤ n || F == "no escape: other controls" then String.singleton c
+  else if 0x20 ≤ n && n < 0x7f || n < 0x20 && F == "no escape: other controls" then String.singleton c
+  else if n == 0x7f then (if F == "no escape: delete" then String.singleton c else unit n)
+  else if 0x7f < n && F == "no escape: beyond ASCII" then String.singleton c
+  else if 0x10000 ≤ n then (if F == "swapped: surrogates" then unit (0xDC00 + n % 0x400) ++ unit (0xD7C0 + n / 0x400) else unit (0xD7C0 + n / 0x400) ++ unit (0xDC00 + n % 0x400))
+  else if 0x7f < n then unit n
   else if F == "escape too short" then s!"\\u{hex (n / 16)}{hex (n % 16)}" else s!"\\u00{hex (n / 16)}{hex (n % 16)}"
 def quoteF (s : String) : String := "\"" ++ String.join (s.toList.map (quoteChar F)) ++ "\""
 

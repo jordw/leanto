@@ -1,3 +1,4 @@
+import Leanto.Backend.Letters
 /-!
 # Java, as a tree, and how it is written
 
@@ -254,7 +255,7 @@ def keywords : List String :=
    "private", "protected", "public", "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws", "transient",
    "try", "void", "volatile", "while", "true", "false", "null", "_", "var", "yield", "record"]
 def isWord (x : String) : Bool := match x.toList with
-  | c :: cs => (c.isAlpha || c == '_') && cs.all (fun c => c.isAlphanum || c == '_') | [] => false
+  | c :: cs => (c.isAlpha || c == '_' || letter c) && cs.all (fun c => c.isAlphanum || c == '_' || letter c) | [] => false
 def isName (x : String) : Bool := isWord x && !keywords.contains x
 /-- A class's: no word of Java's for declaring one. -/
 def isClass (x : String) : Bool := isName x && !["permits", "sealed"].contains x

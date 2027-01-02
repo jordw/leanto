@@ -66,8 +66,8 @@ def isCapital (c : Char) : Bool := capitals.any fun (a, b, step) => a ≤ c.toNa
 def isMethodName (x : String) : Bool := isWord x && !x.front.isUpper && !keywords.contains x
 /-- A variable: a name that starts with a capital is a constant's. -/
 def isName (x : String) : Bool := isMethodName x && !isCapital x.front
-/-- A class or a module. -/
-def isConst (x : String) : Bool := isWord x && x.front.isUpper && !["BEGIN", "END"].contains x
+/-- A class or a module. (In ASCII: rbs has no others.) -/
+def isConst (x : String) : Bool := isWord x && x.toList.all (·.toNat < 0x80) && x.front.isUpper && !["BEGIN", "END"].contains x
 
 def hex (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
 def quote (s : String) : String :=
@@ -319,7 +319,7 @@ def RbClass.odd (c : RbClass) : List String :=
     (if c.fields.length == c.inits.length then [] else [s!"the fields of {c.name}"]) ++ (if c.copies && c.fields.isEmpty then ["copies of no fields"] else []) ++
     c.inits.flatMap oddX
 def oddFn (g : Fun) : List String := need isMethodName [g.name] ++ need isName g.args ++ again g.args ++ g.body.flatMap oddS ++ (if g.body.any stray then ["next in no loop"] else []) ++
-    if g.body.any (spins false) then ["a constant condition in a loop"] else []
+    if g.body.any (spins false) then ["a constant condition in a loop, which Ruby's compiler may never be done with"] else []
 def RbItem.odd : RbItem → List String
   | .enum d n vs => oddDoc d ++ need isConst [n] ++ need isWord vs
   | .cls c => c.odd ++ if c.of.isSome then [c.name] else []

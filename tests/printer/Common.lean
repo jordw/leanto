@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import Leanto.Backend.Letters
 /-!
 # What the tests of the printers share
 
@@ -19,6 +20,12 @@ def strings : List String :=
   (chars.flatMap fun n => [str n, str n ++ "1", "a" ++ str n ++ "b"]) ++
   ["", "#{x}", "${x}", "#$x", "#@x", "\\", "\\\\", "\"", "'", "\"\"\"", "'''", "`", "*/", "/*", "/* */", "//", "<!--", "-->", "#", "=begin", "=end",
    "__END__", "\\u0041", "\\u{41}", "\\x41", "\\101", "\\N{DASH}", "\\0", "a\\", "\r\n", "??=", "</script>", "é", "z\u0301", "😀", "\uFEFF"]
+
+/-- Names of every letter beyond ASCII that a name may have, two hundred at a time: as its first character, and as its last. -/
+partial def letters : List (List String) :=
+  let all := (List.range 0x110000).filterMap fun n => if n.isValidChar && Leanto.Backend.letter (Char.ofNat n) then some (str n) else none
+  let rec go (l : List String) : List (List String) := if l.isEmpty then [] else (l.take 200).flatMap (fun c => [c ++ "x", "x" ++ c]) :: go (l.drop 200)
+  go all
 
 /-- 0, 1, and 2^k-1, 2^k, 2^k+1, and their negatives. -/
 def numbers : List Int :=

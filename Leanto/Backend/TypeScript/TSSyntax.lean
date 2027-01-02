@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Leanto.Backend.Check.Code
+import Leanto.Backend.Letters
 /-!
 # TypeScript syntax: how a tree is written
 
@@ -22,13 +23,19 @@ def erase : X → X := mapX fun | .chr n => .int n | .cast _ e => e | e => e
 
 /-! ## Writing -/
 
-/-- A letter beyond ASCII: Latin, Greek or Chinese. There are others; a file with one is refused, as is `x₁`, which is no name. -/
+/-- A letter beyond ASCII: what every language takes, and more of Latin and Greek. There are others; a file with one is refused, as is `x₁`, which is no name. -/
 def isLetter (c : Char) : Bool :=
   let n := c.toNat
-  (0xc0 ≤ n && n ≤ 0x24f && n != 0xd7 && n != 0xf7) || (0x388 ≤ n && n ≤ 0x3ff && n != 0x38b && n != 0x38d && n != 0x3a2 && n != 0x3f6) || (0x4e00 ≤ n && n ≤ 0x9fa5)
+  letter c || (0xc0 ≤ n && n ≤ 0x24f && n != 0xd7 && n != 0xf7) || (0x388 ≤ n && n ≤ 0x3ff && n != 0x38b && n != 0x38d && n != 0x3a2 && n != 0x3f6)
 def inWord (c : Char) : Bool := c.isAlphanum || c == '_' || c == '$' || isLetter c
 
-def quote (s : String) : String := (Lean.Json.str s).compress
+/-- What is not of ASCII is written as its UTF-16 units. -/
+def quote (s : String) : String :=
+  let unit (n : Nat) : String := let h := String.ofList (Nat.toDigits 16 n); "\\u" ++ "".pushn '0' (4 - h.length) ++ h
+  String.join ((Lean.Json.str s).compress.toList.map fun c =>
+    let n := c.toNat
+    if n < 127 then c.toString else if n < 0x10000 then unit n else unit (0xD800 + (n - 0x10000) / 0x400) ++ unit (0xDC00 + (n - 0x10000) % 0x400))
+#guard quote "é\x7f😀\"" == "\"\\u00e9\\u007f\\ud83d\\ude00\\\"\""
 
 /-- How tightly TypeScript binds an operator, for who reads it: what is written is the same for all. (`^`, `&`, the shifts, `/` and
 `%` are only in rt.ts.) -/

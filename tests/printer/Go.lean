@@ -126,7 +126,7 @@ def declj : Item → List Json
   | .struct d n gs fs => [node "struct" [words d, .str n, strs gs, ja (fs.map fun f => ja [words f.doc, .str f.name, .str (tstr f.type)])]]
   | .enum d n cs =>
     let const (c : String) (first : Bool) : Json := ja [.str c, if first then .str n else .null, if first then idj "iota" else .null]
-    [node "type" [words d, .str n, .str "uint8"],
+    [node "type" [words d, .str n, .str (Ast.enumType cs)],
      node "consts" [ja [], ja (match cs with | c :: cs => const c true :: cs.map (const · false) | [] => [])]]
   | .iface d n gs m => [node "iface" [words d, .str n, strs gs, ja [ja [.str m, strs gs]]]]
   | .const d n e => [node "const" [words d, .str n, ej e]]
@@ -316,7 +316,8 @@ def usable : List String := ["a", "x1", "_y", "Z", "any", "len", "make", "new", 
 def lexical : List Case :=
   (strings.map fun s => { id := s!"the string {reprStr s}", of := .body [.ret [.str s]], run := some (strV s) }) ++
   (chars.map fun n => { id := s!"the character {n}", of := .body [.ret [.chr n]], run := some (numV n) }) ++
-  (usable.map fun x => { id := s!"the name {x}", of := .body [.decl [x] [a], .ret [.name [x] [], .mem a x, .lit T [(x, a)]]] })
+  (usable.map fun x => { id := s!"the name {x}", of := .body [.decl [x] [a], .ret [.name [x] [], .mem a x, .lit T [(x, a)]]] }) ++
+  (letters.map fun xs => { id := s!"the letters from {xs.headD ""}", of := .body [.ret (xs.map fun x => .name [x] [])] })
 
 def numberCases : List Case :=
   numbers.map fun n =>
@@ -368,7 +369,7 @@ def fileCases : List Case :=
 
 /-! ## Random trees -/
 
-def names := ["a", "b", "x1", "_y", "head", "len", "int", "rt", "ok"]
+def names := ["a", "b", "x1", "_y", "head", "len", "int", "rt", "ok", "é", "Maß", "名"]
 def someStrings := ["", "a", "\"", "\\", "\n\t\r", "é", "😀", "\u2028", "\x01\x1f\x7f", "*/", "//", "\\u0041", "`", "'"]
 
 def leafTy : R Ty := pick [T, .name "A", .app ["p", "T"] []]
@@ -494,7 +495,7 @@ def refused : List (String × Of) :=
    ("a function of type parameters", item (.fn { fn "f" [.ret [.id "x"]] with generics := ["A"] })),
    ("a return of nothing", st (.ret [])), ("a conversion to a pointer", val (.conv (.ptr T) a))] ++
   -- names
-  ([("a name that is a word", "func"), ("a name with a space", "a b"), ("a name that is empty", ""), ("a name beyond ASCII", "é"),
+  ([("a name that is a word", "func"), ("a name with a space", "a b"), ("a name that is empty", ""), ("a name with a prime beyond ASCII", "a′"), ("a symbol as a name", "😀"), ("a letter that isn't composed", "e\u0301"),
     ("a name that starts with a digit", "1a"), ("the blank as a value", "_")].flatMap fun (n, x) =>
     [(s!"{n}: a variable", val (.id x)), (s!"{n}: a field", val (.mem a x)), (s!"{n}: a type", st (.var ["y"] (.name x) none)),
      (s!"{n}: a parameter", item (.fn { name := "f", params := [(x, T)], rets := [T], body := [.ret [a]] })),

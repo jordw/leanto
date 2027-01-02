@@ -632,7 +632,7 @@ def refused : List (String × Of) :=
     [(s!"{n}: a variable", val (.id x)), (s!"{n}: set", st (.set x a)), (s!"{n}: a block's", val (.call (.mem a "map") [lambda x a])),
      (s!"{n}: a parameter", meth "f" [x] []), (s!"{n}: a field", cls { name := "R", fields := [x], inits := [a] })]) ++
   ([("a constant that is a word", "BEGIN"), ("a constant that is END", "END"), ("a constant in small letters", "ab"),
-    ("a constant with a space", "A b"), ("a constant that is empty", ""), ("a constant beyond ASCII", "Δ")].flatMap fun (n, x) =>
+    ("a constant with a space", "A b"), ("a constant that is empty", ""), ("a constant beyond ASCII", "Δ"), ("a constant with a letter beyond ASCII", "Aß")].flatMap fun (n, x) =>
     [(s!"{n}: a class", cls { name := x }), (s!"{n}: an enum", item (.enum [] x [])), (s!"{n}: a union", item (.union [] x [])),
      (s!"{n}: a module", .file { modules := [x] }), (s!"{n}: a constant read", val (.cls x)), (s!"{n}: made", val (.new x [])),
      (s!"{n}: asked for", val (.isA a [x] none))]) ++

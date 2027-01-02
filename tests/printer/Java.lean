@@ -264,6 +264,7 @@ def lexical : List Trial :=
   ((chars.filter (· < 0x10000)).map fun n => { id := s!"the character {n}", of := .body [.ret (.chr (Char.ofNat n))], run := some (numV n) }) ++
   (usable.map fun x =>
     { id := s!"the name {x}", of := .body [.decl x T (some a), .set (.id x) (.mem a x), .run (.call (.mem (.id x) x) [.id x]), .ret (.lambda x (.id x))] }) ++
+  (letters.map fun xs => { id := s!"the letters from {xs.headD ""}", of := .body [.run (.call (.id "f") (xs.map .id))] }) ++
   -- (and as a type's name)
   ((usable.filter (isClass ·)).map fun x =>
     { id := s!"the type {x}", of := .body [.decl "y" (.name x) (some (.cast (.name x) a)), .run (.call (.mem (.type (.name x)) "m") []), .ret (.is a (.app x [.name x]) (some x))] })
@@ -326,7 +327,7 @@ def fileCases : List Trial :=
 
 /-! ## Random trees -/
 
-def names := ["a", "b", "x1", "_y", "when", "sealed", "open", "to"]
+def names := ["a", "b", "x1", "_y", "when", "sealed", "open", "to", "é", "Maß", "名"]
 def someStrings := ["", "a", "\"", "\\", "\n\t\r", "é", "😀", "\u2028", "\x00\x1f\x7f", "*/", "//", "\\u0041", "'"]
 
 def leafTy : R Ty := pick [T, .name "a.b.C", .name "U"]
@@ -420,7 +421,7 @@ def refused : List (String × Of) :=
      ("the note above the file's", .file (fileOf [] [l]))].map fun (n, o) => (s!"{n} comment with {reprStr l}", o)
   (notPlaces.map fun (n, l) => (s!"{n} set", st (.set l a))) ++
   -- names
-  ([("a name with a space", "a b"), ("a name that is empty", ""), ("a name beyond ASCII", "é"), ("a name that starts with a digit", "1a"),
+  ([("a name with a space", "a b"), ("a name that is empty", ""), ("a name with a prime beyond ASCII", "a′"), ("a symbol as a name", "😀"), ("a letter that isn't composed", "e\u0301"), ("a name that starts with a digit", "1a"),
     ("a name with a dollar", "a$")].flatMap fun (n, x) =>
     [(s!"{n}: a variable", val (.id x)), (s!"{n}: a field", val (.mem a x)), (s!"{n}: a type", typed (.name x)), (s!"{n}: declared", st (.decl x T none)),
      (s!"{n}: a method", m ({ · with name := x })), (s!"{n}: a parameter", m ({ · with params := [(x, T)] })), (s!"{n}: a package", .file { fileOf [] with package := x }),
