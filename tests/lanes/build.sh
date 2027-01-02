@@ -21,7 +21,7 @@ fi
 # any run that finds a sample missing. A rebuild first removes what the last
 # one wrote (a file, and the folder under .lake/<lang>-new it is in), so
 # nothing stale is left for the lanes to test.
-samples="$(grep -ho '"\.\./\.lake/[a-z]*-new/[^"]*"' tests/fixtures/small/Show*.lean | tr -d '"' | sed 's#^\.\./##' | sort -u)"
+samples="$(grep -ho '"\.\./\.lake/[a-z]*-new/[^"]*\.[a-z]*"' tests/fixtures/small/Show*.lean | tr -d '"' | sed 's#^\.\./##' | sort -u)"
 regen=false; [ "${LEANTO_KERNEL:-}" = skip ] || regen=true
 for f in $samples; do [ -e "$f" ] || regen=true; done
 # a Show module edited since it last built: what it writes may have changed
