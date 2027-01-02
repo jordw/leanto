@@ -2,7 +2,7 @@ import Leanto.Backend.TypeScript.TSSyntax
 /-!
 # A tree of TypeScript's syntax as JSON
 
-What TypeScript's parser finds is put in the same form (ts/tree.mts): for ReadTS.lean and tests/printer/TS.lean.
+What TypeScript's parser finds is put in the same form (ts/tree.mts): for tests/printer/TS.lean.
 -/
 namespace Small.JsonTS
 open Lean Leanto.Backend.TypeScript
@@ -28,7 +28,6 @@ partial def xj : X → Json
   | .un o e => .arr #[if o == "-" then "neg" else if o == "!" then "not" else o, xj e]
   | .bin o a b => .arr #["bin", o, xj a, xj b]
   | .cond c a b => .arr #["cond", xj c, xj a, xj b]
-  -- (ReadTS.lean erases these before: an engine doesn't see them)
   | .cast "" e => .arr #["nonnull", xj e]
   -- (without spaces, as the parser's is compared)
   | .cast t e => .arr #["as", String.ofList (t.toList.filter (· != ' ')), xj e]

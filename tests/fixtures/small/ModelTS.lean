@@ -164,88 +164,112 @@ const isnt = (fault, calls) => {
   const is = ([w, f]) => { try { return same(f(), w); } catch { return false; } };
   if (calls.every(is)) { wrong++; console.error(`the model can have this wrong, and no program shows it: ${fault}`); }
 };
-const host = (n: bigint) => n * n + 1n;
-function twice(a: bigint): bigint { return a + a; }
-function few(a: number): boolean { return a < 1000; }
-function self(a: number[]): number[] { return a; }
-const other = { twice, slice: self };"#
+const host = (n: bigint) => n * n + 1n;"#
 
 /-- The function of the host: `host` in `start`. -/
 def host : Nat → List Val → Option Val | 0, [.big n] => some (.big (n * n + 1)) | _, _ => none
-/-- A function that the chosen ones call: as one of this file, and as one of another (`other` in `start`). -/
-def twice : String := "function twice(a: bigint): bigint { return a + a; }"
-/-- One that gives back the array that it is given, which another file calls `slice`. -/
-def same_ : String := "function self(a: number[]): number[] { return a; }"
-def slice_ : String := "function slice(a: number[]): number[] { return a; }"
+/-! Trees, shortly -/
+
+def v (x : String) : X := .id x
+def n (k : Nat) : X := .int k
+def big (k : Nat) : X := .int k "n"
+def bin (o : String) (a b : X) : X := .bin o a b
+/-- A call of `f`, or of `m.f`. -/
+def call_ (f : String) (es : List X) : X := .call (match f.splitOn "." with | [m, f] => .mem (.id m) f | _ => .id f) es
+def meth (e : X) (f : String) (es : List X) : X := .call (.mem e f) es
+def const_ (x : String) (e : X) : S := .decl x "const" (some e)
+def let_ (x : String) (e : X) : S := .decl x "let" (some e)
+def switch_ (e : X) (cs : List (List String × List S)) (d : List S) : S := .switch e (cs.map fun (ls, b) => (ls.map .str, none, b)) (some d)
+def one (f : String) (x : String) (e : X) : Fun := ⟨f, [(x, "")], [.ret e]⟩
+/-- A function as JavaScript, without types. -/
+def written (f : Fun) : String := s!"function {f.name}({", ".intercalate f.args}) \{\n{"\n".intercalate (f.body.flatMap S.lines)}\n}"
+
+/-- A function that the chosen ones call: as one of this file, and as one of another (`other`). -/
+def twice : Fun := one "twice" "a" (bin "+" (v "a") (v "a"))
+/-- One that gives back the array that it is given, which another file (`other`) calls `slice`. -/
+def same_ : Fun := one "self" "a" (v "a")
+def slice_ : Fun := { same_ with name := "slice" }
 /-- One that `rt.asked` asks. -/
-def fewer : String := "function few(a: number): boolean { return a < 1000; }"
-/-- The bodies of functions that take the branches of the model that the random ones don't. They have types, which node leaves out. -/
-def chosen : List String := [
-  "return h(a);",
-  "return typeof h;",
-  "let x: bigint; const t: string = typeof x; x = a; return t;",
-  "return Number.isInteger(c) !== Number.isInteger(s);",
-  "return Array.isArray(xs) !== Array.isArray(a);",
-  "const ys = [c] as number[]; ys.push(1); return ys;",
-  "const ys = [c]; ys.push(2); let x: number; x = ys.length; ys[0] = x; return ys;",
-  "return twice(b) - a;",
-  "return other.twice(b) - a;",
-  "return xs[0]!;",
-  "return xs.slice(1, Number(1180591620717411303424n));",
-  "const ys = [c, 1].slice(0, 2); ys.push(2); return ys;",
-  "return rt.made(o, [\"\", \"O\"]);",
-  "return rt.asked(\"N\", c, few);",
+def fewer : Fun := one "few" "a" (bin "<" (v "a") (n 1000))
+
+section
+/-! The parameters of the chosen ones. -/
+def a : X := v "a"
+def b : X := v "b"
+def c : X := v "c"
+def d : X := v "d"
+def s : X := v "s"
+def xs : X := v "xs"
+def o : X := v "o"
+def h : X := v "h"
+/-- The bodies of functions that take the branches of the model that the random ones don't. -/
+def chosen : List (List S) := [
+  [.ret (call_ "h" [a])],
+  [.ret (.un "typeof" h)],
+  [.decl "x" "let" none, const_ "t" (.un "typeof" (v "x")), .set "x" a, .ret (v "t")],
+  [.ret (bin "!==" (call_ "Number.isInteger" [c]) (call_ "Number.isInteger" [s]))],
+  [.ret (bin "!==" (call_ "Array.isArray" [xs]) (call_ "Array.isArray" [a]))],
+  [const_ "ys" (.cast "number[]" (.arr [c])), pushS "ys" (n 1), .ret (v "ys")],
+  [const_ "ys" (.arr [c]), pushS "ys" (n 2), .decl "x" "let" none, .set "x" (.mem (v "ys") "length"), .setAt "ys" (n 0) (v "x"), .ret (v "ys")],
+  [.ret (bin "-" (call_ "twice" [b]) a)],
+  [.ret (bin "-" (call_ "other.twice" [b]) a)],
+  [.ret (.idx xs (n 0))],
+  [.ret (meth xs "slice" [n 1, call_ "Number" [big 1180591620717411303424]])],
+  [const_ "ys" (meth (.arr [c, n 1]) "slice" [n 0, n 2]), pushS "ys" (n 2), .ret (v "ys")],
+  [.ret (call_ "rt.made" [o, .arr [.str "", .str "O"]])],
+  [.ret (call_ "rt.asked" [.str "N", c, v "few"])],
   -- (and some that would show what is wrong with a model: `blind`)
-  "return [c < c ? 1 : 0, c <= c ? 1 : 0, c > c ? 1 : 0, c >= c ? 1 : 0];",
-  "return [a < a ? 1 : 0, a <= a ? 1 : 0, a > a ? 1 : 0, a >= a ? 1 : 0];",
-  "return Number(-9007199254740991n);",
-  "return BigInt.asIntN(8, 200n);",
-  "return Math.max(2, 3);",
-  "return Number.isNaN(2);",
-  "return Array.of(\"ab\");",
-  "return String.fromCodePoint(1114111);",
-  "return String.fromCodePoint(1114112);",
-  "return { z: c, ...o };",
-  "let x = 1; switch (\"a\") { case \"a\": { x = 2; } default: { return c; } } return x;",
+  [.ret (.arr [.cond (bin "<" c c) (n 1) (n 0), .cond (bin "<=" c c) (n 1) (n 0), .cond (bin ">" c c) (n 1) (n 0), .cond (bin ">=" c c) (n 1) (n 0)])],
+  [.ret (.arr [.cond (bin "<" a a) (n 1) (n 0), .cond (bin "<=" a a) (n 1) (n 0), .cond (bin ">" a a) (n 1) (n 0), .cond (bin ">=" a a) (n 1) (n 0)])],
+  [.ret (call_ "Number" [.un "-" (big 9007199254740991)])],
+  [.ret (call_ "BigInt.asIntN" [n 8, big 200])],
+  [.ret (call_ "Math.max" [n 2, n 3])],
+  [.ret (call_ "Number.isNaN" [n 2])],
+  [.ret (call_ "Array.of" [.str "ab"])],
+  [.ret (call_ "String.fromCodePoint" [n 1114111])],
+  [.ret (call_ "String.fromCodePoint" [n 1114112])],
+  [.ret (.obj "" [("z", c), ("", .dots o)])],
+  [let_ "x" (n 1), switch_ (.str "a") [(["a"], [.set "x" (n 2)])] [.ret c], .ret (v "x")],
   -- a name that isn't to be assigned
-  "const x = c; { x = 2; } return x;",
-  "let y = 1; const x = c; y = 2; x = 3; return x;",
-  "const x = c; if (true) { x = 2; } return x;",
-  "const x = c; if (false) { return c; } else { x = 2; } return x;",
-  "const x = c; switch (\"a\") { case \"a\": { x = 2; break; } default: { return c; } } return x;",
-  "const x = c; switch (\"b\") { case \"a\": { return c; } default: { x = 2; } } return x;",
-  "const x = c; switch (\"b\") { case \"a\": { return c; } case \"b\": { x = 2; break; } default: { return c; } } return x;",
-  "other = c; return c;",
+  [const_ "x" c, .block [.set "x" (n 2)], .ret (v "x")],
+  [let_ "y" (n 1), const_ "x" c, .set "y" (n 2), .set "x" (n 3), .ret (v "x")],
+  [const_ "x" c, .ifS (.sym "true") [.set "x" (n 2)] [], .ret (v "x")],
+  [const_ "x" c, .ifS (.sym "false") [.ret c] [.set "x" (n 2)], .ret (v "x")],
+  [const_ "x" c, switch_ (.str "a") [(["a"], [.set "x" (n 2), .brk])] [.ret c], .ret (v "x")],
+  [const_ "x" c, switch_ (.str "b") [(["a"], [.ret c])] [.set "x" (n 2)], .ret (v "x")],
+  [const_ "x" c, switch_ (.str "b") [(["a"], [.ret c]), (["b"], [.set "x" (n 2), .brk])] [.ret c], .ret (v "x")],
+  [.set "other" c, .ret c],
   -- an array that is changed, and has another name
-  "const ys = [c]; const zs = ys; if (false) { return ys; } else { ys.push(1); } return zs;",
-  "const ys = [c]; const zs = ys; switch (\"b\") { case \"a\": { return ys; } default: { ys.push(1); } } return zs;",
-  "const ys = [c]; const zs = true ? ys : [2]; ys.push(1); return zs;",
-  "const ys = [c]; const zs = self(ys); ys.push(1); return zs;",
-  "const zs = [c]; const ys = other.slice(zs); ys.push(1); return zs;",
-  "const zs = [c]; const ys = zs; ys.push(1); return zs;",
-  "let zs = [1]; const ys = [c]; zs = ys; ys.push(2); return zs;",
-  "const zs: any = [1]; const ys = [c]; zs[0] = ys; ys.push(2); return zs;",
-  "let zs = [1]; const ys = [c]; if (true) { zs = ys; } ys.push(2); return zs;",
-  "let zs = [1]; const ys = [c]; let k = 0; while (k < 1) { zs = ys; k = k + 1; } ys.push(2); return zs;",
-  "return 9007199254740991 + 2 > 9007199254740991 + 1;",
-  "return Number(9007199254740993n) > Number(9007199254740992n);",
-  "return [c, 2].slice(0, Number(-1180591620717411303424n));",
-  "return [c, 2, 3, 4, 5].slice(1, 2);",
-  "return 0 * c;"]
+  [const_ "ys" (.arr [c]), const_ "zs" (v "ys"), .ifS (.sym "false") [.ret (v "ys")] [pushS "ys" (n 1)], .ret (v "zs")],
+  [const_ "ys" (.arr [c]), const_ "zs" (v "ys"), switch_ (.str "b") [(["a"], [.ret (v "ys")])] [pushS "ys" (n 1)], .ret (v "zs")],
+  [const_ "ys" (.arr [c]), const_ "zs" (.cond (.sym "true") (v "ys") (.arr [n 2])), pushS "ys" (n 1), .ret (v "zs")],
+  [const_ "ys" (.arr [c]), const_ "zs" (call_ "self" [v "ys"]), pushS "ys" (n 1), .ret (v "zs")],
+  [const_ "zs" (.arr [c]), const_ "ys" (call_ "other.slice" [v "zs"]), pushS "ys" (n 1), .ret (v "zs")],
+  [const_ "zs" (.arr [c]), const_ "ys" (v "zs"), pushS "ys" (n 1), .ret (v "zs")],
+  [let_ "zs" (.arr [n 1]), const_ "ys" (.arr [c]), .set "zs" (v "ys"), pushS "ys" (n 2), .ret (v "zs")],
+  [const_ "zs" (.arr [n 1]), const_ "ys" (.arr [c]), .setAt "zs" (n 0) (v "ys"), pushS "ys" (n 2), .ret (v "zs")],
+  [let_ "zs" (.arr [n 1]), const_ "ys" (.arr [c]), .ifS (.sym "true") [.set "zs" (v "ys")] [], pushS "ys" (n 2), .ret (v "zs")],
+  [let_ "zs" (.arr [n 1]), const_ "ys" (.arr [c]), let_ "k" (n 0), .whileS (bin "<" (v "k") (n 1)) [.set "zs" (v "ys"), .set "k" (bin "+" (v "k") (n 1))], pushS "ys" (n 2), .ret (v "zs")],
+  [.ret (bin ">" (bin "+" (n 9007199254740991) (n 2)) (bin "+" (n 9007199254740991) (n 1)))],
+  [.ret (bin ">" (call_ "Number" [big 9007199254740993]) (call_ "Number" [big 9007199254740992]))],
+  [.ret (meth (.arr [c, n 2]) "slice" [n 0, call_ "Number" [.un "-" (big 1180591620717411303424)]])],
+  [.ret (meth (.arr [c, n 2, n 3, n 4, n 5]) "slice" [n 1, n 2])],
+  [.ret (bin "*" (n 0) c)]]
 /-- More of these, which no file could have: `made` says so when one is called. -/
-def unread : List String := [
-  "if (false) { break; } return c;",
-  "if (false) { continue; } return c;",
-  "switch (s) { case \"q\": { { continue; } } default: { return c; } }",
-  "switch (s) { case \"q\": { return 1; } default: { if (false) { continue; } return c; } }",
-  "switch (s) { case \"q\": { return 1; } default: { break; } } return c;",
+def unloaded : List (List S) := [
+  [.ifS (.sym "false") [.brk] [], .ret c],
+  [.ifS (.sym "false") [.cont] [], .ret c],
+  [switch_ s [(["q"], [.block [.cont]])] [.ret c]],
+  [switch_ s [(["q"], [.ret (n 1)])] [.ifS (.sym "false") [.cont] [], .ret c]],
+  [switch_ s [(["q"], [.ret (n 1)])] [.brk], .ret c],
   -- an array that is changed, and has another name
-  "const ys = [c]; const zs = [ys][0]; ys.push(1); return zs;",
-  "const ys = [c]; const held = { p: ys, q: 1 }; ys.push(1); return held.p;",
-  "const ys = [c]; let zs = [1]; switch (\"r\") { case \"r\": { zs = ys; break; } default: { break; } } ys.push(1); return zs;",
-  "const ys = [c]; let zs = [1]; switch (\"r\") { case \"q\": { break; } case \"r\": { zs = ys; break; } default: { break; } } ys.push(1); return zs;",
-  "const ys = [c]; let zs = [1]; switch (\"r\") { case \"q\": { break; } default: { zs = ys; break; } } ys.push(1); return zs;",
-  "const ys = [c]; const zs = ys; switch (\"r\") { case \"q\": { break; } case \"r\": { ys.push(1); break; } default: { break; } } return zs;"]
+  [const_ "ys" (.arr [c]), const_ "zs" (.idx (.arr [v "ys"]) (n 0)), pushS "ys" (n 1), .ret (v "zs")],
+  [const_ "ys" (.arr [c]), const_ "held" (.obj "" [("p", v "ys"), ("q", n 1)]), pushS "ys" (n 1), .ret (.mem (v "held") "p")],
+  [const_ "ys" (.arr [c]), let_ "zs" (.arr [n 1]), switch_ (.str "r") [(["r"], [.set "zs" (v "ys"), .brk])] [.brk], pushS "ys" (n 1), .ret (v "zs")],
+  [const_ "ys" (.arr [c]), let_ "zs" (.arr [n 1]), switch_ (.str "r") [(["q"], [.brk]), (["r"], [.set "zs" (v "ys"), .brk])] [.brk], pushS "ys" (n 1), .ret (v "zs")],
+  [const_ "ys" (.arr [c]), let_ "zs" (.arr [n 1]), switch_ (.str "r") [(["q"], [.brk])] [.set "zs" (v "ys"), .brk], pushS "ys" (n 1), .ret (v "zs")],
+  [const_ "ys" (.arr [c]), const_ "zs" (v "ys"), switch_ (.str "r") [(["q"], [.brk]), (["r"], [pushS "ys" (n 1), .brk])] [.brk], .ret (v "zs")]]
+end
 /-- The faults that no program can show, and why. -/
 def blind : List (String × String) := [
   ("maxLen: …", "an array of over 2 ^ 32 - 1 elements"),
@@ -291,8 +315,7 @@ def main (args : List String) : IO UInt32 := do
       return (⟨s!"f{i}", params.map (·.1, ""), b⟩, ← (List.range 4).mapM fun _ => params.mapM (value ·.2))
     let ((f, argss), g') := make.run g
     g := g'
-    let text := s!"function {f.name}({", ".intercalate f.args}) \{\n{"\n".intercalate (f.body.flatMap S.lines)}\n}"
-    IO.println s!"const {f.name} = made({(Lean.Json.str text).compress});"
+    IO.println s!"const {f.name} = made({(Lean.Json.str (written f)).compress});"
     for vs in argss do
       if let some us := vs.mapM js then
         trials := trials.push ⟨f.name, s!"{f.name}({", ".intercalate us})", said (call 200 ⟨[f], rt, fun _ _ => none, []⟩ f.name vs),
@@ -304,15 +327,14 @@ def main (args : List String) : IO UInt32 := do
           taken := taken.insertMany hits
           known := known + 1
           IO.println s!"is({f.name}, [{", ".intercalate us}], {w});"
-  let read (text : String) : IO Fun := match Leanto.Backend.TypeScript.read text with | .ok f => pure f | .error e => throw (.userError s!"not read: {e}\n{text}")
-  let also ← read twice; let asked ← read fewer; let same ← read same_; let slice ← read slice_
-  for (body, i) in (chosen ++ unread).zipIdx do
-    let text := s!"function c{i}(a: bigint, b: bigint, c: number, d: boolean, s: string, xs: number[], o: any, h: (n: bigint) => bigint): any \{ {body} }"
-    let f ← read text
-    IO.println (if i < chosen.length then text else s!"const c{i} = made({(Lean.Json.str s!"function c{i}(a, b, c, d, s, xs, o, h) \{ {body} }").compress});")
+  for f in [twice, fewer, same_] do IO.println (written f)
+  IO.println "const other = { twice, slice: self };"
+  for (body, i) in (chosen ++ unloaded).zipIdx do
+    let f : Fun := ⟨s!"c{i}", ["a", "b", "c", "d", "s", "xs", "o", "h"].map (·, ""), body⟩
+    IO.println (if i < chosen.length then written f else s!"const {f.name} = made({(Lean.Json.str (written f)).compress});")
     let (argss, g') := ((List.range 12).mapM fun _ => params.mapM (value ·.2) : G (List (List Val))).run g
     g := g'
-    let M : Module := ⟨[f, also, asked, same], rt, host, [("other", .mk [also, slice] ["twice", "slice"] [])]⟩
+    let M : Module := ⟨[f, twice, fewer, same_], rt, host, [("other", .mk [twice, slice_] ["twice", "slice"] [])]⟩
     for vs in argss do
       if let some us := vs.mapM js then
         trials := trials.push ⟨f.name, s!"{f.name}({", ".intercalate us}, host)", said (call 200 M f.name (vs ++ [.fn 0])), fun _ => said (Leanto.Backend.CoveredTS.call 200 M f.name (vs ++ [.fn 0]))⟩

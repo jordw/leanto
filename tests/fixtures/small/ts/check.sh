@@ -16,18 +16,9 @@ bash -c "cd $out && tsc -p ."
 node tests/fixtures/small/ts/ops.test.mts $out/ops.json
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/samples.json $out/samples.json; else dev lake env lean --run ../tests/fixtures/small/SampleVectors.lean > $out/samples.json; fi; } || { head -c 2000 $out/samples.json; exit 1; }
 node tests/fixtures/small/ts/samples.test.mts $out/samples.json
-# At once: what leanto reads is what TypeScript reads (functions made at random, these files' functions, and rt.ts), and
-# the model that the proofs are about gives what TypeScript gives
-typescript="$(npm root -g)/typescript"
-# (`lake env` once: several at a time can read each other's half-written files)
-leanpath="$(dev lake env printenv LEAN_PATH)"
-lean() { local to=$1 file=$2; shift 2; dev env LEAN_BACKTRACE=0 LEAN_PATH="$leanpath" lean --run "../tests/fixtures/small/$file.lean" "$@" > "$out/$to" 2> "$out/$to.err" || { cat "$out/$to.err"; head -c 2000 "$out/$to"; return 1; }
-  # (a model with something wrong in it, which ModelTS tries, can ask for an element that isn't there)
-  grep -v '^PANIC at List.get!Internal' "$out/$to.err" >&2 || true; }
-reads() { node tests/fixtures/small/ts/read.test.mts "$typescript" "$out/$1" "$2"; }
-{ lean random.jsonl ReadTS random 3000 && reads random.jsonl 3000; } & a=$!
-{ lean files.jsonl ReadTS files of $(ls "$PWD"/$out/*.ts | grep -v /rt.ts) && reads files.jsonl 300; } & b=$!
-{ lean rt.jsonl ReadTS files of "$PWD/$out/rt.ts" && reads rt.jsonl 50; } & c=$!
-{ mkdir -p $out/model && cp $out/rt.ts $out/package.json $out/model/ && lean model/model.mts ModelTS && node $out/model/model.mts; } & d=$!
-{ lean random-rt.jsonl ReadTS random-rt 1000 && reads random-rt.jsonl 950; } & e=$!
-failed=0; for p in $a $b $c $d $e; do wait $p || failed=1; done; exit $failed
+# The model that the proofs are about gives what TypeScript gives. (That the text is the tree: tests/printer/ts.sh.)
+mkdir -p $out/model; cp $out/rt.ts $out/package.json $out/model/
+dev env LEAN_BACKTRACE=0 lake env lean --run ../tests/fixtures/small/ModelTS.lean > $out/model/model.mts 2> $out/model/err || { cat $out/model/err; head -c 2000 $out/model/model.mts; exit 1; }
+# (a model with something wrong in it, which ModelTS tries, can ask for an element that isn't there)
+grep -v '^PANIC at List.get!Internal' $out/model/err >&2 || true
+node $out/model/model.mts

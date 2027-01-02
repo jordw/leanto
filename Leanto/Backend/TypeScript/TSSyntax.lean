@@ -3,8 +3,8 @@ import Leanto.Backend.Check.Read
 /-!
 # TypeScript syntax: how a tree is written
 
-`X.text` and `S.lines` write the trees of Check/Read.lean, adding only layout and parentheses. TSRead.lean reads text back, and the
-printer (TSPrint.lean) refuses a function whose text does not read as the tree it was written from.
+`X.text` and `S.lines` write the trees of Check/Read.lean, adding only layout and parentheses. That TypeScript reads the text as
+the tree is for the printer's test to say (tests/printer/TS.lean).
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Backend.Check.Read (X S mapX mapS)
@@ -30,7 +30,7 @@ def inWord (c : Char) : Bool := c.isAlphanum || c == '_' || c == '$' || isLetter
 
 def quote (s : String) : String := (Lean.Json.str s).compress
 
-/-- How tightly TypeScript binds an operator, for who reads it (TSRead.lean): what is written is the same for all. (`^`, `&`, the shifts, `/` and
+/-- How tightly TypeScript binds an operator, for who reads it: what is written is the same for all. (`^`, `&`, the shifts, `/` and
 `%` are only in rt.ts.) -/
 def prec : String → Option Nat
   | "||" => some 1 | "&&" => some 2 | "^" => some 3 | "&" => some 4 | "===" | "!==" => some 5

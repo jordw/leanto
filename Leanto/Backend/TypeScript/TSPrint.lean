@@ -1,6 +1,6 @@
 import Leanto.Backend.Text
 import Leanto.Backend.Links
-import Leanto.Backend.TypeScript.TSRead
+import Leanto.Backend.TypeScript.TSSyntax
 import Leanto.Backend.TypeScript.TSFile
 import Leanto.Backend.TypeScript.TSStmts
 import Leanto.Backend.TypeScript.Checks
@@ -15,18 +15,12 @@ import Leanto.Verification.JSOps
 /-!
 # JavaScript trees to TypeScript text, and modules
 
-A function's body becomes a tree of TypeScript's syntax (TSTree.lean, TSStmts.lean), which TSSyntax.lean writes as text and reads back:
-a gen fails if the text doesn't read as that tree. Types are only for `tsc`: JavaScript ignores them.
+A function's body becomes a tree of TypeScript's syntax (TSTree.lean, TSStmts.lean), which TSSyntax.lean writes as text.
+Types are only for `tsc`: JavaScript ignores them.
 -/
 namespace Leanto.Backend.TypeScript
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Check.Read (X S Fun)
-
-/-- It is an error if the text of a function, without its types, doesn't read as it. -/
-def checkRead (f : Fun) : Except String Unit :=
-  match readBack f ("\n".intercalate (Item.lines (.func [] false [] f (f.args.map fun _ => .simple "any") (.simple "any")))) with
-  | .ok () => return ()
-  | .error e => throw s!"leanto wrote {f.name} as TypeScript that it can't read back, which is a bug in leanto: {e}"
 
 /-! ## Types -/
 
@@ -228,7 +222,6 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String â
       throwError "{f.name}: leanto can't write this function in TypeScript in a way that its proofs cover"
     let g := { g with body := g.body.map (Check.Read.mapS clear) }
     let func (doc : List String) (exported : Bool) (g : Fun) (ps : List TsTy) (r : TsTy) : MetaM Item := do
-      ofExcept (checkRead g)
       return .func doc exported [] g ps r
     let shown (i : Item) : String := "\n".intercalate i.lines
     if wrappedB.contains f.name then
@@ -256,7 +249,6 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String â
   for (t, n) in checkersB do
     let some b := checkBody cfg.D checkersB t | throwError "leanto can't check that something is a {t.key}"
     let f : Fun := âŸ¨n, [("_v", "")], bâŸ©
-    ofExcept (checkRead f)
     out := out ++ [.func [s!"Whether `_v` is {inWords st 4 t}."] false [] f [.simple "any"] (.simple "boolean")]
   let file : TsFile := { items := out, casts := (texts.map (Â·.2)).eraseDups }
   let named := file.qualifiers

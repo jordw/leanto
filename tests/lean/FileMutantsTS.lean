@@ -1,5 +1,5 @@
 import tests.fixtures.small.FileMutantsTS
-/-! A TypeScript file with one word changed is refused (tests/fixtures/small/FileMutantsTS.lean). -/
+/-! A TypeScript file with one thing changed is refused (tests/fixtures/small/FileMutantsTS.lean). -/
 
 /-- info: accepted: -/
 #guard_msgs in

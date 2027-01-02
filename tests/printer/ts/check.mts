@@ -5,7 +5,7 @@ import { converter } from "../../fixtures/small/ts/tree.mts";
 import { fileConverter } from "./file.mts";
 const ts = createRequire(import.meta.url)(process.argv[2]!);
 const part = process.argv[3]!;
-const { block } = converter(ts, true);
+const { block } = converter(ts);
 const declarations = fileConverter(ts, block);
 
 // what TypeScript finds in a function's body or a whole file, or why it takes the text for no such thing

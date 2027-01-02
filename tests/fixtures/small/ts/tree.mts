@@ -1,12 +1,11 @@
-// What TypeScript's parser finds, in the form of tests/fixtures/small/JsonTS.lean: for read.test.mts and tests/printer/ts/.
-// `strict`: casts and `!` are kept, and nothing is passed over (for the printer's text; read.test.mts compares what an engine sees).
-export const converter = (ts: any, strict = false) => {
+// What TypeScript's parser finds, in the form of tests/fixtures/small/JsonTS.lean: for tests/printer/ts/.
+export const converter = (ts: any) => {
   const K = ts.SyntaxKind;
   const expr = (e: any): any => {
     switch (e.kind) {
       case K.ParenthesizedExpression: return expr(e.expression);
-      case K.AsExpression: return strict ? ["as", e.type.getText().replace(/\s/g, ""), expr(e.expression)] : expr(e.expression);
-      case K.NonNullExpression: return strict ? ["nonnull", expr(e.expression)] : expr(e.expression);
+      case K.AsExpression: return ["as", e.type.getText().replace(/\s/g, ""), expr(e.expression)];
+      case K.NonNullExpression: return ["nonnull", expr(e.expression)];
       case K.Identifier: return ["id", e.text];
       case K.BigIntLiteral: return ["big", String(BigInt(e.text.slice(0, -1)))];
       case K.NumericLiteral: return ["num", e.text];
@@ -36,7 +35,7 @@ export const converter = (ts: any, strict = false) => {
     switch (s.kind) {
       case K.VariableStatement: {
         const [d, more] = s.declarationList.declarations;
-        if (strict && more) return ["other", "two declarations"];
+        if (more) return ["other", "two declarations"];
         const word = s.declarationList.flags & ts.NodeFlags.Const ? "const" : "let";
         return d.initializer ? [word, d.name.text, expr(d.initializer)] : [word, d.name.text];
       }
@@ -47,7 +46,7 @@ export const converter = (ts: any, strict = false) => {
           return to.kind === K.ElementAccessExpression ? ["setAt", to.expression.text, expr(to.argumentExpression), expr(e.right)] : ["set", to.text, expr(e.right)];
         }
         if (e.kind === K.CallExpression && e.expression.name?.text === "push" && e.arguments.length === 1) return ["push", e.expression.expression.text, expr(e.arguments[0])];
-        return strict ? ["expr", expr(e)] : ["other", K[e.kind]];
+        return ["expr", expr(e)];
       }
       case K.ReturnStatement: return ["return", s.expression ? expr(s.expression) : null];
       case K.ContinueStatement: return ["continue"];
@@ -58,9 +57,9 @@ export const converter = (ts: any, strict = false) => {
       case K.SwitchStatement: {
         const cases: any[] = []; let names: string[] = []; let otherwise: any = null;
         for (const c of s.caseBlock.clauses) {
-          const body = !c.statements.length ? null : strict && (c.statements.length > 1 || c.statements[0].kind !== K.Block) ? ["not one block"] : block(c.statements[0]);
+          const body = !c.statements.length ? null : c.statements.length > 1 || c.statements[0].kind !== K.Block ? ["not one block"] : block(c.statements[0]);
           if (c.kind === K.DefaultClause) { otherwise = body; continue; }
-          names.push(c.expression.kind === K.StringLiteral || !strict ? c.expression.text : expr(c.expression));
+          names.push(c.expression.kind === K.StringLiteral ? c.expression.text : expr(c.expression));
           if (body) { cases.push([names, body]); names = []; }
         }
         return ["switch", expr(s.expression), cases, otherwise];
