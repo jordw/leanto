@@ -311,7 +311,7 @@ def blind : List (String × String) :=
   ("eval: 0, 1 (2)", "only what it is is asked, and not which"), ("eval: .u 0 0, arguments 1 and 2 changed for each other", "it is the same"),
   ("static: r = \"rt\" ∧ t = \"Array\" ∧ f = \"from\", ∨", "no other function of two names in a path takes an array"), ("static: t = \"Array\" ∧ f = \"from\", ∨", "no other function of two names in a path takes an array"),
   ("static: r = \"rt\" ∧ f = \"new\", ∨", "no other function of two names in a path takes nothing"), ("global: k = \"ZERO\" ∧ t = \"Int\", ∨", "rt.rs has no other constants"),
-  ("typed: t = \"Nat\" ∨ t = \"Int\", ∧", "rustc refuses a literal for these"),
+  ("typed: number ty = \"Nat\" ∨ number ty = \"Int\", ∧", "rustc refuses a literal for these"),
   ("binop: b < w, ≤", "rustc is told here to let it through, and wraps it")]
 /-- The branches of the model that nothing can take, and why. -/
 def never : List (String × String) := [("set: []", "`stmts` gives a value only to a variable that there is")]
