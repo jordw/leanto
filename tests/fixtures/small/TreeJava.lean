@@ -17,7 +17,7 @@ import Examples.Paxos
 /-!
 # The tree that the proofs are about is the file's
 
-For each function of the samples: the tree of Dyn/Stmts.lean and the one that JavaPrint.lean's text is read as are one, but for types.
+For each function of the samples: the tree of Dyn/Stmts.lean and what JavaFile.lean says that the file's means are one, but for types.
 -/
 open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Java Leanto.Backend.Dyn.Tree
 open Leanto.Backend.Check.Read (oneSs)
@@ -26,11 +26,11 @@ open Leanto.Backend.Go (freeName)
 elab "#tree_java " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let (st, _) ← HostTwin.translateWith (roots.head! ++ `javaTree) roots true
-  let (text, pub) ← moduleText st roots "Sample" (package := "gen")
+  let (file, pub) ← moduleText st roots "Sample" (package := "gen")
   let some w ← worldOf st roots "Sample" | throwError "no functions"
   let cfg := Leanto.Backend.cfgOf st
   let some js := Leanto.Verification.ToJS.toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Java"
-  let found := lookAt "gen.Sample" text cfg st w js (pub.map fun (f, n, _) => (f, n))
+  let found := lookAt "gen.Sample" file cfg st w js (pub.map fun (f, n, _) => (f, n))
   if found.not.isEmpty then return
   let show_ (b : List Leanto.Backend.Check.Read.S) := (repr b).pretty.replace "Leanto.Backend.Check.Read." ""
   let w := found.world
@@ -42,11 +42,11 @@ elab "#tree_java " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv 
     let some (ts, r) := w.sigs.lookup f | continue
     let some h := found.own.find? (·.name == g) | out := out ++ [m!"{f}: no method {g}"]; continue
     match fn Tree.wr Tree.how 1000 c g fn' ts r with
-    | none => out := out ++ [m!"{f}: no tree; read as\n{show_ (bareS h.body)}"]
+    | none => out := out ++ [m!"{f}: no tree; meant as\n{show_ (bareS h.body)}"]
     | some t =>
       let b := h.body.drop (h.body.length - t.body.length)
-      unless oneSs (bareS b) t.body do out := out ++ [m!"{f}: another tree\n{show_ t.body}\n--- read\n{show_ (bareS b)}"]
-  throwError "{found.not.length} of {js.length}: {found.not.take 12}\n{MessageData.joinSep (out.take 3) "\n"}\n{if out.isEmpty then text else ""}"
+      unless oneSs (bareS b) t.body do out := out ++ [m!"{f}: another tree\n{show_ t.body}\n--- the file\n{show_ (bareS b)}"]
+  throwError "{found.not.length} of {js.length}: {found.not.take 12}\n{MessageData.joinSep (out.take 3) "\n"}\n{if out.isEmpty then file.text else ""}"
 
 #tree_java Examples.Cart.subtotal Examples.Cart.tierPct
 #tree_java Examples.Paxos.step Examples.Paxos.simulate Examples.Paxos.Cluster.agrees

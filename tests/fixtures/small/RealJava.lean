@@ -12,9 +12,9 @@ elab "#real_java " id:ident : command => liftTermElabM <| withoutModifyingEnv do
   let root ← realizeGlobalConstNoOverloadWithInfo id.raw
   let base := root ++ `javaFile
   let (st, all) ← HostTwin.translateWith base [root] true
-  let (text, pub) ← moduleText st [root] "Api" (package := "shop")
+  let (file, pub) ← moduleText st [root] "Api" (package := "shop")
   proveAll base st false
-  let (thms, bad) ← proveText text (Leanto.Backend.cfgOf st) base st all [root] (pub.map fun (f, n, _) => (f, n)) (at_ := "shop.Api")
+  let (thms, bad) ← proveFile file (Leanto.Backend.cfgOf st) base st all [root] (pub.map fun (f, n, _) => (f, n)) (at_ := "shop.Api")
   unless bad.isEmpty && !thms.isEmpty do throwError "not covered: {bad}"
   for t in thms do
     let used := (← getConstInfo t).type.getUsedConstants
