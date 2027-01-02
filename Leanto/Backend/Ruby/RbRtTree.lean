@@ -36,13 +36,15 @@ structure RtClass where
 
 partial def rtLines : RtS → List String
   | .set x _ e => [s!"{x} = {X.text e}"]
-  | .unpack xs e => [s!"{", ".intercalate xs} = {X.text e}"]
+  -- (`x = e` is all of `e`, and not its first element)
+  | .unpack xs e => [s!"{match xs with | [] => "*" | [x] => x ++ "," | xs => ", ".intercalate xs} = {X.text e}"]
   | .push x e => [s!"{x} << {X.inner e}"]
   | .run e => [X.text e]
   | .setAt x i e => [s!"{x}[{X.text i}] = {X.text e}"]
   | .setF x f e => [s!"{x}.{f} = {X.text e}"]
   | .ret e => [s!"return {X.text e}"]
-  | .raise e _ => [s!"raise {X.text e}"]
+  -- (`raise {…}` would give `raise` a block)
+  | .raise e _ => let t := X.text e; [if t.startsWith "{" then s!"raise({t})" else s!"raise {t}"]
   | .cont => ["next"]
   | .ifS q a b => s!"if {X.text q}" :: block a ++ (if b.isEmpty then [] else "else" :: block b) ++ ["end"]
   | .whileS q b => s!"while {X.text q}" :: block b ++ ["end"]

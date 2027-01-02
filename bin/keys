@@ -33,8 +33,8 @@ own() {
     workflows) echo "apps/refund apps/consent tests/lanes/workflows.sh" ;;
     fixtures) echo "tests/fixtures/small/fixtures.sh tests/fixtures/small/refusals.sh tests/lanes/fixtures.sh" ;;
     ts) echo "tests/fixtures/small/ts tests/printer/TS.lean tests/printer/TSFaulty.lean tests/printer/ts tests/printer/ts.sh tests/lanes/ts.sh" ;;
-    py) echo "tests/fixtures/small/py tests/lanes/py.sh" ;;
-    rb) echo "tests/fixtures/small/rb tests/lanes/rb.sh" ;;
+    py) echo "tests/fixtures/small/py tests/printer/Python.lean tests/printer/PythonFaulty.lean tests/printer/PythonSamples.lean tests/printer/python tests/printer/python.sh tests/lanes/py.sh" ;;
+    rb) echo "tests/fixtures/small/rb tests/printer/Ruby.lean tests/printer/RubyFaulty.lean tests/printer/RubySamples.lean tests/printer/ruby tests/printer/ruby.sh tests/lanes/rb.sh" ;;
     go) echo "tests/fixtures/small/go tests/printer/Go.lean tests/printer/GoFaulty.lean tests/printer/go tests/printer/go.sh tests/lanes/go.sh" ;;
     java) echo "tests/fixtures/small/java tests/printer/Java.lean tests/printer/JavaFaulty.lean tests/printer/java tests/printer/java.sh tests/lanes/java.sh" ;;
     rs) echo "tests/fixtures/small/rust tests/printer/Rust.lean tests/printer/RustFaulty.lean tests/printer/rust tests/printer/rust.sh tests/lanes/rs.sh" ;;

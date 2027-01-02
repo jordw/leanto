@@ -37,7 +37,8 @@ inductive RtItem where
 
 partial def rtLines : RtS → List String
   | .set x t e => [s!"{x}{match t with | some t => ": " ++ t.text | none => ""} = {X.text e}"]
-  | .unpack xs e => [s!"{", ".intercalate xs} = {X.text e}"]
+  -- (of one name, `x = e` would give it all of `e`)
+  | .unpack xs e => [s!"{match xs with | [] => "()" | [x] => x ++ "," | xs => ", ".intercalate xs} = {X.text e}"]
   | .push x e => [s!"{x}.append({X.text e})"]
   | .run e => [X.text e]
   | .setAt x i e => [s!"{x}[{X.text i}] = {X.text e}"]
@@ -58,7 +59,7 @@ def RtItem.lines : RtItem → List String
   | .comment ls => Python.comment ls
   | .alias d n ps t => Python.comment d ++ [s!"type {generic n ps} = {t.text}"]
   | .record d n ps base fs => "@record" :: s!"class {generic n ps}{match base with | some b => s!"({b})" | none => ""}:" ::
-      inner (docstring d ++ [""] ++ fs.map fun (f, t) => s!"{f}: {t.text}")
+      inner (if d.isEmpty && fs.isEmpty then [] else docstring d ++ [""] ++ fs.map fun (f, t) => s!"{f}: {t.text}")
   | .cls d n ss fs => s!"class {n}:" :: inner (docstring d ++ ["", s!"__slots__ = {X.text (.tup (ss.map .str))}"] ++ fs.flatMap fun f => "" :: f.lines true)
   | .fn f => f.lines
 

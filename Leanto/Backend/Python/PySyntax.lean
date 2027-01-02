@@ -19,9 +19,13 @@ def keptChar (c : Char) : Bool :=
   n < 0x80 || (0xc0 ≤ n && n ≤ 0x17f && ![0xd7, 0xf7, 0x132, 0x133, 0x13f, 0x140, 0x149, 0x17f].contains n) || (0x391 ≤ n && n ≤ 0x3c9 && n != 0x3a2) ||
     (0x400 ≤ n && n ≤ 0x481) || (0x4e00 ≤ n && n ≤ 0x9fa5)
 def inWord (c : Char) : Bool := c.isAlphanum || c == '_' || (c.toNat ≥ 0x80 && keptChar c)
-def isName (x : String) : Bool := !x.isEmpty && x.all inWord && !x.front.isDigit && !keywords.contains x
+/-- (`__debug__` is no word of Python's, and nothing may give it a value.) -/
+def isName (x : String) : Bool := !x.isEmpty && x.all inWord && !x.front.isDigit && !keywords.contains x && x != "__debug__"
 
 def hex (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
+/-- In decimal Python takes 4300 digits of a number, and can be told to take as few as 640: a longer one is written in hexadecimal, of which it
+takes any number. -/
+def intText (n : Nat) : String := if n < 10 ^ 640 then toString n else "0x" ++ hex n
 def quote (s : String) : String :=
   let full (n : Nat) : String := let h := hex n; "".pushn '0' (8 - h.length) ++ h
   "\"" ++ String.join (s.toList.map fun c =>
@@ -76,7 +80,7 @@ partial def X.text (e : X) : String :=
   let args (es : List X) : String := ", ".intercalate (es.map X.text)
   match e with
   | .id x => x
-  | .int n _ => toString n
+  | .int n _ => intText n
   | .str s => quote s
   | .isNull e => s!"{X.inner e} is None"
   | .un "!" (.isNull e) => s!"{X.inner e} is not None"
@@ -229,11 +233,14 @@ def odd1 (imports : List String) (e : X) : List String :=
   let name (x : String) : List String := if isName x then [] else [x]
   match e with
   | .id x => path x
-  | .int .. | .str _ | .isNull _ | .cond .. | .idx .. | .slice .. | .tup _ => []
+  | .int _ s => if s.isEmpty then [] else ["a number's suffix"]
+  | .str _ | .isNull _ | .cond .. | .idx .. | .slice .. | .tup _ => []
   | .un o _ => if ["!", "-"].contains o then [] else [o]
   | .bin o .. => if ["||", "&&", "==", "!=", "<", "<=", ">", ">=", "^", "&", ">>", "+", "-", "*", "//", "%"].contains o then [] else [o]
   | .mem _ f => name f
-  | .isA _ ts _ => if ts.isEmpty then ["a class that isn't named"] else ts.flatMap path
+  -- (one of Python's own types is asked by `type`, which is not what `isinstance` of several classes asks; and `y` is nowhere in the text)
+  | .isA _ ts y => (if ts.isEmpty then ["a class that isn't named"] else ts.flatMap path) ++
+      (if ts.length > 1 && ts.any ofType.contains then ["one of Python's types among several"] else []) ++ (if y.isSome then ["a name for what is asked"] else [])
   | .new c _ => path c
   | .call (.id "in") es => if es.length < 2 then ["in"] else []
   | .call .. => []
@@ -262,20 +269,66 @@ partial def oddX (imports : List String) (e : X) : List String :=
   odd1 imports e ++ (match e with | .call (.id "in") es => es | e => e.kids).flatMap (oddX imports)
 partial def oddAll (imports notes : List String) (s : S) : List String :=
   oddS notes s ++ (match s with | .run (.call (.id "raise") es) => es | s => s.kids.1).flatMap (oddX imports) ++ s.kids.2.flatMap (oddAll imports notes)
+/-- A class takes a name in it that starts with two underscores, and doesn't end with them, for another: `__x` is `_C__x`. -/
+def mangled (x : String) : Bool := x.startsWith "__" && !x.endsWith "__"
+/-- Those in the checks of a class. -/
+def mangledIn (cs : List S) : List String :=
+  cs.flatMap (S.all (fun | .set x _ | .decl x _ _ => if mangled x then [x] else [] | _ => []) fun
+    | .id x | .new x _ => (x.splitOn ".").filter mangled
+    | .mem _ f => if mangled f then [f] else []
+    | .isA _ ts _ => (ts.flatMap (·.splitOn ".")).filter mangled
+    | .obj "lambda" [(y, _)] => if mangled y then [y] else []
+    | _ => [])
+/-- Whether `continue` is in no loop. -/
+partial def stray : S → Bool
+  | .cont => true | .block b => b.any stray | .ifS _ a b => a.any stray || b.any stray
+  | _ => false
+/-! ### How deep Python goes
+
+Python stops at 99 levels of indentation, 199 brackets inside one another and 20 loops, and its compiler, which goes down the tree, some
+thousands of nodes deep (fewest of lambdas, near 3000). -/
+
+partial def X.depth (e : X) : Nat := 1 + e.kids.foldl (fun n e => max n (X.depth e)) 0
+partial def S.depth (s : S) : Nat := 1 + max (s.kids.1.foldl (fun n e => max n (X.depth e)) 0) (s.kids.2.foldl (fun n s => max n (S.depth s)) 0)
+partial def S.loops : S → Nat
+  | .loop b => 1 + b.foldl (fun n s => max n (S.loops s)) 0
+  | s => s.kids.2.foldl (fun n s => max n (S.loops s)) 0
+/-- How many brackets are open at most in a line that this printer wrote: none of those in a string counts. -/
+def brackets (l : String) : Nat :=
+  (l.toList.foldl (fun (open_, most, str, escaped) c =>
+    if str then (open_, most, escaped || c != '"', !escaped && c == '\\')
+    else if c == '"' then (open_, most, true, false)
+    else if c == '(' || c == '[' || c == '{' then (open_ + 1, max most (open_ + 1), false, false)
+    else if c == ')' || c == ']' || c == '}' then (open_ - 1, most, false, false)
+    else (open_, most, false, false)) ((0, 0, false, false) : Nat × Nat × Bool × Bool)).2.1
+/-- (A union of several is one node after another.) -/
+partial def PyTy.depth (t : PyTy) : Nat :=
+  (match t with | .union ts => ts.length | _ => 1) + t.kids.foldl (fun n t => max n (PyTy.depth t)) 0
+def PyItem.tooDeep (i : PyItem) : List String :=
+  -- (without the comments and the string that says what it does, which are no code)
+  let (bare, body) : PyItem × List S := match i with
+    | .alias _ n ps t => (.alias [] n ps t, [])
+    | .record _ n ps fs cs => (.record [] n ps fs cs, flat cs)
+    | .func _ g ts r => (.func [] g ts r, flat g.body)
+  (if body.any (S.depth · > 2000) || i.types.any (PyTy.depth · > 2000) then ["a tree too deep"] else
+    let ls := bare.lines
+    (if ls.any fun l => (l.toList.takeWhile (· == ' ')).length > 4 * 99 then ["statements too far in"] else []) ++
+    (if ls.any (brackets · > 199) then ["brackets too deep"] else [])) ++
+  (if body.any (S.loops · > 20) then ["loops too deep"] else [])
 /-- What keeps the file from being written, or from being loaded. -/
 def PyFile.odd (f : PyFile) : List String :=
   let gs := f.imports.map (·.1); let names := f.names
   let notes := f.notes.map PyTy.text
-  let body (b : List S) : List String := b.flatMap (oddAll gs notes)
+  let body (b : List S) : List String := b.flatMap (oddAll gs notes) ++ if b.any stray then ["continue in no loop"] else []
   let name (x : String) : List String := if isName x then [] else [x]
   let line (ls : List String) : List String := if ls.any (·.any fun c => c == '\n' || c == '\r' || c == '\x0c' || c == '\x00') then ["a comment's line"] else []
   let path (p : String) : Bool := let r := p.toList.dropWhile (· == '.'); r.length < p.length && (r.isEmpty || ((String.ofList r).splitOn ".").all isName)
   repeated names ++ repeated gs ++ (names ++ gs).flatMap name ++ (names.filter fun n => gs.contains n || ["rt", "type", "isinstance", "collections", "Literal"].contains n) ++
     ((f.rt :: f.imports.map (·.2.1)).filter (!path ·)) ++ f.imports.flatMap (fun (_, _, m) => name m) ++ f.all.filter (!names.contains ·) ++ f.types.flatMap (PyTy.odd gs) ++
-    f.items.flatMap fun
+    f.items.flatMap PyItem.tooDeep ++ f.items.flatMap fun
       | .alias d _ ps _ => line d ++ ps.flatMap name ++ repeated ps
       -- (a name that starts with two is another in a class)
-      | .record d _ ps fs cs => line d ++ ps.flatMap name ++ repeated ps ++ repeated (fs.map (·.1)) ++ body cs ++
+      | .record d _ ps fs cs => line d ++ ps.flatMap name ++ repeated ps ++ repeated (fs.map (·.1)) ++ body cs ++ mangledIn cs ++
           fs.flatMap fun (x, _) => name x ++ if x.startsWith "__" || x == "self" then [x] else []
       | .func d g ts _ =>
         let (given, noted) := given g.body
