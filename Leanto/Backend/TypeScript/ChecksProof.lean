@@ -692,7 +692,7 @@ theorem runs_guarded (H : Checked D T M) {ρ r} (hρ : Apart T ρ) {last : S →
     · cases hr with | cons r1 hr =>
       cases hs with | cons s1 hs =>
       simp only [Bool.and_eq_true] at h
-      obtain ⟨h1, h2⟩ := h
+      obtain ⟨⟨_, h1⟩, h2⟩ := h
       rcases Bool.or_eq_true_iff.1 h1 with h1 | h1
       · exact runs_ifF (ev_not (b := true) (H.asked r1 s1 h1 hρ (hp (x, _) (.head _)))) (ih h2 hr hs fun p hp' => hp p (.tail _ hp'))
       split at h1

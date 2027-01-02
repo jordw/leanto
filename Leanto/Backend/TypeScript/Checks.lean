@@ -107,11 +107,15 @@ def checkBody (D : Types) (T : Checkers) (t : Ty) : Option (List S) :=
 def isAsked (T : Checkers) (t : Ty) (x : String) : X → Bool
   | .call (.mem (.id r) m) [.str _, .id y, .id c] => Names.same r "rt" && Names.same m "asked" && Names.same y x && (rtCheck t).isNone && T.any fun p => Ty.same p.1 t && Names.same p.2 c
   | _ => false
-/-- `if (!isT(x)) { return …; }`, for each argument, and then `last`. -/
+/-- `rt.refused("…", "…", x)`, which throws: what the message says is for who reads it. -/
+def isRefusal (x : String) : X → Bool
+  | .call (.mem (.id r) m) [.str _, .str _, .id y] => Names.same r "rt" && Names.same m "refused" && Names.same y x
+  | _ => false
+/-- `if (!isT(x)) { return rt.refused(…, x); }`, for each argument, and then `last`. -/
 def guarded (T : Checkers) (last : S → Bool) : List (String × Ty) → List S → Bool
   | [], b => match b with | [s] => last s | _ => false
   | (x, t) :: ps, b => match b with
-    | .ifS (.un "!" q) [.ret _] [] :: ss => (isAsked T t x q || match ask T t (.id x) with | some p => sameX p q | none => false) && guarded T last ps ss
+    | .ifS (.un "!" q) [.ret e] [] :: ss => isRefusal x e && (isAsked T t x q || match ask T t (.id x) with | some p => sameX p q | none => false) && guarded T last ps ss
     | _ => false
 
 end Leanto.Backend.TypeScript
