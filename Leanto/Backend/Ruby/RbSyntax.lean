@@ -96,6 +96,7 @@ partial def X.text (e : X) : String :=
   | .int n _ => toString n
   | .str s => quote s
   | .sym s => ":" ++ s
+  -- (`-5.abs` is `(-5).abs`: a number that starts what is negated is in parentheses, unless it is all of it)
   | .un o e =>
     let t := X.inner e
     if o == "-" && t.front.isDigit && !(e matches .int ..) then s!"-({t})" else s!"{o}{t}"
@@ -311,10 +312,22 @@ def RbItem.odd : RbItem → List String
   | .enum d n vs => oddDoc d ++ need isConst [n] ++ need isWord vs
   | .cls c => c.odd ++ if c.of.isSome then [c.name] else []
   | .union d n cs => oddDoc d ++ need isConst [n] ++ cs.flatMap fun c => c.odd ++ if c.of == some n then [] else [c.name]
+/-- How deep a tree is, in halves: Ruby's compiler follows it, on the stack that the loading thread has. Blocks in blocks, which take the most
+of it, overflow from some 650 halves of 325 blocks. A link of a chain of `elsif` counts one half: it takes little, and from some 1500 they
+overflow too. -/
+partial def X.depth (e : X) : Nat := 2 + e.kids.foldl (fun n e => max n (X.depth e)) 0
+partial def S.depth (s : S) : Nat :=
+  let deepest (l : List S) := l.foldl (fun n s => max n (S.depth s)) 0
+  match s with
+  | .ifS q a [e@(.ifS ..)] => max (2 + max (X.depth q) (deepest a)) (1 + S.depth e)
+  | _ => 2 + max (s.kids.1.foldl (fun n e => max n (X.depth e)) 0) (deepest s.kids.2)
+def RbFile.depth (f : RbFile) : Nat :=
+  let p := f.parts
+  2 * f.modules.length + (p.classes.flatMap (·.inits.map X.depth) ++ p.fns.flatMap (·.body.map S.depth)).foldl max 0
 /-- What keeps the file from being written, or from being loaded as what it says. -/
 def RbFile.odd (f : RbFile) : List String :=
   let p := f.parts
-  (if f.modules.isEmpty then ["no module"] else []) ++ need isConst f.modules ++
+  (if f.modules.isEmpty then ["no module"] else []) ++ (if f.depth > 600 then ["a tree too deep"] else []) ++ need isConst f.modules ++
     need (fun r => !r.isEmpty && r.toList.all fun c => c.isAlphanum || c == '_' || c == '.' || c == '/') p.requires ++ again p.requires ++ again p.types ++ again (p.fns.map (·.name)) ++
     -- (each of these would be another `Rt`, or another `Leanto`, to what is in it)
     (p.types.filter fun n => (n.splitOn "::").getLast? == some "Rt") ++ ((f.modules.drop 1).filter (· == "Leanto")) ++ f.modules.filter (· == "Rt") ++
