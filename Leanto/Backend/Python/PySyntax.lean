@@ -283,6 +283,38 @@ def mangledIn (cs : List S) : List String :=
 partial def stray : S → Bool
   | .cont => true | .block b => b.any stray | .ifS _ a b => a.any stray || b.any stray
   | _ => false
+/-! ### How deep Python goes
+
+Python stops at 99 levels of indentation, 199 brackets inside one another and 20 loops, and its compiler, which goes down the tree, some
+thousands of nodes deep (fewest of lambdas, near 3000). -/
+
+partial def X.depth (e : X) : Nat := 1 + e.kids.foldl (fun n e => max n (X.depth e)) 0
+partial def S.depth (s : S) : Nat := 1 + max (s.kids.1.foldl (fun n e => max n (X.depth e)) 0) (s.kids.2.foldl (fun n s => max n (S.depth s)) 0)
+partial def S.loops : S → Nat
+  | .loop b => 1 + b.foldl (fun n s => max n (S.loops s)) 0
+  | s => s.kids.2.foldl (fun n s => max n (S.loops s)) 0
+/-- How many brackets are open at most in a line that this printer wrote: none of those in a string counts. -/
+def brackets (l : String) : Nat :=
+  (l.toList.foldl (fun (open_, most, str, escaped) c =>
+    if str then (open_, most, escaped || c != '"', !escaped && c == '\\')
+    else if c == '"' then (open_, most, true, false)
+    else if c == '(' || c == '[' || c == '{' then (open_ + 1, max most (open_ + 1), false, false)
+    else if c == ')' || c == ']' || c == '}' then (open_ - 1, most, false, false)
+    else (open_, most, false, false)) ((0, 0, false, false) : Nat × Nat × Bool × Bool)).2.1
+/-- (A union of several is one node after another.) -/
+partial def PyTy.depth (t : PyTy) : Nat :=
+  (match t with | .union ts => ts.length | _ => 1) + t.kids.foldl (fun n t => max n (PyTy.depth t)) 0
+def PyItem.tooDeep (i : PyItem) : List String :=
+  -- (without the comments and the string that says what it does, which are no code)
+  let (bare, body) : PyItem × List S := match i with
+    | .alias _ n ps t => (.alias [] n ps t, [])
+    | .record _ n ps fs cs => (.record [] n ps fs cs, flat cs)
+    | .func _ g ts r => (.func [] g ts r, flat g.body)
+  (if body.any (S.depth · > 2000) || i.types.any (PyTy.depth · > 2000) then ["a tree too deep"] else
+    let ls := bare.lines
+    (if ls.any fun l => (l.toList.takeWhile (· == ' ')).length > 4 * 99 then ["statements too far in"] else []) ++
+    (if ls.any (brackets · > 199) then ["brackets too deep"] else [])) ++
+  (if body.any (S.loops · > 20) then ["loops too deep"] else [])
 /-- What keeps the file from being written, or from being loaded. -/
 def PyFile.odd (f : PyFile) : List String :=
   let gs := f.imports.map (·.1); let names := f.names
@@ -293,7 +325,7 @@ def PyFile.odd (f : PyFile) : List String :=
   let path (p : String) : Bool := let r := p.toList.dropWhile (· == '.'); r.length < p.length && (r.isEmpty || ((String.ofList r).splitOn ".").all isName)
   repeated names ++ repeated gs ++ (names ++ gs).flatMap name ++ (names.filter fun n => gs.contains n || ["rt", "type", "isinstance", "collections", "Literal"].contains n) ++
     ((f.rt :: f.imports.map (·.2.1)).filter (!path ·)) ++ f.imports.flatMap (fun (_, _, m) => name m) ++ f.all.filter (!names.contains ·) ++ f.types.flatMap (PyTy.odd gs) ++
-    f.items.flatMap fun
+    f.items.flatMap PyItem.tooDeep ++ f.items.flatMap fun
       | .alias d _ ps _ => line d ++ ps.flatMap name ++ repeated ps
       -- (a name that starts with two is another in a class)
       | .record d _ ps fs cs => line d ++ ps.flatMap name ++ repeated ps ++ repeated (fs.map (·.1)) ++ body cs ++ mangledIn cs ++
