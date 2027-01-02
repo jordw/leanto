@@ -34,18 +34,22 @@ generate it again.
 - The runtimes (`rt.*`) are printed from trees as well, and look different for that.
 - An expression can be much deeper in others than before: a sum of some 290 terms, where it was under 100. One that is too deep is refused
   with a message that says so.
-- A condition whose answer leanto knows (`if true || a`, a setting that is a constant) is left out, and only the branch that is taken is written.
+- An `if` whose condition is settled by a constant in it (`if true || a`, `if a && debug` where `debug` is `false`) is left out, and only the
+  branch that is taken is written.
+- `gen` says so if an exported function can't have its name, since another of the same model in another namespace has it (`report2`).
 - `gen --certificate` lists every module of leanto's that the theorems are in terms of, worked out from the theorems themselves.
 
 ### Fixed
 
 - A file that the target language would refuse, or read as something else, is refused with the reason: names that the language keeps for itself
   (`__debug__` in Python, `__LINE__` and `_1` in Ruby), and code nested deeper than Python or Ruby load.
-- Code that didn't compile. TypeScript: types called `number`, `string`, `object` or `any`, and some constant conditions. Go: a type of more than
-  256 constructors without fields. Rust: a variable that is `none` whichever way it is made. In each, a comment with a line that is an order to a
+- Code that didn't compile. TypeScript: types called as a word of its own types (`number`, `string`, `any`, `keyof`), and some constant conditions. Go: a type of more than
+  256 constructors without fields. Rust: a variable whose values leave a part of its type open (`none` whichever way it is made,
+  an `Except` that is always `ok`). In each, a comment with a line that is an order to a
   tool (`+build`, `type: ignore`, `@ts-nocheck`), or with characters that turn the text around.
 - Ruby: a constant condition in a loop, on which Ruby 3.4's compiler may never end; and a constructor called `rt`, which was refused. Rust: a
   parameter called `bool`, which was refused.
+- A module whose name has a letter beyond ASCII is refused for Rust, which can't find its file; for Go and Ruby the message says what to rename.
 - A function that is too deep for Lean to go through is named in the refusal.
 - Python: a number of more than 640 digits is written in hexadecimal, since Python refuses to load long decimals.
 - Ruby: a number before a member is negated as Lean says: `-5.bit_length` is `(-5).bit_length` to Ruby.
