@@ -14,6 +14,8 @@ partial def xj : X → Json
   | .int n _ | .chr n => .arr #["num", toString n]
   | .str s => .arr #["str", s]
   | .sym "null" => .arr #["null"]
+  -- (a variable to TypeScript's parser)
+  | .sym "undefined" => .arr #["id", "undefined"]
   | .sym b => .arr #["bool", b == "true"]
   | .obj _ fs => .arr #["obj", .arr (fs.map fun
     | (_, .dots e) => .arr #[.null, xj e]

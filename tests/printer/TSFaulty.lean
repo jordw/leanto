@@ -1,29 +1,46 @@
-import Leanto.Backend.TypeScript.TSSyntax
+import Leanto.Backend.TypeScript.TSFile
 /-!
 # TypeScript's printer with one fault
 
-`X.text` and `S.lines` (Leanto/Backend/TypeScript/TSSyntax.lean) again, with a place for each fault. With no fault it writes what they
-write, which TS.lean checks of every tree: the copy can't come to differ from them unnoticed.
+`X.text`, `S.lines` (TSSyntax.lean), `TsTy.text` and `TsFile.text` (TSFile.lean) again, with a place for each fault. With no fault it writes
+what they write, which TS.lean checks of every tree: the copy can't come to differ from them unnoticed.
 -/
 namespace PrinterTest.TSFaulty
 open Leanto.Backend.TypeScript
 open Leanto.Backend.Check.Read (X S)
 
+/-- The operators that the printer is given: any, since it writes all alike. -/
 def ops : List String := ["||", "&&", "^", "&", "===", "!==", "<", "<=", ">", ">=", ">>", ">>>", "+", "-", "*", "/", "%"]
 
-/-- The places where parentheses are put. -/
-def sites : List String := ["spread", "member", "index", "callee", "typeof", "not", "neg", "left", "right", "condition", "nonnull", "cast"]
+/-- The places where `inner`, `head` or `part` may put parentheses. -/
+def sites : List String :=
+  ["spread", "field", "element", "dots", "member", "index", "callee", "argument", "typeof", "unary", "left", "right", "condition",
+   "then", "else", "nonnull", "cast"]
 
 def faults : List String :=
-  sites.map ("no parentheses: " ++ ·) ++ ops.map ("precedence one higher: " ++ ·) ++ ops.map ("precedence one lower: " ++ ·) ++
-  ["no escape: quote", "no escape: backslash", "no escape: line feed", "no escape: carriage return", "no escape: other controls",
-   "escape too short", "swapped: operands", "swapped: branches of ?:", "swapped: index", "swapped: arguments", "swapped: elements",
-   "swapped: fields", "swapped: branches of if", "swapped: index and value", "swapped: statements", "swapped: labels", "swapped: cases",
-   "no braces: object", "no braces: block", "no braces: if", "no braces: else", "no braces: while (true)", "no braces: while", "no braces: case",
-   "no braces: default", "no brace: switch", "dropped: cast", "dropped: !", "dropped: bigint suffix", "dropped: case label",
-   "dropped: else", "open comment", "always shorthand", "line break after return"]
+  sites.map ("no parentheses: " ++ ·) ++
+  ["no parentheses: a number before . [ (", "no parentheses: a character before . [ (", "no parentheses: an object before . [ (",
+   "no parentheses: array of", "no parentheses: in a union",
+   "no escape: quote", "no escape: backslash", "no escape: line feed", "no escape: carriage return", "no escape: other controls",
+   "escape too short", "no escape: literal type", "no escape: import path", "no escape: end of comment",
+   "swapped: operands", "swapped: branches of ?:", "swapped: index", "swapped: arguments", "swapped: elements", "swapped: fields",
+   "swapped: branches of if", "swapped: index and value", "swapped: statements", "swapped: labels", "swapped: cases",
+   "swapped: union", "swapped: tuple", "swapped: type arguments", "swapped: fields of a type", "swapped: parameters of a function type",
+   "swapped: parameters", "swapped: parameter types", "swapped: generics", "swapped: fields of a record", "swapped: items",
+   "swapped: imports", "swapped: lines of a doc",
+   "no braces: object", "no braces: block", "no braces: if", "no braces: else", "no braces: while (true)", "no braces: while",
+   "no braces: case", "no braces: default", "no brace: switch",
+   "dropped: cast", "dropped: !", "dropped: bigint suffix", "dropped: case label", "dropped: else", "dropped: argument",
+   "dropped: element", "dropped: field", "dropped: statement", "dropped: default", "dropped: readonly array", "dropped: readonly tuple",
+   "dropped: readonly field", "dropped: readonly of a record", "dropped: type argument", "dropped: export", "dropped: generics",
+   "dropped: result type", "dropped: type parameters", "dropped: doc", "dropped: comment", "dropped: last of a union's lines",
+   "open comment", "always shorthand", "line break after return"]
 
 variable (F : String)
+
+def swap {α} (on : Bool) (l : List α) : List α := if on then l.reverse else l
+def swap2 {α} (on : Bool) (a b : α) : α × α := if on then (b, a) else (a, b)
+def less {α} (on : Bool) (l : List α) : List α := if on then l.dropLast else l
 
 def hex (n : Nat) : Char := "0123456789abcdef".toList.getD n '0'
 /-- As `Lean.Json.str` writes it. -/
@@ -37,50 +54,49 @@ def quoteChar (c : Char) : String :=
   else if F == "escape too short" then s!"\\u{hex (n / 16)}{hex (n % 16)}" else s!"\\u00{hex (n / 16)}{hex (n % 16)}"
 def quoteF (s : String) : String := "\"" ++ String.join (s.toList.map (quoteChar F)) ++ "\""
 
-def swap {α} (on : Bool) (l : List α) : List α := if on then l.reverse else l
-def swap2 {α} (on : Bool) (a b : α) : α × α := if on then (b, a) else (a, b)
-def precF (o : String) : Nat :=
-  let p := (prec o).getD 0
-  if F == "precedence one higher: " ++ o then p + 1 else if F == "precedence one lower: " ++ o then p - 1 else p
-def parenF (site : String) (want : Nat) (x : String × Nat) : String := if F == "no parentheses: " ++ site then x.1 else paren want x
+/-! ## Expressions and statements -/
 
-partial def text (e : X) : String × Nat :=
-  let on (site : String) (p : Nat) (e : X) : String := parenF F site p (text e)
-  let args (es : List X) : String := ", ".intercalate (es.map fun e => (text e).1)
+mutual
+partial def text (e : X) : String :=
   match e with
-  | .id x | .sym x => (x, 11)
-  | .int n s => (s!"{n}{if F == "dropped: bigint suffix" then "" else s}", 11)
-  | .chr n => (if 32 ≤ n && n < 127 then s!"{n} /* '{Char.ofNat n}' {if F == "open comment" then "" else "*/"}" else toString n, 11)
-  | .str s => (quoteF F s, 11)
+  | .id x | .sym x => x
+  | .int n s => s!"{n}{if F == "dropped: bigint suffix" then "" else s}"
+  | .chr n => if 32 ≤ n && n < 127 then s!"{n} /* '{Char.ofNat n}' {if F == "open comment" then "" else "*/"}" else toString n
+  | .str s => quoteF F s
   | .obj _ fs =>
     let field : String × X → String
-      | (_, .dots e) => s!"...{on "spread" 11 e}"
-      | (f, e) => let v := (text e).1; if f == v || F == "always shorthand" then f else s!"{f}: {v}"
-    let body := ", ".intercalate ((swap (F == "swapped: fields") fs).map field)
-    (if F == "no braces: object" then body else if fs.isEmpty then "{}" else s!"\{ {body} }", 11)
-  | .arr es => (s!"[{args (swap (F == "swapped: elements") es)}]", 11)
-  | .dots e => (s!"...{(text e).1}", 0)
-  | .mem e f => (s!"{on "member" 11 e}.{f}", 11)
-  | .idx e i => let (a, b) := swap2 (F == "swapped: index") (on "index" 11 e) (text i).1; (s!"{a}[{b}]", 11)
-  | .call f es => (s!"{on "callee" 11 f}({args (swap (F == "swapped: arguments") es)})", 11)
-  | .un "typeof" e => (s!"typeof {on "typeof" 10 e}", 10)
-  | .un "!" e => (s!"!{on "not" 10 e}", 10)
-  | .un o e => (s!"{o}{on "neg" 11 e}", 10)
-  | .bin o a b =>
-    let p := precF F o
-    let (l, r) := swap2 (F == "swapped: operands") (on "left" p a) (on "right" (p + 1) b)
-    (s!"{l} {o} {r}", p)
-  | .cond c a b =>
-    let (a, b) := swap2 (F == "swapped: branches of ?:") (text a).1 (text b).1
-    (s!"{on "condition" 1 c} ? {a} : {b}", 0)
-  | .cast "" e => (s!"{on "nonnull" 11 e}{if F == "dropped: !" then "" else "!"}", 11)
-  | .cast ty e => if F == "dropped: cast" then text e else (s!"{on "cast" 6 e} as {ty}", 6)
-  | _ => ("?", 11)
+      | (_, .dots e) => s!"...{inner "spread" e}"
+      | (f, e) => let v := part "field" e; if f == v || F == "always shorthand" then f else s!"{f}: {v}"
+    let body := ", ".intercalate ((less (F == "dropped: field") (swap (F == "swapped: fields") fs)).map field)
+    if F == "no braces: object" then body else if fs.isEmpty then "{}" else s!"\{ {body} }"
+  | .arr es => s!"[{", ".intercalate ((less (F == "dropped: element") (swap (F == "swapped: elements") es)).map (part "element"))}]"
+  | .dots e => s!"...{inner "dots" e}"
+  | .mem e f => s!"{head "member" e}.{f}"
+  | .idx e i => let (a, b) := swap2 (F == "swapped: index") (head "index" e) (text i); s!"{a}[{b}]"
+  | .call f es => s!"{head "callee" f}({", ".intercalate ((less (F == "dropped: argument") (swap (F == "swapped: arguments") es)).map (part "argument"))})"
+  | .un "typeof" e => s!"typeof {inner "typeof" e}"
+  | .un o e => s!"{o}{inner "unary" e}"
+  | .bin o a b => let (l, r) := swap2 (F == "swapped: operands") (inner "left" a) (inner "right" b); s!"{l} {o} {r}"
+  | .cond c a b => let (a, b) := swap2 (F == "swapped: branches of ?:") (inner "then" a) (inner "else" b); s!"{inner "condition" c} ? {a} : {b}"
+  | .cast "" e => s!"{head "nonnull" e}{if F == "dropped: !" then "" else "!"}"
+  | .cast ty e => if F == "dropped: cast" then text e else s!"{inner "cast" e} as {ty}"
+  | _ => "?"
+partial def inner (site : String) (e : X) : String := if X.closed e || F == "no parentheses: " ++ site then text e else s!"({text e})"
+partial def head (site : String) (e : X) : String :=
+  let wrap (fault : String) := if F == fault || F == "no parentheses: " ++ site then text e else s!"({text e})"
+  match e with
+  | .int .. => wrap "no parentheses: a number before . [ ("
+  | .chr _ => wrap "no parentheses: a character before . [ ("
+  | .obj .. => wrap "no parentheses: an object before . [ ("
+  | e => inner site e
+partial def part (site : String) (e : X) : String :=
+  match e with | .bin "<" _ _ => (if F == "no parentheses: " ++ site then text e else s!"({text e})") | e => text e
+end
 
 partial def lines (s : S) : List String :=
-  let seq (b : List S) : List String := (swap (F == "swapped: statements") b).flatMap lines
+  let seq (b : List S) : List String := (less (F == "dropped: statement") (swap (F == "swapped: statements") b)).flatMap lines
   let inner (b : List S) : List String := (seq b).map ("  " ++ ·)
-  let x (e : X) : String := (text F e).1
+  let x (e : X) : String := text F e
   let opened (fault head : String) : String := if F == fault then head else head ++ " {"
   let closed (fault : String) : List String := if F == fault then [] else ["}"]
   match s with
@@ -105,9 +121,67 @@ partial def lines (s : S) : List String :=
       let ns := swap (F == "swapped: labels") ns
       (if F == "dropped: case label" then [] else ns.dropLast.map fun n => s!"  case {x n}:") ++
       [opened "no braces: case" s!"  case {x (ns.getLastD (.str ""))}:"] ++ (inner b).map ("  " ++ ·) ++ (if F == "no braces: case" then [] else ["  }"])) ++
-    [opened "no braces: default" "  default:"] ++ (inner (d.getD [])).map ("  " ++ ·) ++ (if F == "no braces: default" then [] else ["  }"]) ++ closed "no brace: switch"
+    (if F == "dropped: default" then [] else
+      [opened "no braces: default" "  default:"] ++ (inner (d.getD [])).map ("  " ++ ·) ++ (if F == "no braces: default" then [] else ["  }"])) ++
+    closed "no brace: switch"
   | .loop b => [opened "no braces: while (true)" "while (true)"] ++ inner b ++ closed "no braces: while (true)"
   | .whileS c b => [opened "no braces: while" s!"while ({x c})"] ++ inner b ++ closed "no braces: while"
   | .setF .. => ["?"]
+
+/-! ## Types and files -/
+
+partial def ty (t : TsTy) : String :=
+  let inner (site : String) (t : TsTy) : String := if t.isAtom || F == "no parentheses: " ++ site then ty t else s!"({ty t})"
+  let all (l : List TsTy) : List String := l.map ty
+  match t with
+  | .name ps as =>
+    let as := less (F == "dropped: type argument") (swap (F == "swapped: type arguments") as)
+    ".".intercalate ps ++ if as.isEmpty then "" else s!"<{", ".intercalate (all as)}>"
+  | .lit s => if F == "no escape: literal type" then "\"" ++ s ++ "\"" else quoteF F s
+  | .arr t => s!"{if F == "dropped: readonly array" then "" else "readonly "}{inner "array of" t}[]"
+  | .tup ts => s!"{if F == "dropped: readonly tuple" then "" else "readonly "}[{", ".intercalate (all (swap (F == "swapped: tuple") ts))}]"
+  | .union ts => " | ".intercalate ((swap (F == "swapped: union") ts).map (inner "in a union"))
+  | .obj fs =>
+    let ro := if F == "dropped: readonly field" then "" else "readonly "
+    if fs.isEmpty then "{}" else s!"\{ {"; ".intercalate ((swap (F == "swapped: fields of a type") fs).map fun (f, t) => s!"{ro}{f}: {ty t}")} }"
+  | .fn ps r =>
+    let ps := swap (F == "swapped: parameters of a function type") ps
+    s!"({", ".intercalate (ps.zipIdx.map fun (p, i) => s!"a{i}: {ty p}")}) => {ty r}"
+
+def doc (ls : List String) : List String :=
+  if F == "dropped: doc" then [] else
+  match (swap (F == "swapped: lines of a doc") ls).map (fun l => if F == "no escape: end of comment" then l else l.replace "*/" "*\u200b/") with
+  | [] => []
+  | [l] => [s!"/** {l} */"]
+  | ls => ["/**"] ++ ls.map (fun l => if l.isEmpty then " *" else s!" * {l}") ++ [" */"]
+
+def item : Item → List String
+  | .comment ls => if F == "dropped: comment" then [] else ls.map ("// " ++ ·)
+  | .alias d n ps t =>
+    let ps := if F == "dropped: type parameters" then [] else swap (F == "swapped: generics") ps
+    let head := s!"export type {ty F (.name [n] (ps.map .simple))} ="
+    doc F d ++ match t with
+      | .union ts@(.obj _ :: _) =>
+        let ts := swap (F == "swapped: union") ts
+        head :: (ts.dropLast.map fun t => s!"  | {ty F t}") ++
+          (if F == "dropped: last of a union's lines" then [";"] else [s!"  | {ty F (ts.getLastD default)};"])
+      | .obj _ => [head, s!"  | {ty F t};"]
+      | t => [s!"{head} {ty F t};"]
+  | .record d n ps fs =>
+    let ps := if F == "dropped: type parameters" then [] else swap (F == "swapped: generics") ps
+    let ro := if F == "dropped: readonly of a record" then "" else "readonly "
+    doc F d ++ [s!"export interface {ty F (.name [n] (ps.map .simple))} \{"] ++
+      ((swap (F == "swapped: fields of a record") fs).map fun (f, t) => s!"  {ro}{f}: {ty F t};") ++ ["}"]
+  | .func d exported gs f ts r =>
+    let ps := ((swap (F == "swapped: parameters") f.args).zip (swap (F == "swapped: parameter types") ts)).map fun (x, t) => s!"{x}: {ty F t}"
+    let gs := if F == "dropped: generics" then [] else swap (F == "swapped: generics") gs
+    let result := if F == "dropped: result type" then "" else s!": {ty F r}"
+    doc F d ++ [s!"{if exported && F != "dropped: export" then "export " else ""}function {ty F (.name [f.name] (gs.map .simple))}({", ".intercalate ps}){result} \{"] ++
+      (f.body.flatMap (lines F)).map ("  " ++ ·) ++ ["}"]
+
+def file (f : TsFile) : String :=
+  let imports := (swap (F == "swapped: imports") f.imports).map fun (g, p) =>
+    s!"import * as {g} from {if F == "no escape: import path" then "\"" ++ p ++ "\"" else quoteF F p};"
+  "\n".intercalate (["// Generated by leanto. Do not edit."] ++ imports ++ ((swap (F == "swapped: items") f.items).flatMap fun i => "" :: item F i)) ++ "\n"
 
 end PrinterTest.TSFaulty

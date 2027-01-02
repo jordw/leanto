@@ -1,20 +1,23 @@
+import Leanto.Backend.TypeScript.RtTree
 import tests.fixtures.small.JsonTS
 import tests.printer.Common
 import tests.printer.TSFaulty
 /-!
 # TypeScript's printer against TypeScript's parser
 
-`lean --run TS.lean <part> [<seed> <count>]` writes what ts/check.mts reads: for each tree, what `S.lines` writes (a function's body) and
-the tree's JSON. Nothing here reads text: leanto's reader has no part in it.
+`lean --run TS.lean <part> [<seed> <count>]` writes what ts/check.mts reads: for each tree, what the printer writes (a function's body, or a
+whole file) and the tree's JSON. Nothing here reads text: leanto's reader has no part in it.
 
-Parts: `pairs` (every constructor in every operand position of every other), `types` (comparisons that could be types), `lexical` and `numbers` (which are also run), `random`, and
-`faults` (the printer with one fault at a time, each of which has to be found).
+Parts: `pairs` (every constructor in every operand position of every other), `types` (comparisons that could be types), `files` (types,
+declarations and what is around them, and rt.ts), `lexical` and `numbers` (which are also run), `random`, and `faults` (the printer with one
+fault at a time, each of which has to be found).
 
-What a line expects: `same`, that the parser finds the tree; `refused`, that no parser takes the text, of what the printer has no text for;
-`known`, that it is still one of the faults in `knownText`, and fails.
+What a line expects: `same`, that the parser finds the tree; `file`, nothing, since `TsFile.odd` refuses the file, for a reason that the tree
+may be refused for; `refused`, that it does refuse, of what the printer has no text for; `known`, that the text is still one of the faults in
+`knownText`, and fails.
 -/
 open Lean Leanto.Backend.TypeScript Small.JsonTS PrinterTest
-open Leanto.Backend.Check.Read (X S Fun)
+open Leanto.Backend.Check.Read (X S Fun mapS)
 
 namespace PrinterTest.TS
 
@@ -34,20 +37,15 @@ def noTextS : List (String × S) := [("setF", .setF "y" "f" b)]
 
 /-! ## What the printer writes wrongly
 
-Each is a tree whose text is not that tree. None of these is what the generator writes, but for the first, which the generator takes care of
-with `clear` (TSRead.lean), a rewrite that asks leanto's reader. When one is put right, its lines pass and the test says so: take it out. -/
+Each is a tree whose text is not that tree, and that gen doesn't refuse. When one is put right, its lines pass and the test says so: take it
+out. -/
 
 def knownText : List (String × String) :=
-  [("types", "TypeScript finds types in `a < b > (c)`, `f(a < b, c > (d))` and `a < b > as`: a `<`, then a `>` before a parenthesis or the word `as`"),
-   ("number-member", "`5.f` is no TypeScript: a number without a suffix, or a character's number with no comment, before `.`"),
-   ("as-operator", "`a as T < b` and `a as T & b` go on with the type: a cast before `<` or `&` gets no parentheses"),
-   ("cast-condition", "`a as T ? -b : c` does not parse: a cast before a `?` whose first branch starts with `-`, but no number's, gets no parentheses"),
-   ("brace-statement", "a statement that starts with `{` is a block: an expression there gets no parentheses"),
-   ("shorthand-word", "`{ true }` is no TypeScript: a field named `true`, `false` or `null` with that value is written without it"),
-   ("no-labels", "a case without labels is written as the case of the empty string"),
-   ("no-value", "`const x;` is no JavaScript: a `const` without a value is written as if it could be"),
+  [("shorthand-word", "`{ true }` is no TypeScript: a field named `true`, `false` or `null` with that value is written without it"),
    ("inexact-number", "a number above 2^53 without a suffix is written, and TypeScript holds another one"),
-   ("proto", "`{ __proto__: e }` sets the prototype, and no field (gen refuses such a field: Cli/Gen/Page.lean)")]
+   ("shift-types", "`a < (b < (c >> (d)))` does not parse: a `>>` before a parenthesis closes two lists of types (only rt.ts has `>>`)"),
+   ("union-function", "a function type in a union of several lines gets no parentheses, and does not parse"),
+   ("alias-as", "`export type as = …` does not parse: a type named `as` is not refused")]
 
 def partsOf : X → List X
   | .un _ a | .mem a _ | .dots a | .kw _ a | .isA a _ _ | .cast _ a | .isNull a => [a]
@@ -59,53 +57,13 @@ def partsOf : X → List X
   | _ => []
 partial def anyX (p : X → Bool) (e : X) : Bool := p e || (partsOf e).any (anyX p)
 
-def text (e : X) : String := (X.text e).1
-
-/-- Whether the text ends with the type of a cast, where `want` is how tightly it has to bind. -/
-partial def endsCast (want : Nat) (e : X) : Bool :=
-  want ≤ (X.text e).2 && match e with
-  | .cast t _ => t != ""
-  | .bin o _ r => endsCast ((prec o).getD 0 + 1) r
-  | _ => false
-
-/-- Whether `t` starts, after any parentheses, with a `-` that is not a number's. -/
-def minus (t : String) : Bool :=
-  match t.toList.dropWhile (· == '(') with
-  | '-' :: c :: _ => !c.isDigit
-  | _ => false
-
-/-- Which of `knownText` an expression is written wrongly by, if by any. -/
-def knownHere : X → Option String
-  | .mem (.int _ "") _ => some "number-member"
-  | .mem (.chr n) _ => if 32 ≤ n && n < 127 then none else some "number-member"
-  | .bin o l _ => if (o == "<" || o == "&") && endsCast ((prec o).getD 0) l then some "as-operator" else none
-  | .cond q a _ => if endsCast 1 q && minus (text a) then some "cast-condition" else none
+/-- Which of `knownText` an expression is written wrongly by, at its top, if by any. -/
+def wrongHere : X → Option String
+  | .bin "<" _ (.bin "<" _ (.bin ">>" _ r)) => if X.endsTypes r then some "shift-types" else none
+  | .bin "<" _ (.bin "<" _ (.bin "<" _ (.bin ">>>" _ r))) => if X.endsTypes r then some "shift-types" else none
   | .int n "" => if 2 ^ 53 < n then some "inexact-number" else none
-  | .obj _ fs =>
-    if fs.any (·.1 == "__proto__") then some "proto"
-    else if fs.any (fun (f, e) => ["true", "false", "null"].contains f && e == .sym f) then some "shorthand-word" else none
+  | .obj _ fs => if fs.any (fun (f, e) => ["true", "false", "null"].contains f && e == .sym f) then some "shorthand-word" else none
   | _ => none
-
-/-- What TypeScript takes to follow a list of types: a parenthesis, and these words, which can be variables' names. -/
-def endsTypes (o : String) (r : X) : Bool :=
-  let t := paren ((prec o).getD 0 + 1) (X.text r)
-  t.startsWith "(" || ["as", "satisfies"].contains (String.ofList (t.toList.takeWhile inWord))
-/-- `<`, then `>` before what can follow types: directly, inside the right of `<`, or as the next of a list; or two `<` and a `>>` that closes both. -/
-def types : X → Bool
-  | .bin ">" (.bin "<" _ _) r => endsTypes ">" r
-  | .bin "<" _ (.bin "<" _ (.bin ">>" _ r)) => endsTypes ">>" r
-  | .bin "<" _ (.bin ">" _ (.id x)) => x == "as" || x == "satisfies"
-  | .call _ es | .arr es => (es.zip (es.drop 1)).any fun
-    | (.bin "<" _ _, .bin ">" _ r) => endsTypes ">" r
-    | _ => false
-  | _ => false
-/-- Of random trees, which could be that: further apart, or with a `>>` that closes two. -/
-def opens : X → Bool | .bin "<" _ _ => true | _ => false
-def closes : X → Bool | .bin o _ r => [">", ">=", ">>", ">>>"].contains o && endsTypes o r | _ => false
-def mayBeTypes (e : X) : Bool := anyX opens e && anyX closes e
-
-/-- Whether the expression that `e` is at the top of is written wrongly there. -/
-def wrongHere (e : X) : Option String := if types e then some "types" else knownHere e
 partial def knownX (e : X) : Option String := wrongHere e <|> (partsOf e).findSome? knownX
 
 partial def exprs : S → List X
@@ -117,26 +75,33 @@ partial def exprs : S → List X
   | .whileS q b => q :: b.flatMap exprs
   | .switch k cs d => k :: (cs.flatMap fun (ls, _, b) => ls ++ b.flatMap exprs) ++ (d.getD []).flatMap exprs
   | .cont | .brk => []
-partial def knownS (s : S) : Option String :=
-  let deep (l : List S) := l.findSome? knownS
-  let here : Option String := match s with
-    | .run e => if (text e).startsWith "{" then some "brace-statement" else none
-    | .decl _ "const" none => some "no-value"
-    | .switch _ cs _ => if cs.any (·.1.isEmpty) then some "no-labels" else none
-    | _ => none
-  let inner : Option String := match s with
-    | .block b | .loop b | .whileS _ b => deep b
-    | .ifS _ a b => deep (a ++ b)
-    | .switch _ cs d => deep (cs.flatMap (·.2.2) ++ d.getD [])
-    | _ => none
-  here <|> inner <|> (exprs s).findSome? knownX
+partial def knownS (s : S) : Option String := (exprs s).findSome? knownX
+
+/-! ## What gen refuses -/
+
+/-- The types that the trees' casts name: a file says which its expressions name, and they are written as their texts. -/
+def castTypes : List TsTy :=
+  let n := TsTy.simple
+  let abc := TsTy.name ["A"] [.name ["B"] [n "C"]]
+  [n "T", .name ["rt", "Chars"] [], .arr (n "T"), abc, .name ["A"] [.name ["B"] [.name ["C"] [n "D"]]], .arr (.union [n "A", n "null"]),
+   .obj [("tag", .lit "x")], .tup [n "A", n "B"], .union [n "A", .name ["B"] [n "C"]]]
+def types' : List String := "const" :: castTypes.map TsTy.text
+
+def inFile (body : List S) : TsFile :=
+  { items := [.func [] false [] ⟨"f", [("x", "")], body⟩ [.simple "T"] (.simple "T")], casts := castTypes }
+/-- Why gen refuses a file with this function. -/
+def refusals (body : List S) : List String := (inFile body).odd
+
+def comparison : String := "a comparison that TypeScript takes for types"
+/-- What a function's body, made of what the printer has text for, may be refused for. -/
+def mayRefuse : List String := [comparison, "a value that nothing keeps", "const", "a case", "__proto__"]
 
 /-! ## Trees and their lines -/
 
 structure Case where
   id : String
   body : List S
-  /-- `refused`, whatever `knownS` says -/
+  /-- the printer has no text for it: gen has to refuse it -/
   refused : Bool := false
   /-- the value that running it has to give, and the arguments -/
   run : Option (Json × List Json) := none
@@ -146,11 +111,24 @@ def faulty (F : String) (body : List S) : String := s!"function f(x) \{\n{"\n".i
 def tree (body : List S) : Json := .arr (body.map sj).toArray
 
 def line (k : Case) : List (String × Json) :=
-  let known := if k.refused then none else k.body.findSome? knownS
-  let expect := if k.refused then "refused" else if known.isSome then "known" else "same"
+  let odd := refusals k.body
+  let known := k.body.findSome? knownS
+  let (expect, why) :=
+    if k.refused then (if odd.isEmpty then "unrefused" else "refused", none)
+    else if !odd.isEmpty then (if odd.all mayRefuse.contains then "file" else "unexpected", some (", ".intercalate odd.eraseDups))
+    else if known.isSome then ("known", known) else ("same", none)
   [("id", Json.str k.id), ("text", written k.body), ("tree", tree k.body), ("expect", expect)] ++
-  (match known with | some w => [("why", Json.str w)] | none => []) ++
+  (match why with | some w => [("why", Json.str w)] | none => []) ++
   (match k.run with | some (v, args) => [("value", v), ("args", .arr args.toArray)] | none => [])
+
+/-- The line of a tree; and, if only its comparisons make gen refuse it, the line of the tree that gen prints instead (`clear`), which has to
+be right. -/
+def linesOf (k : Case) : List (List (String × Json)) :=
+  let odd := refusals k.body
+  if k.refused || odd.isEmpty || !odd.all (· == comparison) then [line k]
+  else
+    let c := { k with id := k.id ++ ", cleared", body := k.body.map (mapS clear) }
+    [line k, if (refusals c.body).isEmpty then line c else [("id", Json.str c.id), ("text", written c.body), ("expect", "unexpected"), ("why", "`clear` leaves what is refused")]]
 
 /-! ## That no constructor is left out -/
 
@@ -236,38 +214,39 @@ def pairs : List Case :=
     { id := s!"{cn} as {pn}", body := [p e], refused := cr || (cn == "dots" && pn != "pushed") }) ++
   -- (where `setF` has its expression)
   [{ id := "setF value", body := [.setF "y" "f" b], refused := true }] ++
+  -- (an object where a statement starts: `{` begins a block there)
+  (let o : X := .obj "" [("g", b)]
+   [("called", X.call o []), ("with a method", .call (.mem o "g") []), ("indexed", .call (.idx o c) []), ("asserted", .call (.cast "" o) [])].map
+     fun (n, e) => { id := s!"statement: an object {n}", body := [.run e] }) ++
   -- (what takes two operands to show)
   ([("cast then negative", X.cond (.cast "T" b) (.un "-" c) d), ("cast then call", .cond (.cast "T" b) (.call c [d]) d),
     ("cast at the end of a left operand", .bin "&" (.bin "===" b (.cast "T" c)) d),
     ("< < then >>", .bin "<" d (.bin "<" d (.bin ">>" d (.cond b c d)))),
+    ("< < < then >>>", .bin "<" d (.bin "<" d (.bin "<" d (.bin ">>>" d (.cond b c d))))),
     ("< then > as", .bin ">" (.bin "<" b c) (.id "as")),
     ("< then > as in call", .call b [.bin "<" c d, .bin ">" c (.id "as")])].map fun (n, e) => { id := n, body := [.ret e] }) ++
   -- (two comparisons next to each other, which no one position shows)
   (["<", "<="].flatMap fun o => [">", ">=", ">>", ">>>"].flatMap fun p =>
-    [("call", X.call b [.bin o c d, .bin p c (.cond b c d)]), ("array", .arr [.bin o c d, .bin p c (.cond b c d)]),
-     ("and", .bin "&&" (.bin o c d) (.bin p c (.cond b c d))), ("chain", .bin p (.bin o c d) (.cond b c d))].map fun (n, e) =>
-      -- (TypeScript takes only `<` before `>` so)
+    let x : X := .bin o c d
+    let y : X := .bin p c (.cond b c d)
+    [("call", X.call b [x, y]), ("array", .arr [x, y]), ("and", .bin "&&" x y), ("chain", .bin p x (.cond b c d)),
+     ("object", .obj "" [("g", x), ("h", y)]), ("dots in a call", .call b [.dots x, y]), ("spreads", .obj "" [("", .dots x), ("h", y)]),
+     ("spread in array", .arr [.dots x, y])].map fun (n, e) =>
       { id := s!"{o} then {p} in {n}", body := [.ret e] })
 
 /-! ## Types after `<`
 
 After `<`, TypeScript takes a `>` before a parenthesis for the end of a list of types, even past parentheses that are open. The printer has to
-write these trees rightly, or the file that holds one has to be refused. -/
-
-/-- Whether gen refuses a file with this function. Nothing does yet: this is where `TsFile.odd` is to be asked. -/
-def refusedByFile (_ : List S) : Bool := false
+write these trees rightly, or gen has to refuse the file; and what `clear` makes of them has to be right. -/
 
 def typeCases : List Case :=
   let a : X := .id "a"
   let e : X := .id "e"
   [("> parenthesis in <", X.bin "<" a (.cond (.bin ">" b (.cond c d e)) d e)),
    ("> parenthesized && in <", .bin "<" a (.cond (.bin ">" b (.bin "&&" c d)) d e)),
+   ("> id in <", .bin "<" a (.cond (.bin ">" b c) d e)),
    ("> as in <", .bin "<" a (.bin ">" b (.id "as"))),
    ("> satisfies in <", .bin "<" a (.bin ">" b (.id "satisfies")))].map fun (n, x) => { id := n, body := [.ret x] }
-
-/-- Not in `knownText`: each must be right, or refused. -/
-def typeLine (k : Case) : List (String × Json) :=
-  [("id", k.id), ("text", written k.body), ("tree", tree k.body), ("expect", if refusedByFile k.body then "file" else "same")]
 
 /-! ## Lexical boundaries, and numbers -/
 
@@ -310,7 +289,6 @@ def numberCases : List Case :=
 
 def names := ["a", "b", "x1", "_y", "$z", "head", "of", "type", "as", "rt", "naïve"]
 def fields := names ++ ["default", "new", "tag", "toString", "class", "true"]
-def types' := ["T", "const", "rt.Chars", "readonly T[]", "A<B<C>>", "A<B<C<D>>>", "readonly (A | null)[]", "{ readonly tag: \"x\" }", "readonly [A, B]", "A | B<C>"]
 def someStrings := ["", "a", "\"", "\\", "\n\t\r", "é", "😀", "\u2028", "\x00\x1f\x7f", "*/", "//", "\\u0041", "${x}", "'"]
 
 def leaf : R X := do
@@ -340,11 +318,15 @@ partial def expr (n : Nat) : R X := do
   | 9 => leaf
   | _ => return .bin (← pick TSFaulty.ops) (← e) (← e)
 
+/-- After two `<`, a `>>` before a parenthesis closes both (`knownShift`). Random trees that could be that are left out. -/
+def opens : X → Bool | .bin "<" _ _ => true | _ => false
+def closes : X → Bool | .bin o _ r => (o == ">>" || o == ">>>") && X.endsTypes r | _ => false
+
 /-- `g`, until it is written as it should be: what is in `knownText` is left out. (A leaf, if that takes too long.) -/
 def sound (g : R X) : R X := do
   for _ in [0:40] do
     let e ← g
-    if (knownX e).isNone && !mayBeTypes e then return e
+    if (knownX e).isNone && !(anyX opens e && anyX closes e) then return e
   return .id "a"
 
 /-- A tree `n` levels deep along one way down. (Only the new top is looked at: the rest has been.) -/
@@ -412,11 +394,128 @@ def random (seed count : Nat) (each : Case → IO Unit) : IO Unit := do
     g := g'
     each k
 
+/-! ## Whole files -/
+
+partial def tj : TsTy → Json
+  | .name ps as => .arr #["name", .arr (ps.map .str).toArray, .arr (as.map tj).toArray]
+  | .lit s => .arr #["lit", s]
+  | .arr t => .arr #["arr", tj t]
+  | .tup ts => .arr #["tup", .arr (ts.map tj).toArray]
+  -- (a union of one is that one)
+  | .union [t] => tj t
+  | .union ts => .arr #["union", .arr (ts.map tj).toArray]
+  | .obj fs => .arr #["tobj", .arr (fs.map fun (f, t) => Json.arr #[f, tj t]).toArray]
+  | .fn ps r => .arr #["fn", .arr (ps.map tj).toArray, tj r]
+
+def strs (l : List String) : Json := .arr (l.map .str).toArray
+def docJ (d : List String) : List Json := if d.isEmpty then [] else [.arr #["doc", "\n".intercalate d]]
+def itemJ : Item → List Json
+  | .comment ls => ls.map fun (l : String) => Json.arr #[Json.str "//", Json.str l]
+  -- (a union of several lines has its unions' members as its own, which is the same type)
+  | .alias d n ps t => docJ d ++ [.arr #["alias", n, strs ps, tj (match t with
+      | .union ts@(.obj _ :: _) => .union (ts.flatMap fun | .union us => us | t => [t])
+      | t => t)]]
+  | .record d n ps fs => docJ d ++ [.arr #["record", n, strs ps, .arr (fs.map fun (f, t) => Json.arr #[f, tj t]).toArray]]
+  | .func d exported gs f ts r =>
+    docJ d ++ [.arr #["func", exported, f.name, strs gs, .arr ((f.args.zip ts).map fun (x, t) => Json.arr #[x, tj t]).toArray, tj r, tree f.body]]
+/-- The imports' types that expressions name are no part of the text. -/
+def fileTree (f : TsFile) : Json :=
+  .arr (Json.arr #["//", "Generated by leanto. Do not edit."] :: (f.imports.map fun (g, p) => Json.arr #["import", g, p]) ++ f.items.flatMap itemJ).toArray
+
+structure FileCase where
+  id : String
+  file : TsFile
+  /-- whether gen may refuse it -/
+  mayRefuse : Bool := false
+  known : Option String := none
+
+def fileLine (k : FileCase) : List (String × Json) :=
+  let odd := k.file.odd
+  let expect := if !odd.isEmpty then (if k.mayRefuse then "file" else "unexpected") else if k.known.isSome then "known" else "same"
+  [("id", Json.str k.id), ("kind", "file"), ("text", k.file.text), ("tree", fileTree k.file), ("expect", expect)] ++
+  (match odd, k.known with
+   | _ :: _, _ => [("why", Json.str (", ".intercalate odd.eraseDups))]
+   | [], some w => [("why", Json.str w)]
+   | _, _ => [])
+
+def nm (x : String) : TsTy := .simple x
+/-- One of every form of a type. -/
+def tyChildren : List (String × TsTy) :=
+  [("word", nm "bigint"), ("null", nm "null"), ("qualified", .name ["rt", "List"] [nm "A"]), ("of two", .name ["M"] [nm "A", nm "B"]),
+   ("literal", .lit "x"), ("array", .arr (nm "A")), ("tuple none", .tup []), ("tuple", .tup [nm "A", nm "B"]), ("union", .union [nm "A", nm "B"]),
+   ("union of one", .union [nm "A"]), ("object none", .obj []), ("object", .obj [("f", nm "A"), ("g", nm "B")]),
+   ("function none", .fn [] (nm "R")), ("function", .fn [nm "A", nm "B"] (nm "R"))]
+/-- Every place for a type in a type. -/
+def tyPlaces : List (String × (TsTy → TsTy)) :=
+  [("by itself", id), ("array of", (.arr ·)), ("first of a union", fun t => .union [t, nm "Z"]), ("second of a union", fun t => .union [nm "Z", t]),
+   ("in a tuple", fun t => .tup [t, nm "Z"]), ("second in a tuple", fun t => .tup [nm "Z", t]), ("type argument", fun t => .name ["N"] [t]),
+   ("second type argument", fun t => .name ["N"] [nm "Z", t]), ("field of an object", fun t => .obj [("h", t), ("i", nm "Z")]),
+   ("parameter of a function", fun t => .fn [t, nm "Z"] (nm "R")), ("result of a function", fun t => .fn [nm "Z"] t)]
+
+def fn (name : String) (params : List String) (body : List S) : Fun := ⟨name, params.map (·, ""), body⟩
+/-- Every place for a type in a file. -/
+def tyItems : List (String × (TsTy → Item)) :=
+  [("alias", fun t => .alias [] "T" [] t), ("field of a record", fun t => .record [] "T" [] [("f", t), ("g", nm "Z")]),
+   ("parameter", fun t => .func [] true [] (fn "g" ["a", "b"] [.ret (.id "a")]) [t, nm "Z"] (nm "Z")),
+   ("result", fun t => .func [] true [] (fn "g" [] [.ret (.sym "null")]) [] t),
+   ("line of a union", fun t => .alias [] "T" [] (.union [.obj [("tag", .lit "m")], t, .obj []]))]
+
+def knownItem (place : String) : TsTy → Option String
+  | .fn .. => if place == "line of a union" then some "union-function" else none
+  | _ => none
+
+def someItems : List (String × Item) :=
+  [("comment", .comment ["one", "two"]), ("alias", .alias [] "P" ["A", "B"] (.tup [nm "A", nm "B"])),
+   ("lines", .alias ["a", "", "b"] "U" [] (.union [.obj [("tag", .lit "m")], .obj [("tag", .lit "n"), ("x", nm "bigint")]])),
+   ("one line", .alias ["c"] "V" [] (.union [.obj [("tag", .lit "m")]])), ("object", .alias [] "O" [] (.obj [("f", nm "string")])),
+   ("record", .record ["d"] "R" ["A", "B"] [("f", nm "A"), ("g", nm "B")]), ("record none", .record [] "E" [] []),
+   ("function", .func ["e"] true ["A", "B"] (fn "h" ["a", "b"] [.ret (.id "a")]) [nm "A", nm "B"] (nm "A")),
+   ("function of its own", .func [] false [] (fn "i" [] [.ret (.int 1 "n")]) [] (nm "bigint"))]
+
+/-- Names that are words, of the language or of its types. -/
+def typeWords : List String := words ++ ["keyof", "readonly", "unique", "infer", "asserts", "is", "any", "unknown", "never", "object", "string", "number", "symbol", "bigint", "boolean", "abstract", "declare", "namespace", "module"]
+
+def oneItem (id : String) (i : Item) (mayRefuse : Bool := false) : FileCase := { id, file := { items := [i] }, mayRefuse }
+
+def fileCases : List FileCase :=
+  -- every type in every place in a type, and in every place in a file
+  (tyChildren.flatMap fun (cn, t) => tyPlaces.map fun (pn, p) => oneItem s!"{cn} as {pn}" (.alias [] "T" [] (p t))) ++
+  (tyChildren.flatMap fun (cn, t) => tyItems.map fun (pn, p) => { oneItem s!"{cn} as {pn}" (p t) with known := knownItem pn t }) ++
+  -- every item after every other, and with imports
+  (someItems.flatMap fun (an, a) => someItems.map fun (bn, b) =>
+    -- (the same twice is two of one name)
+    ({ id := s!"{an}, then {bn}", file := { imports := [("g", "./g"), ("k", "../k.ts")], items := [a, b] }, mayRefuse := an == bn } : FileCase)) ++
+  [{ id := "nothing", file := {} }, { id := "imports alone", file := { imports := [("g", "./g")] } },
+   oneItem "a union of nothing" (.alias [] "T" [] (.union [])) true, oneItem "a type without a name" (.alias [] "T" [] (.name [] [])) true,
+   oneItem "parameters without types" (.func [] true [] (fn "g" ["a"] [.ret (.id "a")]) [] (nm "T")) true] ++
+  -- (rt.ts)
+  [{ id := "rt.ts", file := rtFile }] ++
+  -- the boundaries: comments, strings of types and of imports
+  (strings.zipIdx.flatMap fun (t, i) =>
+    let lines := t.any (['\n', '\r', '\u2028', '\u2029'].contains ·)
+    [oneItem s!"doc {i}" (.alias [t] "T" [] (nm "A")), oneItem s!"doc {i} of lines" (.record [t, "x", "", t] "T" [] []),
+     oneItem s!"comment {i}" (.comment [t, "x"]) lines, oneItem s!"literal type {i}" (.alias [] "T" [] (.lit t)),
+     { id := s!"import path {i}", file := { imports := [("g", t)] } }]) ++
+  -- words as names
+  (typeWords.flatMap fun w =>
+    let bad := !isName w
+    [oneItem s!"field {w} of a record" (.record [] "T" [] [(w, nm "A")]) (!isField w),
+     oneItem s!"field {w} of an object type" (.alias [] "T" [] (.obj [(w, nm "A")])) (!isField w),
+     oneItem s!"type rt.{w}" (.alias [] "T" [] (.name ["rt", w] [])) (!isField w),
+     { oneItem s!"alias named {w}" (.alias [] w [] (nm "A")) bad with known := if w == "as" then some "alias-as" else none }, oneItem s!"record named {w}" (.record [] w [] []) bad,
+     oneItem s!"function named {w}" (.func [] true [] (fn w [] [.ret (.sym "null")]) [] (nm "null")) bad,
+     oneItem s!"parameter named {w}" (.func [] true [] (fn "g" [w] [.ret (.sym "null")]) [nm "A"] (nm "null")) bad,
+     oneItem s!"type parameter {w}" (.record [] "T" [w] []) bad,
+     { id := s!"import named {w}", file := { imports := [(w, "./g")] }, mayRefuse := bad }])
+
 /-! ## Faults -/
 
 /-- The faults that no test can find, since what they write is the same program. -/
 def harmless : List (String × String) :=
   [("no parentheses: spread", "`...` takes any expression but a comma's, which the tree has none of"),
+   ("no parentheses: field", "`{ f: a < b }` can't be read as types, since `:` stands in no list of them"),
+   ("no parentheses: then", "`q ? a : b` takes another `?:` as its branch, and no list of types goes on past `:`"),
+   ("no parentheses: else", "the same of the other branch"),
    ("no escape: other controls", "a control character other than a line's end may stand in a string as it is")]
 
 def faults (seed : Nat) : IO Unit := do
@@ -427,13 +526,22 @@ def faults (seed : Nat) : IO Unit := do
   emit [("faults", .arr (TSFaulty.faults.map Json.str).toArray), ("harmless", Json.mkObj (harmless.map fun (f, w) => (f, Json.str w)))]
   let mut n := 1
   for k in cases do
-    if k.refused || (k.body.findSome? knownS).isSome then continue
+    if k.refused || !(refusals k.body).isEmpty || (k.body.findSome? knownS).isSome then continue
     let real := written k.body
     unless faulty "" k.body == real do throw <| IO.userError s!"TSFaulty.lean writes {k.id} otherwise than TSSyntax.lean does:\n{faulty "" k.body}\n{real}"
     for f in TSFaulty.faults do
       let text := faulty f k.body
       if text != real then
         emit [("fault", f), ("id", k.id), ("text", text), ("tree", tree k.body)]
+        n := n + 1
+  for k in fileCases do
+    if !k.file.odd.isEmpty || k.known.isSome then continue
+    let real := k.file.text
+    unless TSFaulty.file "" k.file == real do throw <| IO.userError s!"TSFaulty.lean writes {k.id} otherwise than TSFile.lean does:\n{TSFaulty.file "" k.file}\n{real}"
+    for f in TSFaulty.faults do
+      let text := TSFaulty.file f k.file
+      if text != real then
+        emit [("fault", f), ("id", k.id), ("kind", "file"), ("text", text), ("tree", fileTree k.file)]
         n := n + 1
   done n
 
@@ -442,18 +550,27 @@ end PrinterTest.TS
 open PrinterTest.TS in
 def main (args : List String) : IO UInt32 := do
   let all (cs : List Case) : IO Unit := do
-    for k in cs do emit (line k)
-    done cs.length
+    let mut n := 0
+    for k in cs do
+      for l in linesOf k do
+        emit l
+        n := n + 1
+    done n
   match args with
   | ["pairs"] => all pairs
-  | ["types"] =>
-    for k in typeCases do emit (typeLine k)
-    done typeCases.length
+  | ["types"] => all typeCases
+  | ["files"] =>
+    for k in fileCases do emit (fileLine k)
+    done fileCases.length
   | ["lexical"] => all lexical
   | ["numbers"] => all numberCases
   | ["random", seed, count] =>
-    random seed.toNat! count.toNat! fun k => emit (line k)
-    done count.toNat!
+    let n ← IO.mkRef 0
+    random seed.toNat! count.toNat! fun k => do
+      for l in linesOf k do
+        emit l
+        n.modify (· + 1)
+    done (← n.get)
   | ["faults", seed] => faults seed.toNat!
-  | _ => IO.eprintln "pairs, types, lexical, numbers, random <seed> <count>, or faults <seed>"; return 1
+  | _ => IO.eprintln "pairs, types, files, lexical, numbers, random <seed> <count>, or faults <seed>"; return 1
   return 0

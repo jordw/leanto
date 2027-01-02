@@ -2,15 +2,18 @@
 //   lean --run TS.lean <part> | node check.mts <typescript package> <part>
 import { createRequire } from "node:module";
 import { converter } from "../../fixtures/small/ts/tree.mts";
+import { fileConverter } from "./file.mts";
 const ts = createRequire(import.meta.url)(process.argv[2]!);
 const part = process.argv[3]!;
 const { block } = converter(ts, true);
+const declarations = fileConverter(ts, block);
 
-// what TypeScript finds, or why it takes the text for no function
-const parsed = (text: string): { tree?: string; why?: string } => {
+// what TypeScript finds in a function's body or a whole file, or why it takes the text for no such thing
+const parsed = (text: string, kind?: string): { tree?: string; why?: string } => {
   const file = ts.createSourceFile("f.ts", text, ts.ScriptTarget.ESNext, true);
   const [d] = file.parseDiagnostics;
   if (d) return { why: `${d.messageText} at: ${JSON.stringify(text.slice(Math.max(0, d.start - 60), d.start + 40))}` };
+  if (kind === "file") return { tree: JSON.stringify(declarations(file)) };
   const [f, more] = file.statements;
   if (more || f?.kind !== ts.SyntaxKind.FunctionDeclaration) return { why: "not one function" };
   return { tree: JSON.stringify(block(f.body)) };
@@ -23,7 +26,7 @@ const ran = (text: string, args: number[][]): any => {
 };
 // why the line's text is not the line's tree, if it is not
 const wrong = (l: any): string | undefined => {
-  const p = parsed(l.text);
+  const p = parsed(l.text, l.kind);
   if (p.why !== undefined) return p.why;
   if (p.tree !== JSON.stringify(l.tree)) return `another tree: ${p.tree}`;
   if (l.value === undefined) return;
@@ -33,7 +36,7 @@ const wrong = (l: any): string | undefined => {
 };
 
 let lines = 0, end: number | undefined, failed = 0;
-const counts: Record<string, number> = {}, known: Record<string, number> = {};
+const counts: Record<string, number> = {}, known: Record<string, number> = {}, refusals: Record<string, number> = {};
 let faults: string[] = [], harmless: Record<string, string> = {};
 const found = new Map<string, string>();
 const fail = (message: string) => { if (failed++ < 12) console.error(message.slice(0, 1500)); };
@@ -58,16 +61,13 @@ for await (const s of input()) {
   }
   counts[l.expect] = (counts[l.expect] ?? 0) + 1;
   // (gen refuses the file, so what the text is does not matter)
-  if (l.expect === "file") continue;
-  if (l.expect === "refused") {
-    // what the printer has no text for has to come out as nothing that the parser takes
-    if (parsed(l.text).why === undefined) fail(`${l.id}: the printer has no text for this, and TypeScript takes what it wrote:\n${l.text}`);
-  } else if (l.expect === "known") {
+  if (l.expect === "file") refusals[l.why] = (refusals[l.why] ?? 0) + 1;
+  else if (l.expect === "refused") continue;
+  else if (l.expect === "unrefused") fail(`${l.id}: the printer has no text for this, and gen does not refuse it:\n${l.text}`);
+  else if (l.expect === "unexpected") fail(`${l.id}: refused for what it should not be (${l.why ?? "nothing"}):\n${l.text}`);
+  else if (l.expect === "known") {
     known[l.why] = (known[l.why] ?? 0) + 1;
-    let still = wrong(l) !== undefined;
-    // (a parser may take what an engine does not)
-    if (!still && l.why === "no-value") try { new Function(l.text); } catch { still = true; }
-    if (!still) fail(`${l.id}: listed as written wrongly (${l.why}), and it is not; put the list in TS.lean right:\n${l.text}`);
+    if (wrong(l) === undefined) fail(`${l.id}: listed as written wrongly (${l.why}), and it is not; put the list in TS.lean right:\n${l.text}`);
   } else {
     const why = wrong(l);
     if (why !== undefined) fail(`${l.id}: ${why}\n${l.text}\nthe tree: ${JSON.stringify(l.tree)}`);
@@ -85,6 +85,7 @@ if (part === "faults") {
 } else {
   const each = Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(", ");
   const listed = Object.entries(known).map(([k, n]) => `${k} ${n}`).join(", ");
-  console.log(`printer ${part}: ${lines} trees: ${each}${listed ? ` (${listed})` : ""}; ${failed} failures`);
+  const refused = Object.entries(refusals).map(([k, n]) => `${k}: ${n}`).join("; ");
+  console.log(`printer ${part}: ${lines} trees: ${each}${listed ? ` (${listed})` : ""}${refused ? ` (file: ${refused})` : ""}; ${failed} failures`);
 }
 if (failed) process.exit(1);
