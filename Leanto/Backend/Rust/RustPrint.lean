@@ -967,7 +967,7 @@ def cfgOf (st : St) (wrapped : List String := []) : Cfg :=
 
 /-- The Lean types whose freeing nests, in the file of `roots`. -/
 def nests (st : St) (roots : List Name) : MetaM (List Name) := do
-  return (← freeing {} st (← plan st roots "Rust" (cfgOf st)).mirrorNames).2
+  return (← freeing {} st (← plan st roots (cfgOf st)).mirrorNames).2
 
 /-- A parameter of `c` that no field has a value of, but as a parameter of `c` itself: Rust refuses such a type. -/
 def phantom? (c : Name) : MetaM (Option Name) := do
@@ -987,7 +987,7 @@ abbrev Look := Check.World → String → JFn → RsFn → MetaM Unit
 /-- The module's file, and each exported function's public name with how each parameter
 is passed. `Gen`'s schema uses the same list. `look` sees each function: the tests look at more. -/
 def moduleText (st : St) (roots : List Name) (look : Look := fun _ _ _ _ => pure ()) (L : Links := {}) : MetaM (RsFile × List (String × String × List String)) := do
-  let plan ← plan st roots "Rust" (cfgOf st)
+  let plan ← plan st roots (cfgOf st)
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)

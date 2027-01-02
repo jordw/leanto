@@ -715,7 +715,7 @@ abbrev Look := Check.World → String → JFn → Ast.Fn → MetaM Unit
 def moduleText (st : St) (roots : List Name) (package : String) (goModule : String := "leanto") (look : Look := fun _ _ _ _ => pure ()) (L : Links := {}) :
     MetaM (GoFile × List (String × String × List String)) := do
   -- Except is not mirrored: its generic types hold host values as well as core ones
-  let plan ← plan st roots "Go" (cfgOf st) (generic := (· != ``Except)) (labels := mirrorLabelsGo) (converts := needsConvGo)
+  let plan ← plan st roots (cfgOf st) (generic := (· != ``Except)) (labels := mirrorLabelsGo) (converts := needsConvGo)
   let mirrorNamesB := plan.mirrorNames; let convB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   let ds ← types.toList.mapM fun c => declType L st c mirrorNamesB

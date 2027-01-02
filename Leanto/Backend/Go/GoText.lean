@@ -106,7 +106,7 @@ def worldOf (st : St) (roots : List Name) (L : Links := {}) : MetaM (Option Chec
 /-- Proves the theorems of the roots, about the file's functions: their names, and what of the file is not as the proofs say. -/
 def proveFile (f : GoFile) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (runtime : String := "leanto/rt") (look := false)
     (L : Links := {}) : MetaM (List Name × List String) := do
-  let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Go"
+  let js ← treesOf cfg st
   let some w ← worldOf st pubRoots L | return ([], ["no functions"])
   let found := lookAt runtime f cfg st w js pub deps
   if look || !found.not.isEmpty then return ([], found.not)

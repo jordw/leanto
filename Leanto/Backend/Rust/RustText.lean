@@ -130,9 +130,9 @@ def worldOf (st : St) (roots : List Name) (L : Links := {}) : MetaM (Option Chec
 /-- Proves the theorems of the roots, about the file's functions: their names, and what of the file is not as the proofs say. -/
 def proveFile (f : RsFile) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (look := false) (L : Links := {}) : MetaM (List Name × List String) := do
   let t0 ← IO.monoMsNow
-  let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Rust"
+  let js ← treesOf cfg st
   let some w ← worldOf st pubRoots L | return ([], ["no functions"])
-  let mirrors := (← plan st pubRoots "Rust" (Rust.cfgOf st)).mirrorNames
+  let mirrors := (← plan st pubRoots (Rust.cfgOf st)).mirrorNames
   let (free, _) ← freeing L st mirrors
   let found := lookAt f cfg st w js pub deps free
   let w := found.world

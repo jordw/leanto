@@ -84,7 +84,7 @@ theorem isOwn_eq {n} (h : isOwn n = true) : path n = .id n := by
 of a function that another file exports, under the name that the program's function has there (`Ns`); or it is none that this is
 said of. -/
 def fnWritten (C : ToJS.Cfg) (N : Names') (Ns : List (String × Names')) (F : File) (R : List String) (p : String × List String × E) : Bool :=
-  match ToJS.fnJS C 200 p.1 p.2.1 p.2.2, Names.look p.1 N with
+  match ToJS.fnJS C ToJS.levels p.1 p.2.1 p.2.2, Names.look p.1 N with
   | none, _ => false
   | some _, none => true
   | some fn, some n => match path n with
@@ -131,8 +131,8 @@ theorem written_isSome {C N Ns F R} {P : Prog} (hD : C.D.all (fun (_, d) => ToJS
     · cases h
     all_goals (rename_i e _; simp [ToJS.fnOK, e])
 
-theorem fnsJS_lookup {C} : ∀ {Q : Prog} {JP : JProg} {f fn}, ToJS.fnsJS C 200 Q = some JP → JP.lookup f = some fn →
-    ∃ ps e, (f, ps, e) ∈ Q ∧ ToJS.fnJS C 200 f ps e = some fn
+theorem fnsJS_lookup {C} : ∀ {Q : Prog} {JP : JProg} {f fn}, ToJS.fnsJS C ToJS.levels Q = some JP → JP.lookup f = some fn →
+    ∃ ps e, (f, ps, e) ∈ Q ∧ ToJS.fnJS C ToJS.levels f ps e = some fn
   | [], _, _, _, h, hl => by cases h; cases hl
   | (g, ps, e) :: Q, JP, f, fn, h, hl => by
     simp only [ToJS.fnsJS, Option.bind_eq_bind, Option.bind_eq_some_iff] at h

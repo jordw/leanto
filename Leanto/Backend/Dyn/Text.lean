@@ -112,7 +112,7 @@ def lookAt (L : Language) (f : Files) (cfg : ToJS.Cfg) (st : St) (w : Check.Worl
 printer was given. -/
 def prove (L : Language) (cfg : ToJS.Cfg) (base key : Name) (st : St) (roots : List Name) (pub : List (String × String)) (world : MetaM (Option Check.World))
     (look : Check.World → JProg → Found) (compareOnly := false) : MetaM (List Name × List String) := do
-  let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no {L.code}"
+  let js ← treesOf cfg st
   let some w ← world | return ([], ["no functions"])
   let found := look w js
   if compareOnly || !found.not.isEmpty then return ([], found.not)

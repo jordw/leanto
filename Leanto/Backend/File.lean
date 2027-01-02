@@ -60,14 +60,14 @@ def isAt (files : List Unit') (f n : String) : Bool :=
 abbrev Agrees := Unit' → String → JFn → String → Bool
 /-- A function of the core program translates, and in each file that names it, the file has it, or another does by the same name. -/
 def fnWritten (C : ToJS.Cfg) (A : Agrees) (files : List Unit') (p : String × List String × E) : Bool :=
-  match ToJS.fnJS C 200 p.1 p.2.1 p.2.2 with
+  match ToJS.fnJS C ToJS.levels p.1 p.2.1 p.2.2 with
   | none => false
   | some fn' => files.all fun u => match u.fns.lookup p.1 with
     | none => true
     | some g => if u.own.has g then A u p.1 fn' g else isAt files p.1 g
 
-theorem fnsJS_lookup [Lang] {C} : ∀ {Q : Prog} {JP : JProg} {f fn}, ToJS.fnsJS C 200 Q = some JP → JP.lookup f = some fn →
-    ∃ ps e, (f, ps, e) ∈ Q ∧ ToJS.fnJS C 200 f ps e = some fn
+theorem fnsJS_lookup [Lang] {C} : ∀ {Q : Prog} {JP : JProg} {f fn}, ToJS.fnsJS C ToJS.levels Q = some JP → JP.lookup f = some fn →
+    ∃ ps e, (f, ps, e) ∈ Q ∧ ToJS.fnJS C ToJS.levels f ps e = some fn
   | [], _, _, _, h, hl => by cases h; cases hl
   | (g, ps, e) :: Q, JP, f, fn, h, hl => by
     simp only [ToJS.fnsJS, Option.bind_eq_bind, Option.bind_eq_some_iff] at h

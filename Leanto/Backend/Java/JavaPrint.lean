@@ -463,7 +463,7 @@ what other code passes in. -/
 def moduleText (st : St) (roots : List Name) (outer : String) (package : String := "gen") (look : Check.World → String → JFn → Ast.Method → MetaM Unit := fun _ _ _ _ => pure ())
     (L : Links := {}) : MetaM (Ast.File × List (String × String × List String)) := do
   -- Except is not mirrored: its generic records hold host values as well as core ones
-  let plan ← plan st roots "Java" (cfgOf st) (generic := (· != ``Except))
+  let plan ← plan st roots (cfgOf st) (generic := (· != ``Except))
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)

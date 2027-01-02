@@ -814,7 +814,7 @@ shape the language can hold (`shapesOK`); `toJS_isSome_of` puts them together. -
 
 /-- That one function translates, as `toJS` translates it. -/
 def fnOK (C : Cfg) (x : String × List String × E) : Prop :=
-  (fnJS C 200 x.1 x.2.1 x.2.2).isSome = true
+  (fnJS C levels x.1 x.2.1 x.2.2).isSome = true
 
 /-- `p` of each element. -/
 def allOf {α : Type} (p : α → Prop) : List α → Prop
@@ -822,7 +822,7 @@ def allOf {α : Type} (p : α → Prop) : List α → Prop
   | a :: l => p a ∧ allOf p l
 
 theorem fnsJS_isSome {C : Cfg} :
-    ∀ {Q : Prog}, allOf (fnOK C) Q → (fnsJS C 200 Q).isSome = true
+    ∀ {Q : Prog}, allOf (fnOK C) Q → (fnsJS C levels Q).isSome = true
   | [], _ => rfl
   | (f, ps, e) :: Q, ⟨h, hs⟩ => by
     obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp h
@@ -837,7 +837,7 @@ theorem toJS_isSome_of {C : Cfg} {P : Prog} (hD : C.D.all (fun (_, d) => okShape
 def okUpTo (C : Cfg) : Nat → Prog → Bool
   | 0, _ => true
   | _, [] => true
-  | k + 1, (f, ps, e) :: l => (fnJS C 200 f ps e).isSome && okUpTo C k l
+  | k + 1, (f, ps, e) :: l => (fnJS C levels f ps e).isSome && okUpTo C k l
 
 theorem allOf_of_okUpTo {C : Cfg} :
     ∀ {k : Nat} {l : Prog}, okUpTo C k l = true → allOf (fnOK C) (l.drop k) → allOf (fnOK C) l

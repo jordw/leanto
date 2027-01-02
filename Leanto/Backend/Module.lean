@@ -35,7 +35,7 @@ structure Plan where
 /-- Whether `f` is one of the exported functions `roots`. -/
 def isRoot (st : St) (roots : List Name) (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
 /-- `generic`: whether a type with parameters that this is has a form of its own for the host. -/
-def plan (st : St) (roots : List Name) (lang : String) (cfg : Cfg) (generic : Name → Bool := fun _ => true)
+def plan (st : St) (roots : List Name) (cfg : Cfg) (generic : Name → Bool := fun _ => true)
     (labels : St → List Ty → List Ty → List String := mirrorLabelsB) (converts : St → List Ty → List String → Ty → Bool := needsConvB) : MetaM Plan := do
   let sigs := (st.fns.toList.filter (isRoot st roots)).flatMap fun f => f.sig.1 ++ [f.sig.2]
   let tys := walkTysB st sigs
@@ -45,11 +45,7 @@ def plan (st : St) (roots : List Name) (lang : String) (cfg : Cfg) (generic : Na
   let names : List Name := mirrors.filterMap fun l =>
     ((tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
-  let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
-  let some js := toJS cfg prog |
-    let bad := prog.find? fun (f, ps, e) => (fnJS cfg 200 f ps e).isNone
-    let badT := cfg.D.filter fun (_, d) => !okShape cfg.D d
-    throwError "no {lang} for {bad.map (·.1)}; types {repr badT}"
+  let js ← treesOf cfg st
   let wrapped := (st.fns.toList.filter fun f => isRoot st roots f && (f.sig.1 ++ [f.sig.2]).any (converts st tys mirrors)).map (·.name)
   -- a function whose lists the host has as arrays is given to it by its twin, and gen refuses one that has none
   if let f :: _ := untwinned st wrapped then throwError "{f}: its lists have no form for the host, which is a bug in leanto"

@@ -17,6 +17,15 @@ and the result `v` in the core, and proofs of what `f`'s code and signature are,
 structure RootPart where
   (f : Fn) (o types host fits vs v hf hS hv : Expr)
 
+/-- The program as JavaScript trees, or why it has none: `toJS` follows an expression down for `levels`. -/
+def treesOf (cfg : Cfg) (st : St) : MetaM JProg := do
+  let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
+  if let some js := toJS cfg prog then return js
+  if let some f := st.fns.toList.find? fun f => (fnJS cfg levels f.name f.params f.code).isNone then
+    if (fnJS cfg 100000 f.name f.params f.code).isSome then
+      throwError "`{f.name}` has expressions inside one another more than leanto follows ({levels} levels: an operator of a long `a + b + ⋯` is up to three, an `else if` or a `let` one or more). Make parts of it functions of their own."
+    throwError "no tree for `{f.name}`, which is a bug in leanto"
+  throwError "no tree for the types {repr (cfg.D.filter fun (_, d) => !okShape cfg.D d)}, which is a bug in leanto"
 def noTypes : Expr := mkLambda `k .default (mkConst ``Nat) (mkConst ``Ty.nat)
 /-- A theorem of each root, by `make`, which may have none; checked by the kernel, and with no axioms but Lean's. -/
 def proveRoots (what : String) (name : Name → Name) (base : Name) (st : St) (roots : List Name) (host : HostPart) (make : RootPart → MetaM (Option Expr)) : MetaM (List Name) := do

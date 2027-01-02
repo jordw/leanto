@@ -130,7 +130,7 @@ def sigDecl (st : St) (ns : Name → String) (c : Name) (mirrors : List Name := 
 def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn × String)) (L : Links := {}) : MetaM String := do
   let ns (c : Name) : String := (L.types.lookup c).getD ("::" ++ modName)
   -- (the same as the Ruby's: RbPrint.moduleText)
-  let plan ← plan st roots "Ruby" (cfgOf st)
+  let plan ← plan st roots (cfgOf st)
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped
   -- roots whose core is also public in the Ruby (wrapped, or shared with a
   -- checked wrapper): the core layer other models call (models item 7)

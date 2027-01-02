@@ -483,7 +483,10 @@ def fnsJS (C : Cfg) (fuel : Nat) : Prog → Option JProg
     let g ← fnJS C fuel f ps e
     some ((f, g) :: (← fnsJS C fuel P))
 
+/-- How deep in one another a function's expressions can be: an argument of an operator is up to three levels down. -/
+def levels : Nat := 1000
+
 def toJS (C : Cfg) (P : Prog) : Option JProg :=
-  if C.D.all (fun (_, d) => okShape C.D d) then fnsJS C 200 P else none
+  if C.D.all (fun (_, d) => okShape C.D d) then fnsJS C levels P else none
 
 end Leanto.Verification.ToJS

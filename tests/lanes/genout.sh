@@ -17,6 +17,7 @@ gen never overwrites a file it did not write; a refusal changes nothing (tests/g
 gen refuses a user's file at a generated subdirectory path (tests/genout/foreign.sh) | bash tests/genout/foreign.sh "$S"
 gen --require-spec: constants are exempt (tests/genout/constant.sh) | bash tests/genout/constant.sh
 gen says why it refuses (tests/genout/messages.sh) | bash tests/genout/messages.sh "$S"
+gen says it of expressions that go too deep (tests/genout/too-deep.sh) | bash tests/genout/too-deep.sh "$S"
 gen --require-spec=all says what to do about a spec that says nothing (tests/genout/vacuous.sh) | bash tests/genout/vacuous.sh "$S"
 a spec of what never happens counts, one that only assumes doesn't (tests/genout/never-specs.sh) | bash tests/genout/never-specs.sh "$S"
 an optional number of a call beside another (tests/genout/option-calls.sh) | bash tests/genout/option-calls.sh "$S"

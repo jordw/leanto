@@ -174,12 +174,8 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
   let checkersB := checkers st roots
   let wrappedB := coreRenamesB.map (·.1)
   let coreNameOf (n : String) : String := (coreRenamesB.lookup n).getD (n ++ "Core")
-  let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
   let cfg := cfgOf st
-  let some js := toJS cfg prog |
-    let bad := prog.find? fun (f, ps, e) => (fnJS cfg 200 f ps e).isNone
-    let badT := cfg.D.filter fun (_, d) => !okShape cfg.D d
-    throwError "no JavaScript for {bad.map (·.1)}; types {repr badT}"
+  let js ← treesOf cfg st
   let mut types := #[]
   for f in st.fns do
     let (ts, r) ← lambdaTelescope f.lean fun xs b => return (← xs.mapM inferType, ← inferType b)
@@ -208,7 +204,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String �
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     if ("rt" :: globals ++ reservedWords).contains f.name then
       throwError "{f.name}: a function can't have this name in a TypeScript file, where it means something else; rename it"
-    for p in fn.params do if prog.any (·.1 == p) then throwError "{f.name}: the parameter {p} has a function's name"
+    for p in fn.params do if st.fns.any (·.name == p) then throwError "{f.name}: the parameter {p} has a function's name"
     for p in fn.params ++ Backend.Text.bound fn.body do if ("rt" :: globals ++ reservedWords).contains p then
       throwError "{f.name}: {p} can't be a variable's name in a TypeScript file, where it means something else: call the argument, or the variable, otherwise"
     -- (the wrapper's are the host's: with a twin, the twin's, which it calls)

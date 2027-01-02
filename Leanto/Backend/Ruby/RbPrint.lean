@@ -167,7 +167,7 @@ end
 Ruby modules that it is in. `look` sees each method, without the checks of what other code passes in. -/
 def moduleText (st : St) (roots : List Name) (modules : List String) (rt : String := "rt") (look : Check.World → String → JFn → Fun → MetaM Unit := fun _ _ _ _ => pure ()) (L : Links := {}) :
     MetaM (RbFile × List (Fn × String)) := do
-  let plan ← plan st roots "Ruby" (cfgOf st)
+  let plan ← plan st roots (cfgOf st)
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf L t d.shape mirrorNamesB)

@@ -242,7 +242,7 @@ without the checks of what other code passes in. -/
 def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.World → String → JFn → PyItem → MetaM Unit := fun _ _ _ _ => pure ()) (L : Links := {}) :
     MetaM (PyFile × List (String × String × List String)) := do
   -- Except is not mirrored: its generic classes hold host values as well as core ones
-  let plan ← plan st roots "Python" (cfgOf st) (generic := (· != ``Except))
+  let plan ← plan st roots (cfgOf st) (generic := (· != ``Except))
   let allTysB := plan.tys; let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   for c in plan.bases do
     let uses := (allTysB.filterMap fun t => match t with
