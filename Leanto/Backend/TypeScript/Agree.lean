@@ -3,7 +3,7 @@ import Leanto.Backend.TypeScript.TSTree
 /-!
 # Trees that differ in what doesn't matter
 
-The text of a file is read back as a tree (TSSyntax.lean). It is the one that the proofs are about, but for `as T`, which
+The tree that a file is written from (TSSyntax.lean) is the one that the proofs are about, but for `as T`, which
 TypeScript drops, and for `a > b`, which is written `!(a <= b)` where TypeScript could take `<` and `>` for types. `agrees`
 checks this, and code that agrees gives the same.
 -/

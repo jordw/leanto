@@ -8,7 +8,7 @@ check refuses what the theorem is about. That a check refuses all that it should
 namespace Leanto.Backend.Python.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read hiding Lang
+open Check.Read
 open Leanto.Backend.Tree Leanto.Backend.Dyn Leanto.Backend.Dyn.Tree Leanto.Backend.Python.Model
 attribute [local instance] pyLang pyDy pyHold
 

@@ -15,7 +15,7 @@ JavaRuntime.lean has what they do) and what a cast does. Trusted, but for Rt.jav
 -/
 namespace Leanto.Backend.Java.Model
 open Leanto.Verification Correctness.Runtime.Java
-open Check.Read hiding Lang
+open Check.Read
 open Leanto.Backend.Dyn
 
 def cons (h t : Val) : Val := .data "Rt.List" [("head", h), ("tail", t)]

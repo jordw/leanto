@@ -4,7 +4,7 @@ import Leanto.Backend.Dyn.Model
 # What a runtime's own functions do
 
 The runtimes that gen writes beside generated code are written in more of their languages than that is: `while` with a test, `for`,
-`try`, lists that change. `St` is what their functions are read as, by a reader of each language, and `run` says what that does, on
+`try`, lists that change. `St` is what their functions are, and `run` says what that does, on
 the values of Dyn/Model.lean. What differs between the languages is a `Lib`. Trusted: that a language does this. What has no meaning
 here (`none`) is code that no runtime has, or a call that nothing is proved of.
 

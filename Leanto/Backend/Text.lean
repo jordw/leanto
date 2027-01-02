@@ -4,10 +4,10 @@ import Leanto.Backend.Check.Quote
 import Leanto.Backend.Theorems
 import Leanto.Backend.Source
 /-!
-# From the text of a file to a theorem of each exported function
+# From a file to a theorem of each exported function
 
 For every language with a model whose file is compared with the trees that the proofs are about (File.lean): what it is compared
-with, the kernel's comparison, and the theorems, which are then about the functions that the text reads as.
+with, the kernel's comparison, and the theorems, which are then about the functions of its tree.
 -/
 namespace Leanto.Backend.Text
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
@@ -73,21 +73,10 @@ def unitsOf (P : Prog) (st : St) (deps : List Dep) (fns : List (String × String
   let fns := here ++ direct.filter fun (f, _) => (here.lookup f).isNone
   (fns, { own := places at_ mine, fns := .of fns, used } :: (units.foldl (fun us u => if us.any (·.1 == u.1) then us else us ++ [u]) []).map (·.2))
 
-/-! A file calls another file's function `f` as `alias.f`: that is one word here, the file's path, `.` and `f`. -/
+/-! A file calls another file's function `f` as `alias.f`: in the proofs' trees that is the file's path, `.` and `f`. -/
 
-open Check.Read (X S Tok Word mapX mapS)
-/-- The name that `s` begins with. -/
-def nameOf (s : String) : String := String.ofList (s.toList.takeWhile fun c => c.isAlphanum || c == '_')
+open Check.Read (X S mapX mapS)
 def pathed (path x : String) : String := if path.isEmpty then x else path ++ "." ++ x
-/-- `alias.x` as one word, if `alias` is a file's name. -/
-def join (aliases : List (String × String)) (prev : Word) : List Tok → List Tok
-  | a :: d :: b :: ts => match a.w, d.w, b.w with
-    | .word x, .sym ".", .word y => match if prev == .sym "." then none else aliases.lookup x with
-      | some p => { a with w := .word (pathed p y) } :: join aliases b.w ts
-      | none => a :: d :: join aliases d.w (b :: ts)
-    | _, _, _ => a :: join aliases a.w (d :: b :: ts)
-  | ts => ts
-termination_by ts => ts.length
 /-- `g` of the names of functions and types. -/
 def renameX (g : String → String) : X → X := mapX fun
   | .id x => .id (g x) | .new c es => .new (g c) es | .obj c fs => .obj (g c) fs | .isA e cs y => .isA e (cs.map g) y | .cast t e => .cast (g t) e | .cls c => .cls (g c) | e => e
@@ -157,7 +146,7 @@ structure Of where
   holds : Name
   world : Name
   worldOk : Name
-  /-- what a file was read as -/
+  /-- the functions of a file -/
   fn : Expr
   /-- what holds of a file, and of a function that only calls another: `areWrappers` of the list, and that of its first and of the others -/
   textOk : Name

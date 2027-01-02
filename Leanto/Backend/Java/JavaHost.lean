@@ -10,7 +10,7 @@ import Leanto.Backend.Java.JavaRt
 namespace Leanto.Backend.Java.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read hiding Lang
+open Check.Read
 open Leanto.Backend.Tree Leanto.Backend.Dyn Leanto.Backend.Dyn.Tree Leanto.Backend.Java.Model
 attribute [local instance] javaLang javaDy javaHold
 

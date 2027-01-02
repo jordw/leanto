@@ -6,7 +6,7 @@ import Leanto.Backend.Dyn.File
 -/
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
-open Check.Read hiding Lang
+open Check.Read
 open Leanto.Backend.Go (Data)
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 

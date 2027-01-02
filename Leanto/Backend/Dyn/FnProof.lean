@@ -7,7 +7,7 @@ import Leanto.Backend.Flow.BodyFn
 -/
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
-open Check.Read hiding Lang
+open Check.Read
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 
 /-! ## What types are written is of no matter -/

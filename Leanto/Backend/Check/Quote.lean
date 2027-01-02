@@ -1,9 +1,9 @@
 import Leanto.Backend.Check.Read
 import Lean.ToExpr
 /-!
-# A tree that Read.lean read, as a term
+# A tree, as a term
 
-What a file was read as, for the theorems about it.
+What a file has, for the theorems about it.
 -/
 namespace Leanto.Backend.Check.Read
 open Lean

@@ -3,7 +3,7 @@ import Leanto.Backend.TypeScript.ChecksProof
 /-!
 # A file, function by function
 
-`fnWritten` compares the functions that a file reads as with those that the proofs are about; the kernel works it out, some
+`fnWritten` compares the functions of a file with those that the proofs are about; the kernel works it out, some
 functions at a time. `text_ok` is what then holds of the file: a call of a function in it gives what the Lean function gives.
 -/
 namespace Leanto.Backend.TypeScript

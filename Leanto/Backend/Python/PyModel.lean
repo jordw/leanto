@@ -13,7 +13,7 @@ this of its text, and PyReal.lean puts what was read from it in the place of thi
 namespace Leanto.Backend.Python.Model
 open Leanto.Verification Correctness.Runtime.Python
 open Correctness.Runtime.Floor (isMask)
-open Check.Read hiding Lang
+open Check.Read
 open Leanto.Backend.Dyn
 
 /-- What a list holds. -/

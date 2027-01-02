@@ -14,7 +14,7 @@ left to the printer is that the text is the tree; its tests are for that (tests/
 namespace Leanto.Backend.Go
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree Leanto.Backend.Text
-open Check.Read (X S Fun Tok Word mapX mapS)
+open Check.Read (X S Fun mapX mapS)
 
 /-! ## The files -/
 

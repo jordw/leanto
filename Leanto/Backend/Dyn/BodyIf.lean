@@ -5,7 +5,7 @@ import Leanto.Backend.Flow.BodyBranch
 -/
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
-open Check.Read hiding Lang
+open Check.Read
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 
 variable [Verification.Lang] [JHost] [Hold] [Dy]

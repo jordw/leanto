@@ -9,7 +9,7 @@ holds of the files, and `core_to` what it says: a call of a function in one give
 -/
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
-open Check.Read hiding Lang
+open Check.Read
 open Leanto.Backend.Go (Data)
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 

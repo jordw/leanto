@@ -7,7 +7,7 @@ And the case that a value takes, where each label asks for the string that it is
 -/
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
-open Check.Read hiding Lang
+open Check.Read
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 
 /-- What is asked of the files' names: `R`, those that aren't variables. -/

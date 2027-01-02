@@ -65,7 +65,7 @@ where
       else if !same.isEmpty then
         throwError "{what n} and {what same.head!} are both called {clean n} in the generated code: rename one of them, with the letters a to z, digits and _"
 
-/-- What to do about the names of types and constructors, in a file that can't be read back: those with more than letters,
+/-- What to do about the names of types and constructors, in a file that can't be written: those with more than letters,
 digits and `_` in them, which not every language takes. (Lean allows them in `«»`.) -/
 def oddNames (env : Environment) (st : Frontend.St) : Option String :=
   let odd := st.types.toList.flatMap fun t => match t.lean.getAppFn.constName? with
@@ -386,7 +386,7 @@ def Page.withCommon (p : Page) (common : Option DepBuild) : Page := Id.run do
   let some r := b.results[p.i]? | return p
   return { p with files := p.files ++ r.files.filter fun f => !p.files.any (·.1 == f.1) }
 
-/-- The module's files for the target `t`. A file calls the functions of other models in their files. Where that can't be read back as the
+/-- The module's files for the target `t`. A file calls the functions of other models in their files. Where that isn't the
 program (a type of Lean's own, that each file declares, comes back from the call; or a name there is another thing's here), it has
 functions of its own in their place, of the same Lean. `calls`: it calls them, or is refused. -/
 def pageOf (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contract : List (Name × List String)) (calls := false) (common : Option DepBuild := none) : MetaM Page := do

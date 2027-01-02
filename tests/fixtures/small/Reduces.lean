@@ -2,7 +2,7 @@ import Leanto.Cli.Gen
 /-!
 # The kernel can work out the comparison of a file
 
-That a file's text agrees with the trees that the proofs are about is proved by evaluation, and the kernel doesn't evaluate a
+That a file's tree agrees with those that the proofs are about is proved by evaluation, and the kernel doesn't evaluate a
 function that Lean compiled by well-founded recursion. So the comparison uses none, which this checks also where the kernel's check of
 each proof is skipped.
 -/
@@ -26,10 +26,14 @@ partial def stuck (env : Environment) (todo : List Name) (seen : NameSet := {}) 
       stuck env (used ++ todo) (seen.insert n) (if used.any fun u => (`WellFounded).isPrefixOf u then n :: out else out)
     | _ => stuck env todo (seen.insert n) out
 
+/-- One that is. -/
+def halves (n : Nat) : Nat := if n = 0 then 0 else halves (n / 2) + 1
+termination_by n
+
 run_cmd do
   let env ← getEnv
   -- (that it finds one)
-  if (stuck env [``Leanto.Backend.Text.join]).isEmpty then throwError "well-founded recursion isn't seen"
+  if (stuck env [``halves]).isEmpty then throwError "well-founded recursion isn't seen"
   for c in [``Leanto.Backend.Tree.fnWritten, ``Leanto.Backend.Go.Tree.fnAgrees, ``Leanto.Backend.Go.Tree.unit, ``Leanto.Backend.Go.Tree.areWrappers,
       ``Leanto.Backend.Rust.Tree.fnAgrees, ``Leanto.Backend.Rust.Tree.unit, ``Leanto.Backend.Rust.Tree.areWrappers, ``Leanto.Backend.TypeScript.fnWritten,
       ``Leanto.Backend.Dyn.Tree.fnAgrees, ``Leanto.Backend.Dyn.Tree.unit, ``Leanto.Backend.Dyn.Tree.areWrappers, ``Leanto.Backend.Python.Tree.badArg, ``Leanto.Backend.Python.Tree.how,

@@ -10,7 +10,7 @@ import Leanto.Backend.Ruby.RbRt
 namespace Leanto.Backend.Ruby.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read hiding Lang
+open Check.Read
 open Leanto.Backend.Tree Leanto.Backend.Dyn Leanto.Backend.Dyn.Tree Leanto.Backend.Ruby.Model
 attribute [local instance] rbLang rbDy rbHold
 

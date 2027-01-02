@@ -41,7 +41,7 @@ structure Language where
   wrappedOk : Name
   realOk : Name
 
-/-- What a file was read as, and what of it isn't as gen writes it. -/
+/-- What a file has, and what of it isn't as gen writes it. -/
 structure Part where
   fns : List Fun := []
   classes : List Cls := []

@@ -8,7 +8,7 @@ import Leanto.Verification.Plain
 -/
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
-open Check.Read hiding Lang
+open Check.Read
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 attribute [local instance] Plain.plainLang
 
