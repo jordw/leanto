@@ -233,11 +233,14 @@ def odd1 (imports : List String) (e : X) : List String :=
   let name (x : String) : List String := if isName x then [] else [x]
   match e with
   | .id x => path x
-  | .int .. | .str _ | .isNull _ | .cond .. | .idx .. | .slice .. | .tup _ => []
+  | .int _ s => if s.isEmpty then [] else ["a number's suffix"]
+  | .str _ | .isNull _ | .cond .. | .idx .. | .slice .. | .tup _ => []
   | .un o _ => if ["!", "-"].contains o then [] else [o]
   | .bin o .. => if ["||", "&&", "==", "!=", "<", "<=", ">", ">=", "^", "&", ">>", "+", "-", "*", "//", "%"].contains o then [] else [o]
   | .mem _ f => name f
-  | .isA _ ts _ => if ts.isEmpty then ["a class that isn't named"] else ts.flatMap path
+  -- (one of Python's own types is asked by `type`, which is not what `isinstance` of several classes asks; and `y` is nowhere in the text)
+  | .isA _ ts y => (if ts.isEmpty then ["a class that isn't named"] else ts.flatMap path) ++
+      (if ts.length > 1 && ts.any ofType.contains then ["one of Python's types among several"] else []) ++ (if y.isSome then ["a name for what is asked"] else [])
   | .new c _ => path c
   | .call (.id "in") es => if es.length < 2 then ["in"] else []
   | .call .. => []
