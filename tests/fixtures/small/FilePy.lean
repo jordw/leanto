@@ -19,6 +19,8 @@ def put (f : PyFile) (i : Nat) (x : PyItem) : PyFile := { f with items := f.item
 /-- Without the checks that refuse what the host passes in. -/
 def unchecked (f : PyFile) : PyFile :=
   let bare (b : List S) : List S := b.filter fun
+    -- (or nothing, where the change left that out)
+    | .ifS _ [] [] => false
     | .ifS _ [.run (.call (.id "raise") _)] [] => false
     | _ => true
   { f with items := f.items.map fun | .func d g ts r => .func d { g with body := bare g.body } ts r | .record d n ps fs cs => .record d n ps fs (bare cs) | x => x }
