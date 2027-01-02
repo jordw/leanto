@@ -147,7 +147,9 @@ def isCond : JE → Bool | .cond .. => true | _ => false
 def isB (b : Bool) : JE → Bool | .bool c => b == c | _ => false
 /-- `c ? a : b`, or something shorter. -/
 def mkCond (c a b : JE) : JE :=
-  if isB true a && isB false b then c
+  if isB true c then a
+  else if isB false c then b
+  else if isB true a && isB false b then c
   else if isB false a && isB true b then mkNot c
   else if isB false b then .and c a
   else if isB true a then .or c b
@@ -409,6 +411,8 @@ def st (C : Cfg) : Nat → K → List String → Sub → E → Option (List JS �
               let (a1, t1) ← st C n k u (armSub d.shape j 0 xs1 fs1 ++ σ) b1
               let c ← isFirst d.shape c0 j
               if t0 = t1 then
+                -- (one of them is never run)
+                if isB true c then some (a0, t0) else if isB false c then some (a1, t0) else
                 match k with
                 | .ret _ => if a0.length ≤ a1.length then some (.ifS c a0 [] :: a1, t0) else some (.ifS (mkNot c) a1 [] :: a0, t0)
                 | .asg _ => some ([.ifS c a0 a1], t0)

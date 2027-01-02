@@ -147,8 +147,16 @@ theorem isB_eq {b e} (h : isB b e = true) : e = .bool b := by
   · simp at h; rw [h]
   · cases h
 
+/-- A condition that is written as its value is that. -/
+theorem isB_ev {P ρ b e t} (h : isB b e = true) (he : JEv P ρ e (.bool t)) : t = b := by
+  rw [isB_eq h] at he; cases he; rfl
+
 theorem mkCond_ok {P ρ c a b t w} (hc : JEv P ρ c (.bool t)) (h : JEv P ρ (if t then a else b) w) : JEv P ρ (mkCond c a b) w := by
   unfold mkCond
+  split
+  · rename_i hh; rw [isB_ev hh hc] at h; simpa using h
+  split
+  · rename_i hh; rw [isB_ev hh hc] at h; simpa using h
   split
   · rename_i hh; simp only [Bool.and_eq_true] at hh; rw [isB_eq hh.1, isB_eq hh.2] at h
     cases t <;> (simp at h; cases h; exact hc)

@@ -424,6 +424,8 @@ theorem go_ok (hD : WF C.D) {ρ l d t vs v n k u σ jρ j τj ss τ} {arms : Lis
               let (a1, t1) ← st C n k u (armSub d.shape j 0 xs1 fs1 ++ σ) b1
               let c ← isFirst d.shape c0 j
               if t0 = t1 then
+                -- (one of them is never run)
+                if isB true c then some (a0, t0) else if isB false c then some (a1, t0) else
                 match k with
                 | .ret _ => if a0.length ≤ a1.length then some (.ifS c a0 [] :: a1, t0) else some (.ifS (mkNot c) a1 [] :: a0, t0)
                 | .asg _ => some ([.ifS c a0 a1], t0)
@@ -465,6 +467,10 @@ theorem go_ok (hD : WF C.D) {ρ l d t vs v n k u σ jρ j τj ss τ} {arms : Lis
             simp at hc' ha; obtain ⟨rfl, rfl⟩ := hc'; obtain ⟨rfl, rfl⟩ := ha
             have hdo := hb.2 _ _ _ _ _ _ _ h0 (arm_env hok hd hc hl hw he hp.1) hk
             split at h
+            · cases h; exact hdo
+            split at h
+            · rename_i hh; exact absurd (isB_ev hh hfirst) (by decide)
+            split at h
             · split at h
               · cases h; exact hdo.sub hk (.ifS (t := true) hfirst) _ (.inr ⟨_, rfl⟩)
               · cases h; exact hdo.skip (mkNot_ok hfirst) rfl
@@ -472,6 +478,10 @@ theorem go_ok (hD : WF C.D) {ρ l d t vs v n k u σ jρ j τj ss τ} {arms : Lis
           | 1, hc', ha =>
             simp at hc' ha; obtain ⟨rfl, rfl⟩ := hc'; obtain ⟨rfl, rfl⟩ := ha
             have hdo := hb.2 _ _ _ _ _ _ _ h1' (arm_env hok hd hc hl hw he hp.2) hk
+            split at h
+            · rename_i hh; exact absurd (isB_ev hh hfirst) (by decide)
+            split at h
+            · cases h; exact hdo
             split at h
             · split at h
               · cases h; exact hdo.skip hfirst rfl
