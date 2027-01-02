@@ -22,6 +22,9 @@ def inWord (c : Char) : Bool := c.isAlphanum || c == '_' || (c.toNat ≥ 0x80 &&
 def isName (x : String) : Bool := !x.isEmpty && x.all inWord && !x.front.isDigit && !keywords.contains x
 
 def hex (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
+/-- In decimal Python takes 4300 digits of a number, and can be told to take as few as 640: a longer one is written in hexadecimal, of which it
+takes any number. -/
+def intText (n : Nat) : String := if n < 10 ^ 640 then toString n else "0x" ++ hex n
 def quote (s : String) : String :=
   let full (n : Nat) : String := let h := hex n; "".pushn '0' (8 - h.length) ++ h
   "\"" ++ String.join (s.toList.map fun c =>
@@ -76,7 +79,7 @@ partial def X.text (e : X) : String :=
   let args (es : List X) : String := ", ".intercalate (es.map X.text)
   match e with
   | .id x => x
-  | .int n _ => toString n
+  | .int n _ => intText n
   | .str s => quote s
   | .isNull e => s!"{X.inner e} is None"
   | .un "!" (.isNull e) => s!"{X.inner e} is not None"
