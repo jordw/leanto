@@ -94,7 +94,9 @@ partial def S.lines : S → List String
   | .cont => ["next"]
   | .loop b => "while true" :: inner (b.flatMap S.lines) ++ ["end"]
   | .ifS q a b => s!"if {X.text q}" :: inner (a.flatMap S.lines) ++ S.orElse b
-  | .switch e cs d => s!"case {X.text e}" :: (cs.flatMap fun (ls, _, b) => s!"when {", ".intercalate (ls.map X.text)}" :: inner (b.flatMap S.lines)) ++ S.orElse (d.getD [])
+  | .switch e cs d => s!"case {X.text e}" :: (cs.flatMap fun (ls, _, b) => s!"when {", ".intercalate (ls.map X.text)}" :: inner (b.flatMap S.lines)) ++
+      -- (a `case` has no `elsif`: a default that is an `if` stands in the `else`)
+      (match d.getD [] with | [] => ["end"] | b => "else" :: inner (b.flatMap S.lines) ++ ["end"])
   | _ => ["?"]
 /-- What an `if` has after it, and its end. -/
 partial def S.orElse : List S → List String
