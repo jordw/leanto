@@ -16,6 +16,33 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - Regenerate your code whenever you change the leanto version, and review the
   diff: it is the change in your generated code.
 
+## [0.14.0] - 2027-01-02
+
+leanto no longer reads any language. It builds each file as a syntax tree, proves that tree, and prints it. Before, it printed text and read it
+back with a parser of its own, for each of the six languages. No function changes, and neither does what you call. Generated code looks different:
+generate it again.
+
+### Changed
+
+- **An expression inside of another is in parentheses**, and every block has its braces, or its `end`: `(cents) / (people)`, `if (a) { throw b; }`,
+  and Ruby's `def f(x)` … `end` where it was `def f(x) = …`. So the printers need no rules of precedence, which are easy to get wrong. Strings
+  are ASCII, with the rest escaped.
+- **What is proved, and what is trusted.** The theorems are about the tree that the file is printed from, and about the runtime's tree. What is
+  trusted in place of the six parsers are six small printers, each tested against the language's own parser (TypeScript's, `ast`, Prism,
+  `go/parser`, `javac`, `syn`) on every pair of forms, on the edges of names, strings and numbers, and on random trees; and again with one fault at
+  a time put into the printer. `leanto verify` checks that the files are, byte for byte, what is printed of the proved trees.
+- The runtimes (`rt.*`) are printed from trees as well, and look different for that.
+- An expression can be much deeper in others than before: some 300 additions in one another, and it was 66. One that is too deep is refused
+  with a message that says so.
+
+### Fixed
+
+- A file that the target language would refuse, or read as something else, is refused with the reason: names that the language keeps for itself
+  (`__debug__` in Python, `__LINE__` and `_1` in Ruby), code nested deeper than Python or Ruby load, and a constant condition in a loop, on which
+  Ruby 3.4's compiler may never end.
+- Python: a number of more than 640 digits is written in hexadecimal, since Python refuses to load long decimals.
+- Ruby: a number before a member is negated as Lean says: `-5.bit_length` is `(-5).bit_length` to Ruby.
+
 ## [0.13.1] - 2027-01-01
 
 What the first project to move to 0.13 found. No function changes. Generate again: every Rust file loses its line of lints, and the
@@ -24,7 +51,8 @@ runtime of TypeScript changes.
 ### Added
 
 - `leanto models check` and `update` take `--jobs N`, and have several models at work at once without it: as many as there are cores, 4 at
-  most, and 3 GiB of free memory for each. What they write and say is the same as one by one, which is `--jobs 1`.
+  most, and 3 GiB of free memory for each (of a container's own, if it has a limit); 2 on macOS. If all is right they write and say the same
+  as one by one, which is `--jobs 1`. If a model isn't, those that were begun with it are still finished.
 
 ### Changed
 
@@ -36,6 +64,7 @@ runtime of TypeScript changes.
 ### Fixed
 
 - Rust: `rustc` warned of a parameter that the Lean function doesn't use.
+- Go: a literal without fields whose type is long had its braces on two lines, which `gofmt` changes.
 - `leanto models check` named the first model for a file of any model that isn't as generated.
 - In the files' list, `.leanto-files`, a new module is in order among those that share a file.
 
@@ -53,8 +82,8 @@ in all six languages found are fixed. Generated code changes: generate it again.
   key or value in one was let through, and is now refused. A node that has passed isn't looked at again.
   One insertion into a map of 10,000 entries, handed in and out, takes about twice as long in Python (8 to 16 µs) and Ruby (9 to 19 µs).
 - **TypeScript: an object that a generated function returns, and takes unchecked when you pass it back, is frozen**, with all that is in
-  it: a change to it was not seen. So is an object of yours that the function gives back. This is for types with a list or a map in them, that a
-  function of the same file takes too. Everything else is checked at every call, as before, and isn't frozen.
+  it: a change to it was not seen. So is an object of yours that the function gives back. This is for types with a list or a map in them.
+  A list by itself, and a type with neither in it, are checked at every call, as before, and aren't frozen.
   The same insertion takes 2.2 µs, and took 0.6.
 - **A `Map` with a list in it is the `Map` of the runtime**, as every other map is: its host form was a type of its own in each model's file,
   with a `Leaf` for the empty map. Where you named `MapNode`, `Map.Node` or `Map::Node` of a model's file, name the runtime's.

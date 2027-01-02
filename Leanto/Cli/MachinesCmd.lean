@@ -412,7 +412,7 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
       IO.eprintln s!"leanto machines: {r.job.decl}: no result from the child process (exit lost): {r.errText.trimAscii.toString}"
     for l in r.errText.splitOn "\n" do
       unless l.isEmpty do IO.eprintln l
-    if r.foundResult then IO.print (if pass && r.job.mutant.isSome then expectedText r.text else r.text)
+    if r.foundResult then IO.print (if pass && r.job.mutant.isSome then expectedText r.job.decl r.text else r.text)
     match r.job.mutant with
     | some _ =>
       unless pass do failed := true
