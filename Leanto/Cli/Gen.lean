@@ -130,6 +130,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   if let some d := o.certificate then writeCertificate j built.kept dirs d args
   if let some (f, text) := schema then writeSchema mod dirs f text
   for line in proved do IO.eprintln line
+  for s in built.renamed do IO.eprintln s!"note: {s}"
   unless built.recursion.isEmpty do
     IO.eprintln s!"note: not every function is a loop, and a deep recursion overflows the stack (docs/guide.md, \"What is trusted\"): limit what a user can pass"
     for s in built.recursion do IO.eprintln s!"note: {s}"
