@@ -1,5 +1,5 @@
 import Leanto.Backend.Check.Quote
-import Leanto.Backend.Go.GoRead
+import Leanto.Backend.Check.Read
 import Leanto.Verification.Digits
 import Leanto.Backend.Go.GoModel
 import Leanto.Backend.Go.GoRtTree

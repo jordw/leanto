@@ -5,7 +5,7 @@ import Leanto.Backend.TypeScript.TSSyntax
 import Leanto.Frontend.TwinRun
 import Leanto.Backend.Go.GoOps
 import Leanto.Backend.Check.World
-import Leanto.Backend.Go.GoRead
+import Leanto.Backend.Check.Read
 import Leanto.Backend.Go.GoSyntax
 import Leanto.Backend.Links
 /-!

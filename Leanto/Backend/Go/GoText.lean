@@ -9,7 +9,7 @@ import Leanto.Backend.Dyn.Stmts
 
 `proveFile` has the kernel compare the functions of a generated file, as the tree that its text is printed from (GoSyntax.lean), with those that the
 proofs are about (GoFile.lean). The theorem `f.golang.file` is then about that tree's, with the functions of the files in rt/ (GoReal.lean). What is
-left to the printer is that the text is the tree; the text is read back too, and has to be the same (`misread`).
+left to the printer is that the text is the tree; its tests are for that (tests/printer/Go.lean).
 -/
 namespace Leanto.Backend.Go
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
@@ -98,20 +98,6 @@ def lookAt (runtime : String) (f : GoFile) (cfg : ToJS.Cfg) (st : St) (w : Check
       (if W.field "head" == "Head" && W.field "tail" == "Tail" then [] else ["the names of a list's fields"]) ++
       ((w.types.filter fun (l, d) => !W.okData l d).map fun (l, _) => s!"the type {l}") ++ (Tree.builtins.filter (all.map (·.name)).contains) }
 
-/-- What of the text of `f` doesn't read as `f`. -/
-def misread (f : GoFile) : List String :=
-  -- (the reader knows no literal of a type of another package)
-  let plain (s : String) : String := f.imports.foldl (fun s (a, _) => if a == "rt" then s else s.replace (a ++ ".") (a ++ "_")) s
-  let words : X → X := mapX fun | .str s => .str (plain s) | e => e
-  let bare (b : List S) : List S := Dyn.Tree.bareS (b.map (mapS (words ∘ renameX plain)))
-  f.items.filterMap fun
-  | .fn g => do
-    let h ← g.erase
-    match Read.readFn (plain ("\n".intercalate { g with doc := [] }.lines)) with
-    | .ok r => if r.name == h.name && r.args == h.args && Check.Read.oneSs (bare r.body) (bare h.body) then none else some s!"{g.name}, as it is read"
-    | .error e => some s!"{g.name}: {e}"
-  | _ => none
-
 /-- What the printer was given. -/
 def worldOf (st : St) (roots : List Name) (L : Links := {}) : MetaM (Option Check.World) := do
   let seen ← IO.mkRef (none : Option Check.World)
@@ -123,7 +109,6 @@ def proveFile (f : GoFile) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRo
   let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Go"
   let some w ← worldOf st pubRoots L | return ([], ["no functions"])
   let found := lookAt runtime f cfg st w js pub deps
-  let found := { found with not := found.not ++ misread f }
   if look || !found.not.isEmpty then return ([], found.not)
   let w := found.world
   let sp := toExpr found.spelling; let types := toExpr (Table.of w.types); let sigs := toExpr (Table.of w.sigs); let fns := toExpr (Table.of w.fns)

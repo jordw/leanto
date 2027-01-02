@@ -14,7 +14,7 @@ def goLinks (o : Opts) (st : St) : MetaM Links := linksOf "go" (fun s => Ruby.sn
 
 def go : Target where
   code := "go"; name := "Go"; imports := `Leanto.Backend.Go.GoText; forms := false; boxesOptions := false; lang := ``Leanto.Backend.Go.goLang; ok := ``Leanto.Backend.Go.goOK; suffix := `golang; cfg := Go.cfgOf; cfgKey := `go
-  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Go.GoRead, `Leanto.Backend.Go.GoModel, `Leanto.Backend.Go.GoRt]; params := .unused
+  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Go.GoSyntax, `Leanto.Backend.Go.GoAst, `Leanto.Backend.Go.GoModel, `Leanto.Backend.Go.GoRtTree, `Leanto.Backend.Go.GoRt]; params := .unused
   noModule o m :=
     let parts := o.goModule.splitOn "/"
     if parts.any fun p => p.isEmpty || !(p.all fun (c : Char) => c.isAlphanum || ['-', '.', '_', '~'].contains c) then

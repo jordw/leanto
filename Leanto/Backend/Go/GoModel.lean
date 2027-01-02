@@ -1,9 +1,9 @@
-import Leanto.Backend.Go.GoRead
+import Leanto.Backend.Check.Read
 import Leanto.Verification.Digits
 /-!
 # What Go means: the part of it that leanto writes
 
-Trusted: that what Go's compiler makes does what `eval` says. A tree of GoRead.lean runs here on values. What has no meaning
+Trusted: that what Go's compiler makes does what `eval` says. A tree (Check/Read.lean; GoSyntax.lean says of which Go) runs here on values. What has no meaning
 here (`none`) is a panic, or code that leanto doesn't write; nothing can be proved of it.
 
 An expression changes nothing, so it is a value alone. Memory isn't here, for no memory changes that two values share:
