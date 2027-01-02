@@ -481,7 +481,7 @@ I/O, databases, auth and concurrency stay in your app. See
 From your application's root:
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.13.1/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.14.0/init.sh | sh
 ```
 
 Or from a local checkout: `sh /path/to/leanto/init.sh --leanto-path /path/to/leanto`.
