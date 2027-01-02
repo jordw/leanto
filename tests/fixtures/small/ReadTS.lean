@@ -1,4 +1,5 @@
 import Leanto.Backend.TypeScript.TSRead
+import tests.fixtures.small.JsonTS
 /-!
 # What leanto reads TypeScript as, for a comparison with TypeScript's own parser (ts/read.test.mts)
 
@@ -7,47 +8,8 @@ printer writes and the tree it was written from, which must read back. `random-r
 that could be types is refused. `lean --run ReadTS.lean files of <file>…`: the functions in generated files that `read` can
 read, and the tree it reads.
 -/
-open Lean Leanto.Backend.TypeScript
+open Lean Leanto.Backend.TypeScript Small.JsonTS
 open Leanto.Backend.Check.Read (X S Fun mapS)
-
-partial def xj : X → Json
-  | .id x => .arr #["id", x]
-  | .int n "n" => .arr #["big", toString n]
-  | .int n _ | .chr n => .arr #["num", toString n]
-  | .str s => .arr #["str", s]
-  | .sym "null" => .arr #["null"]
-  | .sym b => .arr #["bool", b == "true"]
-  | .obj _ fs => .arr #["obj", .arr (fs.map fun
-    | (_, .dots e) => .arr #[.null, xj e]
-    | (f, e) => .arr #[f, xj e]).toArray]
-  | .arr es => .arr #["arr", .arr (es.map xj).toArray]
-  | .dots e => .arr #["dots", xj e]
-  | .mem e f => .arr #["mem", xj e, f]
-  | .idx e i => .arr #["idx", xj e, xj i]
-  | .call f es => .arr #["call", xj f, .arr (es.map xj).toArray]
-  | .un o e => .arr #[if o == "-" then "neg" else if o == "!" then "not" else o, xj e]
-  | .bin o a b => .arr #["bin", o, xj a, xj b]
-  | .cond c a b => .arr #["cond", xj c, xj a, xj b]
-  | .cast _ e => xj e
-  | _ => .null
-partial def sj (s : S) : Json :=
-  let l (b : List S) : Json := .arr (b.map sj).toArray
-  match s with
-  | .decl x t (some e) => .arr #[t, x, xj e]
-  | .decl x t none => .arr #[t, x]
-  | .set x e => .arr #["set", x, xj e]
-  | .ret e => .arr #["return", xj e]
-  | .cont => .arr #["continue"]
-  | .brk => .arr #["break"]
-  | .block b => .arr #["block", l b]
-  | .ifS c a b => .arr #["if", xj c, l a, if b.isEmpty then .null else l b]
-  | .switch k cs d => .arr #["switch", xj k, .arr (cs.map fun (ns, _, b) => .arr #[.arr (ns.map fun | .str n => .str n | _ => .null).toArray, l b]).toArray, l (d.getD [])]
-  | .loop b => .arr #["while", l b]
-  | .whileS c b => .arr #["while", xj c, l b]
-  | .run (.call (.mem (.id x) "push") [e]) => .arr #["push", x, xj e]
-  | .setAt x i e => .arr #["setAt", x, xj i, xj e]
-  | _ => .null
-def fj (f : Fun) : Json := .arr #[f.name, .arr (f.args.map .str).toArray, .arr (f.body.map sj).toArray]
 
 /-! ## Text that is another function, or that this doesn't read -/
 
@@ -189,7 +151,7 @@ def main : List String → IO UInt32
           let text := "\n".intercalate cur.reverse
           cur := []
           match read text with
-          | .ok f => line text (fj f) true
+          | .ok f => line text (fj { f with body := f.body.map (mapS erase) }) true
           | .error _ => line text .null false
     return 0
   | _ => do IO.eprintln "random <n>, random-rt <n>, or files of <file>…"; return 1
