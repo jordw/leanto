@@ -4,7 +4,7 @@ import Leanto.Backend.Ruby.RbFile
 
 `proveFile` has the kernel compare the methods and classes of a generated file, as the tree that its text is printed from (RbSyntax.lean), with
 those that the proofs are about (RbHost.lean). The theorem `f.ruby.file` is then about that tree's, with those of rt.rb (RbReal.lean). What is left
-to the printer is that the text is the tree; the text is read back too, and has to be the same (`misread`).
+to the printer is that the text is the tree; its tests are for that (tests/printer/Ruby.lean).
 -/
 namespace Leanto.Backend.Ruby
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
@@ -12,7 +12,7 @@ open Leanto.Backend.Go (Data freeName)
 open Leanto.Backend.Tree Leanto.Backend.Text
 open Leanto.Backend.Dyn (Cls)
 open Leanto.Backend.Dyn.Text (Found)
-open Check.Read (X S Fun Tok Word)
+open Check.Read (X S Fun)
 
 /-! ## The program that a file is compared with -/
 
@@ -59,15 +59,6 @@ def lookAt (at_ : String) (f : RbFile) (cfg : ToJS.Cfg) (st : St) (w : Check.Wor
     { main, theirs := read, called := fun p x => File.pathed (((theirs.lookup p).map (·.as)).getD "?") x, type := id
       hidden := parts.hidden.contains, not := f.odd ++ all.flatMap (·.2.2) ++ twice (parts.module_ :: theirs.map (·.2.as)) } cfg st w js pub deps
 
-/-- What of the text of `f` doesn't read as `f`. -/
-def misread (f : RbFile) : List String := match File.parse f.text with
-  | .error e => [e]
-  | .ok b =>
-    let a := f.parts
-    (if a.module_ == b.module_ && a.requires == b.requires && a.classes == b.classes && a.unions == b.unions && a.enums == b.enums && a.hidden.all b.hidden.contains && a.hidden.length == b.hidden.length &&
-      a.fns.length == b.fns.length then [] else ["the file, as it is read"]) ++
-      (a.fns.zip b.fns).filterMap fun (g, h) => if g.name == h.name && g.args == h.args && Check.Read.oneSs (Dyn.Tree.bareS g.body) (Dyn.Tree.bareS h.body) then none else some s!"{g.name}, as it is read"
-
 /-- What the printer was given. -/
 def worldOf (st : St) (roots : List Name) (L : Links := {}) : MetaM (Option Check.World) := do
   let seen ← IO.mkRef (none : Option Check.World)
@@ -77,7 +68,6 @@ def worldOf (st : St) (roots : List Name) (L : Links := {}) : MetaM (Option Chec
 def proveFile (f : RbFile) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (at_ : String := "p") (look := false)
     (L : Links := {}) : MetaM (List Name × List String) :=
   Dyn.Text.prove (compareOnly := look) ofText cfg base key st roots pub (worldOf st pubRoots L) fun w js =>
-    let found := lookAt at_ f cfg st w js pub deps
-    { found with not := found.not ++ misread f }
+    lookAt at_ f cfg st w js pub deps
 
 end Leanto.Backend.Ruby

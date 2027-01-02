@@ -15,7 +15,7 @@ proves this of its text, and RbReal.lean puts what was read from it in the place
 namespace Leanto.Backend.Ruby.Model
 open Leanto.Verification Correctness.Runtime.Ruby
 open Correctness.Runtime.Floor (isMask)
-open Check.Read hiding Lang
+open Check.Read
 open Leanto.Backend.Dyn
 
 def cons (h t : Val) : Val := .data "Rt::Cons" [("head", h), ("tail", t)]
@@ -117,7 +117,7 @@ def parts : String → Val → Option (List Val)
   | "Rt.list_of", v => items v
   -- (that it doesn't ask again about a node that has passed isn't said: `Runtime.ofModel`)
   | "Rt.map_of", v => if (nodes "Rt::Node" v).2 then some (nodes "Rt::Node" v).1 else none
-  -- (`a.tap { |v| … }`, as RbRead.lean has it)
+  -- (`a.tap { |v| … }`, as RbSyntax.lean has it)
   | ".tap", v => some [v]
   | _, _ => none
 

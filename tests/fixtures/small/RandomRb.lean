@@ -1,11 +1,11 @@
-import Leanto.Backend.Ruby.RbFile
+import Leanto.Backend.Ruby.RbText
 import tests.fixtures.small.Cover
 /-!
 # The model of Ruby, against Ruby
 
 Methods made at random, of what gen writes, that call rt.rb, each other and functions that the host passes in.
 `lean --run RandomRb.lean [<n> [<seed>]]` writes them as a program that fails if a call of one gives anything but what the model says of the
-method that `File.parse` reads its text as.
+method that `File.read` makes of its tree.
 -/
 open Leanto.Backend.Ruby Leanto.Backend.Ruby.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
 attribute [local instance] rbDy rbHold
@@ -18,7 +18,7 @@ def upto (n : Nat) : G Nat := do let (k, g) := randNat (← get) 0 (n - 1); set 
 def pick {α} [Inhabited α] (xs : List α) : G α := return xs[← upto xs.length]!
 def few {α} (n : Nat) (g : G α) : G (List α) := do (List.range (← upto n)).mapM fun _ => g
 
-/-- `list`, `arr` and `opt`: of natural numbers; `some`: an optional value that can be `nil`; the last three are declared in `classes`. -/
+/-- `list`, `arr` and `opt`: of natural numbers; `some`: an optional value that can be `nil`; the last three are declared in `types_`. -/
 inductive T where | nat | int | u (w : Nat) | bool | chr | str | list | arr | opt | some | pair | record | plain | shape deriving BEq, Inhabited
 def types : List T := [.nat, .nat, .nat, .int, .int, .u 8, .u 64, .bool, .chr, .str, .list, .list, .arr, .arr, .opt, .some, .pair, .record, .record, .plain, .shape]
 def nats : List Nat := [0, 1, 2, 3, 7, 10, 97, 255, 256, 0xd800, 0x1f600, 2 ^ 32 - 1, 2 ^ 53, 2 ^ 63, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 70]
@@ -27,12 +27,29 @@ def chrs : List Nat := [97, 98, 122, 48, 39, 92, 10, 233, 0xfffd, 0x1f600]
 def strs : List String := ["", "a", "b", "ab", "\"", "\\n", "é", "a😀", "\ufffd", "\ue000", "\n", "#", "#a"]
 def plains : List String := ["red", "green", "blue"]
 
+/-! Trees, shortly -/
+
+def v (x : String) : X := .id x
+def n (k : Nat) : X := .int k
+def num (i : Int) : X := if i < 0 then .un "-" (.int i.natAbs) else .int i.natAbs
+def call_ (f : String) (es : List X) : X := .call (.id f) es
+def no (e : X) : X := .un "!" e
+def nil_ : X := v "nil"
+/-- `f(e, …es) { |v| q }` -/
+def block (f : String) (e q : X) (es : List X) : X := .call (.id f) (e :: .obj "lambda" [("v", q)] :: es)
+/-- `f.call(…)` -/
+def ask (f : String) (es : List X) : X := .call (.mem (v f) "call") es
+def field (e : X) (f : String) : X := .mem e f
+
 /-- What a value is shown as, here and in `start`: Ruby that gives it. -/
 partial def shown : Val → Option String
   | .int i => some s!"{i}" | .bool b => some s!"{b}" | .str s => some (quote s) | .sym s => some s!":{s}" | .nil => some "nil"
   | .tup vs => return s!"[{", ".intercalate (← vs.mapM shown)}]"
   | .data k fs => return s!"{k}.new({", ".intercalate (← fs.mapM fun (_, v) => shown v)})"
   | _ => none
+/-- The tree of it. -/
+partial def tree : Val → X
+  | .int i => num i | .bool b => v (toString b) | .str s => .str s | .sym s => .sym s | .tup vs => .arr (vs.map tree) | .data k fs => .new k (fs.map (tree ·.2)) | _ => nil_
 partial def value : T → G Val
   | .nat => do return .int (← pick (← pick [small, nats]))
   | .int => do let n ← pick (small ++ nats); return .int (if (← upto 2) == 0 then n else -n)
@@ -56,136 +73,135 @@ structure Ctx where
   vars : List (String × T)
   loops : List (String × T) := []
 def Ctx.add (c : Ctx) (x : String) (t : T) : Ctx := { c with vars := (x, t) :: c.vars.filter (·.1 != x) }
-def var (c : Ctx) (t : T) : G String := do
+def var (c : Ctx) (t : T) : G X := do
   let xs := (c.vars.filter (·.2 == t)).map (·.1)
-  if xs.isEmpty then return "nil" else pick xs
+  if xs.isEmpty then return nil_ else return v (← pick xs)
 
 /-- `x`, if it is a `t`. -/
-partial def check (x : String) (t : T) (place : String := "\"x\"") : String := match t with
-  | .nat => s!"Rt.nat({x}, {place})" | .int => s!"Rt.int({x}, {place})" | .u w => s!"Rt.unsigned({x}, {w}, {place})" | .bool => s!"Rt.bool({x}, {place})"
-  | .chr => s!"Rt.char({x}, {place})" | .str => s!"Rt.string({x}, {place})" | .list => s!"Rt.list_of({x}, {place}) \{ |v| {check "v" .nat place} }" | .arr => s!"Rt.nats({x}, {place})"
-  | .opt => s!"({check x .nat place} unless {x}.nil?)" | .some => s!"Rt.optional({x}, Rt::Some, {place})"
-  | .pair => s!"Rt.pair({x}, {place}) \{ |v| [{check "v[0]" .nat place}, {check "v[1]" .str place}] }"
-  | .record => s!"Rt.is({x}, Rec, {place}).tap \{ |v| [{check "v.a" .nat place}, {check "v.s" .str place}] }" | .plain => s!"Rt.one_of({x}, [:red, :green, :blue], {place})"
-  | .shape => s!"Rt.is({x}, Shape, {place}).tap \{ |v| ({check "v.w" .nat place} if v.is_a?(Shape::Box)) }"
-def back := "\"a callback's result\""
+partial def check (x : X) (t : T) (place : X := .str "x") : X :=
+  let is_ (c : String) (q : X) : X := block ".tap" (call_ "Rt.is" [x, .cls c, place]) q []
+  match t with
+  | .nat => call_ "Rt.nat" [x, place] | .int => call_ "Rt.int" [x, place] | .u w => call_ "Rt.unsigned" [x, n w, place] | .bool => call_ "Rt.bool" [x, place]
+  | .chr => call_ "Rt.char" [x, place] | .str => call_ "Rt.string" [x, place] | .list => block "Rt.list_of" x (check (v "v") .nat place) [place] | .arr => call_ "Rt.nats" [x, place]
+  | .opt => .cond (.isNull x) nil_ (check x .nat place) | .some => call_ "Rt.optional" [x, .cls "Rt::Some", place]
+  | .pair => block "Rt.pair" x (.arr [check (.idx (v "v") (n 0)) .nat place, check (.idx (v "v") (n 1)) .str place]) [place]
+  | .record => is_ "Rec" (.arr [check (field (v "v") "a") .nat place, check (field (v "v") "s") .str place])
+  | .plain => call_ "Rt.one_of" [x, .arr (plains.map .sym), place]
+  | .shape => is_ "Shape" (.cond (.isA (v "v") ["Shape::Box"] none) (check (field (v "v") "w") .nat place) nil_)
+def back : X := .str "a callback's result"
 
-/-- An expression of type `t`. `bare`: with nothing around it that keeps an operator out. -/
-partial def expr (c : Ctx) (d : Nat) (t : T) (bare : Bool := false) : G String := do
+/-- An expression of type `t`. -/
+partial def expr (c : Ctx) (d : Nat) (t : T) : G X := do
   let e (t : T) := expr c (d - 1) t
-  let a (t : T) := expr c (d - 1) t true
   let here := (c.vars.filter (·.2 == t)).map (·.1)
-  let par (s : String) := if bare then s else s!"({s})"
   if d == 0 || (← upto 6) == 0 then
-    if (← upto 4) != 0 && !here.isEmpty then return ← pick here
-    return ← match t with
-      | .some => pure "nil"
-      | t => do match shown (← value t) with | some s => pure (if s.startsWith "-" then par s else s) | none => pure "nil"
-  if (← upto 10) == 0 then if let some (f, _) := c.loops.find? (·.2 == t) then return s!"{f}({← a .list}, {← a t}, f, g)"
-  if (← upto 12) == 0 then return par s!"{← e .bool} ? {← a t} : {← a t}"
-  if (← upto 25) == 0 then return check (← a t) t
-  -- operators group as they do where nothing says otherwise
-  let op (t : T) (os : List String) : G String := return par s!"{← expr c (d - 1) t (← upto 2 <&> (· == 0))} {← pick os} {← e t}"
+    if (← upto 4) != 0 && !here.isEmpty then return v (← pick here)
+    return ← if t == .some then pure nil_ else tree <$> value t
+  if (← upto 10) == 0 then if let some (f, _) := c.loops.find? (·.2 == t) then return call_ f [← e .list, ← e t, v "f", v "g"]
+  if (← upto 12) == 0 then return .cond (← e .bool) (← e t) (← e t)
+  if (← upto 25) == 0 then return check (← e t) t
+  let op (t : T) (os : List String) : G X := return .bin (← pick os) (← e t) (← e t)
   match t with
   | .nat => match ← upto 22 with
-    | 0 => return s!"Rt.nat_sub({← a t}, {← a t})"
-    | 1 => return s!"Rt.nat_div({← a t}, {← a t})"
-    | 2 => return s!"Rt.nat_mod({← a t}, {← a t})"
-    | 3 => return s!"Rt.int_to_nat({← a .int})"
-    | 4 => return s!"{← e .arr}.length"
-    | 5 => return s!"{← e .arr}[{← a .nat}]"
-    | 6 => return s!"{← e .arr}[{← upto 3}]"
-    | 7 => return s!"{← e .list}.head"
-    | 8 => return s!"{← var c .list}.tail.head"
-    | 9 => return s!"{← e .record}.a"
-    | 10 | 11 => return s!"Rt.nat(f.call({← a .nat}), {back})"
-    | 12 => return s!"{← var c .shape}.{← pick ["r", "w", "h"]}"
-    | 13 => return s!"{← e .pair}[0]"
+    | 0 => return call_ "Rt.nat_sub" [← e t, ← e t]
+    | 1 => return call_ "Rt.nat_div" [← e t, ← e t]
+    | 2 => return call_ "Rt.nat_mod" [← e t, ← e t]
+    | 3 => return call_ "Rt.int_to_nat" [← e .int]
+    | 4 => return field (← e .arr) "length"
+    | 5 => return .idx (← e .arr) (← e .nat)
+    | 6 => return .idx (← e .arr) (n (← upto 3))
+    | 7 => return field (← e .list) "head"
+    | 8 => return field (field (← var c .list) "tail") "head"
+    | 9 => return field (← e .record) "a"
+    | 10 | 11 => return call_ "Rt.nat" [ask "f" [← e .nat], back]
+    | 12 => return field (← var c .shape) (← pick ["r", "w", "h"])
+    | 13 => return .idx (← e .pair) (n 0)
     | 14 => return ← var c .opt
-    | 15 => return s!"{← var c .some}.val"
+    | 15 => return field (← var c .some) "val"
     | 16 => return ← e (← pick [T.u 8, .u 64, .chr])
     | _ => op t ["+", "+", "*"]
   | .int => match ← upto 9 with
-    | 0 => return s!"Rt.int_div({← a t}, {← a t})"
-    | 1 => return s!"Rt.int_mod({← a t}, {← a t})"
-    | 2 => return par s!"-({← a t})"
+    | 0 => return call_ "Rt.int_div" [← e t, ← e t]
+    | 1 => return call_ "Rt.int_mod" [← e t, ← e t]
+    | 2 => return .un "-" (← e t)
     | 3 => return ← e .nat
     | _ => op t ["+", "+", "-", "*", "/", "%"]
   | .u w => match ← upto 9 with
-    | 0 => return par s!"{← e .nat} & 0x{String.ofList (Nat.toDigits 16 (2 ^ w - 1))}"
-    | 1 => return par s!"{← e .nat} % {2 ^ w}"
-    | 2 | 3 => return par s!"{← e t} >> {← upto 70}"
-    | 4 => return par s!"{← e t} & {← pick [0, 1, 7, 255]}"
+    | 0 => return .bin "&" (← e .nat) (n (2 ^ w - 1))
+    | 1 => return .bin "%" (← e .nat) (n (2 ^ w))
+    | 2 | 3 => return .bin ">>" (← e t) (n (← upto 70))
+    | 4 => return .bin "&" (← e t) (n (← pick [0, 1, 7, 255]))
     | 5 => op t ["/", "%"]
     | _ => op t ["^", "^"]
   | .bool => match ← upto 18 with
-    | 0 => return par s!"!{← e t}"
+    | 0 => return no (← e t)
     | 1 | 2 | 3 => op t ["&&", "||"]
-    | 4 => return par s!"{← e .str} < {← e .str}"
-    | 5 => return s!"{← var c (← pick [T.list, .opt, .some])}.nil?"
-    | 6 => return par s!"!{← var c (← pick [T.list, .opt, .some])}.nil?"
-    | 7 | 11 => return s!"{← e .shape}.is_a?({← pick ["Shape::Dot", "Shape::Circle", "Shape::Box", "Shape", "Rec"]})"
-    | 8 | 12 => return s!"Rt.bool(g.call({← a .nat}, {← a .nat}), {back})"
-    | 9 | 10 => let s ← pick [T.str, .plain, .nat, .int]; return par s!"{← e s} {← pick ["==", "!="]} {← e s}"
-    | _ => let s ← pick [T.nat, .int, .chr]; return par s!"{← e s} {← pick ["<", "<=", ">", ">=", "==", "!="]} {← e s}"
+    | 4 => return .bin "<" (← e .str) (← e .str)
+    | 5 => return .isNull (← var c (← pick [T.list, .opt, .some]))
+    | 6 => return no (.isNull (← var c (← pick [T.list, .opt, .some])))
+    | 7 | 11 => return .isA (← e .shape) [← pick ["Shape::Dot", "Shape::Circle", "Shape::Box", "Shape", "Rec"]] none
+    | 8 | 12 => return call_ "Rt.bool" [ask "g" [← e .nat, ← e .nat], back]
+    | 9 | 10 => let s ← pick [T.str, .plain, .nat, .int]; return .bin (← pick ["==", "!="]) (← e s) (← e s)
+    | _ => let s ← pick [T.nat, .int, .chr]; return .bin (← pick ["<", "<=", ">", ">=", "==", "!="]) (← e s) (← e s)
   | .chr => match ← upto 3 with
-    | 0 => return s!"Rt.char_of_nat({← a .nat})"
-    | 1 => return s!"Rt.chars({← a .str}).head"
-    | _ => return s!"{← pick chrs}"
+    | 0 => return call_ "Rt.char_of_nat" [← e .nat]
+    | 1 => return field (call_ "Rt.chars" [← e .str]) "head"
+    | _ => return n (← pick chrs)
   | .str => match ← upto 6 with
-    | 0 | 1 => return s!"{← e .nat}.to_s"
-    | 2 => return s!"Rt.str({← pick ["Rt.reverse(", "("]}Rt.chars({← a t})))"
-    | 3 => return s!"{← e .record}.s"
-    | 4 => return s!"{← e .pair}[1]"
+    | 0 | 1 => return field (← e .nat) "to_s"
+    | 2 => let cs := call_ "Rt.chars" [← e t]; return call_ "Rt.str" [← pick [cs, call_ "Rt.reverse" [cs]]]
+    | 3 => return field (← e .record) "s"
+    | 4 => return .idx (← e .pair) (n 1)
     | _ => op t ["+"]
   | .list => match ← upto 8 with
-    | 0 => return s!"Rt.reverse({← a t})"
-    | 1 => return s!"Rt.reverse_onto({← a t}, {← a t})"
-    | 2 => return s!"Rt.list({← a .arr})"
-    | 3 => return s!"{← e t}.tail"
-    | 4 => return s!"Rt.chars({← a .str})"
-    | _ => return s!"Rt::Cons.new({← a .nat}, {← a t})"
+    | 0 => return call_ "Rt.reverse" [← e t]
+    | 1 => return call_ "Rt.reverse_onto" [← e t, ← e t]
+    | 2 => return call_ "Rt.list" [← e .arr]
+    | 3 => return field (← e t) "tail"
+    | 4 => return call_ "Rt.chars" [← e .str]
+    | _ => return .new "Rt::Cons" [← e .nat, ← e t]
   | .arr => match ← upto 8 with
-    | 0 => return s!"Rt.arr_set({← a t}, {← a .nat}, {← a .nat})"
+    | 0 => return call_ "Rt.arr_set" [← e t, ← e .nat, ← e .nat]
     | 1 => op t ["+"]
-    | 2 | 3 => return s!"Rt.arr_slice({← a t}, {← a .nat}, {← a .nat})"
-    | 4 => return s!"Rt.array({← a .list})"
-    | _ => return s!"[*{← e t}, {← a .nat}]"
-  | .opt => match ← upto 3 with | 0 => return s!"{← var c .some}.val" | 1 => pure "nil" | _ => e .nat
-  | .some => return s!"Rt::Some.new({← a .opt})"
-  | .pair => return s!"[{← a .nat}, {← a .str}]"
-  | .record => match ← upto 6 with
-    | 0 => return s!"{← e t}.with(a: {← a .nat})" | 1 => return s!"{← e t}.with(s: {← a .str}, a: {← a .nat})" | 2 => return s!"{← e t}.with(s:, a:)"
+    | 2 | 3 => return call_ "Rt.arr_slice" [← e t, ← e .nat, ← e .nat]
+    | 4 => return call_ "Rt.array" [← e .list]
+    | _ => return .arr [.dots (← e t), ← e .nat]
+  | .opt => match ← upto 3 with | 0 => return field (← var c .some) "val" | 1 => return nil_ | _ => e .nat
+  | .some => return .new "Rt::Some" [← e .opt]
+  | .pair => return .arr [← e .nat, ← e .str]
+  | .record =>
+    let with_ (r : X) (es : List X) : X := .call (.mem r "with") es
+    match ← upto 6 with
+    | 0 => return with_ (← e t) [.kw "a" (← e .nat)] | 1 => return with_ (← e t) [.kw "s" (← e .str), .kw "a" (← e .nat)] | 2 => return with_ (← e t) [.kw "s" (v "s"), .kw "a" (v "a")]
     -- (one of these is refused)
-    | 3 => return s!"{← e t}.with(a: {← a .int})"
-    | _ => return s!"Rec.new({← a .nat}, {← a .str})"
-  | .plain => return s!":{← pick plains}"
+    | 3 => return with_ (← e t) [.kw "a" (← e .int)]
+    | _ => return .new "Rec" [← e .nat, ← e .str]
+  | .plain => return .sym (← pick plains)
   | .shape => match ← upto 3 with
-    | 0 => pure "Shape::Dot.new" | 1 => return s!"Shape::Circle.new({← a .nat})" | _ => return s!"Shape::Box.new({← a .nat}, {← a .nat})"
+    | 0 => return .new "Shape::Dot" [] | 1 => return .new "Shape::Circle" [← e .nat] | _ => return .new "Shape::Box" [← e .nat, ← e .nat]
 
-def within_ (ls : List String) : List String := ls.map ("  " ++ ·)
 /-- Something new for a variable. -/
-def change (c : Ctx) : G String := do let (y, s) ← pick (c.vars.filter (·.1 != "l")); return s!"{y} = {← expr c 2 s true}"
-/-- Lines that return a `t`. `tail`: what they end with is what the method gives. -/
-partial def body (c : Ctx) (d : Nat) (t : T) (tail : Bool) : G (List String) := do
+def change (c : Ctx) : G S := do let (y, s) ← pick (c.vars.filter (·.1 != "l")); return .set y (← expr c 2 s)
+/-- Statements that return a `t`. -/
+partial def body (c : Ctx) (d : Nat) (t : T) : G (List S) := do
   let more (c : Ctx) := body c (d - 1) t
-  if d == 0 then return [s!"{if tail && (← upto 2) == 0 then "" else "return "}{← expr c 2 t true}"]
+  if d == 0 then return [.ret (← expr c 2 t)]
   let x := s!"x{d}"
   match ← upto 14 with
   | 0 | 1 | 2 => do
     let s ← pick types
-    return s!"{x} = {← expr c 2 s true}" :: (← more (c.add x s) tail)
-  | 3 => return (← change c) :: (← more c tail)
-  | 4 | 5 => return s!"if {← expr c 2 .bool true}" :: within_ [← change c, ← change c] ++ "else" :: within_ [← change c] ++ "end" :: (← more c tail)
-  | 6 => return s!"return {← expr c 2 t true} {← pick ["if", "unless"]} {← expr c 2 .bool true}" :: (← more c tail)
-  | 7 => return s!"if !{← var c .opt}.nil?" :: within_ (← more c false) ++ "end" :: (← more c tail)
-  | 8 => return s!"if {← expr c 2 .bool true}" :: within_ (← more c tail) ++ s!"elsif {← expr c 2 .bool true}" :: within_ (← more c tail) ++ "else" :: within_ (← more c tail) ++ ["end"]
-  | 9 => return s!"if {← expr c 2 .bool true}" :: within_ (← more c false) ++ "end" :: (← more c tail)
-  | 10 => return s!"case {← expr c 2 .shape true}" :: "when Shape::Circle" :: within_ (← more c tail) ++ "when Shape::Dot, Shape::Box" :: within_ (← more c tail) ++ ["end"]
-  | 11 => return s!"case {← expr c 2 .plain true}" :: "when :red, :blue" :: within_ (← more c tail) ++ "else" :: within_ (← more c tail) ++ ["end"]
-  | 12 => return s!"case {← expr c 2 .str true}" :: "when \"a\"" :: within_ [← change c] ++ "when \"\", \"b\"" :: within_ [← change c] ++ "end" :: (← more c tail)
+    return .set x (← expr c 2 s) :: (← more (c.add x s))
+  | 3 => return (← change c) :: (← more c)
+  | 4 | 5 => return .ifS (← expr c 2 .bool) [← change c, ← change c] [← change c] :: (← more c)
+  | 6 => return .ifS (← expr c 2 .bool) [.ret (← expr c 2 t)] [] :: (← more c)
+  | 7 => return .ifS (no (.isNull (← var c .opt))) (← more c) [] :: (← more c)
+  | 8 => return [.ifS (← expr c 2 .bool) (← more c) [.ifS (← expr c 2 .bool) (← more c) (← more c)]]
+  | 9 => return .ifS (← expr c 2 .bool) (← more c) [] :: (← more c)
+  | 10 => return [.switch (← expr c 2 .shape) [([.cls "Shape::Circle"], none, ← more c), ([.cls "Shape::Dot", .cls "Shape::Box"], none, ← more c)] (some [])]
+  | 11 => return [.switch (← expr c 2 .plain) [([.sym "red", .sym "blue"], none, ← more c)] (some (← more c))]
+  | 12 => return .switch (← expr c 2 .str) [([.str "a"], none, [← change c]), ([.str "", .str "b"], none, [← change c])] (some []) :: (← more c)
   -- a check that lets some through
-  | _ => let s ← pick types; let y ← var c (← pick [s, s, ← pick types]); return check y s :: (← more c tail)
+  | _ => let s ← pick types; let y ← var c (← pick [s, s, ← pick types]); return .run (check y s) :: (← more c)
 
 def params : List (String × T) := [("a", .nat), ("b", .nat), ("i", .int), ("u", .u 8), ("w", .u 64), ("q", .bool), ("c", .chr), ("s", .str), ("l0", .list),
   ("xs", .arr), ("o", .opt), ("so", .some), ("pr", .pair), ("r", .record), ("k", .plain), ("h", .shape)]
@@ -194,18 +210,21 @@ def host : Nat → List Val → Option Val
   | 0, [.int n] => some (.int (n * n + 1)) | 1, [.int n] => some (.int (n / 2)) | 4, [.int n] => some (.int (3 - n))
   | 2, [.int n, .int m] => some (.bool (n < m)) | 3, [.int n, .int m] => some (.bool ((n + m) % 2 == 0)) | 5, [.int n, .int _] => some (.int n) | _, _ => none
 
+/-- A method with the parameters `ps`, and two of the host's. -/
+def method (name : String) (ps : List String) (body : List S) : Fun := ⟨name, (ps ++ ["f", "g"]).map (·, ""), body⟩
 /-- A loop over a list, that gathers a `t`. -/
-def loopFn (name : String) (t : T) : G (List String) := do
+def loopFn (name : String) (t : T) : G Fun := do
   let c : Ctx := { vars := ("l", .list) :: ("acc", t) :: params }
-  let lets ← params.mapM fun (x, t) => return s!"{x} = {(shown (← value t)).getD "nil"}"
-  let skip ← if (← upto 2) == 0 then pure (s!"if {← expr c 2 .bool true}" :: within_ ["l = l.tail", "next"] ++ ["end"]) else pure []
-  let b := "return acc if l.nil?" :: lets ++ "a = l.head" :: skip ++ [s!"acc = {← expr c 2 t true}", "l = l.tail"]
-  return s!"def {name}(l, acc, f, g)" :: within_ ("while true" :: within_ b ++ ["end"]) ++ ["end"]
+  let lets ← params.mapM fun (x, t) => return .set x (tree (← value t))
+  let l := v "l"; let on : S := .set "l" (field l "tail")
+  let skip ← if (← upto 2) == 0 then pure [S.ifS (← expr c 2 .bool) [on, .cont] []] else pure []
+  return method name ["l", "acc"] [.loop (.ifS (.isNull l) [.ret (v "acc")] [] :: lets ++ .set "a" (field l "head") :: skip ++ [.set "acc" (← expr c 2 t), on])]
 
-def classes : List String := ["class Rec < Rt::Record", "  attr_reader :a, :s", "", "  def initialize(a, s)", "    @a = Rt.nat(a, \"Rec#a\")", "    @s = Rt.string(s, \"Rec#s\")", "  end", "",
-  "  def with(a: @a, s: @s)", "    Rec.new(a, s)", "  end", "end", "", "module Plain", "  VALUES = [:red, :green, :blue].freeze", "end", "",
-  "module Shape", "  class Dot < Rt::Record", "    include Shape", "  end", "", "  class Circle < Rt::Record", "    include Shape", "", "    attr_reader :r", "", "    def initialize(r)", "      @r = Rt.unsigned(r, 64, \"Circle#r\")", "    end", "  end", "",
-  "  class Box < Rt::Record", "    include Shape", "", "    attr_reader :w, :h", "", "    def initialize(w, h)", "      @w = Rt.nat(w, \"Box#w\")", "      @h = h", "    end", "  end", "end", ""]
+def types_ : List RbItem :=
+  let a := v "a"; let s := v "s"; let r := v "r"; let w := v "w"
+  [.cls { name := "Rec", fields := ["a", "s"], inits := [check a .nat (.str "Rec#a"), check s .str (.str "Rec#s")], copies := true }, .enum [] "Plain" plains,
+   .union [] "Shape" [{ name := "Dot", of := some "Shape" }, { name := "Circle", of := some "Shape", fields := ["r"], inits := [check r (.u 64) (.str "Circle#r")] },
+     { name := "Box", of := some "Shape", fields := ["w", "h"], inits := [check w .nat (.str "Box#w"), v "h"] }]]
 def check_ := r##"
 def shown(v)
   case v
@@ -254,32 +273,35 @@ Shape = M::Shape
 "##
 
 /-- The bodies of methods that take the branches of the models that the random ones don't. -/
-def chosen : List (List String) := [
-  ["[a.is_a?(::Integer), s.is_a?(::String), xs.is_a?(::Array), f.is_a?(::Proc), q.is_a?(::Integer)]"],
-  ["case s", "when :a", "  a", "when \"a\"", "  b", "else", "  0", "end"],
-  ["Rt.all([r, r], Rec, \"x\")"],
-  ["Rt.array_of(xs, \"x\") { |v| Rt.nat(v, \"x\") }"],
-  ["m = Rt::Node.new(2, a, s, Rt::Node.new(1, b, s, nil, nil), nil)",
-    "n = Rt.map_of(m, \"m\", \"x\") { |v| [Rt.nat(v.size, \"x\"), Rt.nat(v.key, \"x\"), Rt.string(v.val, \"x\")] }", "n.key"],
-  ["Rt.map_of(nil, \"m\", \"x\") { |v| Rt.nat(v.size, \"x\") }"],
+def chosen : List (List S) :=
+  let a := v "a"; let b := v "b"; let r := v "r"; let x := X.str "x"; let node (es : List X) : X := .new "Rt::Node" es
+  let get (f : String) (t : T) : X := check (field (v "v") f) t
+  [[.ret (.arr [.isA a ["::Integer"] none, .isA (v "s") ["::String"] none, .isA (v "xs") ["::Array"] none, .isA (v "f") ["::Proc"] none, .isA (v "q") ["::Integer"] none])],
+  [.switch (v "s") [([.sym "a"], none, [.ret a]), ([.str "a"], none, [.ret b])] (some [.ret (n 0)])],
+  [.ret (call_ "Rt.all" [.arr [r, r], .cls "Rec", x])],
+  [.ret (.bin "+" (.arr [a]) (.arr [n 1, n 2]))],
+  [.ret (block "Rt.array_of" (v "xs") (check (v "v") .nat) [x])],
+  [.set "m" (node [n 2, a, v "s", node [n 1, b, v "s", nil_, nil_], nil_]),
+    .set "n" (block "Rt.map_of" (v "m") (.arr [get "size" .nat, get "key" .nat, get "val" .str]) [.str "m", x]), .ret (field (v "n") "key")],
+  [.ret (block "Rt.map_of" nil_ (get "size" .nat) [.str "m", x])],
   -- (and some that would show what is wrong with a model: `blind`)
-  ["r.with(b: 1)"],
-  ["Rt.str(Rt::Cons.new(-1, nil)) < \"a\""],
-  ["Rt.str(Rt::Cons.new(0, nil)) < \"a\""],
-  ["-5 ^ 3"],
-  ["-5 >> 1"],
-  ["a >> 0"],
-  ["i = -5", "i.to_s"],
-  ["Rt.char(0, \"x\")"],
-  ["Rt.char(-1, \"x\")"],
-  ["Rt.char(\"a\", \"x\")"],
-  ["Rt.arr_slice([1, 2, 3], -1, 2)"],
-  ["Rt.unsigned(0, 0, \"x\")"]]
+  [.ret (.call (.mem r "with") [.kw "b" (n 1)])],
+  [.ret (.bin "<" (call_ "Rt.str" [.new "Rt::Cons" [num (-1), nil_]]) (.str "a"))],
+  [.ret (.bin "<" (call_ "Rt.str" [.new "Rt::Cons" [n 0, nil_]]) (.str "a"))],
+  [.ret (.bin "^" (num (-5)) (n 3))],
+  [.ret (.bin ">>" (num (-5)) (n 1))],
+  [.ret (.bin ">>" a (n 0))],
+  [.set "i" (num (-5)), .ret (field (v "i") "to_s")],
+  [.ret (call_ "Rt.char" [n 0, x])],
+  [.ret (call_ "Rt.char" [num (-1), x])],
+  [.ret (call_ "Rt.char" [.str "a", x])],
+  [.ret (call_ "Rt.arr_slice" [.arr [n 1, n 2, n 3], num (-1), n 2])],
+  [.ret (call_ "Rt.unsigned" [n 0, n 0, x])]]
 /-- The faults that no program can show, and why: of the model that three languages share, and of this one's own. -/
 def blindRun : List (String × String) := [
-  ("isLabel: (a = b), turned around", "a `when` is of classes, symbols and strings (RbRead.lean)"),
+  ("isLabel: (a = b), turned around", "a `when` is of classes, symbols and strings (RbSyntax.lean)"),
   ("isCase: isLabel v u, arguments 1 and 2 changed for each other", "it is the same question"),
-  ("isCase: false, true", "a `when` is of classes, symbols and strings (RbRead.lean)"),
+  ("isCase: false, true", "a `when` is of classes, symbols and strings (RbSyntax.lean)"),
   ("eval: held v, its argument alone", "a variable is there when it has a value"),
   ("eval: Dy.slice v i, arguments 1 and 2 changed for each other", "Ruby's is rt.rb's `arr_slice`"),
   ("stmt: .next ((x, .unset) :: ρ), .cont", "a variable is there when it has a value"),
@@ -289,8 +311,8 @@ def blind : List (String × String) := [
   ("fn: 0, 1", "0 is given for 0 in both ways")]
 /-- The branches of the shared evaluator that nothing here can take, and why. -/
 def neverRun : List (String × String) := [
-  ("isLabel: decide (a = b)", "a `when` is of classes, symbols and strings (RbRead.lean)"),
-  ("isCase: false", "a `when` is of classes, symbols and strings (RbRead.lean)"),
+  ("isLabel: decide (a = b)", "a `when` is of classes, symbols and strings (RbSyntax.lean)"),
+  ("isCase: false", "a `when` is of classes, symbols and strings (RbSyntax.lean)"),
   ("named: (y, v) :: ρ", "`when` gives no name"),
   ("eval: (eval n M ρ a).bind fun v => (eval n M ρ i).bind fun i => (eval n M ρ j)…", "Ruby's is rt.rb's `arr_slice`"),
   ("eval: (eval n M ρ e).bind (Dy.cast t)", "Ruby has no casts"),
@@ -313,42 +335,41 @@ def never : List (String × String) := [
 
 /-- Bodies that Ruby takes for something else than the model would, so that no meaning may be given to them: Ruby looks for a method
 `f`, and asks whether `a` is equal to 1. -/
-def refused : List (List String) := [["f(a)"], ["case a", "when 1", "  10", "else", "  20", "end"]]
+def refused : List (List S) := [[.ret (call_ "f" [v "a"])], [.switch (v "a") [([n 1], none, [.ret (n 10)])] (some [.ret (n 20)])]]
 /-- The file that has these in its module. -/
-def fileOf (ls : List String) : String := "\n".intercalate (["require_relative \"rt\"", "", "module M", "  Rt = Leanto::Rt", ""] ++ within_ ls ++ ["end", ""])
+def fileOf (items : List RbItem) (fns : List Fun) : RbFile := { modules := ["M"], items, fns := fns.map ([], ·) }
 
 def main (args : List String) : IO UInt32 := do
   let n := (args.head?.bind String.toNat?).getD Small.Cover.programs
   let mut g := mkStdGen ((args[1]?.bind String.toNat?).getD 1)
-  let mut methods : List (List String) := []
+  let mut methods : List Fun := []
   let mut tries : Array (Nat × List (List Val × List Nat)) := #[]
-  let head (i : Nat) := s!"def f{i}({", ".intercalate (params.map (·.1))}, f, g)"
+  let named (i : Nat) := method s!"f{i}" (params.map (·.1))
   for i in List.range n do
-    let make : G (List (List String) × List (List Val × List Nat)) := do
+    let make : G (List Fun × List (List Val × List Nat)) := do
       let t ← pick types; let s ← pick types
       let loops ← [t, s].zipIdx.mapM fun (t, k) => return (s!"l{i}_{k}", ← loopFn s!"l{i}_{k}" t, t)
-      let b ← body { vars := params, loops := loops.map fun (n, _, t) => (n, t) } 4 t true
-      return (loops.map (·.2.1) ++ [head i :: within_ b ++ ["end"]], ← (List.range 8).mapM fun _ => return (← params.mapM (value ·.2), [← pick [0, 1, 0, 1, 4], ← pick [2, 3, 2, 3, 5]]))
-    let ((texts, argss), g') := make.run g
+      let b ← body { vars := params, loops := loops.map fun (n, _, t) => (n, t) } 4 t
+      return (loops.map (·.2.1) ++ [named i b], ← (List.range 8).mapM fun _ => return (← params.mapM (value ·.2), [← pick [0, 1, 0, 1, 4], ← pick [2, 3, 2, 3, 5]]))
+    let ((fns, argss), g') := make.run g
     g := g'
-    methods := methods ++ texts
+    methods := methods ++ fns
     tries := tries.push (i, argss)
   for (b, i) in chosen.zipIdx n do
     let (argss, g') := ((List.range 12).mapM fun _ => return (← params.mapM (value ·.2), [0, 2]) : G (List (List Val × List Nat))).run g
     g := g'
-    methods := methods ++ [head i :: within_ b ++ ["end"]]
+    methods := methods ++ [named i b]
     tries := tries.push (i, argss)
   for b in refused do
-    if let .ok p := File.parse (fileOf ("class << self" :: within_ ("def m(a, f)" :: within_ b ++ ["end"]) ++ ["end"])) then
-      let f := File.read ⟨"", p⟩ "rt" []
-      if let some v := call 400 ⟨f.fns, Tree.rtClasses ++ f.classes, host⟩ "m" [.int 1, .fn 0] then IO.eprintln s!"the model gives {repr v} for {b}"; return 1
-  let text := fileOf (classes ++ "class << self" :: within_ ([""].intercalate methods) ++ ["end"])
-  let p ← match File.parse text with
-    | .ok p => pure p
-    | .error e => IO.eprintln s!"not read: {e}"; return 1
-  let f := File.read ⟨"", p⟩ "rt" []
+    let file := fileOf [] [⟨"m", [("a", ""), ("f", "")], b⟩]
+    if file.odd.isEmpty then
+      let f := File.read ⟨"", file.parts⟩ "rt" []
+      if let some v := call 400 ⟨f.fns, Tree.rtClasses ++ f.classes, host⟩ "m" [.int 1, .fn 0] then IO.eprintln s!"the model gives {repr v} for {b.flatMap S.lines}"; return 1
+  let file := fileOf types_ methods
+  unless file.odd.isEmpty do IO.eprintln s!"not written, for {file.odd}"; return 1
+  let f := File.read ⟨"", file.parts⟩ "rt" []
   unless f.not.isEmpty do IO.eprintln s!"{f.not}"; return 1
-  IO.println (text ++ check_)
+  IO.println (file.text ++ check_)
   let fns := f.fns.toArray
   let mut known := 0
   let mut asked : Array (Small.Cover.Call String) := #[]

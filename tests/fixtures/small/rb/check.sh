@@ -11,17 +11,13 @@ if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
 fi
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/ops.json $out/ops.json; else dev lake env lean --run ../tests/fixtures/small/Vectors.lean > $out/ops.json; fi; } || { head -c 2000 $out/ops.json; exit 1; }
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/samples.json $out/samples.json; else dev lake env lean --run ../tests/fixtures/small/SampleVectors.lean > $out/samples.json; fi; } || { head -c 2000 $out/samples.json; exit 1; }
-# At once: the generated code, that the model that the proofs are about gives what Ruby gives (methods made at random), and that
-# leanto reads Ruby as Ruby's own parser does
+# At once: the generated code, and that the model that the proofs are about gives what Ruby gives (methods made at random)
 ruby -w tests/fixtures/small/rb/check.rb & a=$!
 { m=.lake/rb-model; mkdir -p $m && cp $out/rt.rb $m/ &&
   { dev lake env lean --run ../tests/fixtures/small/RandomRb.lean > $m/main.rb || { head -c 2000 $m/main.rb; false; }; } && ruby $m/main.rb; } & b=$!
-{ r=.lake/rb-read; mkdir -p $r && read() { dev lake env lean --run ../tests/fixtures/small/ReadRb.lean "$@"; } &&
-  { read random 12000 > $r/random.jsonl & read files 400 "$PWD"/$out/*.rb > $r/files.jsonl && wait $!; } &&
-  ruby tests/fixtures/small/rb/read.rb $r/random.jsonl 1000 && ruby tests/fixtures/small/rb/read.rb $r/files.jsonl 400; } & c=$!
 { m=.lake/rb-rt; mkdir -p $m && cp $out/rt.rb $m/ &&
   { dev lake env lean --run ../tests/fixtures/small/RandomRtRb.lean > $m/main.rb || { head -c 2000 $m/main.rb; false; }; } && ruby $m/main.rb; } & d=$!
-failed=0; for p in $a $b $c $d; do wait $p || failed=1; done
+failed=0; for p in $a $b $d; do wait $p || failed=1; done
 [ $failed = 0 ] || exit 1
 
 # The signatures (sig/, written beside each .rb): well formed, and about this code, both ways.
