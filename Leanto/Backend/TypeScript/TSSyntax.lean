@@ -52,7 +52,8 @@ partial def X.text (e : X) : String :=
   | .obj _ fs =>
     let field : String × X → String
       | (_, .dots e) => s!"...{X.inner e}"
-      | (f, e) => let v := X.part e; if f == v then f else s!"{f}: {v}"
+      -- (`{ true }` is an error)
+      | (f, e) => if e matches .id _ && X.text e == f then f else s!"{f}: {X.part e}"
     if fs.isEmpty then "{}" else s!"\{ {", ".intercalate (fs.map field)} }"
   | .arr es => s!"[{", ".intercalate (es.map X.part)}]"
   | .dots e => s!"...{X.inner e}"

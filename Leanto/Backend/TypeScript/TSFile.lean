@@ -162,7 +162,8 @@ partial def oddX (casts : List String) (e : X) : List String :=
   match e with
   | .id x => if isName x then [] else [x]
   | .sym x => if ["true", "false", "null", "undefined"].contains x then [] else [x]
-  | .int _ s => if ["", "n"].contains s then [] else [s]
+  -- (a number that a double doesn't have would be another)
+  | .int n s => (if ["", "n"].contains s then [] else [s]) ++ if s.isEmpty && n > 2 ^ 53 then [s!"{n} as a number"] else []
   | .chr _ | .str _ => []
   | .un o e => (if ["!", "-", "typeof"].contains o then [] else [o]) ++ go e
   | .bin o a b => (if o == "<" && unlikeTypes b != b then ["a comparison that TypeScript takes for types"] else []) ++ (if (prec o).isSome then [] else [o]) ++ go a ++ go b
