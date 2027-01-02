@@ -2,6 +2,7 @@ import Leanto.Backend.Rust.RustText
 import Leanto.Frontend.TwinRun
 import tests.fixtures.small.Fixtures.CallbacksOrder
 import Examples.Cart
+import Examples.Consent
 import Examples.Money
 import tests.fixtures.small.MutateRust
 /-!
@@ -47,5 +48,8 @@ elab "#file_rust " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv 
 #file_rust Examples.Cart.subtotal Examples.Cart.tierPct
 #file_rust Small.Fixtures.CallbacksOrder.andOrder Small.Fixtures.CallbacksOrder.argOrder Small.Fixtures.CallbacksOrder.ifOrder
 #file_rust Examples.Money.splitCharge
+-- (it has a pair, whose fields are `0` and `1`)
+set_option maxHeartbeats 4000000 in
+#file_rust Examples.Consent.applyEvidence
 
 end Small.FileRust

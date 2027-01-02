@@ -88,7 +88,8 @@ partial def E.look (e : E) : Look Unit := do
   | .cast e t => e.look; t.look
   | .call f es => f.look; all es
   | .method e m ts es => e.look; noted m; ts.forM Ty.look; all es
-  | .field e f => e.look; noted f
+  -- (a pair's fields are numbers)
+  | .field e f => do e.look; unless f.toNat?.map toString == some f do noted f
   | .range a b => all a.toList; all b.toList
   | .tup es | .vec es | .arr es => all es
   | .struct p fs b => saw p; fs.forM (fun (f, e) => do noted f; e.look); all b.toList
