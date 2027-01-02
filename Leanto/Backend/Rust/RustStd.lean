@@ -9,7 +9,7 @@ set_option linter.unusedSectionVars false
 /-!
 # Rust runtime: `Nat53`/`Int53`, `char`, `List` and `Map`/`TreeMap` equal Lean's
 
-Model-based proofs about `Leanto/Backend/Rust/num.rs` (continued from `Rust.lean`): the
+Model-based proofs about num.rs (continued from `Rust.lean`): the
 `Nat53`/`Int53` islands (Kani checks the add, sub, mul, neg and conversions;
 the division and remainder it left open are proved here), `char_of_nat`, and
 the `List` and ordered-map operations the generated Rust calls.

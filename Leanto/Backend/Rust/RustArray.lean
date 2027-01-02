@@ -11,31 +11,12 @@ variable {α : Type}
 
 /-! ## `iter` -/
 
-/- source: Leanto/Backend/Rust/rt.rs
-    /// This list's elements in its first block, the last one first.
-    fn items(&self) -> &[T] {
-        self.0.as_ref().map_or(&[], |b| &b.items[..self.1])
-    }
--/
+/-! `fn items(&self) -> &[T]` of rt.rs -/
 def items : L α → List α | .none => [] | .some items _ n => items.take n
-/- source: Leanto/Backend/Rust/rt.rs
-    pub fn iter(&self) -> Iter<'_, T> {
-        Iter { items: self.items().iter().rev(), list: self }
-    }
--/
+/-! `pub fn iter(&self) -> Iter<'_, T>` of rt.rs -/
 /-- What is left of the block, and the list that the block is of. -/
 def iter (l : L α) : List α × L α := ((items l).reverse, l)
-/- source: Leanto/Backend/Rust/rt.rs
-    fn next(&mut self) -> Option<&'a T> {
-        loop {
-            if let Some(x) = self.items.next() {
-                return Some(x);
-            }
-            self.list = &self.list.0.as_ref()?.tail;
-            self.items = self.list.items().iter().rev();
-        }
-    }
--/
+/-! `fn next(&mut self) -> Option<&'a T>` of rt.rs -/
 def next : List α → L α → Option (α × List α × L α)
   | x :: xs, l => some (x, xs, l)
   | [], .none => none

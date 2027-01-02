@@ -8,7 +8,7 @@ set_option linter.unusedSectionVars false
 /-!
 # Rust runtime `Nat`/`Int` equal Lean's (link 4 of the end-to-end chain, proofs-0.8)
 
-Model-based proofs about `Leanto/Backend/Rust/num.rs` (the `bigint` feature): the `Nat`
+Model-based proofs about num.rs (the `bigint` feature): the `Nat`
 and `Int` types with their small/big representation, the arithmetic and
 comparison operators, the conversions the generated Rust calls, and the
 `Int8`..`Int64` helpers `sint_of_int*` and `sint_pow*`.
@@ -549,12 +549,6 @@ theorem Z.toNat_spec {a : Z} (ha : a.Ok) : (Z.toNat a).Ok ∧ (Z.toNat a).val = 
       exact ⟨this.1, by rw [this.2]; rfl⟩
     · simp only [h, if_false, Option.map_none, Option.getD_none]
       exact ⟨by show 0 < 2 ^ 64; omega, by show 0 = b.toNat; omega⟩
-
-/-! `pub fn nat_abs(&self) -> Nat` of num.rs -/
-def Z.natAbs (n : Z) : N :=
-  match n with
-  | .small n => .small (i64UnsignedAbs n)
-  | .big b => N.ofBig (bigMagnitude b)
 
 /-! `fn from(n: Nat) -> Int` of num.rs -/
 def Z.ofNat (n : N) : Z :=
