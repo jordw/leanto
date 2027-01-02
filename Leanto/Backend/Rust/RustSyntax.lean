@@ -1,4 +1,4 @@
-import Leanto.Backend.Rust.RustRead
+import Leanto.Backend.Rust.RustFn
 /-!
 # A generated Rust file, as a tree
 

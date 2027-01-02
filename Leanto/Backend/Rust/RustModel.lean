@@ -1,9 +1,9 @@
-import Leanto.Backend.Rust.RustRead
+import Leanto.Backend.Rust.RustFn
 import Leanto.Verification.Digits
 /-!
 # What Rust means: the part of it that leanto writes
 
-Trusted: that what rustc compiles does what `eval` says. A tree of RustRead.lean runs here on values. What has no meaning
+Trusted: that what rustc compiles does what `eval` says. A tree of RustFn.lean runs here on values. What has no meaning
 here (`none`) is a panic, or code that leanto doesn't write; nothing can be proved of it.
 
 A reference, a copy and the value are one: rustc sees to it that nobody changes what somebody else can see, and refuses

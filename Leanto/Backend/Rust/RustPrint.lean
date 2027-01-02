@@ -1,6 +1,6 @@
 import Leanto.Backend.Check.World
 import Leanto.Backend.Links
-import Leanto.Backend.Rust.RustRead
+import Leanto.Backend.Rust.RustFn
 import Leanto.Backend.Rust.RustSyntax
 import Leanto.Backend.Ruby.RbPrint
 import Leanto.Backend.Rust.RustOps
@@ -564,7 +564,7 @@ def declare (c : Env) (x : String) (t : Ty) (ref : Bool) (roots : List String :=
 /-- After `s`, where nothing is known any more of what it gave new values. -/
 def past (c : Env) (s : JS) : Env := { c with go := (sets [s]).foldl (fun g p => g.forget p.1) c.go }
 
-/-- `ss`, and the value `last`. An `if` or a `match` at the end is the value, as RustRead.lean reads it. -/
+/-- `ss`, and the value `last`. An `if` or a `match` at the end is the value. -/
 def block (ss : List Read.St) (last : Option RE := none) : B :=
   match last, ss.getLast? with
   | none, some (.run e) => if Read.blockLike e then .mk ss.dropLast (some e) else .mk ss none

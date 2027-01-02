@@ -58,7 +58,9 @@ def rsLinks (o : Opts) (st : St) : MetaM Links := linksOf "rs" id (fun dm => Rus
 
 def rust : Target where
   code := "rs"; name := "Rust"; imports := `Leanto.Backend.Rust.RustText; lang := ``Leanto.Backend.Rust.rustLang; ok := ``Leanto.Backend.Rust.rustOK; suffix := `rust; boxesOptions := false; cfg := Rust.cfgOf; cfgKey := `rust
-  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Rust.RustRead, `Leanto.Backend.Rust.RustModel, `Leanto.Backend.Rust.RustRt]; params := .plain
+  -- (the tree, how it is written, and what it means; the same of the runtime)
+  trusted := [`Leanto.Backend.Rust.RustFn, `Leanto.Backend.Rust.RustSyntax, `Leanto.Backend.Rust.RustAst, `Leanto.Backend.Rust.RustFree, `Leanto.Backend.Rust.RustModel,
+    `Leanto.Backend.Rust.RustRtTree, `Leanto.Backend.Rust.RustRt]; params := .plain
   noModule _ m := match m.map Ruby.snake with
     -- (cargo takes these for programs of their own)
     | ["main"] => some "its file would be src/main.rs, which cargo takes for a program: rename the module"

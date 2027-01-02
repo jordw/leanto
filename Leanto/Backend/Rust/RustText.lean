@@ -6,8 +6,8 @@ import Leanto.Backend.Text
 # The theorem of each exported function, from Lean to the Rust file
 
 `proveFile` has the kernel compare the functions of a generated file with those that the proofs are about (RustFile.lean). The theorem
-`f.rust.file` is then about the functions of the file, which its text is written from (RustSyntax.lean), with those that were read from rt.rs and
-num.rs (RustReal.lean).
+`f.rust.file` is then about the functions of the file, which its text is written from (RustSyntax.lean), with those of rt.rs and
+num.rs (RustReal.lean). Nothing reads a text: what is left to the printer is that the text is the tree, which its tests are for (tests/printer/Rust.lean).
 -/
 namespace Leanto.Backend.Rust
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
@@ -50,20 +50,6 @@ partial def St.rename : St → St
   | .assign x e => .assign x e.rename | .run e => .run e.rename
 partial def B.rename : B → B | .mk ss e => .mk (ss.map (·.rename)) (e.map (·.rename))
 end
-end
-mutual
-/-- With `f` of what each `let` says of its type. -/
-partial def RE.types (f : Ast.Ty → Option Ast.Ty) : RE → RE
-  | .un o e => .un o (e.types f) | .bin o a b => .bin o (a.types f) (b.types f) | .cast e t => .cast (e.types f) t
-  | .call g es => .call (g.types f) (es.map (·.types f)) | .method e m es => .method (e.types f) m (es.map (·.types f))
-  | .field e g => .field (e.types f) g | .index e i => .index (e.types f) (i.types f) | .tuple es => .tuple (es.map (·.types f))
-  | .struct p fs b => .struct p (fs.map fun (g, e) => (g, e.types f)) (b.map (·.types f)) | .isMatch e ps => .isMatch (e.types f) ps
-  | .ifE q a b => .ifE (q.types f) (a.types f) (b.map (·.types f)) | .ifLet p e a b => .ifLet p (e.types f) (a.types f) (b.map (·.types f))
-  | .matchE e as => .matchE (e.types f) (as.map fun (ps, e) => (ps, e.types f)) | .block b => .block (b.types f) | .ret e => .ret (e.types f) | e => e
-partial def St.types (f : Ast.Ty → Option Ast.Ty) : St → St
-  | .letS x t e => .letS x (t.bind f) (e.map (·.types f)) | .letElse p e b => .letElse p (e.types f) (b.types f)
-  | .assign x e => .assign x (e.types f) | .run e => .run (e.types f)
-partial def B.types (f : Ast.Ty → Option Ast.Ty) : B → B | .mk ss e => .mk (ss.map (·.types f)) (e.map (·.types f))
 end
 def Pat.names : Pat → List String | .struct _ fs _ => fs.map (·.2) | .tuple _ (some x) => [x] | _ => []
 mutual
@@ -136,16 +122,6 @@ def lookAt (f : RsFile) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : JProg
       (if lines (f.items.filterMap fun | .free i => some i | _ => none) == lines free then [] else ["what frees a value"]) ++
       (if (Tree.world sp (.of w.types) (.of w.fns) (.of w.sigs)).ok then [] else ["the types"]) }
 
-/-- What of the text of `f` doesn't read as `f`. -/
-def misread (f : RsFile) : List String :=
-  -- (a reader says of a type only whether it is a number's)
-  let plain : Read.B → Read.B := Read.B.types fun t => if Model.number (some t) == "" then none else some t
-  f.items.filterMap fun
-    | .fn g => match Read.readFn { g with doc := [] }.text with
-      | .ok h => if h.name == g.fn.name && h.params == g.fn.params && h.loop == g.fn.loop && (plain h.body).lines == (plain g.fn.body).lines then none else some s!"{g.fn.name}, as it is read"
-      | .error e => some s!"{g.fn.name}: {e}"
-    | _ => none
-
 /-- What the printer was given. -/
 def worldOf (st : St) (roots : List Name) (L : Links := {}) : MetaM (Option Check.World) := do
   let seen ← IO.mkRef (none : Option Check.World)
@@ -159,7 +135,6 @@ def proveFile (f : RsFile) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRo
   let mirrors := (← plan st pubRoots "Rust" (Rust.cfgOf st)).mirrorNames
   let (free, _) ← freeing L st mirrors
   let found := lookAt f cfg st w js pub deps free
-  let found := { found with not := found.not ++ misread f }
   let w := found.world
   smallLog s!"rust: compared in {(← IO.monoMsNow) - t0} ms"
   if look || !found.not.isEmpty then return ([], found.not)

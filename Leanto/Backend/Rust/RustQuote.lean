@@ -1,9 +1,9 @@
-import Leanto.Backend.Rust.RustRead
+import Leanto.Backend.Rust.RustFn
 import Leanto.Frontend.Translate
 /-!
 # A Rust tree as a term
 
-What a file was read as, for the theorems about it.
+What is in a file, for the theorems about it.
 -/
 namespace Leanto.Backend.Rust.Read
 open Lean

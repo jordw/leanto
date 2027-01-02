@@ -4,8 +4,8 @@ import Leanto.Backend.Rust.RustHost
 /-!
 # Generated Rust, with rt.rs and num.rs as they are
 
-`real`: Rust as RustModel.lean has it, but an operator, a method, a function or a constant of the runtime gives what the code that was
-read from rt.rs and num.rs returns (RustRt.lean), and nothing if it wasn't read. `real_ok`: what the theorem of a file says of its
+`real`: Rust as RustModel.lean has it, but an operator, a method, a function or a constant of the runtime gives what its code in
+rt.rs and num.rs returns (RustRt.lean), and nothing if it isn't there. `real_ok`: what the theorem of a file says of its
 functions, it says of them so.
 
 A string, a list or an array of 2 ^ 63 bytes or elements isn't made, and an index is a `usize` (`Fits`). A call that is given more,

@@ -159,7 +159,7 @@ structure Target where
   name : String
   /-- The module that proves the language's operations. -/
   imports : Name
-  /-- The modules that say what the language does, and how its text is read: what is trusted (docs/guide.md). -/
+  /-- The modules that say what the language does, and how a file's tree is written (or its text read): what is trusted (docs/guide.md). -/
   trusted : List Name
   /-- What its type parameters can be called. -/
   params : TypeParams.Style := .blank

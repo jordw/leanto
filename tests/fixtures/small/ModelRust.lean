@@ -1,5 +1,6 @@
 import Leanto.Backend.Rust.RustPrint
 import Leanto.Backend.Rust.RustModel
+import tests.fixtures.small.MutateRust
 import tests.fixtures.small.Ops
 import tests.fixtures.small.Fixtures.Lists
 import tests.fixtures.small.Fixtures.Unions
@@ -12,7 +13,7 @@ import Examples.Paxos
 /-!
 # The model of Rust, on the Rust that gen writes
 
-`#rust_runs f on xs, ys` runs the text of `f` and of what it calls in the model (RustModel.lean), at each `x` and `y`, and
+`#rust_runs f on xs, ys` runs `f`, as gen writes it, and what it calls in the model (RustModel.lean), at each `x` and `y`, and
 compares what comes out with Lean's `f x y`.
 -/
 open Lean Meta Elab Command Term Leanto.Core Leanto.Frontend Leanto.Verification
@@ -83,26 +84,22 @@ partial def same (a b : Val) : Bool := match a, b with
 
 unsafe def evalRuns (e : Expr) (t : Expr) : MetaM (List (List V × V)) := evalExpr (List (List V × V)) t e
 
-/-- `writing "a" for "b"`: with a mistake in the text, which has to come out. -/
-elab "#rust_runs " id:ident wrong:(" writing " str " for " str)? " on " xss:term,+ : command => liftTermElabM <| withoutModifyingEnv do
+/-- `mistaken "…"`: with that mistake (MutateRust.lean) in one of the functions, which has to come out. -/
+elab "#rust_runs " id:ident wrong:(" mistaken " str)? " on " xss:term,+ : command => liftTermElabM <| withoutModifyingEnv do
   let wrong ← match wrong with
-    | some w => match w.raw[1].isStrLit?, w.raw[3].isStrLit? with | some a, some b => pure (some (a, b)) | _, _ => throwUnsupportedSyntax
+    | some w => match w.raw[1].isStrLit? with | some a => pure (some a) | _ => throwUnsupportedSyntax
     | none => pure none
   let root ← realizeGlobalConstNoOverloadWithInfo id.raw
   let (st, _) ← Leanto.Frontend.HostTwin.translateWith (root ++ `modelRust) [root] true
   let fns ← IO.mkRef ([] : List Read.Fn)
   let world ← IO.mkRef (none : Option World)
-  let changed ← IO.mkRef 0
-  discard <| moduleText st [root] fun w name _ f => do
-    let text := f.text
-    let text ← match wrong with
-      | some (a, b) => do changed.modify (· + (text.splitOn b).length - 1); pure (text.replace b a)
-      | none => pure text
-    match if wrong.isNone then .ok f.fn else Read.readFn text with
-    | .ok f => fns.modify (f :: ·); world.set (some w)
-    | .error e => throwError "{name}: {e}\n{text}"
+  discard <| moduleText st [root] fun w _ _ f => do fns.modify (f.fn :: ·); world.set (some w)
   let some w ← world.get | throwError "no function"
-  let M : Model.Module := { fns := ← fns.get }
+  let fns ← fns.get
+  let M : Model.Module := { fns }
+  let mistaken : List Model.Module := match wrong with
+    | some what => fns.zipIdx.flatMap fun (f, i) => ((Small.rustMutants f).filter (·.1 == what)).map fun (_, g) => { fns := fns.set i g }
+    | none => []
   let some f := st.plain.toList.lookup root | throwError "no function {root}"
   let some (ts, r) := w.sigs.lookup f | throwError "no function {f}"
   let some rust := w.fns.lookup f | throwError "no function {f}"
@@ -116,21 +113,17 @@ elab "#rust_runs " id:ident wrong:(" writing " str " for " str)? " on " xss:term
   synthesizeSyntheticMVarsNoPostponing
   let runs ← (unsafe evalRuns) (← instantiateMVars e) t
   if runs.isEmpty then throwError "no runs"
-  if wrong.isSome && (← changed.get) != 1 then throwError "the mistake is made {← changed.get} times"
-  let mut bad := 0
+  let runs : List (List Val × Val) ← runs.mapM fun (vs, v) => do
+    return (← Lean.ofExcept ((ts.zip vs).mapM (m := Except String) fun (t, v) => held w t v), ← Lean.ofExcept (held w r v))
+  if let some what := wrong then
+    if mistaken.isEmpty then throwError "no mistake is called {what}; there are {(fns.flatMap fun f => (Small.rustMutants f).map (·.1)).eraseDups}"
+    unless mistaken.any fun M => runs.any fun (vs, v) => !(call 100000 M rust vs).any (same v) do throwError "the mistake doesn't come out"
+    return
   for (vs, v) in runs do
-    let vs ← Lean.ofExcept ((ts.zip vs).mapM (m := Except String) fun (t, v) => held w t v)
-    let v ← Lean.ofExcept (held w r v)
-    let out := call 100000 M rust vs
-    if wrong.isSome then
-      unless out.any (same v) do bad := bad + 1
-      continue
-    match out with
+    match call 100000 M rust vs with
     | .some v' => unless same v v' do throwError "{rust} of {repr vs}\ngives {repr v'}\nand in Lean {repr v}"
     | .none => throwError "{rust} of {repr vs}: the model gives nothing"
-  if wrong.isSome then
-    if bad == 0 then throwError "the mistake doesn't come out"
-  else if runs.length < 3 then throwError "only {runs.length} runs"
+  if runs.length < 3 then throwError "only {runs.length} runs"
 
 def nums : List Nat := [0, 1, 2, 3, 7, 10, 255, 256, 65535, 2 ^ 32 - 1, 2 ^ 32, 2 ^ 63, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 70 + 3]
 def wholes : List Int := nums.flatMap fun (n : Nat) => [Int.ofNat n, -Int.ofNat n]
@@ -180,8 +173,8 @@ def paxos (seed : UInt64) (steps : Nat) : List (Option String) × UInt64 × Nat 
 #rust_runs paxos on (List.range 6).map Nat.toUInt64, [0, 1, 50, 300]
 
 -- mistakes come out
-#rust_runs Small.Test.checked writing "*limit <= *x" for "*limit < *x" on [[], [1, 2], [3, 5], [9]], [0, 5, 100]
-#rust_runs Small.Test.checked writing "t = t.clone();" for "t = a2.clone();" on [[], [1, 2], [3, 5], [9]], [0, 5, 100]
-#rust_runs paxos writing "/ 3 + 1" for "/ 2 + 1" on (List.range 6).map Nat.toUInt64, [0, 1, 50, 300]
-#rust_runs Small.Test.u8 writing "a >> b" for "a >> (b & 7)" on nums.map UInt8.ofNat, nums.map UInt8.ofNat
+#rust_runs Small.Test.checked mistaken "< as <=" on [[], [1, 2], [3, 5], [9]], [0, 5, 100]
+#rust_runs Small.Test.checked mistaken "a2 as t" on [[], [1, 2], [3, 5], [9]], [0, 5, 100]
+#rust_runs paxos mistaken "2 + 1" on (List.range 6).map Nat.toUInt64, [0, 1, 50, 300]
+#rust_runs Small.Test.u8 mistaken "the left of &" on nums.map UInt8.ofNat, nums.map UInt8.ofNat
 end Small.ModelRust

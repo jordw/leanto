@@ -2,7 +2,7 @@ import Leanto.Backend.Rust.RustRtStep
 /-!
 # `Nat`, from the tree of num.rs
 
-Each function that was read gives what its copy in Rust.lean gives, which is proved there to be Lean's.
+Each function of the runtime gives what its copy in Rust.lean gives, which is proved there to be Lean's.
 -/
 namespace Leanto.Backend.Rust.Rt
 open Correctness.Runtime.Rust

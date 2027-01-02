@@ -9,6 +9,7 @@ export PRINTER_BUILT=1
 side_by_side <<'EOF'
 tests/fixtures/small/rust/check.sh | SMALL_BUILT=1 bash tests/fixtures/small/rust/check.sh
 the printer: every pair, types, boundaries, numbers, files | bash tests/printer/rust.sh pairs types lexical numbers files
+the printer: the samples' functions, and with one thing changed | bash tests/printer/rust.sh bodies
 the printer: random trees | bash tests/printer/rust.sh random
 the printer with a fault in it | bash tests/printer/rust.sh faults
 EOF

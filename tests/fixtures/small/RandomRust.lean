@@ -1,4 +1,5 @@
 import Leanto.Backend.Rust.RustModel
+import Leanto.Backend.Rust.RustSyntax
 import tests.fixtures.small.Cover
 /-!
 # The model of Rust, against rustc
@@ -6,9 +7,10 @@ import tests.fixtures.small.Cover
 Functions made at random, of what gen writes, that call rt.rs, each other and functions that the host passes in; and some that are
 chosen, so that every branch of the model is taken (Cover.lean).
 `lean --run RandomRust.lean [<n> [<seed>]]` writes them as a program that fails if a call of one gives anything but what the model says of
-the function that `readFn` reads its text as.
+the function, a tree that is written as gen writes one (RustSyntax.lean).
 -/
 open Leanto.Backend.Rust Leanto.Backend.Rust.Model
+open Read (RE St B Pat arcNew)
 
 cover_model "../../../Leanto/Backend/Rust/RustModel.lean" as Covered broken dots Ctl.leave 1
 
@@ -19,9 +21,12 @@ def few {α} (n : Nat) (g : G α) : G (List α) := do (List.range (← upto n)).
 
 /-- `list` and `arr`: of `Nat`s, and `opt` too; the last three are declared in `start`. -/
 inductive T where | nat | int | u (w : Nat) | bool | chr | str | list | arr | opt | record | plain | shape deriving BEq, Inhabited
-def T.rust : T → String
-  | .nat => "Nat" | .int => "Int" | .u w => s!"u{w}" | .bool => "bool" | .chr => "char" | .str => "String" | .list => "rt::List<Nat>" | .arr => "rt::Array<Nat>"
-  | .opt => "Option<Nat>" | .record => "Rec" | .plain => "Plain" | .shape => "Shape"
+def name (n : String) : Ast.Ty := .app (n.splitOn "::") []
+def of (n : String) (ts : List Ast.Ty) : Ast.Ty := .app (n.splitOn "::") ts
+def T.rust : T → Ast.Ty
+  | .nat => name "Nat" | .int => name "Int" | .u w => name s!"u{w}" | .bool => name "bool" | .chr => name "char" | .str => name "String"
+  | .list => of "rt::List" [name "Nat"] | .arr => of "rt::Array" [name "Nat"] | .opt => of "Option" [name "Nat"]
+  | .record => name "Rec" | .plain => name "Plain" | .shape => name "Shape"
 def types : List T := [.nat, .nat, .nat, .int, .int, .u 8, .u 32, .u 64, .bool, .chr, .str, .list, .list, .arr, .arr, .opt, .record, .plain, .shape]
 def nats : List Nat := [0, 1, 2, 3, 7, 10, 97, 255, 256, 0xd800, 0x1f600, 2 ^ 32 - 1, 2 ^ 53, 2 ^ 63, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 70]
 def small : List Nat := [0, 1, 1, 2, 3]
@@ -50,169 +55,191 @@ partial def value : T → G (Val × String)
     | _ => return (.data ["Shape", "Box"] [("w", a), ("h", b)], s!"Shape::Box \{ w: {x}, h: {y} }")
 where quote (s : String) := "\"" ++ String.join (s.toList.map fun c => if c == '"' || c == '\\' then s!"\\{c}" else if c == '\n' then "\\n" else c.toString) ++ "\""
 
+/-! ## Trees, shortly -/
+
+def v (x : String) : RE := .path [x]
+def pa (p : String) : RE := .path (p.splitOn "::")
+def call_ (f : String) (es : List RE) : RE := .call (pa f) es
+/-- `e.m(es)` -/
+def _root_.Leanto.Backend.Rust.Read.RE.dot (e : RE) (m : String) (es : List RE := []) : RE := .method e m es
+def own (e : RE) : RE := e.dot "clone"
+def ref (e : RE) : RE := .un "&" e
+def int (n : Nat) (w : Option Nat := none) : RE := .int n w
+def natLit (n : Nat) : RE := call_ "Nat::lit" [.str s!"{n}"]
+def gives (e : RE) : B := .mk [] (some e)
+def _root_.Leanto.Backend.Rust.Read.B.after (b : B) (ss : List St) : B := match b with | .mk ts e => .mk (ss ++ ts) e
+def ifE (q a b : RE) : RE := .ifE q (gives a) (some (gives b))
+def letS (x : String) (t : Ast.Ty) (e : RE) : St := .letS x (some t) (some e)
+
 structure Ctx where
   vars : List (String × T)
   /-- the loops that can be called: the type of what each gathers and gives -/
   loops : List (String × T) := []
 def Ctx.add (c : Ctx) (x : String) (t : T) : Ctx := { c with vars := (x, t) :: c.vars.filter (·.1 != x) }
 
-/-- An expression of type `t`, that owns its value. `bare`: with nothing around it that keeps an operator out. -/
-partial def expr (c : Ctx) (d : Nat) (t : T) (bare : Bool := false) : G String := do
+/-- An expression of type `t`, that owns its value. -/
+partial def expr (c : Ctx) (d : Nat) (t : T) : G RE := do
   let e (t : T) := expr c (d - 1) t
   let here := (c.vars.filter (·.2 == t)).map (·.1)
-  let par (s : String) := if bare then s else s!"({s})"
   -- a reference: of a variable, or of what an expression gives
-  let ref (t : T) : G String := do
+  let some_ (t : T) : G RE := do
     let xs := (c.vars.filter (·.2 == t)).map (·.1)
-    if (← upto 3) != 0 && !xs.isEmpty then return s!"&{← pick xs}" else return s!"&{← e t}"
-  let var (t : T) : G String := do pick ((c.vars.filter (·.2 == t)).map (·.1))
-  let lit : G String := match t with
-    | .nat => do if (← upto 4) == 0 then return "Nat::ZERO" else if (← upto 3) == 0 then return s!"Nat::lit(\"{← pick nats}\")" else return s!"Nat::from({← pick small})"
-    | .int => do if (← upto 4) == 0 then return "Int::ZERO" else return s!"Int::from({← pick ["-3", "-1", "0", "2", "7"]})"
-    | .u w => do return s!"{(← pick (small ++ nats)) % 2 ^ w}u{w}"
-    | .bool => pick ["true", "false"]
-    | .chr => pick ["'a'", "'b'", "'\\''", "'\\\\'", "'\\n'", "'é'", "'\\u{ffff}'", "'😀'"]
-    | .str => return s!"{value.quote (← pick strs)}.to_owned()"
-    | .list => pure "rt::List::new()" | .arr => pure "rt::Array::new()"
-    | .opt => return s!"Some({← expr c 0 .nat true})"
-    | .record => return s!"Rec \{ a: {← expr c 0 .nat true}, s: {← expr c 0 .str true} }"
-    | .plain => return s!"Plain::{← pick plains}"
-    | .shape => return "Shape::Dot"
-  -- (a structure's braces would be a block's, where one follows)
-  let boxed (t : T) (s : String) := if t == .record || t == .shape then s!"({s})" else s
+    if (← upto 3) != 0 && !xs.isEmpty then return ref (v (← pick xs)) else return ref (← e t)
+  let var (t : T) : G RE := do return v (← pick ((c.vars.filter (·.2 == t)).map (·.1)))
+  let lit : G RE := match t with
+    | .nat => do if (← upto 4) == 0 then return pa "Nat::ZERO" else if (← upto 3) == 0 then return natLit (← pick nats) else return call_ "Nat::from" [int (← pick small)]
+    | .int => do if (← upto 4) == 0 then return pa "Int::ZERO" else return call_ "Int::from" [← pick [.un "-" (int 3), .un "-" (int 1), int 0, int 2, int 7]]
+    | .u w => return int ((← pick (small ++ nats)) % 2 ^ w) (some w)
+    | .bool => return v (← pick ["true", "false"])
+    | .chr => return .chr (← pick ['a', 'b', '\'', '\\', '\n', 'é', '\uffff', '😀']).toNat
+    | .str => return (RE.str (← pick strs)).dot "to_owned"
+    | .list => pure (call_ "rt::List::new" []) | .arr => pure (call_ "rt::Array::new" [])
+    | .opt => return call_ "Some" [← expr c 0 .nat]
+    | .record => return .struct ["Rec"] [("a", ← expr c 0 .nat), ("s", ← expr c 0 .str)] none
+    | .plain => return .path ["Plain", ← pick plains]
+    | .shape => return pa "Shape::Dot"
   if d == 0 || (← upto 6) == 0 then
-    if (← upto 4) != 0 && !here.isEmpty then return s!"{← pick here}.clone()" else return boxed t (← lit)
-  if (← upto 8) == 0 then return s!"(if {← expr c (d - 1) .bool true} \{ {← expr c (d - 1) t true} } else \{ {← expr c (d - 1) t true} })"
+    if (← upto 4) != 0 && !here.isEmpty then return own (v (← pick here)) else return ← lit
+  if (← upto 8) == 0 then return ifE (← e .bool) (← e t) (← e t)
   if (← upto 10) == 0 then if let some (f, _) := c.loops.find? (·.2 == t) then
-    return s!"{f}({← expr c (d - 1) .list true}, {← expr c (d - 1) t true}, f, g)"
-  -- operators group as they do where nothing says otherwise
-  let arith (t : T) : G String := do
-    let l ← if (← upto 3) == 0 && !here.isEmpty then pure s!"&{← pick here}" else expr c (d - 1) t (← upto 2 <&> (· == 0))
+    return call_ f [← e .list, ← e t, v "f", v "g"]
+  let arith (t : T) : G RE := do
+    let l ← if (← upto 3) == 0 && !here.isEmpty then pure (ref (v (← pick here))) else e t
     let r ← match ← upto 4 with
-      | 0 => pure s!"{← pick small}" | 1 => ref t | _ => e t
-    return par s!"{l} {← pick ["+", "+", "-", "*", "/", "%"]} {r}"
+      | 0 => pure (int (← pick small)) | 1 => some_ t | _ => e t
+    return .bin (← pick ["+", "+", "-", "*", "/", "%"]) l r
   match t with
   | .nat => match ← upto 13 with
-    | 0 => return s!"Nat::from({← e (.u 64)})"
-    | 1 => return s!"{← e .int}.to_nat()"
-    | 2 => return s!"{← var .arr}.size()"
-    | 3 => return s!"{← var .arr}[rt::index({← ref .nat})].clone()"
-    | 4 => return s!"{← var .list}.head().clone()"
-    | 5 => return s!"{← var .list}.nth({← upto 4}).clone()"
-    | 6 => return s!"{← e .record}.a"
-    | 7 => return s!"f({← expr c (d - 1) .nat true})"
-    | 8 => return s!"{← var .opt}.clone().unwrap()"
+    | 0 => return call_ "Nat::from" [← e (.u 64)]
+    | 1 => return (← e .int).dot "to_nat"
+    | 2 => return (← var .arr).dot "size"
+    | 3 => return own (.index (← var .arr) (call_ "rt::index" [← some_ .nat]))
+    | 4 => return own ((← var .list).dot "head")
+    | 5 => return own ((← var .list).dot "nth" [int (← upto 4)])
+    | 6 => return .field (← e .record) "a"
+    | 7 => return call_ "f" [← e .nat]
+    | 8 => return (own (← var .opt)).dot "unwrap"
     | _ => arith t
   | .int => match ← upto 6 with
-    | 0 => return s!"Int::from({← e .nat})"
+    | 0 => return call_ "Int::from" [← e .nat]
     | _ => arith t
   | .u w => match ← upto 8 with
-    | 0 => return s!"({← e (.u (← pick [8, 32, 64]))} as u{w})"
-    | 1 => return s!"{← e .nat}.to_u{w}_wrapping()"
-    | 2 => return s!"({← e t} >> {← upto 8})"
-    | 3 => return par s!"{← e t} {← pick ["^", "&"]} {← expr c (d - 1) t (← upto 2 <&> (· == 0))}"
-    | 4 => if w == 32 then return s!"({← e .chr} as u32)" else lit
-    | _ => return s!"{← e t}.wrapping_{← pick ["add", "sub", "mul"]}({← expr c (d - 1) t true})"
+    | 0 => return .cast (← e (.u (← pick [8, 32, 64]))) s!"u{w}"
+    | 1 => return (← e .nat).dot s!"to_u{w}_wrapping"
+    | 2 => return .bin ">>" (← e t) (int (← upto 8))
+    | 3 => return .bin (← pick ["^", "&"]) (← e t) (← e t)
+    | 4 => if w == 32 then return .cast (← e .chr) "u32" else lit
+    | _ => return (← e t).dot s!"wrapping_{← pick ["add", "sub", "mul"]}" [← e t]
   | .bool => match ← upto 13 with
-    | 0 => return s!"!{← e t}"
-    | 1 | 2 | 3 => return par s!"{← expr c (d - 1) t (← upto 2 <&> (· == 0))} {← pick ["&&", "||"]} {← e t}"
-    | 4 => return s!"rt::str_lt({← ref .str}, {← ref .str})"
-    | 5 => return s!"{← var (← pick [T.list, .str])}.is_empty()"
-    | 6 => return s!"{← var .list}.ends_at({← upto 4})"
-    | 7 => return s!"matches!({← var .shape}, {← pick ["Shape::Dot", "Shape::Circle { .. }", "Shape::Dot | Shape::Box { .. }"]})"
-    | 8 => return s!"{← var .opt}.{← pick ["is_none", "is_some", "as_ref().is_none"]}()"
-    | 9 => return s!"g({← expr c (d - 1) .nat true}, {← expr c (d - 1) .nat true})"
-    | 10 => let s ← pick [T.str, .plain, .bool]; return s!"({← e s} {← pick ["==", "!="]} {← e s})"
+    | 0 => return .un "!" (← e t)
+    | 1 | 2 | 3 => return .bin (← pick ["&&", "||"]) (← e t) (← e t)
+    | 4 => return call_ "rt::str_lt" [← some_ .str, ← some_ .str]
+    | 5 => return (← var (← pick [T.list, .str])).dot "is_empty"
+    | 6 => return (← var .list).dot "ends_at" [int (← upto 4)]
+    | 7 => return .isMatch (← var .shape) (← pick [[.path ["Shape", "Dot"]], [.struct ["Shape", "Circle"] [] true], [.path ["Shape", "Dot"], .struct ["Shape", "Box"] [] true]])
+    | 8 =>
+      let o ← var .opt
+      pick [o.dot "is_none", o.dot "is_some", (o.dot "as_ref").dot "is_none"]
+    | 9 => return call_ "g" [← e .nat, ← e .nat]
+    | 10 => let s ← pick [T.str, .plain, .bool]; return .bin (← pick ["==", "!="]) (← e s) (← e s)
     | _ => do
       let s ← pick [T.nat, .nat, .int, .u 8, .u 64, .chr]
       let o ← pick ["<", "<=", ">", ">=", "==", "!="]
-      if (← upto 3) == 0 && s != .chr then return s!"({← var s} {o} {← pick small})"
-      return s!"({← e s} {o} {← e s})"
+      if (← upto 3) == 0 && s != .chr then return .bin o (← var s) (int (← pick small))
+      return .bin o (← e s) (← e s)
   | .chr => match ← upto 2 with
-    | 0 => return s!"rt::char_of_nat({← ref .nat})"
+    | 0 => return call_ "rt::char_of_nat" [← some_ .nat]
     | _ => lit
   | .str => match ← upto 5 with
-    | 0 => return s!"{← e .nat}.to_string()"
-    | 1 => return s!"rt::string(&rt::chars({← ref .str}))"
-    | 2 => return s!"rt::string(&rt::cons({← expr c (d - 1) .chr true}, rt::reverse(rt::chars({← ref .str}))))"
-    | 3 => return s!"{← e .record}.s"
-    | _ => return par s!"{← e t} + {← ref .str}"
+    | 0 => return (← e .nat).dot "to_string"
+    | 1 => return call_ "rt::string" [ref (call_ "rt::chars" [← some_ .str])]
+    | 2 => return call_ "rt::string" [ref (call_ "rt::cons" [← e .chr, call_ "rt::reverse" [call_ "rt::chars" [← some_ .str]]])]
+    | 3 => return .field (← e .record) "s"
+    | _ => return .bin "+" (← e t) (← some_ .str)
   | .list => match ← upto 7 with
-    | 0 => return s!"rt::reverse({← expr c (d - 1) t true})"
-    | 1 => return s!"rt::reverse_onto({← expr c (d - 1) t true}, {← expr c (d - 1) t true})"
-    | 2 => return s!"rt::list_of({← ref .arr})"
-    | 3 => return s!"{← var t}.clone().tail()"
-    | _ => return s!"rt::cons({← expr c (d - 1) .nat true}, {← expr c (d - 1) t true})"
+    | 0 => return call_ "rt::reverse" [← e t]
+    | 1 => return call_ "rt::reverse_onto" [← e t, ← e t]
+    | 2 => return call_ "rt::list_of" [← some_ .arr]
+    | 3 => return (own (← var t)).dot "tail"
+    | _ => return call_ "rt::cons" [← e .nat, ← e t]
   | .arr => match ← upto 7 with
-    | 0 => return s!"rt::set({← ref .nat}, {← expr c (d - 1) .nat true}, {← expr c (d - 1) t true})"
-    | 1 => return s!"rt::append({← expr c (d - 1) t true}, {← ref t})"
-    | 2 | 3 => return s!"rt::slice({← ref t}, {← ref .nat}, {← ref .nat})"
-    | 4 => return s!"rt::array({← ref .list})"
-    | _ => return s!"rt::push({← expr c (d - 1) .nat true}, {← expr c (d - 1) t true})"
-  | .opt => return s!"Some({← expr c (d - 1) .nat true})"
+    | 0 => return call_ "rt::set" [← some_ .nat, ← e .nat, ← e t]
+    | 1 => return call_ "rt::append" [← e t, ← some_ t]
+    | 2 | 3 => return call_ "rt::slice" [← some_ t, ← some_ .nat, ← some_ .nat]
+    | 4 => return call_ "rt::array" [← some_ .list]
+    | _ => return call_ "rt::push" [← e .nat, ← e t]
+  | .opt => return call_ "Some" [← e .nat]
   | .record => match ← upto 3 with
-    | 0 => return s!"(Rec \{ a: {← expr c (d - 1) .nat true}, ..{← e t} })"
-    | 1 => return s!"(Rec \{ s: {← expr c (d - 1) .str true}, ..{← e t} })"
+    | 0 => return .struct ["Rec"] [("a", ← e .nat)] (some (← e t))
+    | 1 => return .struct ["Rec"] [("s", ← e .str)] (some (← e t))
     -- (the fields the other way round, too)
-    | _ => return s!"(Rec \{ s: {← expr c (d - 1) .str true}, a: {← expr c (d - 1) .nat true} })"
+    | _ => return .struct ["Rec"] [("s", ← e .str), ("a", ← e .nat)] none
   | .plain => lit
   | .shape => match ← upto 2 with
-    | 0 => return s!"(Shape::Circle \{ r: {← expr c (d - 1) .nat true} })"
-    | _ => return s!"(Shape::Box \{ w: {← expr c (d - 1) .nat true}, h: {← expr c (d - 1) .nat true} })"
-
-def inner (ls : List String) : List String := ls.map ("    " ++ ·)
-/-- Lines that always leave with a `t`: the last is a value, or all return. -/
-partial def body (c : Ctx) (d : Nat) (t : T) (tail : Bool) : G (List String) := do
-  let more (c : Ctx) (tail := tail) := body c (d - 1) t tail
-  let out (e : String) := if tail then [e] else [s!"return {e};"]
-  if d == 0 then return out (← if t == .opt && (← upto 3) == 0 then pure "None" else expr c 2 t true)
-  let x := s!"x{← upto 8}"
-  match ← upto 11 with
-  | 0 | 1 | 2 => do
-    let s ← pick types
-    let e ← if s == .opt && (← upto 3) == 0 then pure "None" else expr c 2 s true
-    return s!"let mut {x}: {s.rust} = {e};" :: (← more (c.add x s))
-  | 3 | 4 => do
-    let (y, s) ← pick c.vars
-    if y == "l" then return ← more c
-    return s!"{y} = {← expr c 2 s true};" :: (← more c)
-  | 5 => return s!"let Some({x}) = &{← var c .opt} else \{" :: inner (← more c false) ++ ["};"] ++ s!"let mut {x}: Nat = {x}.clone();" :: (← more (c.add x .nat))
-  | 6 =>
-    -- (a borrowed variable isn't assigned: its value is another's by then)
-    let y := s!"y{d}"
-    return s!"if let Some({y}) = &{← var c .opt} \{" :: inner (s!"let mut {x}: Nat = {y}.clone();" :: (← more (c.add x .nat))) ++ "} else {" :: inner (← more c) ++ ["}"]
-  | 7 => return s!"if {← expr c 2 .bool true} \{" :: inner (← more c) ++ "} else {" :: inner (← more c) ++ ["}"]
-  | 8 => return s!"if {← expr c 2 .bool true} \{" :: inner (← more c false) ++ "}" :: (← more c)
-  | 9 =>
-    let y := s!"y{d}"; let z := s!"z{d}"
-    return s!"match &{← expr c 1 .shape} \{" :: inner ("Shape::Dot => {" :: inner (← more c) ++
-      s!"} Shape::Circle \{ r: {y} } => \{" :: inner (s!"let mut {x}: Nat = {y}.clone();" :: (← more (c.add x .nat))) ++
-      s!"} Shape::Box \{ w: {y}, h: {z} } => \{" :: inner (s!"let mut {x}: Nat = &*{y} - {z};" :: (← more (c.add x .nat))) ++ ["}"]) ++ ["}"]
-  | _ =>
-    return s!"match {← expr c 1 .plain} \{" :: inner (s!"Plain::Red{← pick ["", " | Plain::Blue"]} => \{" :: inner (← more c) ++ "} _ => {" :: inner (← more c) ++ ["}"]) ++ ["}"]
-where var (c : Ctx) (t : T) : G String := do pick ((c.vars.filter (·.2 == t)).map (·.1))
+    | 0 => return .struct ["Shape", "Circle"] [("r", ← e .nat)] none
+    | _ => return .struct ["Shape", "Box"] [("w", ← e .nat), ("h", ← e .nat)] none
 
 def params : List (String × T) := [("a", .nat), ("b", .nat), ("i", .int), ("u", .u 8), ("v", .u 32), ("w", .u 64), ("q", .bool), ("c", .chr), ("s", .str), ("l0", .list),
   ("xs", .arr), ("o", .opt), ("r", .record), ("p", .plain), ("h", .shape)]
+
+/-- Code that always leaves with a `t`: the last is a value, or all return. -/
+partial def body (c : Ctx) (d : Nat) (t : T) (tail : Bool) : G B := do
+  let more (c : Ctx) (tail := tail) := body c (d - 1) t tail
+  let out (e : RE) : B := if tail then gives e else .mk [.run (.ret e)] none
+  if d == 0 then return out (← if t == .opt && (← upto 3) == 0 then pure (v "None") else expr c 2 t)
+  let x := s!"x{← upto 8}"
+  let here (x y : String) (e : RE := own (v y)) : St := letS x T.nat.rust e
+  match ← upto 11 with
+  | 0 | 1 | 2 => do
+    let s ← pick types
+    let e ← if s == .opt && (← upto 3) == 0 then pure (v "None") else expr c 2 s
+    return (← more (c.add x s)).after [letS x s.rust e]
+  | 3 | 4 => do
+    -- (what a `let` gave a value isn't assigned again: gen writes no `let mut`)
+    let (y, s) ← pick (c.vars.filter params.contains)
+    return (← more c).after [.assign y (← expr c 2 s)]
+  | 5 => return (← more (c.add x .nat)).after [.letElse (.tuple ["Some"] (some x)) (ref (← var c .opt)) (← more c false), here x x]
+  | 6 =>
+    -- (a borrowed variable isn't assigned: its value is another's by then)
+    let y := s!"y{d}"
+    return gives (.ifLet (.tuple ["Some"] (some y)) (ref (← var c .opt)) ((← more (c.add x .nat)).after [here x y]) (some (← more c)))
+  | 7 => return gives (.ifE (← expr c 2 .bool) (← more c) (some (← more c)))
+  | 8 => return (← more c).after [.run (.ifE (← expr c 2 .bool) (← more c false) none)]
+  | 9 =>
+    let y := s!"y{d}"; let z := s!"z{d}"
+    return gives (.matchE (ref (← expr c 1 .shape)) [
+      ([.path ["Shape", "Dot"]], .block (← more c)),
+      ([.struct ["Shape", "Circle"] [("r", y)] false], .block ((← more (c.add x .nat)).after [here x y])),
+      ([.struct ["Shape", "Box"] [("w", y), ("h", z)] false], .block ((← more (c.add x .nat)).after [here x y (.bin "-" (ref (.un "*" (v y))) (v z))]))])
+  | _ =>
+    let red : Pat := .path ["Plain", "Red"]
+    return gives (.matchE (← expr c 1 .plain) [(← pick [[red], [red, .path ["Plain", "Blue"]]], .block (← more c)), ([.wild], .block (← more c))])
+where var (c : Ctx) (t : T) : G RE := do return v (← pick ((c.vars.filter (·.2 == t)).map (·.1)))
+
 /-- Functions of the host: of one number, and of two. -/
 def host : Nat → List Val → Option Val
   | 0, [.nat n] => some (.nat (n * n + 1)) | 1, [.nat n] => some (.nat (n / 2))
   | 2, [.nat n, .nat m] => some (.bool (n < m)) | 3, [.nat n, .nat m] => some (.bool ((n + m) % 2 == 0)) | _, _ => none
 def hostText : List String := ["&|n: Nat| &n * &n + 1", "&|n: Nat| n / 2", "&|n: Nat, m: Nat| n < m", "&|n: Nat, m: Nat| (n + m) % 2 == 0"]
-def callbacks : String := "f: &dyn Fn(Nat) -> Nat, g: &dyn Fn(Nat, Nat) -> bool"
+/-- A function with the parameters `ps`, that can be assigned to, and two of the host's. -/
+def function (name_ : String) (ps : List (String × T)) (t : T) (loop : Bool) (body : B) : RsFn :=
+  { pub := false, ret := t.rust
+    params := ps.map (fun (x, t) => (.bind true x, t.rust)) ++ [(.bind false "f", .dynFn [name "Nat"] (name "Nat")), (.bind false "g", .dynFn [name "Nat", name "Nat"] (name "bool"))]
+    fn := { name := name_, params := ps.map (·.1) ++ ["f", "g"], loop, body } }
 
 /-- A loop over a list, that gathers a `t`. -/
-def loopFn (name : String) (t : T) : G String := do
+def loopFn (name : String) (t : T) : G RsFn := do
   -- (each variable that an expression may need, of some value)
   let c : Ctx := { vars := ("l", .list) :: ("acc", t) :: params }
-  let lets ← params.mapM fun (x, t) => return s!"let mut {x}: {t.rust} = {← fixed t};"
-  let step := s!"acc = {← expr c 2 t true};"
-  let skip ← if (← upto 2) == 0 then pure [s!"if {← expr c 2 .bool true} \{", "    l = l.tail();", "    continue;", "}"] else pure []
-  let b := "if l.is_empty() {" :: s!"    return {← expr { vars := [("acc", t)] } 0 t true};" :: "}" :: (← lets.filterMapM fun s => pure (some s)) ++ "a = l.head().clone();" :: skip ++ [step, "l = l.tail();"]
-  return "\n".intercalate (s!"fn {name}(mut l: rt::List<Nat>, mut acc: {t.rust}, {callbacks}) -> {t.rust} \{" :: inner ("loop {" :: inner b ++ ["}"]) ++ ["}"])
-where fixed (t : T) : G String := match t with
-  | .opt => pure "Some(Nat::from(2))" | .list => pure "l.clone()" | .arr => pure "rt::array(&l)"
-  | t => expr { vars := [] } 0 t true
+  let lets ← params.mapM fun (x, t) => return letS x t.rust (← fixed t)
+  let on : St := .assign "l" ((v "l").dot "tail")
+  let step : St := .assign "acc" (← expr c 2 t)
+  let skip ← if (← upto 2) == 0 then pure [St.run (.ifE (← expr c 2 .bool) (.mk [on, .run .cont] none) none)] else pure []
+  let ends : St := .run (.ifE ((v "l").dot "is_empty") (.mk [.run (.ret (← expr { vars := [("acc", t)] } 0 t))] none) none)
+  return function name [("l", .list), ("acc", t)] t true (.mk (ends :: lets ++ letS "a" T.nat.rust (own ((v "l").dot "head")) :: skip ++ [step, on]) none)
+where fixed (t : T) : G RE := match t with
+  | .opt => pure (call_ "Some" [call_ "Nat::from" [int 2]]) | .list => pure (own (v "l")) | .arr => pure (call_ "rt::array" [ref (v "l")])
+  | t => expr { vars := [] } 0 t
 
 /-- What a value is shown as, here and in `start`. -/
 partial def shown : Val → Option String
@@ -269,37 +296,54 @@ fn isnt(wrong: &mut u32, fault: &str, calls: &[(&str, &dyn Fn() -> String)]) {
 "#
 
 /-- Functions that take the branches of the model that the random ones don't: what each gives, and its body. -/
-def chosen : List (T × List String) := [
-  (.nat, ["let x: u16 = 3;", "let y: u16 = v as u16;", "let z: u16 = a.to_u16_wrapping();", "Nat::from((x.wrapping_mul(y) ^ z ^ 65535u16) as u64)"]),
-  (.nat, ["let k: usize = 1;", "xs[k].clone()"]),
-  (.nat, ["xs[0].clone()"]),
-  (.str, ["s.to_string()"]),
-  (.arr, ["rt::Array::from(xs.to_vec())"]),
-  (.arr, ["rt::Array::from(rt::into_vec(xs))"]),
-  (.nat, ["let n = 0;", "xs[n].clone()"]),
-  (.nat, ["let m: rt::Map<Nat, String> = rt::Map::new();", "if m.is_empty() { a } else { b }"]),
-  (.str, ["let m: rt::Map<Nat, String> = rt::node(Nat::from(1), a, s, rt::Map::new(), rt::Map::new());",
-    "if m.is_empty() || !m.node().left.is_empty() { \"\".to_owned() } else { m.node().val.clone() + &m.node().key.to_string() + &m.node().size.to_string() }"]),
-  (.nat, ["let l: rt::Map<Nat, bool> = rt::node(Nat::from(1), a, q, rt::Map::new(), rt::Map::new());",
-    "let m: rt::Map<Nat, bool> = rt::node(Nat::from(2), b, true, l, rt::Map::new());", "if m.node().left.node().val { m.node().left.node().key.clone() } else { m.node().key.clone() }"]),
-  (.str, ["let t: (Nat, String) = (a, s);", "t.0.to_string() + &t.1"]),
-  (.list, ["let ls: rt::List<rt::List<Nat>> = rt::cons(l0.clone(), rt::cons(rt::reverse(l0), rt::List::new()));", "if q { ls.head().clone() } else { ls.nth(1).clone() }"]),
-  (.arr, ["let ys: rt::Array<rt::Array<Nat>> = rt::push(xs.clone(), rt::push(rt::push(a, xs), rt::Array::new()));", "if q { ys[0].clone() } else { ys[1].clone() }"]),
-  (.int, ["Int::lit(\"-123456789012345678901234567890\") + &i"]),
-  (.nat, ["let m: Mark = Mark;", "a"]),
-  (.nat, ["match &o {", "    None => a,", "    Some(x) => x.clone(),", "}"]),
-  (.nat, ["match &o {", "    Some(_) => a,", "    None => b,", "}"]),
-  (.nat, ["if let Some(x) = &o {", "    return x.clone();", "}", "a"]),
+def chosen : List (T × B) :=
+  let u16 := name "u16"; let nat := name "Nat"; let usize := name "usize"; let map (t : String) := of "rt::Map" [nat, name t]
+  let none_ := call_ "rt::Map::new" []; let arr := call_ "rt::Array::new" []; let from_ (n : Nat) := call_ "Nat::from" [int n]
+  let a := v "a"; let b := v "b"; let s := v "s"; let xs := v "xs"; let m := v "m"; let x := v "x"; let y := v "y"; let l0 := v "l0"; let o := v "o"
+  let node (e : RE) := e.dot "node"
+  let some_ : Pat := .tuple ["Some"] (some "x")
+  let does (ss : List St) (e : RE) : B := .mk ss (some e)
+  let leaves (e : RE) : B := .mk [.run (.ret e)] none
+  [(.nat, does [letS "x" u16 (int 3), letS "y" u16 (.cast (v "v") "u16"), letS "z" u16 (a.dot "to_u16_wrapping")]
+      (call_ "Nat::from" [.cast (.bin "^" (.bin "^" (x.dot "wrapping_mul" [y]) (v "z")) (int 65535 (some 16))) "u64"])),
+  (.nat, does [letS "k" usize (int 1)] (own (.index xs (v "k")))),
+  (.nat, gives (own (.index xs (int 0)))),
+  (.str, gives (s.dot "to_string")),
+  (.arr, gives (call_ "rt::Array::from" [xs.dot "to_vec"])),
+  (.arr, gives (call_ "rt::Array::from" [call_ "rt::into_vec" [xs]])),
+  (.nat, does [.letS "n" none (some (int 0))] (own (.index xs (v "n")))),
+  (.nat, does [letS "m" (map "String") none_] (ifE (m.dot "is_empty") a b)),
+  (.str, does [letS "m" (map "String") (call_ "rt::node" [from_ 1, a, s, none_, none_])]
+    (ifE (.bin "||" (m.dot "is_empty") (.un "!" ((RE.field (node m) "left").dot "is_empty"))) ((RE.str "").dot "to_owned")
+      (.bin "+" (.bin "+" (own (.field (node m) "val")) (ref ((RE.field (node m) "key").dot "to_string"))) (ref ((RE.field (node m) "size").dot "to_string"))))),
+  (.nat, does [letS "l" (map "bool") (call_ "rt::node" [from_ 1, a, v "q", none_, none_]), letS "m" (map "bool") (call_ "rt::node" [from_ 2, b, v "true", v "l", none_])]
+    (ifE (.field (node (.field (node m) "left")) "val") (own (.field (node (.field (node m) "left")) "key")) (own (.field (node m) "key")))),
+  (.str, does [letS "t" (.tup [nat, name "String"]) (.tuple [a, s])] (.bin "+" ((RE.field (v "t") "0").dot "to_string") (ref (.field (v "t") "1")))),
+  (.list, does [letS "ls" (of "rt::List" [T.list.rust]) (call_ "rt::cons" [own l0, call_ "rt::cons" [call_ "rt::reverse" [l0], call_ "rt::List::new" []]])]
+    (ifE (v "q") (own ((v "ls").dot "head")) (own ((v "ls").dot "nth" [int 1])))),
+  (.arr, does [letS "ys" (of "rt::Array" [T.arr.rust]) (call_ "rt::push" [own xs, call_ "rt::push" [call_ "rt::push" [a, xs], arr]])]
+    (ifE (v "q") (own (.index (v "ys") (int 0))) (own (.index (v "ys") (int 1))))),
+  (.int, gives (.bin "+" (call_ "Int::lit" [.str "-123456789012345678901234567890"]) (ref (v "i")))),
+  (.nat, does [letS "m" (name "Mark") (v "Mark")] a),
+  (.nat, gives (.matchE (ref o) [([.path ["None"]], a), ([some_], own x)])),
+  (.nat, gives (.matchE (ref o) [([.tuple ["Some"] none], a), ([.path ["None"]], b)])),
+  (.nat, does [.run (.ifLet some_ (ref o) (leaves (own x)) none)] a),
   -- a shared pointer is the value that it points to
-  (.nat, ["let p: std::sync::Arc<Nat> = std::sync::Arc::new(a);", "let r: std::sync::Arc<Nat> = p.clone();", "if q { p.as_ref() + &b } else { r.as_ref().clone() }"]),
-  (.nat, ["let x: Nat;", "if q {", "    x = a;", "} else {", "    x = b;", "}", "x"]),
+  (.nat, does [letS "p" (.app ["std", "sync", "Arc"] [nat]) (.un arcNew a), letS "r" (.app ["std", "sync", "Arc"] [nat]) (own (v "p"))]
+    (ifE (v "q") (.bin "+" ((v "p").dot "as_ref") (ref b)) (own ((v "r").dot "as_ref")))),
+  (.nat, does [.letS "x" (some nat) none, .run (.ifE (v "q") (.mk [.assign "x" a] none) (some (.mk [.assign "x" b] none)))] x),
   -- (and some that would show what is wrong with a model: `blind`)
-  (.nat, ["let x: Nat = a;", "let y: Nat = {", "    let x: Nat = b.clone();", "    let z: Nat = &x + &x;", "    z", "};", "&x + &y"]),
-  (.arr, ["rt::append(rt::push(a, rt::Array::new()), &rt::push(b, rt::Array::new()))"]),
-  (.nat, ["let x: Nat = a;", "if let Some(x) = &o {", "    return x.clone();", "}", "x"]),
-  (.nat, ["let x: Nat = a;", "let Some(x) = &o else {", "    return b;", "};", "x.clone()"]),
-  (.nat, ["let n: usize = 2;", "if n < 3 { a } else { b }"]),
-  (.nat, ["let u: u64 = a.to_u64_wrapping().wrapping_sub((&a + &a).to_u64_wrapping());", "if (u as i64) < (b.to_u64_wrapping() as i64) { a } else { b }"])]
+  (.nat, does [letS "x" nat a, letS "y" nat (.block (does [letS "x" nat (own b), letS "z" nat (.bin "+" (ref x) (ref x))] (v "z")))] (.bin "+" (ref x) (ref y))),
+  (.arr, gives (call_ "rt::append" [call_ "rt::push" [a, arr], ref (call_ "rt::push" [b, arr])])),
+  (.nat, does [letS "x" nat a, .run (.ifLet some_ (ref o) (leaves (own x)) none)] x),
+  (.nat, does [letS "x" nat a, .letElse some_ (ref o) (leaves b)] (own x)),
+  (.nat, does [letS "n" usize (int 2)] (ifE (.bin "<" (v "n") (int 3)) a b)),
+  (.nat, does [letS "u" (name "u64") ((a.dot "to_u64_wrapping").dot "wrapping_sub" [(RE.bin "+" (ref a) (ref a)).dot "to_u64_wrapping"])]
+    (ifE (.bin "<" (.cast (v "u") "i64") (.cast (b.dot "to_u64_wrapping") "i64")) a b)),
+  (.nat, gives (ifE (.bin "<" (ref a) (ref a)) a b)),
+  (.nat, gives (ifE (.bin "<" (v "w") (own (v "w"))) a b)),
+  (.nat, gives (ifE (.bin "<" (v "c") (v "c")) a b)),
+  (.nat, gives (call_ "Nat::from" [.cast (.cast (v "w") "u8") "u64"]))]
 /-- The faults that no program can show, and why. -/
 def blind : List (String × String) :=
   let held := "rustc refuses a literal that its type doesn't hold"
@@ -324,23 +368,21 @@ def main (args : List String) : IO UInt32 := do
   let mut taken : Std.HashSet Nat := {}
   let mut calls : Array String := #[]
   IO.println start
-  let head (i : Nat) (t : T) := s!"fn f{i}({", ".intercalate (params.map fun (x, t) => s!"mut {x}: {t.rust}")}, {callbacks}) -> {t.rust} \{"
   for i in List.range (n + chosen.length) do
-    let make : G (List String × T × List (List (Val × String) × List Nat)) := do
+    let make : G (List RsFn × List (List (Val × String) × List Nat)) := do
       if let some (t, b) := chosen[i - n]? then if n ≤ i then
-        return (["\n".intercalate (head i t :: inner b ++ ["}"])], t, ← (List.range 12).mapM fun _ => return (← params.mapM (value ·.2), [0, 2]))
+        return ([function s!"f{i}" params t false b], ← (List.range 12).mapM fun _ => return (← params.mapM (value ·.2), [0, 2]))
       let t ← pick types; let s ← pick types
       let loops ← [t, s].zipIdx.mapM fun (t, k) => return (s!"l{i}_{k}", ← loopFn s!"l{i}_{k}" t, t)
       let b ← body { vars := params, loops := loops.map fun (n, _, t) => (n, t) } 3 t true
-      return (loops.map (·.2.1) ++ ["\n".intercalate (head i t :: inner b ++ ["}"])], t, ← (List.range 5).mapM fun _ => return (← params.mapM (value ·.2), [← upto 2, 2 + (← upto 2)]))
-    let ((texts, _, argss), g') := make.run g
+      return (loops.map (·.2.1) ++ [function s!"f{i}" params t false b], ← (List.range 5).mapM fun _ => return (← params.mapM (value ·.2), [← upto 2, 2 + (← upto 2)]))
+    let ((made, argss), g') := make.run g
     g := g'
-    let mut fns := []
-    for t in texts do
-      match Read.readFn t with
-      | .ok f => fns := fns ++ [f]
-      | .error e => IO.eprintln s!"not read: {e}\n{t}"; return 1
-      IO.println t
+    for f in made do
+      let wrong := RsFile.odd { items := [.fn f] }
+      unless wrong.isEmpty do IO.eprintln s!"not written, for {wrong}:\n{f.text}"; return 1
+      IO.println f.text
+    let fns := made.map (·.fn)
     for (vs, ks) in argss do
       let all := fns
       let text := s!"f{i}({", ".intercalate (vs.map (·.2) ++ ks.map (hostText[·]!))})"

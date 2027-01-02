@@ -52,8 +52,7 @@ def module : Name := `LeantoCert
 def saveProofs (env : Environment) (dir : System.FilePath) : IO Unit := do
   IO.FS.createDirAll dir
   writeModule (env.setMainModule module) (dir / "LeantoCert.olean") (writeIR := false)
-/-- `kernel`: whether Lean's kernel checked the proofs. `trusted`, by language: the compiled modules with its model and the reader of its text,
-which the theorems are in terms of, and their SHA-256. `theorems`: by language. `files`: by language, their paths in its `--out`. -/
+/-- `kernel`: whether Lean's kernel checked the proofs. `trusted`, by language: the compiled modules with its model, which the theorems are in terms of, and with what writes a file's tree (or reads its text), and their SHA-256. `theorems`: by language. `files`: by language, their paths in its `--out`. -/
 def describe (mod leanto : String) (options : List String) (kernel : Bool) (trusted : List (String × List (Name × String))) (theorems : List (String × List Name)) (files : List (String × String × String)) (proofs : ByteArray) : String :=
   let obj := Json.mkObj
   (obj [("module", mod), ("leanto", leanto), ("lean", Lean.versionString), ("options", toJson options), ("kernel", toJson kernel),

@@ -345,7 +345,7 @@ def ex : Nat → Rec
 
 /-! ## Statements -/
 
-/-- `ss`, and the value `last`. An `if` or a `match` at the end is the value, as RustRead.lean reads it. -/
+/-- `ss`, and the value `last`. An `if` or a `match` at the end is the value. -/
 def block (ss : List St) (last : Option RE := none) : B :=
   match last, ss.getLast? with
   | none, some (.run e) => if blockLike e then .mk ss.dropLast (some e) else .mk ss none
