@@ -37,7 +37,7 @@ assert c["kernel"] is True and l in c["options"], c
 olean = lambda m: pathlib.Path("/work/.lake/build/lib/lean") / (m.replace(".", "/") + ".olean")
 assert any(m.endswith(("Ast", "Syntax")) for m in c["trusted"][l]) and any("Model" in m for m in c["trusted"][l]), c["trusted"]
 # (what the theorems are in terms of is there too)
-assert {"Leanto.Backend.File", "Leanto.Verification.JS"} <= set(c["trusted"][l]), c["trusted"]
+assert {"Leanto.Core.Core", "Leanto.Verification.JS", "Leanto.Verification.ToJS"} <= set(c["trusted"][l]), c["trusted"]
 assert all(h == sha(olean(m)) for m, h in c["trusted"][l].items()), "a model or a printer"
 assert list(c["theorems"]) == [l] and len(c["theorems"][l]) >= 2, c["theorems"]
 P
