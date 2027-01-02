@@ -526,7 +526,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
     -- (the tree that the proofs are about, with what Java says of types)
     let vars := localsOf typesT cx used fn ts
     let some tree := Dyn.Tree.fn (wrText types' args objs) (howText types' args) 1000 { cx with free := Dyn.Tree.naming .empty vars } n fn ts r | throwError "{f.name}: leanto has no Java for a part of it"
-    let T : Types := { args, named := vars.map fun (_, _, t) => let j := typeIn types' args false t; (j.text, j) }
+    let T : Types := { args, named := (Dyn.Layout.declared Tree.how typesT cx fn ts).map fun (_, t) => let j := typeIn types' args false t; (j.text, j) }
     let shownN := (pub.lookup f.name).getD ""
     let ps := tree.params.map (·.1)
     let ofName (n : String) (es : List String) : Ast.E := .call (.id n) (es.map .id)
