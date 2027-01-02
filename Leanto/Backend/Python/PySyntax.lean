@@ -279,11 +279,15 @@ def mangledIn (cs : List S) : List String :=
     | .isA _ ts _ => (ts.flatMap (·.splitOn ".")).filter mangled
     | .obj "lambda" [(y, _)] => if mangled y then [y] else []
     | _ => [])
+/-- Whether `continue` is in no loop. -/
+partial def stray : S → Bool
+  | .cont => true | .block b => b.any stray | .ifS _ a b => a.any stray || b.any stray
+  | _ => false
 /-- What keeps the file from being written, or from being loaded. -/
 def PyFile.odd (f : PyFile) : List String :=
   let gs := f.imports.map (·.1); let names := f.names
   let notes := f.notes.map PyTy.text
-  let body (b : List S) : List String := b.flatMap (oddAll gs notes)
+  let body (b : List S) : List String := b.flatMap (oddAll gs notes) ++ if b.any stray then ["continue in no loop"] else []
   let name (x : String) : List String := if isName x then [] else [x]
   let line (ls : List String) : List String := if ls.any (·.any fun c => c == '\n' || c == '\r' || c == '\x0c' || c == '\x00') then ["a comment's line"] else []
   let path (p : String) : Bool := let r := p.toList.dropWhile (· == '.'); r.length < p.length && (r.isEmpty || ((String.ofList r).splitOn ".").all isName)
