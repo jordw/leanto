@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # TypeScript's printer against TypeScript's parser (TS.lean, ts/check.mts), in the dev image after `lake build` in dev/:
-#   tests/printer/ts.sh <part>...       pairs lexical numbers random faults
+#   tests/printer/ts.sh <part>...       pairs types lexical numbers random faults
 # PRINTER_SEED and PRINTER_COUNT: which random trees, and how many.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

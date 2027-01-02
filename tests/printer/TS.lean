@@ -7,7 +7,7 @@ import tests.printer.TSFaulty
 `lean --run TS.lean <part> [<seed> <count>]` writes what ts/check.mts reads: for each tree, what `S.lines` writes (a function's body) and
 the tree's JSON. Nothing here reads text: leanto's reader has no part in it.
 
-Parts: `pairs` (every constructor in every operand position of every other), `lexical` and `numbers` (which are also run), `random`, and
+Parts: `pairs` (every constructor in every operand position of every other), `types` (comparisons that could be types), `lexical` and `numbers` (which are also run), `random`, and
 `faults` (the printer with one fault at a time, each of which has to be found).
 
 What a line expects: `same`, that the parser finds the tree; `refused`, that no parser takes the text, of what the printer has no text for;
@@ -240,7 +240,7 @@ def pairs : List Case :=
   ([("cast then negative", X.cond (.cast "T" b) (.un "-" c) d), ("cast then call", .cond (.cast "T" b) (.call c [d]) d),
     ("cast at the end of a left operand", .bin "&" (.bin "===" b (.cast "T" c)) d),
     ("< < then >>", .bin "<" d (.bin "<" d (.bin ">>" d (.cond b c d)))),
-    ("< then > as", .bin ">" (.bin "<" b c) (.id "as")), ("> satisfies in <", .bin "<" b (.bin ">" c (.id "satisfies"))),
+    ("< then > as", .bin ">" (.bin "<" b c) (.id "as")),
     ("< then > as in call", .call b [.bin "<" c d, .bin ">" c (.id "as")])].map fun (n, e) => { id := n, body := [.ret e] }) ++
   -- (two comparisons next to each other, which no one position shows)
   (["<", "<="].flatMap fun o => [">", ">=", ">>", ">>>"].flatMap fun p =>
@@ -248,6 +248,26 @@ def pairs : List Case :=
      ("and", .bin "&&" (.bin o c d) (.bin p c (.cond b c d))), ("chain", .bin p (.bin o c d) (.cond b c d))].map fun (n, e) =>
       -- (TypeScript takes only `<` before `>` so)
       { id := s!"{o} then {p} in {n}", body := [.ret e] })
+
+/-! ## Types after `<`
+
+After `<`, TypeScript takes a `>` before a parenthesis for the end of a list of types, even past parentheses that are open. The printer has to
+write these trees rightly, or the file that holds one has to be refused. -/
+
+/-- Whether gen refuses a file with this function. Nothing does yet: this is where `TsFile.odd` is to be asked. -/
+def refusedByFile (_ : List S) : Bool := false
+
+def typeCases : List Case :=
+  let a : X := .id "a"
+  let e : X := .id "e"
+  [("> parenthesis in <", X.bin "<" a (.cond (.bin ">" b (.cond c d e)) d e)),
+   ("> parenthesized && in <", .bin "<" a (.cond (.bin ">" b (.bin "&&" c d)) d e)),
+   ("> as in <", .bin "<" a (.bin ">" b (.id "as"))),
+   ("> satisfies in <", .bin "<" a (.bin ">" b (.id "satisfies")))].map fun (n, x) => { id := n, body := [.ret x] }
+
+/-- Not in `knownText`: each must be right, or refused. -/
+def typeLine (k : Case) : List (String × Json) :=
+  [("id", k.id), ("text", written k.body), ("tree", tree k.body), ("expect", if refusedByFile k.body then "file" else "same")]
 
 /-! ## Lexical boundaries, and numbers -/
 
@@ -426,11 +446,14 @@ def main (args : List String) : IO UInt32 := do
     done cs.length
   match args with
   | ["pairs"] => all pairs
+  | ["types"] =>
+    for k in typeCases do emit (typeLine k)
+    done typeCases.length
   | ["lexical"] => all lexical
   | ["numbers"] => all numberCases
   | ["random", seed, count] =>
     random seed.toNat! count.toNat! fun k => emit (line k)
     done count.toNat!
   | ["faults", seed] => faults seed.toNat!
-  | _ => IO.eprintln "pairs, lexical, numbers, random <seed> <count>, or faults <seed>"; return 1
+  | _ => IO.eprintln "pairs, types, lexical, numbers, random <seed> <count>, or faults <seed>"; return 1
   return 0

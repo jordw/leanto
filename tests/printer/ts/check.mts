@@ -57,6 +57,8 @@ for await (const s of input()) {
     continue;
   }
   counts[l.expect] = (counts[l.expect] ?? 0) + 1;
+  // (gen refuses the file, so what the text is does not matter)
+  if (l.expect === "file") continue;
   if (l.expect === "refused") {
     // what the printer has no text for has to come out as nothing that the parser takes
     if (parsed(l.text).why === undefined) fail(`${l.id}: the printer has no text for this, and TypeScript takes what it wrote:\n${l.text}`);
