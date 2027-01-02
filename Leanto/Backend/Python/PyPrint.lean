@@ -75,6 +75,8 @@ def ofOurs (t : PyTy) : Bool := t.kids.any (PyTy.has fun | .name n _ => !n.start
 partial def vague (t : PyTy) : X → Bool
   | .id "None" | .tup (_ :: _) => true
   | .str _ => t != .simple "str"
+  -- (mypy asks for the type of `() if q else ()`)
+  | .cond _ (.tup []) (.tup []) => true
   | .cond _ a b => vague t a || vague t b
   -- (pyright takes a tuple made of one of our enumerations' values to be of any strings)
   | .call (.id "rt.array") _ => !["int", "str", "bool"].any fun n => t == .many (.simple n)

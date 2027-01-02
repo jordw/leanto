@@ -599,19 +599,57 @@ partial def giving (x : String) (b : List JS) : Bool :=
   | some (.switch _ cs d) => cs.all (giving x ·.2) && giving x d
   | _ => false
 mutual
-/-- Whether nothing in a value tells Rust its type: each way through it ends in `None` or an empty list or map. -/
-partial def untyped : RE → Bool
-  | .path ["None"] | .call (.path ["rt", "List", "new"]) [] | .call (.path ["rt", "Map", "new"]) [] | .ret _ | .cont => true
-  | .call (.path ["Some"]) [e] => untyped e
-  | .ifE _ a (some b) => untypedB a && untypedB b
-  | .ifLet _ _ a (some b) => untypedB a && untypedB b
-  | .matchE _ arms => arms.all (untyped ·.2)
-  | .block b => untypedB b
-  | _ => false
-partial def untypedB : B → Bool
-  | .mk _ (some e) => untyped e
-  | .mk ss none => ss.getLast? matches some (.run (.ret _)) | some (.run .cont)
+/-- What a value can be, each way through it; a way that leaves the function gives none. -/
+partial def ends : RE → List RE
+  | .ret _ | .cont | .unreachable => []
+  | .ifE _ a (some b) | .ifLet _ _ a (some b) => endsB a ++ endsB b
+  | .matchE _ arms => arms.flatMap (ends ·.2)
+  | .block b => endsB b
+  | .un "std::sync::Arc::new" e => ends e
+  | e => [e]
+partial def endsB : B → List RE
+  | .mk _ (some e) => ends e
+  | .mk _ none => []
 end
+
+/-- Whether the values `es`, all that there are of a `t`, leave a part of its type open, which Rust has to be told then: `None` says nothing of what
+an option is of, nor `Ok { a }` of what an error is. -/
+partial def untyped (c : Env) (t : Ty) (es : List RE) : Bool := Id.run do
+  let es := es.flatMap ends
+  if es.isEmpty then return true
+  match t with
+  | .arr _ => return es.all fun | .call (.path ["rt", "Array", "new"]) [] => true | _ => false
+  | .data l =>
+    let some d := c.go.types.lookup l | return false
+    -- (a type without parameters is known by its name)
+    if (match typeIn c.tys t with | .app _ [] => true | _ => false) then return false
+    let named (k : String) (as : List RE) : List (String × Ty × RE) := ((d.ctors.lookup k).getD []).zip as |>.map fun ((f, t), a) => (s!"{k}.{f}", t, a)
+    let some last := d.ctors.getLast? | return false
+    let union : Bool := d.shape == Shape.union
+    let ofName (p : List String) : Option (String × List (String × Ty)) := d.ctors.find? fun (k, _) => p.getLast? == some (variantName k)
+    let mut parts : List (String × Ty × RE) := []
+    let mut todo := es
+    let mut made : List String := []
+    while !todo.isEmpty do
+      let e :: rest := todo | break
+      todo := rest
+      let found : Option (String × List (String × Ty × RE)) := match e with
+        | .path ["None"] | .call (.path ["rt", "List", "new"]) [] | .call (.path ["rt", "Map", "new"]) [] => some ((d.ctors.headD last).1, [])
+        | .call (.path ["Some"]) as | .call (.path ["rt", "cons"]) as | .call (.path ["rt", "node"]) as | .tuple as => some (last.1, named last.1 as)
+        | .struct p fs none =>
+          match if union then ofName p else some last with
+          | some (k, ts) => some (k, named k (ts.filterMap fun (f, _) => fs.lookup (safe f)))
+          | none => none
+        | .path p => if union && p.length > 1 then (ofName p).map fun k => (k.1, []) else none
+        | _ => none
+      let some (k, now) := found | return false
+      made := k :: made
+      -- (a part of the same type is one more value of it)
+      for (f, u, a) in now do
+        if u == t then todo := ends a ++ todo else parts := (f, u, a) :: parts
+    return d.ctors.any fun (k, ts) => !ts.isEmpty && (!made.contains k ||
+      ts.any fun (f, u) => u != t && untyped c u (parts.filterMap fun (g, _, a) => if g == s!"{k}.{f}" then some a else none))
+  | _ => return false
 
 def declares : JS → List String | .const x .. | .decl x _ => [x] | _ => []
 
@@ -645,7 +683,7 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
       return after (.letS y none (some s)) (← stmts f c last later rest)
     let s ← value c' t e
     let (c, y) ← declare c x t false
-    let ty := if e matches .null || untyped s then some (typeIn c.tys t) else none
+    let ty := if e matches .null || untyped c t [s] then some (typeIn c.tys t) else none
     return after (.letS y ty (some s)) (← stmts f c last later rest)
   | .decl x t :: .block b :: rest => do
     let (pre, fin) := (b.dropLast, b.getLast?.toList)
@@ -665,7 +703,7 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
       modify ({ · with temps := saved })
       let (c, y) ← declare (past c st) x t false
       let s := asValue b
-      return after (.letS y (if untyped s then some (typeIn c.tys t) else none) (some s)) (← stmts f c last later rest)
+      return after (.letS y (if untyped c t [s] then some (typeIn c.tys t) else none) (some s)) (← stmts f c last later rest)
     else declared f c last later x t (st :: rest)
   | .decl x t :: rest => declared f c last later x t rest
   | .set x e :: rest => do

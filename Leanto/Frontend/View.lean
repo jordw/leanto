@@ -204,8 +204,11 @@ def arrOp? (c : Name) (args : Array Expr) : MetaM (Option View) := do
   | ``Array.append, #[_, xs, ys] => mk .arrAppend [xs, ys] ``Op.arrAppend_ok #[xs, ys]
   | ``Array.extract, #[_, xs, a, b] => mk .arrSlice [xs, a, b] ``Op.arrSlice_ok #[xs, a, b]
   | ``Array.toList, #[_, xs] => mk .arrToList [xs] ``Op.arrToList_ok #[xs]
-  | ``List.toArray, #[_, xs] => mk .arrOfList [xs] ``Op.arrOfList_ok #[xs]
-  | ``Array.mk, #[_, xs] => mk .arrOfList [xs] ``Op.arrOfList_ok #[xs]
+  -- (`#[]`)
+  | ``List.toArray, #[t, xs] | ``Array.mk, #[t, xs] =>
+    if xs.consumeMData.isAppOf ``List.nil then
+      return some (.prim (.arrEmpty (← tyOf t)) [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none, some (toExpr (← tyOf t))]))
+    mk .arrOfList [xs] ``Op.arrOfList_ok #[xs]
   | ``Array.empty, #[t] | ``Array.mkEmpty, #[t, _] =>
     let ty ← tyOf t
     return some (.prim (.arrEmpty ty) [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none, some (toExpr ty)]))
