@@ -298,6 +298,17 @@ partial def stray : S → Bool
   | .cont => true | .ifS _ a b => a.any stray || b.any stray
   | .switch _ cs d => cs.any (fun (_, _, b) => b.any stray) || (d.getD []).any stray
   | _ => false
+/-- Whether Ruby knows which way a condition goes while it compiles. -/
+def constantly : X → Bool
+  | .int .. | .str _ | .sym _ | .un "-" (.int ..) => true
+  | .id x => ["true", "false", "nil"].contains x
+  | .bin o a _ => (o == "||" || o == "&&") && constantly a
+  | _ => false
+/-- Whether a loop has an `if` or `? :` whose condition is constant. Ruby 3.4's compiler may never be done with one: of
+`while true` with `if 1` and `end` in it, after an `if`. -/
+partial def spins (loop : Bool) (s : S) : Bool :=
+  let ternary : X → Bool := X.has fun | .cond q _ _ => constantly q | _ => false
+  (loop && ((s matches .ifS ..) && s.kids.1.any constantly || s.kids.1.any ternary)) || s.kids.2.any (spins (loop || s matches .loop _))
 /-- Those that are there again. -/
 def again (l : List String) : List String := (l.zipIdx.filter fun (x, i) => (l.take i).contains x).map fun (x, _) => s!"{x}, again"
 /-- Those that aren't `ok`. -/
@@ -307,7 +318,8 @@ def RbClass.odd (c : RbClass) : List String :=
   oddDoc c.doc ++ need isConst [c.name] ++ need (fun x => isName x && !reserved.contains x) c.fields ++ again c.fields ++
     (if c.fields.length == c.inits.length then [] else [s!"the fields of {c.name}"]) ++ (if c.copies && c.fields.isEmpty then ["copies of no fields"] else []) ++
     c.inits.flatMap oddX
-def oddFn (g : Fun) : List String := need isMethodName [g.name] ++ need isName g.args ++ again g.args ++ g.body.flatMap oddS ++ if g.body.any stray then ["next in no loop"] else []
+def oddFn (g : Fun) : List String := need isMethodName [g.name] ++ need isName g.args ++ again g.args ++ g.body.flatMap oddS ++ (if g.body.any stray then ["next in no loop"] else []) ++
+    if g.body.any (spins false) then ["a constant condition in a loop"] else []
 def RbItem.odd : RbItem → List String
   | .enum d n vs => oddDoc d ++ need isConst [n] ++ need isWord vs
   | .cls c => c.odd ++ if c.of.isSome then [c.name] else []
