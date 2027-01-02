@@ -46,7 +46,7 @@ theorem isBad_eq {qs : List X} {q} (h : isBad qs q = true) : orAll qs = some q :
 
 /-! ## The records -/
 
-/-- Those of Rt.java, read from it. -/
+/-- Those of Rt.java. -/
 def rtClasses : List Cls := Rt.classes
 /-- The record that a file has for these fields of the type `d` keeps what it is given, is of the type's interface, and its checks are those
 of the fields' types. -/

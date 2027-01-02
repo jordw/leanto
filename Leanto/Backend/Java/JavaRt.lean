@@ -1,20 +1,18 @@
-import LeantoFiles.Java
 import Leanto.Backend.Dyn.Rt
 import Leanto.Backend.Java.JavaRuntime
-import Leanto.Backend.Java.JavaRead
+import Leanto.Backend.Java.JavaModel
+import Leanto.Backend.Java.JavaRtTree
 /-!
-# Rt.java, read, and what it does
+# What Rt.java does
 
-`rtText` is the runtime that gen writes beside generated code, and `rt` its static methods, as `functions` reads them from that text
-when this file is built. The theorems (JavaRtProof.lean) are about `rt`. What those methods do is Dyn/Rt.lean's to say, with what is
-Java's own (`javaLib`). Trusted: that Java does this.
+`rt` is the static methods of the runtime (JavaRtTree.lean) that the proofs have words for, without their types (`modelled`). The theorems
+(JavaRtProof.lean) are about `rt`. What those methods do is Dyn/Rt.lean's to say, with what is Java's own (`javaLib`). Trusted: that Java does
+this, and that it reads Rt.java as the tree.
 
 * An `int` is 32 bits, a `long` 64 and a `char` 16. An `Array`, an `Object[]` and a `java.util.List` have a tuple's values; no array and
   no string is of 2 ^ 31 or more: of the length of one nothing is said.
 * A string is one that has no half of a surrogate pair, and its indexes are of its UTF-16 units. A `StringBuilder` is the string in it.
-* `for (a; q; s) b` is `a` and then `while (q) { b s }`; where `b` has `if (p) continue;`, what follows that is in its `else`.
-  `if (p || ++i == n || q) return e;` is an `if` for each of the three, in their order.
-* Types aren't read, nor that one is cast to `Array<A>` that is an `Array`. A name with a capital and a point is the class's: `Math.min`.
+* One is cast to `Array<A>` that is an `Array`.
 -/
 namespace Leanto.Backend.Java.Rt
 open Lean Check.Read
@@ -22,218 +20,93 @@ open Leanto.Backend.Dyn (Val Env clsVal)
 open Leanto.Backend.Dyn.Rt
 open Correctness.Runtime.TSString (enc codePointAt)
 
-/-- The runtime, as gen writes it. -/
-def rtText : String := LeantoFiles.Java.rt
+/-! ## The methods and classes -/
 
-/-! ## Reading -/
-
-def lang : Lang := { Read.lang with unused := Read.lang.unused.filter fun s => !["++", "--", "+=", "-=", "[", "]"].contains s }
-/-- A type, which nothing asks for. -/
-def type : R Unit := do
-  if ← isWord "char" then skip1 else discard Read.type
-  if ← isSym "[" then skip1; eat "]"
-def grammar : Grammar := { Read.grammar with
-  prefixes w := if w == .sym "++" then some ("++", 10) else Read.grammar.prefixes w
-  more self p a := do
-    if p ≤ 5 && ((← isSym "==") || (← isSym "!=")) && (← isWord "null" 1) then
-      let is ← isSym "=="
-      skip1; skip1
-      return some (if is then .isNull a else .un "!" (.isNull a))
-    Read.grammar.more self p a
-  primary self := do
-    if ← isWord "new" then
-      skip1
-      let (n, _) ← Read.type
-      if n == "Object" && (← isSym "[") then
-        let [k] ← parts (self 0) "]" | fail "expected a length"
-        return .call (.id "new Object[]") [k]
-      match n, ← parts (self 0) ")" with
-      | "Array", [e] => return e
-      | "List", es => return .new "Rt.List" es
-      | n, es => return .call (.id s!"new {n}") es
-    if (← isWord "Object") && (← isSym "[" 1) then skip1; skip1; eat "]"; eat "."; eatWord "class"; return .cls "Object[]"
-    match ← Read.grammar.primary self with
-    | .cast t e => if t == "Array<A>" && e matches .id _ then return e else fail "expected no cast"
-    | e => return e
-  suffix self a := do
-    match a with
-    | .mem (.id x) f =>
-      if x.front.isUpper && f != "class" && !(← isSym "." ) then
-        if ← isSym "(" then return some (.call (.id s!"{x}.{f}") (← parts (self 0) ")"))
-        return some (.id s!"{x}.{f}")
-      -- a check that is passed in
-      if f == "test" && (← isSym "(") then return some (.call (.id x) (← parts (self 0) ")"))
-    | _ => pure ()
-    if ← isSym "[" then
-      let [i] ← parts (self 0) "]" | fail "expected one index"
-      return some (.idx a i)
-    Read.grammar.suffix self a }
-
-def goOn : St := .run (.id "continue")
-/-- What is after `if (q) continue;` is done where `q` isn't so. -/
-partial def skips : List St → R (List St)
-  | [] => return []
-  | .ifS q [.run (.id "continue")] [] :: r => return [.ifS q [] (← skips r)]
-  | .run (.id "continue") :: _ => fail "expected continue after an if"
-  | s :: r => return s :: (← skips r)
-def one : X := .int 1
-partial def hasStep : X → Bool
-  | .un "++" _ => true | .un _ e | .isNull e | .mem e _ | .isA e _ _ | .cast _ e => hasStep e | .bin _ a b | .idx a b => hasStep a || hasStep b
-  | .cond a b c => hasStep a || hasStep b || hasStep c | .call f es => hasStep f || es.any hasStep | .new _ es | .tup es => es.any hasStep | _ => false
-/-- The parts of `a || b`. -/
-def ors : X → List X | .bin "||" a b => ors a ++ [b] | e => [e]
-def ifs (q : X) (a b : List St) : R (List St) := do
-  if !hasStep q then
-    -- `if (e instanceof T y) return y;`
-    if let (.isA (.id x) [t] (some y), []) := (q, b) then return [.ifS (.isA (.id x) [t] none) (.set y (.id x) :: a) []]
-    return [.ifS q a b]
-  let ([.ret _], []) := (a, b) | fail "expected only a return"
-  return (← (ors q).mapM fun
-    | .bin o (.un "++" (.id i)) e => do
-      if hasStep e then fail "expected one ++"
-      return [St.set i (.bin "+" (.id i) one), .ifS (.bin o (.id i) e) a []]
-    | e => do
-      if hasStep e then fail "expected ++ first"
-      return [St.ifS e a []]).flatten
-/-- `r[n++] = e`, where `e` doesn't have `n` in it. -/
-def stepAt : R (Option (List St)) := do
-  let s ← get
-  try
-    let r ← ident grammar
-    eat "["; let n ← ident grammar; eat "++"; eat "]"; eat "="
-    let e ← expr grammar; eat ";"
-    let .mem (.id x) _ := e | fail "expected a field"
-    if x == n then fail "expected another"
-    return some [.setAt r (.id n) e, .set n (.bin "+" (.id n) one)]
-  catch _ => set s; return none
-mutual
-/-- `{ … }`, or one statement. -/
-partial def body : R (List St) := do
-  if ← isSym "{" then
-    skip1
-    let rec go (acc : List St) : R (List St) := do if ← isSym "}" then skip1; return acc else go (acc ++ (← stmt))
-    go []
-  else stmt
-/-- A step, as `i++` or `x = e`, without what ends it. -/
-partial def change : R St := do
-  let x ← ident grammar
-  match ← peek with
-  | .sym "++" => skip1; return .set x (.bin "+" (.id x) one)
-  | .sym "--" => skip1; return .set x (.bin "-" (.id x) one)
-  | .sym "+=" => skip1; return .set x (.bin "+" (.id x) (← expr grammar))
-  | .sym "-=" => skip1; return .set x (.bin "-" (.id x) (← expr grammar))
-  | _ => eat "="; return .set x (← expr grammar)
-/-- `T x = e`, `T x` -/
-partial def decl? : R (Option (List St)) := do
-  let s ← get
-  try
-    type
-    let x ← ident grammar
-    if ← isSym ";" then return some []
-    eat "="
-    return some [.set x (← expr grammar)]
-  catch _ => set s; return none
-partial def stmt : R (List St) := do
-  match ← peek with
-  | .word "return" => skip1; let e ← expr grammar; eat ";"; return [.ret e]
-  | .word "throw" => skip1; let e ← expr grammar; eat ";"; return [.raise e]
-  | .word "continue" => skip1; eat ";"; return [goOn]
-  | .word "while" => skip1; eat "("; let q ← expr grammar; eat ")"; return [.whileS q (← skips (← body))]
-  | .word "for" =>
-    skip1; eat "("
-    let a ← if ← isSym ";" then pure [] else match ← decl? with | some a => pure a | none => fail "expected a variable"
-    eat ";"
-    let q ← expr grammar
-    eat ";"
-    let s ← change
-    eat ")"
-    return a ++ [.whileS q ((← skips (← body)) ++ [s])]
-  | .word "if" =>
-    skip1; eat "("; let q ← expr grammar; eat ")"
-    let a ← body
-    let b ← if ← isWord "else" then (do skip1; body) else pure []
-    ifs q a b
-  | _ =>
-    if let some a ← stepAt then return a
-    if let some a ← decl? then eat ";"; return a
-    let s ← get
-    -- `r[i] = e`, `r[n++] = e`, `b.append…(e)`, `System.arraycopy(…)`
-    match ← expr grammar with
-    | .call (.mem (.id b) "appendCodePoint") [e] => eat ";"; return [.push b e]
-    | .call (.id "System.arraycopy") [a, i, .id r, j, n] => eat ";"; return [.set r (.call (.id "System.arraycopy") [a, i, .id r, j, n])]
-    | .idx (.id r) i => eat "="; let e ← expr grammar; eat ";"; return [.setAt r i e]
-    | _ => set s; let s ← change; eat ";"; return [s]
-end
-def func : R Func := do
-  unless (← isWord "public") || (← isWord "private") do fail "expected public or private"
-  skip1; eatWord "static"
-  if ← isSym "<" then discard <| parts (ident grammar) ">"
-  type
-  let name ← ident grammar
-  let ps ← parts (do type; ident grammar) ")"
-  unless ps.eraseDups.length == ps.length do fail "expected other names"
-  let b ← skips (← body)
-  unless (← peek) == .eof do fail "expected the end"
-  return ⟨name, ps, none, b⟩
-
-/-- The static methods of a class whose inside is `deep` spaces in, each on its own. -/
-partial def methods (deep : Nat) : List String → List String
-  | [] => []
-  | l :: ls =>
-    let sp := "".pushn ' ' deep
-    if (l.startsWith (sp ++ "public static ") || l.startsWith (sp ++ "private static ")) && l.endsWith "{" && (l.splitOn "(").length > 1 && (l.splitOn " class ").length == 1 then
-      let more := ls.takeWhile (· != sp ++ "}")
-      "\n".intercalate (l :: more ++ [sp ++ "}"]) :: methods deep (ls.drop (more.length + 1))
-    else methods deep ls
-/-- The lines of the class that starts with `first`, up to its end. -/
-def linesOf (first : String) (text : String) : List String :=
-  ((text.splitOn "\n").dropWhile (!·.startsWith first)).drop 1 |>.takeWhile (· != "  }")
-/-- The static methods of Rt.java that can be read, `Array`'s by its name, and why others can't. -/
-def functions (text : String) : List Func × List String :=
-  let read (pre : String) (t : String) : Except String Func := do
-    let toks ← words lang #[] true true 0 (← Read.uncomment [] t.toList)
-    let f ← func.run' { toks, deep := 1 }
-    return { f with name := pre ++ f.name }
-  ((methods 2 (text.splitOn "\n")).map (("", ·)) ++ (methods 4 (linesOf "  public static final class Array<A>" text)).map (("Array.", ·))).foldr (fun (pre, t) (fs, no) => match read pre t with
-    | .ok f => (f :: fs, no) | .error e => (fs, s!"{pre}{(t.splitOn "\n").headD ""}: {e}" :: no)) ([], [])
-/-- A class that keeps what it is made with and gives it, as a record does, by its name in generated code. -/
-def recordLike (text name : String) : Except String Dyn.Cls := do
-  let ls := linesOf s!"  public static final class {name}<" text
-  let new := ls.dropWhile (!·.startsWith s!"    public {name}(")
-  let some l := new.head? | throw s!"no class {name}"
-  let ps := ((((l.splitOn "(").getD 1 "").splitOn ")").headD "").splitOn ", " |>.filterMap fun p => match p.splitOn " " with | [_, x] => some x | _ => none
-  unless (new.drop 1).takeWhile (· != "    }") == ps.map (fun p => s!"      this.{p} = {p};") do throw s!"{name} makes something of what it is given"
-  for p in ps do
-    unless (ls.zip (ls.drop 1)).any fun (a, b) => a.startsWith "    public " && a.endsWith s!" {p}() \{" && b == s!"      return {p};" do throw s!"{name} doesn't give its {p}"
-  return { name := "Rt." ++ name, params := ps, inits := ps.map fun p => (p, .id p) }
-/-- A record, by its name in generated code. Where it has something inside, that isn't what makes one. -/
-def classIn (text name : String) : Except String Dyn.Cls := do
-  let some l := (text.splitOn "\n").find? (·.startsWith s!"  public record {name}<") | throw s!"no record {name}"
-  unless l.endsWith "{}" || !(linesOf s!"  public record {name}<" text).any (fun l => l.startsWith s!"    public {name}(" || l.startsWith s!"    public {name} \{" || l.startsWith s!"    public A ") do throw s!"{name} makes something of what it is given"
-  -- (a comma inside a type leaves a part of it, without a space)
-  let ps := ((((l.splitOn "(").getD 1 "").splitOn ")").headD "").splitOn ", " |>.filterMap fun p => match p.splitOn " " with | [_, x] => some x | _ => none
-  return { name := "Rt." ++ name, params := ps, inits := ps.map fun p => (p, .id p) }
+/-- An expression without its types. `new Array<>(r)` is `r`. -/
+partial def exprOf (e : Ast.E) : Option X := do
+  let all (es : List Ast.E) : Option (List X) := es.mapM exprOf
+  match e with
+  | .id x => return .id x
+  | .int n long => return .int n (if long then "L" else "")
+  | .str s => return .str s
+  | .un o e => return .un o (← exprOf e)
+  | .bin "==" e (.id "null") => return .isNull (← exprOf e)
+  | .bin "!=" e (.id "null") => return .un "!" (.isNull (← exprOf e))
+  | .bin o a b => return .bin o (← exprOf a) (← exprOf b)
+  | .cond q a b => return .cond (← exprOf q) (← exprOf a) (← exprOf b)
+  -- (a check that is passed in)
+  | .call (.mem (.id "bad") "test") es => return .call (.id "bad") (← all es)
+  | .call (.id f) es => return .call (.id f) (← all es)
+  | .call (.mem e m) es => return .call (.mem (← exprOf e) m) (← all es)
+  | .mem e f => return .mem (← exprOf e) f
+  | .idx e i => return .idx (← exprOf e) (← exprOf i)
+  | .new "Array" true [e] => exprOf e
+  | .new "List" true es => return .new "Rt.List" (← all es)
+  | .new c false es => return .call (.id s!"new {c}") (← all es)
+  | .array (.app "Object" []) n => return .call (.id "new Object[]") [← exprOf n]
+  | .type (.arr (.app "Object" [])) => return .cls "Object[]"
+  | .cast (.app "Array" [.app "A" []]) (.id x) => return .id x
+  | _ => none
+/-- The statements that it is. -/
+partial def stmtOf (s : Ast.S) : Option (List St) := do
+  let body (b : List Ast.S) : Option (List St) := return (← b.mapM stmtOf).flatten
+  match s with
+  | .decl x _ (some e) | .set (.id x) e => return [.set x (← exprOf e)]
+  | .set (.idx (.id r) i) e => return [.setAt r (← exprOf i) (← exprOf e)]
+  | .ret e => return [.ret (← exprOf e)]
+  | .throw e => return [.raise (← exprOf e)]
+  | .run (.call (.mem (.id b) "appendCodePoint") [e]) => return [.push b (← exprOf e)]
+  -- (it changes what its third is)
+  | .run e@(.call (.id "System.arraycopy") [_, _, .id r, _, _]) => return [.set r (← exprOf e)]
+  | .ifS (.is (.id x) t (some y)) a [] => return [.ifS (.isA (.id x) [t.text] none) (.set y (.id x) :: (← body a)) []]
+  | .ifS q a b => return [.ifS (← exprOf q) (← body a) (← body b)]
+  | .whileS q b => return [.whileS (← exprOf q) (← body b)]
+  | _ => none
+/-- (One of any number of arguments is for other code.) -/
+def funcOf (m : Ast.Method) : Option Func :=
+  if m.params.any (·.2 matches .dots _) then none else return ⟨m.name, m.params.map (·.1), none, (← m.body.mapM stmtOf).flatten⟩
+/-- The static methods that the proofs have words for, `Array`'s by its name, and the others' names. -/
+def modelled (f : Ast.File) : List Func × List String :=
+  let statics (is : List Ast.Item) : List Ast.Method := is.filterMap fun | .method m => if m.mods.endsWith "static" then some m else none | _ => none
+  let arrays := f.has.flatMap fun | .cls _ _ "Array" _ _ _ is => statics is | _ => []
+  (statics f.has ++ arrays.map fun (m : Ast.Method) => { m with name := "Array." ++ m.name }).foldr (fun m (out, no) => match funcOf m with | some g => (g :: out, no) | none => (out, m.name :: no)) ([], [])
+/-- What holds something, by its name in generated code: the records, and `Map`, which keeps what it is made with and gives it, as a record does. -/
+def classesOf (f : Ast.File) : Except String (List Dyn.Cls) := do
+  let made (n : String) (fs : List (String × Ast.Ty)) : Dyn.Cls := { name := "Rt." ++ n, params := fs.map (·.1), inits := fs.map fun (x, _) => (x, .id x) }
+  return (← f.has.mapM fun
+    | .record _ _ n _ fs _ is => do
+      if is.any (fun | .ctor .. => true | .method m => fs.any (·.1 == m.name) | _ => false) then throw s!"{n} makes something of what it is given"
+      return [made n fs]
+    | .cls _ _ "Map" _ _ _ is => do
+      let [(ps, b)] := is.filterMap (fun | .ctor _ _ _ ps b => some (ps.getD [], b) | _ => none) | throw "Map is made in more than one way"
+      unless b == ps.map (fun (x, _) => .set (.mem (.id "this") x) (.id x)) do throw "Map makes something of what it is given"
+      for (x, _) in ps do unless is.any (fun | .method m => m.name == x && m.params.isEmpty && m.body == [.ret (.id x)] | _ => false) do throw s!"Map doesn't give its {x}"
+      return [made "Map" ps]
+    | _ => return []).flatten
+/-- What is taken for granted of `Array` and `TWO_64`, and isn't so. -/
+def notSo (f : Ast.File) : List String :=
+  let arrays := f.has.flatMap fun | .cls _ _ "Array" _ _ _ is => is | _ => []
+  let gives (m : String) (ps : List String) (e : Ast.E) : Bool := arrays.any fun | .method n => n.name == m && n.params.map (·.1) == ps && n.body == [.ret e] | _ => false
+  (if arrays.any fun | .ctor _ _ _ (some [("xs", _)]) b => b == [.set (.mem (.id "this") "xs") (.id "xs")] | _ => false then [] else ["new Array<>(xs)"]) ++
+    (if gives "get" ["i"] (.cast (.name "A") (.idx (.id "xs") (.id "i"))) then [] else ["xs.get(i)"]) ++ (if gives "size" [] (.mem (.id "xs") "length") then [] else ["xs.size()"]) ++
+    (if f.has.any fun | .field _ _ _ "TWO_64" (some e) => e == .call (.mem (.id "BigInteger.ONE") "shiftLeft") [.int 64] | _ => false then [] else ["TWO_64"]) ++ f.odd
 
 /-! ## As a term -/
 
 deriving instance ToExpr for Dyn.Cls
 
-elab "java_rt_classes" : term => do
-  match ["List", "Pair", "Some", "Map", "Set"].mapM (fun n => if n == "Map" then recordLike rtText n else classIn rtText n) with | .ok cs => return toExpr cs | .error e => throwError "Rt.java: {e}"
+elab "java_rt_classes" : term => do match classesOf file with | .ok cs => return toExpr cs | .error e => throwError "Rt.java: {e}"
 elab "java_rt_functions" : term => do
-  -- what is taken for granted of `Array` and `TWO_64`
-  for t in ["    private Array(Object[] xs) {\n      this.xs = xs;\n    }\n", "    public A get(int i) {\n      return (A) xs[i];\n    }\n", "    public int size() {\n      return xs.length;\n    }\n",
-    "  private static final BigInteger TWO_64 = BigInteger.ONE.shiftLeft(64);\n"] do
-    unless (rtText.splitOn t).length == 2 do throwError "Rt.java doesn't have what is taken for granted of it:\n{t}"
-  return toExpr (functions rtText).1
+  unless (notSo file).isEmpty do throwError "Rt.java doesn't have what is taken for granted of it: {notSo file}"
+  return toExpr (modelled file).1
 /-- `java_rt_function "f"`: the method `f` of Rt.java, written out. -/
 elab "java_rt_function " n:str : term => do
-  let some f := (functions rtText).1.find? (·.name == n.getString) | throwError "Rt.java has no method {n.getString} that can be read: {(functions rtText).2}"
+  let some f := (modelled file).1.find? (·.name == n.getString) | throwError "Rt.java has no method {n.getString} that the model has words for: {(modelled file).2}"
   return toExpr f
 
 /-- The static methods of Rt.java. -/
 def rt : List Func := java_rt_functions
-/-- Its records. -/
+/-- What it has that holds something. -/
 @[reducible] def classes : List Dyn.Cls := java_rt_classes
 
 /-! ## What Java has -/

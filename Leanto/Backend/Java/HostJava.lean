@@ -1,5 +1,5 @@
 /-!
-# Host model for `Leanto/Backend/Java/Rt.java`: `long` and `BigInteger`
+# Host model for Rt.java (JavaRtTree.lean): `long` and `BigInteger`
 
 Trusted: each J-clause is a clause of the Java specification or of the cited
 javadoc, stated as a Lean definition, never proved. `Leanto/Backend/Java/Java.lean`

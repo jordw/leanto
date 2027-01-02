@@ -99,9 +99,9 @@ public class Main {
 def main (as : List String) : IO UInt32 := do
   let some dir := as.head? | IO.eprintln "where?"; return 1
   let n := (as[1]?.bind String.toNat?).getD 60
-  let (_, no) := functions rtText
+  let (_, no) := modelled file
   -- (`of` is for other code, which passes it any number of arguments; `badMap` remembers what it has checked: `ofModel`)
-  unless no.length == 2 && [" of(A... xs)", " badMap(Map<K, V> x, "].all fun f => no.any fun t => (t.splitOn f).length == 2 do IO.eprintln s!"not read: {no}"; return 1
+  unless no == ["badMap", "Array.of"] do IO.eprintln s!"not read: {no}"; return 1
   for f in rt do unless args.any (·.1 == f.name) || notCalled.contains f.name do IO.eprintln s!"{f.name} isn't called here"; return 1
   let mut g := mkStdGen 1
   let mut known := 0

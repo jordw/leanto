@@ -541,7 +541,7 @@ theorem pair_run {s : String} {ρ : Env} {m hi lo : Nat} (n : Nat) (h1 : ρ.look
   unfold pair_body
   opens [h1, h2, h3, h4, h5, a, i, q, u, fs, e, is_high s2, is_low s3]
 /-- The loop of `badString`. -/
-def units_body : List St := [.set "c" (.call (.mem (.id "x") "charAt") [.id "i"]), .ifS (.un "!" (.call (.id "Character.isSurrogate") [.id "c"])) [] pair_body, .set "i" (.bin "+" (.id "i") (.int 1 ""))]
+def units_body : List St := [.set "c" (.call (.mem (.id "x") "charAt") [.id "i"]), .ifS (.call (.id "Character.isSurrogate") [.id "c"]) pair_body [], .set "i" (.bin "+" (.id "i") (.int 1 ""))]
 def units_go : X := .bin "<" (.id "i") (.call (.mem (.id "x") "length") [])
 theorem pair_step {s : String} {ρ : Env} {m hi lo : Nat} (N : Nat) (h1 : ρ.lookup "x" = some (.str s)) (h2 : ρ.lookup "i" = some (.fix 32 m)) (h3 : ρ.lookup "Character.isSurrogate" = none) (h4 : ρ.lookup "Character.isHighSurrogate" = none)
     (h5 : ρ.lookup "Character.isLowSurrogate" = none) (fs : (enc s.toList).length < 2147483648) (q' : m + 1 < (enc s.toList).length) (u : (enc s.toList)[m]'(by omega) = hi) (u' : (enc s.toList)[m + 1]'q' = lo)
@@ -554,7 +554,7 @@ theorem pair_step {s : String} {ρ : Env} {m hi lo : Nat} (N : Nat) (h1 : ρ.loo
   have b := pair_run (mine := mine) (h := h) (ρ := ("c", .fix 16 hi) :: ρ) (N + 7) (by simp [List.lookup, h1]) (by simp [List.lookup, h2]) (by simp [List.lookup]) (by simp [List.lookup, h4]) (by simp [List.lookup, h5]) fs q' u' s2 s3
   have t0 : eval (N + 30) (rtMod mine h) ρ units_go = some (.ok (.bool true)) := by unfold units_go; opens [h1, h2, lt32, i, q, fs, s32 i, s32 fs]
   have t1 : step (N + 29) (rtMod mine h) ρ (.set "c" (.call (.mem (.id "x") "charAt") [.id "i"])) = some (.ok (.next (("c", .fix 16 hi) :: ρ))) := by opens [h1, h2, i, q, u]
-  have t2 : eval (N + 27) (rtMod mine h) (("c", .fix 16 hi) :: ρ) (.un "!" (.call (.id "Character.isSurrogate") [.id "c"])) = some (.ok (.bool false)) := by opens [h3, s1]
+  have t2 : eval (N + 27) (rtMod mine h) (("c", .fix 16 hi) :: ρ) (.call (.id "Character.isSurrogate") [.id "c"]) = some (.ok (.bool true)) := by opens [h3, s1]
   have t3 : step (N + 27) (rtMod mine h) (("i", .fix 32 (m + 1)) :: ("c", .fix 16 hi) :: ρ) (.set "i" (.bin "+" (.id "i") (.int 1 ""))) =
     some (.ok (.next (("i", .fix 32 (m + 1 + 1)) :: ("i", .fix 32 (m + 1)) :: ("c", .fix 16 hi) :: ρ))) := by opens [a]
   rw [loop, t0]; simp only [andThen]
@@ -566,10 +566,10 @@ theorem pair_step {s : String} {ρ : Env} {m hi lo : Nat} (N : Nat) (h1 : ρ.loo
 theorem badString_loop {s : String} (fs : (enc s.toList).length < 2147483648) : ∀ (cs : List Char) (P : Units) (ρ : Env), enc s.toList = P ++ enc cs → ρ.lookup "x" = some (.str s) → ρ.lookup "i" = some (.fix 32 P.length) →
     ρ.lookup "Character.isSurrogate" = none → ρ.lookup "Character.isHighSurrogate" = none → ρ.lookup "Character.isLowSurrogate" = none →
     ∃ ρ', (∀ n, cs.length + 30 ≤ n → loop n (rtMod mine h) ρ (.bin "<" (.id "i") (.call (.mem (.id "x") "length") [])) [.set "c" (.call (.mem (.id "x") "charAt") [.id "i"]),
-        .ifS (.un "!" (.call (.id "Character.isSurrogate") [.id "c"])) []
+        .ifS (.call (.id "Character.isSurrogate") [.id "c"])
           [.ifS (.un "!" (.call (.id "Character.isHighSurrogate") [.id "c"])) [.ret (.id "true")] [], .set "i" (.bin "+" (.id "i") (.int 1 "")),
             .ifS (.bin "==" (.id "i") (.call (.mem (.id "x") "length") [])) [.ret (.id "true")] [],
-            .ifS (.un "!" (.call (.id "Character.isLowSurrogate") [.call (.mem (.id "x") "charAt") [.id "i"]])) [.ret (.id "true")] []],
+            .ifS (.un "!" (.call (.id "Character.isLowSurrogate") [.call (.mem (.id "x") "charAt") [.id "i"]])) [.ret (.id "true")] []] [],
         .set "i" (.bin "+" (.id "i") (.int 1 ""))] = some (.ok (.next ρ'))) ∧ ρ'.lookup "false" = ρ.lookup "false"
   | [], P, ρ, hs, h1, h2, _, _, _ => ⟨ρ, fun n hn => by
       obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn

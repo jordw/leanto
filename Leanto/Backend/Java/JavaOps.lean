@@ -10,7 +10,7 @@ set_option linter.unusedSectionVars false
 # Java: its operations
 
 Each is Lean's own arithmetic (Leanto/Verification/Plain.lean). That what JavaPrint.lean writes for it gives the same, with the
-functions of Rt.java that `Leanto/Backend/Java/Java.lean` has, is in JavaLaws.lean, which uses what is here.
+functions of Rt.java that Java.lean has, is in JavaLaws.lean, which uses what is here.
 -/
 namespace Leanto.Backend.Java
 open Leanto.Verification Leanto.Core Correctness.Runtime.Java

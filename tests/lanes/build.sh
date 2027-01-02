@@ -14,9 +14,6 @@ if [ "$libs" != "Leanto LeantoFiles leanto leanto " ]; then
   echo "lakefile.toml declares other than the Leanto and LeantoFiles libraries and the leanto command: $libs" >&2; exit 1
 fi
 
-step "the runtime functions that the proofs quote"
-"$(command -v python3 || command -v python)" tests/fixtures/small/quotes.py
-
 # The Show* modules write the generated samples when they build. Lake
 # rebuilds them when what they import changes (the compiler, a sample); its
 # trace does not hold the kernel mode, so a --verify run (LEANTO_KERNEL

@@ -4,7 +4,7 @@
 #   build     lake build (leanto, dev/, the small core's tests: building
 #             tests.fixtures.small.Show* writes the generated samples)
 #   checks    leanto check of Specs, proposals and Proofs, the runtime
-#             quotes, tests/lean, links, release gates,
+#             models, tests/lean, links, release gates,
 #             bump-version --check
 #   machines  the machine tests (tests/machine) not in lanes raft/paxos:
 #             exit codes, Paxos, fairness, the bound, symmetry

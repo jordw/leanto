@@ -38,7 +38,7 @@ tests/fixtures/small/check.sh go               # from the host: one language's c
 | `Specs/`, `Proofs/` | specifications and their proofs |
 | `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be, in all six languages |
 | `apps/refund/`, `apps/consent/` | workflows with effects (`Leanto.Step`), and hosts for them |
-| `tests/` | the lanes (`tests/lanes/`), `keys/` (the lane keys), `printer/` (a language's printer against that language's own parser, on trees and not on text that leanto read), and the smaller suites the lanes run: `lean/`, `host/`, `init/`, `genout/`, `machine/` (the machine checks, their fixtures' projects and the trust and hardening suites), `links/`, `runtime-quotes/`, `workflows/` |
+| `tests/` | the lanes (`tests/lanes/`), `keys/` (the lane keys), `printer/` (a language's printer against that language's own parser, on trees and not on text that leanto read), and the smaller suites the lanes run: `lean/`, `host/`, `init/`, `genout/`, `machine/` (the machine checks, their fixtures' projects and the trust and hardening suites), `links/`, `runtime-models/`, `workflows/` |
 | `bin/` | `dev` (run anything in the dev container), `test`, `keys` (the lane keys that reuse earlier passes), `bump-version`, and the release scripts |
 | `docs/` | the guide, and how to release |
 
@@ -54,8 +54,7 @@ runs first and checks:
   standard axioms only; `proposals/` holds proposed specs not yet moved into
   the human-owned `Specs/`, see proposals/README.md) and `leanto summary` of
   the same;
-- `tests/runtime-quotes/run.sh` (the runtime models have no `sorry` or axiom,
-  and every quote of a shipped runtime is current);
+- `tests/runtime-models/run.sh` (the runtime models have no `sorry` or axiom);
 - the Lean-side tests in `tests/lean/*.lean`;
 - relative links in tracked markdown (`tests/links/check.py`) and the release
   workflow's gates (`tests/workflows/check_release_gates.py`);

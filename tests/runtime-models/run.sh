@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# The runtime models (Leanto/Backend/<Language>/): nothing assumed, nothing stale.
-#   1. no sorry, admit, axiom or native_decide in their code (comments aside)
-#   2. every `/- source: <path>` block quotes a runtime that gen ships
-#      (Leanto/Backend/<Language>/), and the text is still in it
+# The runtime models (Leanto/Backend/<Language>/): nothing assumed. No sorry,
+# admit, axiom or native_decide in their code (comments aside).
 # Run from the repository root (the build lane, after lake build compiled the
 # proofs: compilation is what checks them).
 set -euo pipefail
@@ -28,7 +26,7 @@ def strip_comments(s):
         out.append(s[i]); i += 1
     return "".join(out)
 
-bad = 0; quotes = 0
+bad = 0
 model_globs = ["Leanto/Backend/TypeScript/TS*.lean",
                "Leanto/Backend/Go/Go*.lean", "Leanto/Backend/Go/HostGo*.lean",
                "Leanto/Backend/Java/Java*.lean", "Leanto/Backend/Java/HostJava.lean",
@@ -40,16 +38,6 @@ for f in files:
     for n, line in enumerate(strip_comments(text).split("\n"), 1):
         for w in re.findall(r"\b(sorry|admit|axiom|native_decide)\b", line):
             print(f"{f}:{n}: `{w}` is not allowed in a runtime model", file=sys.stderr); bad += 1
-    for m in re.finditer(r"/- source: (\S+)\n(.*?)\n-/", text, re.S):
-        quotes += 1
-        src, quote = pathlib.Path(m.group(1)), m.group(2)
-        line = text.count("\n", 0, m.start()) + 1
-        if not str(src).startswith("Leanto/Backend/"):
-            print(f"{f}:{line}: {src} is not a runtime gen ships (Leanto/Backend/<Language>/)", file=sys.stderr); bad += 1
-        elif not src.is_file():
-            print(f"{f}:{line}: source {src} does not exist", file=sys.stderr); bad += 1
-        elif quote not in src.read_text():
-            print(f"{f}:{line}: {src} no longer contains the quoted text: update the model and its proof", file=sys.stderr); bad += 1
 if bad: sys.exit(1)
-print(f"runtime models: {len(files)} file(s), no sorry/axiom; {quotes} quoted runtime source block(s) current")
+print(f"runtime models: {len(files)} file(s), no sorry/axiom")
 PY

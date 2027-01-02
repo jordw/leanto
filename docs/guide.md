@@ -456,8 +456,8 @@ what a user typed before you read it. Compare Go's numbers with `==`, `n.Lt(m)` 
   `Slot<{ readonly val: bigint | null }>` at `Option Nat`, and `{ val: null }` is `some none`.
 - Ruby: `--rb-namespace` goes before the module's own name: `Acme` and the model `Escrow` give `Acme::Escrow::Api`, and
   `Acme::Escrow` gives `Acme::Escrow::Escrow::Api`.
-- Linters: the files say `# ruff: noqa`, since a fix would change what was proved. Error Prone has nothing to say of `Rt.java`; of
-  the other files it can warn of style, and take a comparison that your Lean makes of two equal constants for a mistake: where
+- Linters: the files say `# ruff: noqa`, since a fix would change what was proved. Error Prone has only the extra parentheses to say
+  of `Rt.java`; of the other files it can warn of style too, and take a comparison that your Lean makes of two equal constants for a mistake: where
   your build stops at either, leave the generated folder out (`-XepExcludedPaths:.*/gen/.*`).
 
 ## Models

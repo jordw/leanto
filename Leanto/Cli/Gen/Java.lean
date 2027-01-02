@@ -1,4 +1,3 @@
-import LeantoFiles.Java
 import Leanto.Cli.Gen.Linked
 import Leanto.Backend.Java.JavaText
 
@@ -19,7 +18,7 @@ def javaLinks (o : Opts) (st : St) : MetaM Links := linksOf "java" id (javaClass
 def java : Target where
   links := true
   code := "java"; name := "Java"; imports := `Leanto.Backend.Java.JavaText; lang := ``Leanto.Backend.Java.javaLang; ok := ``Leanto.Backend.Java.javaOK; suffix := `java
-  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Java.JavaAst, `Leanto.Backend.Java.JavaFile, `Leanto.Backend.Java.JavaRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Java.JavaModel, `Leanto.Backend.Java.JavaRt]; params := .plain
+  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Java.JavaAst, `Leanto.Backend.Java.JavaFile, `Leanto.Backend.Java.JavaRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Java.JavaModel, `Leanto.Backend.Java.JavaRtTree, `Leanto.Backend.Java.JavaRt]; params := .plain
   noModule o _ :=
     if o.javaPackage.any fun p => p.isEmpty || p.front.isDigit || !(p.all fun c => c.isAlphanum || c == '_') || Java.safe p == p ++ "_" then
       some s!"--package {".".intercalate o.javaPackage}: a Java package's name is of names between single dots, none of them a word of Java's, as in com.example.logic" else none
@@ -27,7 +26,7 @@ def java : Target where
     let (package, outer) := javaPath o m
     let (file, pub) ← Java.moduleText st roots outer (".".intercalate package) (L := ← javaLinks o st)
     return {
-      files := [(path (package ++ [outer]) ++ ".java", file.text), ("leanto/Rt.java", LeantoFiles.Java.rt)]
+      files := [(path (package ++ [outer]) ++ ".java", file.text), ("leanto/Rt.java", Java.Rt.rtText)]
       pub := pub.map fun (fn, name, passes) => { fn, name, passes }, source := .java file }
   prove f := do
     let .java file := f.source | throwError "no tree of the file"
