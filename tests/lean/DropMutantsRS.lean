@@ -52,7 +52,7 @@ elab "#drop_mutants " ids:ident+ : command => liftTermElabM <| withoutModifyingE
   let (file, pub) ← moduleText st roots
   let some js := ToJS.toJS (Rust.cfgOf st) (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Rust"
   let some w ← worldOf st roots | throwError "no functions"
-  let (free, _) ← freeing {} st (← plan st roots "Rust" (Rust.cfgOf st)).mirrorNames
+  let (free, _) ← freeing {} st (← plan st roots (Rust.cfgOf st)).mirrorNames
   let wrong (f : RsFile) : List String := (lookAt f (Rust.cfgOf st) st w js (pub.map fun (f, p, _) => (f, p)) [] free).not
   unless (wrong file).isEmpty do throwError "not covered: {wrong file}\n{file.text}"
   unless free.any (fun | .impl _ _ _ (some (.app ["Drop"] [])) .. => true | _ => false) do throwError "no impl Drop"
