@@ -3,7 +3,7 @@ import Leanto.Backend.TypeScript.FileProof
 /-!
 # One function, from Lean to the text of its TypeScript
 
-`text` is what gen writes for `share` and `owes`. The theorems at the end are about the functions that `text` reads as,
+`text` is what gen writes for `share` and `owes`. The theorems at the end are about the functions of the tree that it is printed from,
 with the code of rt.ts: a call of one gives what the Lean function gives.
 -/
 namespace Small.Custody
@@ -19,13 +19,11 @@ def owes (total people i : Nat) : Nat := if i < total % people then share total 
 #small owes
 
 elab "written_text" : term => do
-  return toExpr (← moduleText (← translateAll [``share, ``owes]) [``share, ``owes] "./rt.ts").1
+  return toExpr (← moduleText (← translateAll [``share, ``owes]) [``share, ``owes] "./rt.ts").1.text
 /-- The generated file. -/
 def text : String := written_text
 elab "written_functions" : term => do
-  let (fs, no) := readFunctions (← unsafe evalExpr String (mkConst ``String) (mkConst ``text))
-  unless no.isEmpty do throwError "not read: {no}"
-  return toExpr fs
+  return toExpr (← moduleText (← translateAll [``share, ``owes]) [``share, ``owes] "./rt.ts").1.functions
 /-- The generated file's functions, … -/
 def own : List Fun := written_functions
 def file : File := .mk own ["shareCore", "share", "owesCore", "owes"] []

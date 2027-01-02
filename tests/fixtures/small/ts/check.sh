@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../../../.."
 # (in the dev image: tests/lanes/<lane>.sh, or bin/dev bash tests/fixtures/small/ts/check.sh)
 dev() { (cd dev && "$@"); }
 out=.lake/ts-new; mkdir -p $out
-cp Leanto/Backend/TypeScript/rt.ts $out/; echo '{"type":"module"}' > $out/package.json
+echo '{"type":"module"}' > $out/package.json
 sed 's#"include".*#"include": ["*.ts"]#' tests/fixtures/small/config/tsconfig.json > $out/tsconfig.json
 if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
   rm -f dev/.lake/build/lib/lean/tests/fixtures/small/Show.{trace,olean}  # so that it writes its files again

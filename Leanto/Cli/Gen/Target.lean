@@ -22,6 +22,16 @@ structure DepInfo where
 /-- Files, by their paths in a directory. -/
 abbrev Files := List (String × String)
 
+/-- What a printer gives. -/
+structure Printing where
+  /-- The module's own file is the first. -/
+  files : Files
+  /-- Each exported function's public name by its core name. -/
+  pub : List PublicFn
+  /-- What the module's own file is the text of. -/
+  source : Source := .text
+def Printing.of (p : Files × List PublicFn) : Printing := { files := p.1, pub := p.2 }
+
 /-- What a module's generation gives for one language. -/
 structure Output where
   /-- How many functions its program has: the exported ones, and what they call. -/
@@ -33,6 +43,8 @@ structure Output where
   /-- The type parameters that its types are declared with, by their Lean names: an option of one can take a second
   (Leanto/Backend/TypeParams.lean). -/
   params : List (String × List String) := []
+  /-- What the module's own file is the text of. (The gen cache has the text alone: what is proved is what was just printed.) -/
+  source : Source := .text
 
 /-- The text of the module's own file. -/
 def Output.text (r : Output) : Option String := r.files.head?.map (·.2)
@@ -115,6 +127,7 @@ export Leanto.Backend (identChar applyReplaces)
 /-- A file's text, for the proof about it. -/
 structure Printed where
   text : String
+  source : Source := .text
   /-- The module that it is the file of, by its parts. -/
   m : List String
   o : Opts
@@ -167,7 +180,7 @@ structure Target where
   cfgKey : Name := `js
   /-- The files for the module with these parts of its name, the runtime's among them, and each
   exported function's public name by its core name (what the printer computed for `--emit-schema`). -/
-  files : Opts → List String → St → List Name → MetaM (Files × List PublicFn)
+  files : Opts → List String → St → List Name → MetaM Printing
   /-- Proves the file's text: the functions with a theorem, and what of the file is not as the proofs say. -/
   prove : Printed → MetaM (List Name × List String)
   /-- The file may be without a host twin that the host has no need of, which has no theorem then. -/
@@ -190,6 +203,8 @@ structure Target where
   variantsNamed : Bool := false
   /-- So have the values of an enumeration. -/
   enumsNamed : Bool := true
+  /-- Its printer names what other models' files have by itself: the text isn't pointed at them afterwards. -/
+  links : Bool := false
   /-- Points a file beside the module's own at the dependencies' (`replacesFor`'s pairs, the file's path and its text). -/
   repoint : Opts → List String → List (String × String) → String → String → String := fun _ _ _ _ text => text
   /-- The public name that an exported function's plain name gives: the printer's own transform (what it hands `freeName`, before any
@@ -240,9 +255,10 @@ def has (text s : String) : Bool := (text.splitOn s).length > 1
 /-- The files that the module `m`'s calls, for the proof about its text: `i` is the language's place in the builds. -/
 partial def Target.deps (t : Target) (o : Opts) (i : Nat) (m : List String) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
   let dm := b.module.components.map toString
-  let text ← (← b.results[i]?).text
+  let r ← b.results[i]?
+  let text ← r.text
   let names := b.namesIn t.code
-  return .mk (t.refer o m dm) text names.fns names.calls names.used (t.deps o i dm b.subs)
+  return .mk (t.refer o m dm) text names.fns names.calls names.used (t.deps o i dm b.subs) [] r.source
 
 /-- The functions' names in the file that a printer's `world` is of, and what else no variable is called. -/
 def namesOf (world : Option Check.World) (used : Check.World → List String) : List (String × String) × List String :=

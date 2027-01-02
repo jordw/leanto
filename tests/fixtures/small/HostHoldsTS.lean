@@ -48,9 +48,9 @@ elab "#file_proofs" : command => liftTermElabM do
   let roots := [``ifOrder]
   let base := `Small.HostHoldsTS.file
   let (st, _) ← HostTwin.translateWith base roots true
-  let (text, _) ← moduleText st roots "./rt.ts"
+  let (file, _) ← moduleText st roots "./rt.ts"
   proveAll base st false
-  let (thms, not) ← proveText text (cfgOf st) base st roots roots
+  let (thms, not) ← proveFile file (cfgOf st) base st roots roots
   unless not.isEmpty && thms.length == 1 do throwError "not covered: {not}"
 #file_proofs
 

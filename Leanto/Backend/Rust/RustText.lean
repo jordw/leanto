@@ -146,7 +146,7 @@ def readFile (text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : 
   let theirs0 := deps'.map fun d => (d.path, typesIn d.text)
   let imported : List (String × String) := theirs0.flatMap fun (p, ts) =>
     (ts.filter (!(typesIn text).contains ·)).map fun n => (n, joined [p, n])
-  let imported := imported ++ deps'.flatMap fun | .mk p _ _ _ _ _ c => c.map fun (was, n) => (was, joined [p, n])
+  let imported := imported ++ deps'.flatMap fun | .mk p _ _ _ _ _ c _ => c.map fun (was, n) => (was, joined [p, n])
   -- (as gen points the file's own lines at what another declares)
   let free := free.map fun item => (applyReplaces "rs" ("\n".intercalate item) imported).splitOn "\n"
   let (own, unread) := linked files [] text free

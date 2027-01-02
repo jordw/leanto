@@ -234,14 +234,6 @@ def isType (text : String) : Bool :=
     | .word "type" => eat "="; Read.type; eat ";"
     | _ => fail "expected a type's declaration") text).isOk
 
-/-- Whether what `x` starts with could end types, if `<` came before it. -/
-def endsLikeTypes (x : X) : Bool :=
-  match Read.tokens (paren 7 (X.text x)) with | .ok ts => Read.endsTypes ((ts[0]?.map (·.w)).getD .eof) | .error _ => false
-/-- `a > b` as `!(a <= b)`, where `b` starts with what could end types. -/
-def spelt : X → X := mapX fun | .bin ">" a b => if endsLikeTypes b then .un "!" (.bin "<=" a b) else .bin ">" a b | e => e
-/-- `e`, written so that TypeScript finds no types where it compares; most expressions are already. -/
-def clear (e : X) : X := if (Read.run (expr Read.grammar) (X.text e).1).isOk then e else spelt e
-
 /-- `text` is the function `f`, or an error. -/
 def readBack (f : Fun) (text : String) : Except String Unit := do
   let g ← read text

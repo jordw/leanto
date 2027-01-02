@@ -3,7 +3,7 @@ set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
 /-!
-# `Leanto/Backend/TypeScript/rt.ts`: strings, code points and comparison equal Lean's (M4, strings)
+# rt.ts: strings, code points and comparison equal Lean's (M4, strings)
 
 A JavaScript string is a sequence of UTF-16 code units (ECMA-262, 6.1.4); `Units` is that
 sequence, each unit a `Nat` below 2^16. A Lean `String` is a list of `Char`s, and the
@@ -145,20 +145,6 @@ theorem ofNat_val_invalid (n : Nat) (hv : ¬ n.isValidChar) : (Char.ofNat n).val
   rw [dif_neg hv]
   rfl
 
-/- source: Leanto/Backend/TypeScript/rt.ts
-export function strLt(a: string, b: string): boolean {
-  let i = 0;
-  let j = 0;
-  while (i < a.length && j < b.length) {
-    const x = a.codePointAt(i)!;
-    const y = b.codePointAt(j)!;
-    if (x !== y) return x < y;
-    i = i + (x > 0xffff ? 2 : 1);
-    j = j + (y > 0xffff ? 2 : 1);
-  }
-  return i >= a.length && j < b.length;
-}
--/
 /-- The `while` loop with its variables `i` and `j`; the `return` inside is the result. -/
 def stringLtLoop (a b : Units) (i j : Nat) : Bool :=
   if h : i < a.length ∧ j < b.length then

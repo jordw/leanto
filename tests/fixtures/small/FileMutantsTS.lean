@@ -20,7 +20,8 @@ elab "#file_mutants " ids:ident+ : command => liftTermElabM <| withoutModifyingE
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let (st, _) ← HostTwin.translateWith (roots.head! ++ `module) roots true
   let texts ← IO.mkRef (#[] : Array String)
-  let (file, _) ← moduleText st roots "./rt.ts" fun text => texts.modify (·.push text)
+  let (tree, _) ← moduleText st roots "./rt.ts" fun text => texts.modify (·.push text)
+  let file := tree.text
   let wrong (text : String) : List String := (readFile text (cfgOf st) st roots).not
   unless (wrong file).isEmpty do throwError "not covered: {wrong file}\n{file}"
   -- (what the host calls is on a line of its own; its body starts after a line's end for `mutants`)

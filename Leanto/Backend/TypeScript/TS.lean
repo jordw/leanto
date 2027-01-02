@@ -1,8 +1,7 @@
 /-!
-# `Leanto/Backend/TypeScript/rt.ts`: the arithmetic cores equal Lean's primitives
+# rt.ts: the arithmetic cores equal Lean's primitives
 
-Each runtime function is transcribed line by line (its source quoted verbatim
-above its definition, checked by `tests/runtime-quotes/run.sh`):
+Each runtime function's arithmetic (RuntimeProof.lean proves that the trees of RtTree.lean do it):
 * `natSub` is `Nat.sub`, `natDiv`/`natMod` are `Nat.div`/`Nat.mod`;
 * `intDiv`/`intMod` are `Int.ediv`/`Int.emod` (Lean's `/` and `%` on `Int`);
 * `intToNat` is `Int.toNat`.
@@ -12,9 +11,6 @@ namespace Correctness.Runtime.TS
 
 /-! ## `Nat` and `Int` on bigints (H1, H2) -/
 
-/- source: Leanto/Backend/TypeScript/rt.ts
-export function natSub(a: bigint, b: bigint): bigint { return a > b ? a - b : 0n; }
--/
 /-- `natSub`: `Nat` subtraction truncates at zero. -/
 def natSub (a b : Int) : Int := if a > b then a - b else 0
 
@@ -22,9 +18,6 @@ theorem natSub_correct (a b : Nat) : natSub a b = ((a - b : Nat) : Int) := by
   unfold natSub
   split <;> omega
 
-/- source: Leanto/Backend/TypeScript/rt.ts
-export function natDiv(a: bigint, b: bigint): bigint { return b === 0n ? 0n : a / b; }
--/
 /-- `natDiv`: division by zero is zero. -/
 def natDiv (a b : Int) : Int := if b = 0 then 0 else a.tdiv b
 
@@ -34,9 +27,6 @@ theorem natDiv_correct (a b : Nat) : natDiv a b = ((a / b : Nat) : Int) := by
   · subst hb; simp
   · rw [ite_eq_right (by omega), Int.ofNat_tdiv]
 
-/- source: Leanto/Backend/TypeScript/rt.ts
-export function natMod(a: bigint, b: bigint): bigint { return b === 0n ? a : a % b; }
--/
 /-- `natMod`: modulo zero is the dividend. -/
 def natMod (a b : Int) : Int := if b = 0 then a else a.tmod b
 
@@ -46,13 +36,6 @@ theorem natMod_correct (a b : Nat) : natMod a b = ((a % b : Nat) : Int) := by
   · subst hb; simp
   · rw [ite_eq_right (by omega), ← Int.ofNat_tmod]
 
-/- source: Leanto/Backend/TypeScript/rt.ts
-export function intDiv(a: bigint, b: bigint): bigint {
-  if (b === 0n) return 0n;
-  const q = a / b;
-  return a % b >= 0n ? q : b > 0n ? q - 1n : q + 1n;
-}
--/
 /-- `intDiv`: Euclidean division, transcribed with H2. -/
 def intDiv (a b : Int) : Int :=
   if b = 0 then 0
@@ -112,13 +95,6 @@ theorem intDiv_correct (a b : Int) : intDiv a b = a / b := by
         rw [ite_eq_right hb0, Int.sign_eq_neg_one_of_neg hlt]
         simp [ha, hd]
 
-/- source: Leanto/Backend/TypeScript/rt.ts
-export function intMod(a: bigint, b: bigint): bigint {
-  if (b === 0n) return a;
-  const r = a % b;
-  return r >= 0n ? r : b > 0n ? r + b : r - b;
-}
--/
 /-- `intMod`: Euclidean modulo from the truncating remainder. -/
 def intMod (a b : Int) : Int :=
   if b = 0 then a
@@ -180,9 +156,6 @@ theorem intMod_correct (a b : Int) : intMod a b = a % b := by
         simp [hnn, hb0, ha, hd, hna]
         omega
 
-/- source: Leanto/Backend/TypeScript/rt.ts
-export function intToNat(a: bigint): bigint { return a < 0n ? 0n : a; }
--/
 /-- `intToNat`: negative values become 0. -/
 def intToNat (a : Int) : Int := if a < 0 then 0 else a
 

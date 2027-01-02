@@ -288,7 +288,7 @@ def main (args : List String) : IO UInt32 := do
     let make : G (Fun × List (List Val)) := do
       let t ← pick types
       let b ← stmts params 3 t
-      return (⟨s!"f{i}", params.map (·.1, ""), b.map (mapS clear)⟩, ← (List.range 4).mapM fun _ => params.mapM (value ·.2))
+      return (⟨s!"f{i}", params.map (·.1, ""), b⟩, ← (List.range 4).mapM fun _ => params.mapM (value ·.2))
     let ((f, argss), g') := make.run g
     g := g'
     let text := s!"function {f.name}({", ".intercalate f.args}) \{\n{"\n".intercalate (f.body.flatMap S.lines)}\n}"
