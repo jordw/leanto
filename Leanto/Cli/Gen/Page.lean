@@ -211,12 +211,17 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
   let text := ((files.head?).map (·.2)).getD ""
   -- (TypeScript's types are the same where what they hold is)
   if t.code != "ts" then
+    -- (of a file that is printed with them: the names after an import's)
+    let text := if !t.links then text else
+      let words := (String.ofList (text.toList.map fun c => if identChar c || c == '.' || c == ':' then c else ' ')).splitOn " "
+      let files := source.imports.flatMap fun (g, _) => [g ++ ".", g ++ "::"]
+      " ".intercalate (words.filterMap fun w => (files.find? fun (g : String) => w.startsWith g).map fun g => (w.drop g.length).toString)
     for (d, c) in twice do
       let o' := { o with deps := [{ d with ops := [], types := [c] }] }
       if applyReplaces t.code text (replacesFor t o' st i text) (t.ownPath o m) != text then
         throwError apartWhy t c [toString d.model, "another model that this one uses"]
   let typesIn (model module : Name) : DepInfo := ⟨model, module, [], typesOf env st model⟩
-  let linked (module : Name) : Bool := has text s!"from \"{t.refer o m (module.components.map toString)}\";"
+  let linked (module : Name) : Bool := source.imports.any (·.2 == t.imported o m (module.components.map toString))
   let named := (below o).filter fun b => if t.links then linked b.module else
     applyReplaces t.code text (replacesFor t { o with deps := [typesIn b.model b.module], cross := [b] } st i text) (t.ownPath o m) != text
   let o := { o with

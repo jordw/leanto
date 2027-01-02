@@ -33,6 +33,7 @@ inductive Dep where
   deriving Inhabited
 def Dep.path : Dep → String | .mk p .. => p
 def Dep.text : Dep → String | .mk _ t .. => t
+def Dep.source : Dep → Source | .mk _ _ _ _ _ _ _ s => s
 partial def Dep.all (d : Dep) : List Dep := match d with | .mk _ _ _ _ _ ds .. => d :: ds.flatMap Dep.all
 /-- The file, and those that it imports, as ones that no function of the program is in. -/
 partial def Dep.typesOnly : Dep → Dep | .mk p t _ _ used ds c s => .mk p t [] [] used (ds.map typesOnly) c s

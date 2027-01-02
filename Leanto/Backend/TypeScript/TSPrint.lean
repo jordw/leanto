@@ -1,4 +1,5 @@
 import Leanto.Backend.Text
+import Leanto.Backend.Links
 import Leanto.Backend.TypeScript.TSRead
 import Leanto.Backend.TypeScript.TSFile
 import Leanto.Backend.TypeScript.TSStmts
@@ -32,15 +33,6 @@ def checkRead (f : Fun) : Except String Unit :=
 /-- What a box holds, as `rt.Boxed` has it. -/
 def boxOf (t : TsTy) : TsTy := .obj [("val", t)]
 def rtTy (x : String) (as : List TsTy) : TsTy := .name ["rt", x] as
-
-/-- How a file names what it takes from those of other models. -/
-structure Links where
-  /-- functions of the program, by their names there: `RatesMod.stepCore` -/
-  fns : List (String × String) := []
-  /-- the import that has a type -/
-  types : List (Name × String) := []
-  /-- the imports that there can be, and their paths; the file has those that it names -/
-  imports : List (String × String) := []
 
 def reservedTypeNames : List String :=
   ["Array", "BigInt", "Boolean", "Date", "Error", "Function", "JSON", "Map", "Math", "Number", "Object",

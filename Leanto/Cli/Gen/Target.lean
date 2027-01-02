@@ -190,6 +190,8 @@ structure Target where
   names : Opts → List String → St → List Name → List String → MetaM (List (String × String) × List String)
   /-- How the file of the module `m` names that of `dm`: `refer o m dm`. -/
   refer : Opts → List String → List String → String
+  /-- How the file of the module `m` imports that of `dm`, where its printer does (`links`). -/
+  imported : Opts → List String → List String → String := refer
   /-- What is before a name of the dependency, where a file calls it. -/
   qualifier : Opts → DepInfo → String
   /-- What the file of this module can write before the name of a type of its own, where a constructor has that name (`applyReplaces`). -/

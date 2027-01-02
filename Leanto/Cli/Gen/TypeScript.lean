@@ -1,4 +1,4 @@
-import Leanto.Cli.Gen.Files
+import Leanto.Cli.Gen.Linked
 import Leanto.Backend.TypeScript.TextProof
 import Leanto.Backend.TypeScript.Runtime
 
@@ -13,26 +13,7 @@ def tsRt (o : Opts) (m : List String) : String := (if m.length > 1 then up m els
 def tsImport (o : Opts) (m dm : List String) : String := relParts m.dropLast (dm.dropLast ++ [dm.getLastD "x" ++ tsExt o])
 
 /-- How the file of the module `m` names what is in those of other models. -/
-def tsLinks (o : Opts) (m : List String) (st : St) : MetaM TypeScript.Links := do
-  let files := (o.deps.map fun d => (d.model, d.module)) ++ (closure o.cross).map (fun b => (b.model, b.module))
-  let files := (files.eraseDups.foldl (init := []) fun (out : List (Name × String × String)) (model, dm) =>
-    let base := cleanModelAlias ((model.components.map toString).getLastD "B")
-    -- (two models can have the same last name)
-    let used := out.map (·.2.1)
-    let alias := ((base :: (List.range (used.length + 1)).map fun i => s!"{base}{i + 2}").find? (!used.contains ·)).getD base
-    if out.any (·.1 == dm) then out else out ++ [(dm, alias, tsImport o m (dm.components.map toString))])
-  let mut fns := []
-  for d in o.deps do
-    let some (_, alias, _) := files.find? (·.1 == d.module) | continue
-    for op in d.ops do
-      let some f := st.plain.find? op | continue
-      let some n := ((closure o.cross).find? (·.module == d.module)).bind fun b => (b.namesIn "ts").fns.lookup op |
-        throwError "{op}: {d.module}'s file has no function for it"
-      fns := fns ++ [(f, s!"{alias}.{n}")]
-  let types ← st.omitTypes.filterMapM fun c => do
-    let some (_, alias, _) := (st.homes.lookup c).bind fun m => files.find? (·.1 == m) | return none
-    return some (c, alias)
-  return { fns, types, imports := files.map (·.2) }
+def tsLinks (o : Opts) (m : List String) (st : St) : MetaM Links := linksOf "ts" cleanModelAlias (tsImport o m) o st
 
 def ts : Target where
   links := true

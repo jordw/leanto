@@ -4,9 +4,9 @@ import Leanto.Backend.Dyn.Text
 /-!
 # The theorem of each exported function, from Lean to the Python file
 
-`proveText` reads the text of a generated file and has the kernel compare its functions and classes with those that the proofs are
-about (PyHost.lean). The theorem `f.python.file` is then about the functions and classes that the text reads as, with those
-of rt.py as they were read from it (PyReal.lean).
+`proveFile` has the kernel compare the functions and classes of a generated file, as the tree that its text is printed from (PySyntax.lean), with
+those that the proofs are about (PyHost.lean). The theorem `f.python.file` is then about that tree's, with those of rt.py (PyReal.lean). What is
+left to the printer is that the text is the tree; the text is read back too, and has to be the same (`misread`).
 -/
 namespace Leanto.Backend.Python
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
@@ -81,11 +81,6 @@ partial def parts (text : String) : List Part :=
       else .stray l :: go ls
   go (text.splitOn "\n")
 
-/-- Letters that Python takes as they are written: of others it may take two names for one (NFKC). -/
-def keptChar (c : Char) : Bool :=
-  let n := c.toNat
-  n < 0x80 || (0xc0 ≤ n && n ≤ 0x17f && ![0xd7, 0xf7, 0x132, 0x133, 0x13f, 0x140, 0x149, 0x17f].contains n) || (0x391 ≤ n && n ≤ 0x3c9 && n != 0x3a2) ||
-    (0x400 ≤ n && n ≤ 0x481) || (0x4e00 ≤ n && n ≤ 0x9fa5)
 /-- What a file is, whose path is `path` (none: the file that is proved): its functions and classes, the names that it declares, and
 what isn't as gen writes it. `runtime`: how it names the package that has rt.py; `files`: the paths of the others, as it names them. -/
 structure FileOf extends Dyn.Text.Part where
@@ -129,7 +124,7 @@ def relative (from_ to : String) : String :=
 def runtimeOf (path : String) : String := "".pushn '.' (path.splitOn ".").length
 
 /-- The names that no variable of a file has. -/
-def usedIn (w : Check.World) (pub : List (String × String)) : List String := reserved ++ w.fns.map (·.2) ++ pub.map (·.2)
+def usedIn (w : Check.World) (pub : List (String × String)) : List String := reserved ++ w.used ++ w.fns.map (·.2) ++ pub.map (·.2)
 /-- What the shared part of the proof (Dyn/Text.lean) is given. -/
 def ofText : Dyn.Text.Language where
   code := `python
@@ -148,28 +143,62 @@ def ofText : Dyn.Text.Language where
   textOk := ``Tree.text_ok
   wrappedOk := ``Tree.wrapped_ok
   realOk := ``Real.real_ok
+
+/-- What the file `f` is, whose path is `path` (none: the file that is proved): its functions and classes, by their names here, and what keeps it
+from being what gen writes. `runtime`: how it names the package that has rt.py; `files`: the paths of the others, as it names them. And how
+what it names is named here. -/
+def partOf (path runtime : String) (files : List (String × String)) (f : PyFile) : FileOf × (String → String) :=
+  let pathOf (p m : String) : String := if p.endsWith "." then p ++ m else p ++ "." ++ m
+  let aliases := f.imports.filterMap fun (g, p, m) => (files.lookup (pathOf p m)).map (g, ·)
+  let names := f.names
+  let g (x : String) : String := if names.contains x then pathed path x else match x.splitOn "." with
+    | [a, y] => match aliases.lookup a with | some p => pathed p y | none => x
+    | _ => x
+  -- a class that is asked for by its name
+  let e : X → X := mapX (fun | .call (.id "rt.bad_types") [x, .id c] => .call (.id "rt.bad_types") [x, .str c] | e => e) ∘ renameX g
+  let taken := names ++ f.imports.map (·.1) ++ ["type"] ++ reserved
+  let fns := f.functions
+  ({ fns := fns.map fun h => { h with name := pathed path h.name, body := h.body.map (mapS e) }
+     classes := f.classes.map fun (n, fs, cs) => { name := pathed path n, params := fs, inits := fs.map fun f => (f, .id f), checks := cs.map (mapS e) }
+     names := names.map (pathed path)
+     not := f.odd ++ (if f.rt == runtime then [] else [s!"the runtime in {f.rt}"]) ++
+       (f.imports.filterMap fun (g, p, m) => if (files.lookup (pathOf p m)).isSome then none else some s!"import {g} {p}") ++
+       ((fns.filter fun h => (h.params.map (·.1) ++ declaredIn h.body).any taken.contains).map (·.name)) ++
+       ((f.classes.flatMap (·.2.1)).filter reserved.contains) ++ (names ++ f.imports.map (·.1)).filter reserved.contains }, g)
+
 /-- `pub`: the names under which the exported functions are called. -/
-def lookAt (at_ text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : JProg) (pub : List (String × String)) (deps : List Dep := []) : Found :=
+def lookAt (at_ : String) (f : PyFile) (cfg : ToJS.Cfg) (st : St) (w : Check.World) (js : JProg) (pub : List (String × String)) (deps : List Dep := []) : Found :=
   let all := allOf deps
-  let theirs := all
-  let files (p : String) := theirs.map fun d => (relative p d.path, d.path)
-  let main := readFile "" (runtimeOf at_) (files at_) text
-  let theirs := theirs.map fun d => (d.path, readFile d.path (runtimeOf d.path) (files d.path) d.text)
-  let type (d : Data) :=
-    let has (ns : List String) (n : String) := ns.contains n || d.ctors.any fun (k, _) => ns.contains (n ++ Ruby.constant k)
-    if let some (p, n) := calledIn all d.base then { d with base := pathed p n } else
-    if d.base.startsWith "rt." || has main.names d.base then d else
-    match theirs.find? fun (p, f) => has f.names (pathed p d.base) with | some (p, _) => { d with base := pathed p d.base } | none => d
-  Dyn.Text.lookAt ofText { main := main.toPart, theirs := theirs.map fun (p, f) => (p, f.toPart), called := pathed, type } cfg st { w with variant := Ruby.constant } js pub deps
+  let files (p : String) := all.map fun d => (relative p d.path, d.path)
+  let (main, here) := partOf "" (runtimeOf at_) (files at_) f
+  let theirs := all.map fun d => (d.path, match d.source with
+    | .py f => (partOf d.path (runtimeOf d.path) (files d.path) f).1
+    | _ => { names := [], not := [s!"{d.path}, which is no tree"] })
+  Dyn.Text.lookAt ofText { main := main.toPart, theirs := theirs.map fun (p, f) => (p, f.toPart), called := pathed, type := fun d => { d with base := here d.base } }
+    cfg st { w with variant := Ruby.constant } js pub deps
+
+/-- What of the text of `f`, whose path is `at_`, doesn't read as `f`. -/
+def misread (at_ : String) (f : PyFile) (deps : List Dep) : List String :=
+  let files := (allOf deps).map fun d => (relative at_ d.path, d.path)
+  let (a, _) := partOf "" (runtimeOf at_) files f
+  let b := readFile "" (runtimeOf at_) files f.text
+  let same (f g : List S) : Bool := Check.Read.oneSs (Dyn.Tree.bareS f) (Dyn.Tree.bareS g)
+  b.not ++ (if a.fns.length == b.fns.length && a.classes.length == b.classes.length && a.names.all b.names.contains then [] else ["the functions and classes"]) ++
+    ((a.fns.zip b.fns).filterMap fun (g, h) => if g.name == h.name && g.args == h.args && same g.body h.body then none else some s!"{g.name}, as it is read") ++
+    (a.classes.zip b.classes).filterMap fun (c, d) => if c.name == d.name && c.params == d.params && same c.checks d.checks then none else some s!"{c.name}, as it is read"
 
 /-- What the printer was given. -/
-def worldOf (st : St) (roots : List Name) : MetaM (Option Check.World) := do
+def worldOf (st : St) (roots : List Name) (L : Links := {}) : MetaM (Option Check.World) := do
   let seen ← IO.mkRef (none : Option Check.World)
-  discard <| moduleText st roots "." (look := fun w _ _ _ => seen.set (some w))
+  discard <| moduleText st roots "." (look := fun w _ _ _ => seen.set (some w)) (L := L)
   seen.get
 /-- Proves the theorems of the roots, about the file's functions: their names, and what of the file is not as the proofs say. `at_`: the
 file's path, with points. -/
-def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (at_ : String := "p") (look := false) : MetaM (List Name × List String) :=
-  Dyn.Text.prove (compareOnly := look) ofText cfg base key st roots pub (worldOf st pubRoots) fun w js => lookAt at_ text cfg st w js pub deps
+def proveFile (f : PyFile) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRoots : List Name) (pub : List (String × String)) (key : Name := .anonymous) (deps : List Dep := []) (at_ : String := "p") (look := false)
+    (L : Links := {}) : MetaM (List Name × List String) := do
+  let (thms, not) ← Dyn.Text.prove (compareOnly := look) ofText cfg base key st roots pub (worldOf st pubRoots L) fun w js =>
+    let found := lookAt at_ f cfg st w js pub deps
+    { found with not := found.not ++ misread at_ f deps }
+  return (thms, not)
 
 end Leanto.Backend.Python
