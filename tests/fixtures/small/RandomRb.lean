@@ -161,7 +161,8 @@ partial def expr (c : Ctx) (d : Nat) (t : T) : G X := do
     | 4 => return call_ "Rt.chars" [← e .str]
     | _ => return .new "Rt::Cons" [← e .nat, ← e t]
   | .arr => match ← upto 8 with
-    | 0 => return call_ "Rt.arr_set" [← e t, ← e .nat, ← e .nat]
+    -- (past the end, where the model says nothing, Ruby makes the array as long as that: no further than fits in memory)
+    | 0 => return call_ "Rt.arr_set" [← e t, .bin "%" (← e .nat) (n 6), ← e .nat]
     | 1 => op t ["+"]
     | 2 | 3 => return call_ "Rt.arr_slice" [← e t, ← e .nat, ← e .nat]
     | 4 => return call_ "Rt.array" [← e .list]
@@ -212,13 +213,14 @@ def host : Nat → List Val → Option Val
 
 /-- A method with the parameters `ps`, and two of the host's. -/
 def method (name : String) (ps : List String) (body : List S) : Fun := ⟨name, (ps ++ ["f", "g"]).map (·, ""), body⟩
-/-- A loop over a list, that gathers a `t`. -/
-def loopFn (name : String) (t : T) : G Fun := do
+/-- A loop over a list, that gathers a `t`. One with a condition that Ruby knows the answer of isn't written (`spins`): another is made. -/
+partial def loopFn (name : String) (t : T) : G Fun := do
   let c : Ctx := { vars := ("l", .list) :: ("acc", t) :: params }
   let lets ← params.mapM fun (x, t) => return .set x (tree (← value t))
   let l := v "l"; let on : S := .set "l" (field l "tail")
   let skip ← if (← upto 2) == 0 then pure [S.ifS (← expr c 2 .bool) [on, .cont] []] else pure []
-  return method name ["l", "acc"] [.loop (.ifS (.isNull l) [.ret (v "acc")] [] :: lets ++ .set "a" (field l "head") :: skip ++ [.set "acc" (← expr c 2 t), on])]
+  let f := method name ["l", "acc"] [.loop (.ifS (.isNull l) [.ret (v "acc")] [] :: lets ++ .set "a" (field l "head") :: skip ++ [.set "acc" (← expr c 2 t), on])]
+  if f.body.any (spins false) then loopFn name t else return f
 
 def types_ : List RbItem :=
   let a := v "a"; let s := v "s"; let r := v "r"; let w := v "w"
@@ -296,7 +298,8 @@ def chosen : List (List S) :=
   [.ret (call_ "Rt.char" [num (-1), x])],
   [.ret (call_ "Rt.char" [.str "a", x])],
   [.ret (call_ "Rt.arr_slice" [.arr [n 1, n 2, n 3], num (-1), n 2])],
-  [.ret (call_ "Rt.unsigned" [n 0, n 0, x])]]
+  [.ret (call_ "Rt.unsigned" [n 0, n 0, x])],
+  [.ret (call_ "Rt.unsigned" [.str "a", n 8, x])]]
 /-- The faults that no program can show, and why: of the model that three languages share, and of this one's own. -/
 def blindRun : List (String × String) := [
   ("isLabel: (a = b), turned around", "a `when` is of classes, symbols and strings (RbSyntax.lean)"),
