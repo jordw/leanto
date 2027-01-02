@@ -36,6 +36,7 @@ generate it again.
   with a message that says so.
 - An `if` whose condition is settled by a constant in it (`if true || a`, `if a && debug` where `debug` is `false`) is left out, and only the
   branch that is taken is written.
+- `#[]` is written as the language's own empty array, `[]` or `rt::Array::new()`, and not made from an empty list.
 - `gen` says so if an exported function can't have its name, since another of the same model in another namespace has it (`report2`).
 - `gen --certificate` lists every module of leanto's that the theorems are in terms of, worked out from the theorems themselves.
 

@@ -42,6 +42,7 @@ a type that is in two files is two types to a check that remembers (tests/genout
 what is in a map that a host made is checked, each node once (tests/genout/held-maps.sh) | bash tests/genout/held-maps.sh "$S"
 what the contract says is checked of the arguments, in each language (tests/genout/argument-checks.sh) | bash tests/genout/argument-checks.sh "$S"
 a type's name that no language takes is refused, with what to rename (tests/genout/odd-names.sh) | bash tests/genout/odd-names.sh "$S"
+an Except that is always ok, compiled (tests/genout/always-ok.sh) | bash tests/genout/always-ok.sh "$S"
 two exported functions of one name: gen says which has it (tests/genout/one-name.sh) | bash tests/genout/one-name.sh "$S"
 a type of more constructors than a byte has values: Go (tests/genout/many-constructors.sh) | bash tests/genout/many-constructors.sh "$S"
 names with letters beyond ASCII, which each compiler takes (tests/genout/letters.sh) | bash tests/genout/letters.sh "$S"
