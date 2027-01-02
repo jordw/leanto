@@ -17,7 +17,7 @@ def javaLinks (o : Opts) (st : St) : MetaM Links := linksOf "java" id (javaClass
 
 def java : Target where
   code := "java"; name := "Java"; imports := `Leanto.Backend.Java.JavaText; lang := ``Leanto.Backend.Java.javaLang; ok := ``Leanto.Backend.Java.javaOK; suffix := `java
-  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Java.JavaAst, `Leanto.Backend.Java.JavaFile, `Leanto.Backend.Java.JavaRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Java.JavaModel, `Leanto.Backend.Java.JavaRtTree, `Leanto.Backend.Java.JavaRt]; params := .plain
+  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Java.JavaAst, `Leanto.Backend.Java.JavaFile, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Java.JavaModel, `Leanto.Backend.Java.JavaRtTree, `Leanto.Backend.Java.JavaRt]; params := .plain
   noModule o _ :=
     if o.javaPackage.any fun p => p.isEmpty || p.front.isDigit || !(p.all fun c => c.isAlphanum || c == '_') || Java.safe p == p ++ "_" then
       some s!"--package {".".intercalate o.javaPackage}: a Java package's name is of names between single dots, none of them a word of Java's, as in com.example.logic" else none
