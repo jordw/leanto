@@ -17,7 +17,7 @@ import Examples.Paxos
 /-!
 # The tree that the proofs are about is the file's
 
-For each function of the samples: the tree of Dyn/Stmts.lean and the one that PyPrint.lean's text is read as are one, but for types.
+For each function of the samples: the tree of Dyn/Stmts.lean and the one that PyPrint.lean writes are one, but for types.
 -/
 open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Python Leanto.Backend.Dyn.Tree
 open Leanto.Backend.Go (freeName)
@@ -27,8 +27,9 @@ elab "#tree_py " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `treePy) roots true
   let n ← IO.mkRef (0 : Nat)
   let bad ← IO.mkRef ([] : List MessageData)
-  discard <| moduleText st roots "." (look := fun w name f text => do
-    let g ← match Read.readFn text with | .ok g => pure g | .error e => throwError "{name}: {e}\n{text}"
+  discard <| moduleText st roots "." (look := fun w name f item => do
+    let [g] := ({ items := [item] } : PyFile).functions | throwError "{name}: no function"
+    let text := "\n".intercalate item.lines
     n.modify (· + 1)
     let some (ts, r) := w.sigs.lookup name | throwError "{name}"
     let c : Cx := { types := .of (optional w.types), sigs := .of w.sigs, fns := .of w.fns, field := w.field, variant := Leanto.Backend.Ruby.constant, free := fun l x => freeName l x }

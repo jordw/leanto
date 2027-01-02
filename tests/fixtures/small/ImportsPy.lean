@@ -5,7 +5,7 @@ import tests.fixtures.small.Fixtures.Models.A.Api
 
 As ImportsTS.lean, for two modules.
 -/
-open Lean Meta Elab Command Leanto.Cli.Gen Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Backend.Python
+open Lean Meta Elab Command Leanto.Cli.Gen Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Backend.Python Leanto.Backend.Check.Read
 
 namespace Small.ImportsPy
 
@@ -25,16 +25,24 @@ elab "#imports" : command => do
   let genA (b : DepBuild) : TermElabM Unit := do discard <| build [Leanto.Cli.Gen.py] { deps, cross := [b] } { mod, roots, twinOf, twinTypes } .all (calls := true)
   let refused (what : String) (b : DepBuild) : CommandElabM Unit := liftTermElabM <| withoutModifyingEnv do
     let ok ← try genA b; pure true catch e =>
-      unless ((← e.toMessageData.toString).splitOn "the file isn't what was proved").length > 1 do throw e
+      let said ← e.toMessageData.toString
+      unless ["the file isn't what was proved", "Api's file has no function for it"].any fun w => (said.splitOn w).length > 1 do throw e
       pure false
     if ok then throwError "accepted: {what}"
-  let edit (was new : String) : CommandElabM DepBuild := do
-    let [{ size, files := (at_, text) :: files, pub, .. }] := b.results | throwError "expected one file"
-    unless (text.splitOn was).length == 2 do throwError "not once in B's file: {was}\n{text}"
-    return { b with results := [{ size, files := (at_, text.replace was new) :: files, pub }] }
-  refused "B's total starts from 1" (← edit "_total_foldl(0, " "_total_foldl(1, ")
-  refused "what B's total calls doesn't add" (← edit "init + a[0]" "init * a[0]")
-  refused "B's class asks for something else" (← edit "\"DecisionCore.amount\", \"an int, not negative\", self.amount)\n        if self.votes is not None" "\"DecisionCore.amount\", \"an int, not negative\", self.amount)\n        if self.votes is None")
+  -- B's file with its function or class `n` changed
+  let edit (n : String) (new : List S → List S) : CommandElabM DepBuild := do
+    let [r] := b.results | throwError "expected one file"
+    let .py t := r.source | throwError "expected a tree"
+    let t' : PyFile := { t with items := t.items.map fun
+      | .func d g ps r => if g.name == n then .func d { g with body := new g.body } ps r else .func d g ps r
+      | .record d m ps fs cs => .record d m ps fs (if m == n then new cs else cs)
+      | i => i }
+    unless t'.text != t.text do throwError "nothing changed in {n} of B's file:\n{t.text}"
+    return { b with results := [{ r with files := r.files.map fun (at_, s) => (at_, if s == t.text then t'.text else s), source := .py t' }] }
+  let all (h : X → X) (b : List S) : List S := b.map (mapS (mapX h))
+  refused "B's total starts from 1" (← edit "_total_core" (all fun | .call f [.int 0 s, x] => .call f [.int 1 s, x] | e => e))
+  refused "what B's total calls doesn't add" (← edit "_total_foldl" (all fun | .bin "+" a b => .bin "*" a b | e => e))
+  refused "B's class asks for something else" (← edit "DecisionCore" (all fun | .bin "<" a b => .bin "<=" a b | e => e))
   refused "A calls another file" { b with module := `tests.fixtures.small.Fixtures.Models.C.Api }
   refused "there is no such file" { b with results := [] }
   liftTermElabM <| genA b

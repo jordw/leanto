@@ -21,7 +21,8 @@ elab "#mutants_py " ids:ident+ : command => liftTermElabM do
   let some js := toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Python"
   let refused ← IO.mkRef 0
   let kept ← IO.mkRef ([] : List String)
-  discard <| moduleText st roots (look := fun w name f text => do
+  discard <| moduleText st roots (look := fun w name f item => do
+    let text := "\n".intercalate item.lines
     let some g := w.fns.lookup name | throwError "{name}: no name"
     let some (ts, _) := w.sigs.lookup name | throwError "{name}: no type"
     let w := { w with types := Dyn.Tree.optional w.types, variant := Ruby.constant }

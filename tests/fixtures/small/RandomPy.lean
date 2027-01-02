@@ -9,7 +9,8 @@ Functions and classes made at random, of what gen writes, that call rt.py, each 
 `lean --run RandomPy.lean [<n> [<seed>]]` writes them as a program that fails if a call of one gives anything but what the model says of the
 function that `readFn` reads its text as.
 -/
-open Leanto.Backend.Python Leanto.Backend.Python.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
+open Leanto.Backend.Python hiding quote inner
+open Leanto.Backend.Python.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
 attribute [local instance] pyDy pyHold
 
 cover_model "../../../Leanto/Backend/Dyn/Model.lean" as CoveredRun broken
