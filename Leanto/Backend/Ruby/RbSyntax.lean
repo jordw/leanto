@@ -13,7 +13,9 @@ open Check.Read
 def keywords : List String :=
   ["alias", "and", "begin", "break", "case", "class", "def", "defined", "do", "else", "elsif", "end", "ensure", "false", "for",
    "if", "in", "module", "next", "nil", "not", "or", "redo", "rescue", "retry", "return", "self", "super", "then", "true",
-   "undef", "unless", "until", "when", "while", "yield", "it"]
+   "undef", "unless", "until", "when", "while", "yield", "it", "__ENCODING__", "__FILE__", "__LINE__",
+   -- (in a block, these are its parameters)
+   "_1", "_2", "_3", "_4", "_5", "_6", "_7", "_8", "_9"]
 /-- Methods that every object has, and needs. -/
 def reserved : List String := keywords ++
   ["allocate", "binding", "clone", "deconstruct_keys", "display", "dup", "extend", "freeze", "hash", "initialize", "inspect",
@@ -23,10 +25,49 @@ def reserved : List String := keywords ++
 /-- (To Ruby every character that isn't of ASCII is a letter.) -/
 def inWord (c : Char) : Bool := c.isAlphanum || c == '_' || c.toNat ≥ 0x80
 def isWord (x : String) : Bool := !x.isEmpty && x.all inWord && !x.front.isDigit
-/-- A variable, a method or a field. -/
-def isName (x : String) : Bool := isWord x && !x.front.isUpper && !keywords.contains x
+/-- The capitals and title case letters beyond ASCII, as Ruby has them: first, last and the step between. -/
+def capitals : List (Nat × Nat × Nat) := [
+  (0xc0, 0xd6, 1), (0xd8, 0xde, 1), (0x100, 0x136, 2), (0x139, 0x147, 2), (0x14a, 0x178, 2),
+  (0x179, 0x17d, 2), (0x181, 0x182, 1), (0x184, 0x186, 2), (0x187, 0x189, 2), (0x18a, 0x18b, 1),
+  (0x18e, 0x191, 1), (0x193, 0x194, 1), (0x196, 0x198, 1), (0x19c, 0x19d, 1), (0x19f, 0x1a0, 1),
+  (0x1a2, 0x1a6, 2), (0x1a7, 0x1a9, 2), (0x1ac, 0x1ae, 2), (0x1af, 0x1b1, 2), (0x1b2, 0x1b3, 1),
+  (0x1b5, 0x1b7, 2), (0x1b8, 0x1b8, 1), (0x1bc, 0x1bc, 1), (0x1c4, 0x1c5, 1), (0x1c7, 0x1c8, 1),
+  (0x1ca, 0x1cb, 1), (0x1cd, 0x1db, 2), (0x1de, 0x1ee, 2), (0x1f1, 0x1f2, 1), (0x1f4, 0x1f6, 2),
+  (0x1f7, 0x1f8, 1), (0x1fa, 0x232, 2), (0x23a, 0x23b, 1), (0x23d, 0x23e, 1), (0x241, 0x243, 2),
+  (0x244, 0x246, 1), (0x248, 0x24e, 2), (0x370, 0x372, 2), (0x376, 0x376, 1), (0x37f, 0x37f, 1),
+  (0x386, 0x388, 2), (0x389, 0x38a, 1), (0x38c, 0x38e, 2), (0x38f, 0x391, 2), (0x392, 0x3a1, 1),
+  (0x3a3, 0x3ab, 1), (0x3cf, 0x3cf, 1), (0x3d2, 0x3d4, 1), (0x3d8, 0x3ee, 2), (0x3f4, 0x3f4, 1),
+  (0x3f7, 0x3f9, 2), (0x3fa, 0x3fa, 1), (0x3fd, 0x42f, 1), (0x460, 0x480, 2), (0x48a, 0x4c0, 2),
+  (0x4c1, 0x4cd, 2), (0x4d0, 0x52e, 2), (0x531, 0x556, 1), (0x10a0, 0x10c5, 1), (0x10c7, 0x10c7, 1),
+  (0x10cd, 0x10cd, 1), (0x13a0, 0x13f5, 1), (0x1c90, 0x1cba, 1), (0x1cbd, 0x1cbf, 1), (0x1e00, 0x1e94, 2),
+  (0x1e9e, 0x1efe, 2), (0x1f08, 0x1f0f, 1), (0x1f18, 0x1f1d, 1), (0x1f28, 0x1f2f, 1), (0x1f38, 0x1f3f, 1),
+  (0x1f48, 0x1f4d, 1), (0x1f59, 0x1f5f, 2), (0x1f68, 0x1f6f, 1), (0x1f88, 0x1f8f, 1), (0x1f98, 0x1f9f, 1),
+  (0x1fa8, 0x1faf, 1), (0x1fb8, 0x1fbc, 1), (0x1fc8, 0x1fcc, 1), (0x1fd8, 0x1fdb, 1), (0x1fe8, 0x1fec, 1),
+  (0x1ff8, 0x1ffc, 1), (0x2102, 0x2102, 1), (0x2107, 0x2107, 1), (0x210b, 0x210d, 1), (0x2110, 0x2112, 1),
+  (0x2115, 0x2115, 1), (0x2119, 0x211d, 1), (0x2124, 0x212a, 2), (0x212b, 0x212d, 1), (0x2130, 0x2133, 1),
+  (0x213e, 0x213f, 1), (0x2145, 0x2145, 1), (0x2160, 0x216f, 1), (0x2183, 0x2183, 1), (0x24b6, 0x24cf, 1),
+  (0x2c00, 0x2c2f, 1), (0x2c60, 0x2c62, 2), (0x2c63, 0x2c64, 1), (0x2c67, 0x2c6d, 2), (0x2c6e, 0x2c70, 1),
+  (0x2c72, 0x2c72, 1), (0x2c75, 0x2c75, 1), (0x2c7e, 0x2c80, 1), (0x2c82, 0x2ce2, 2), (0x2ceb, 0x2ced, 2),
+  (0x2cf2, 0x2cf2, 1), (0xa640, 0xa66c, 2), (0xa680, 0xa69a, 2), (0xa722, 0xa72e, 2), (0xa732, 0xa76e, 2),
+  (0xa779, 0xa77d, 2), (0xa77e, 0xa786, 2), (0xa78b, 0xa78d, 2), (0xa790, 0xa792, 2), (0xa796, 0xa7aa, 2),
+  (0xa7ab, 0xa7ae, 1), (0xa7b0, 0xa7b4, 1), (0xa7b6, 0xa7c4, 2), (0xa7c5, 0xa7c7, 1), (0xa7c9, 0xa7c9, 1),
+  (0xa7d0, 0xa7d0, 1), (0xa7d6, 0xa7d8, 2), (0xa7f5, 0xa7f5, 1), (0xff21, 0xff3a, 1), (0x10400, 0x10427, 1),
+  (0x104b0, 0x104d3, 1), (0x10570, 0x1057a, 1), (0x1057c, 0x1058a, 1), (0x1058c, 0x10592, 1), (0x10594, 0x10595, 1),
+  (0x10c80, 0x10cb2, 1), (0x118a0, 0x118bf, 1), (0x16e40, 0x16e5f, 1), (0x1d400, 0x1d419, 1), (0x1d434, 0x1d44d, 1),
+  (0x1d468, 0x1d481, 1), (0x1d49c, 0x1d49e, 2), (0x1d49f, 0x1d49f, 1), (0x1d4a2, 0x1d4a2, 1), (0x1d4a5, 0x1d4a6, 1),
+  (0x1d4a9, 0x1d4ac, 1), (0x1d4ae, 0x1d4b5, 1), (0x1d4d0, 0x1d4e9, 1), (0x1d504, 0x1d505, 1), (0x1d507, 0x1d50a, 1),
+  (0x1d50d, 0x1d514, 1), (0x1d516, 0x1d51c, 1), (0x1d538, 0x1d539, 1), (0x1d53b, 0x1d53e, 1), (0x1d540, 0x1d544, 1),
+  (0x1d546, 0x1d546, 1), (0x1d54a, 0x1d550, 1), (0x1d56c, 0x1d585, 1), (0x1d5a0, 0x1d5b9, 1), (0x1d5d4, 0x1d5ed, 1),
+  (0x1d608, 0x1d621, 1), (0x1d63c, 0x1d655, 1), (0x1d670, 0x1d689, 1), (0x1d6a8, 0x1d6c0, 1), (0x1d6e2, 0x1d6fa, 1),
+  (0x1d71c, 0x1d734, 1), (0x1d756, 0x1d76e, 1), (0x1d790, 0x1d7a8, 1), (0x1d7ca, 0x1d7ca, 1), (0x1e900, 0x1e921, 1),
+  (0x1f130, 0x1f149, 1), (0x1f150, 0x1f169, 1), (0x1f170, 0x1f189, 1)]
+def isCapital (c : Char) : Bool := capitals.any fun (a, b, step) => a ≤ c.toNat && c.toNat ≤ b && (c.toNat - a) % step == 0
+/-- A method or a field: `a.f`, `f()`. -/
+def isMethodName (x : String) : Bool := isWord x && !x.front.isUpper && !keywords.contains x
+/-- A variable: a name that starts with a capital is a constant's. -/
+def isName (x : String) : Bool := isMethodName x && !isCapital x.front
 /-- A class or a module. -/
-def isConst (x : String) : Bool := isWord x && x.front.isUpper
+def isConst (x : String) : Bool := isWord x && x.front.isUpper && !["BEGIN", "END"].contains x
 
 def hex (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
 def quote (s : String) : String :=
@@ -208,8 +249,8 @@ The printer writes names and operators as they are in the tree: here is which of
 def isClass (x : String) : Bool := (((if x.startsWith "::" then (x.drop 2).toString else x)).splitOn "::").all isConst
 /-- A method of this file, of rt.rb (`Rt.f`), or of another file (`::A::f`). -/
 def isMethod (x : String) : Bool :=
-  isName x || (x.startsWith "Rt." && isName (x.drop 3).toString) ||
-    (x.startsWith "::" && match ((x.drop 2).toString.splitOn "::").reverse with | f :: m => !m.isEmpty && m.all isConst && isName f | [] => false)
+  isMethodName x || (x.startsWith "Rt." && isMethodName (x.drop 3).toString) ||
+    (x.startsWith "::" && match ((x.drop 2).toString.splitOn "::").reverse with | f :: m => !m.isEmpty && m.all isConst && isMethodName f | [] => false)
 /-- Its arguments: those with a name are last. -/
 def argsOk (es : List X) : Bool := (es.dropWhile fun | .kw .. => false | _ => true).all fun | .kw .. => true | _ => false
 partial def oddX (e : X) : List String :=
@@ -225,7 +266,7 @@ partial def oddX (e : X) : List String :=
   | .un o e => need (["!", "-"].contains o) o ++ oddX e
   | .bin o a b => need (["||", "&&", "==", "!=", "<", "<=", ">", ">=", "^", "&", ">>", "+", "-", "*", "/", "%"].contains o) o ++ oddX a ++ oddX b
   | .cond q a b => oddX q ++ oddX a ++ oddX b
-  | .mem e f => need (isName f && !["new", "tap"].contains f) f ++ oddX e
+  | .mem e f => need (isMethodName f && !["new", "tap"].contains f) f ++ oddX e
   | .idx e i => oddX e ++ oddX i
   | .arr es => es.flatMap fun | .dots e => oddX e | e => oddX e
   | .isNull e => oddX e
@@ -261,7 +302,7 @@ def oddDoc (ls : List String) : List String := if ls.any (·.any fun c => c.toNa
 def RbClass.odd (c : RbClass) : List String :=
   oddDoc c.doc ++ need isConst [c.name] ++ need (fun x => isName x && !reserved.contains x) c.fields ++ again c.fields ++
     (if c.fields.length == c.inits.length then [] else [s!"the fields of {c.name}"]) ++ c.inits.flatMap oddX
-def oddFn (g : Fun) : List String := need isName (g.name :: g.args) ++ again g.args ++ g.body.flatMap oddS ++ if g.body.any stray then ["next in no loop"] else []
+def oddFn (g : Fun) : List String := need isMethodName [g.name] ++ need isName g.args ++ again g.args ++ g.body.flatMap oddS ++ if g.body.any stray then ["next in no loop"] else []
 def RbItem.odd : RbItem → List String
   | .enum d n vs => oddDoc d ++ need isConst [n] ++ need isWord vs
   | .cls c => c.odd ++ if c.of.isSome then [c.name] else []
