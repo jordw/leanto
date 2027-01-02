@@ -17,7 +17,7 @@ def pyLinks (o : Opts) (m : List String) (st : St) : MetaM Links :=
 
 def py : Target where
   code := "py"; name := "Python"; imports := `Leanto.Backend.Python.PyText; lang := ``Leanto.Backend.Python.pyLang; ok := ``Leanto.Backend.Python.pyOK; suffix := `python
-  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Python.PySyntax, `Leanto.Backend.Python.PyRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Python.PyModel, `Leanto.Backend.Python.PyRtTree, `Leanto.Backend.Python.PyRt]
+  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Python.PySyntax, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Python.PyModel, `Leanto.Backend.Python.PyRtTree, `Leanto.Backend.Python.PyRt]
   files o m st roots := do
     let (file, pub) ← Python.moduleText st roots (Python.runtimeOf (pyPath m)) (L := ← pyLinks o m st)
     let m := m.map (Python.safe ∘ Ruby.snake)

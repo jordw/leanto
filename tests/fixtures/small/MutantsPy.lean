@@ -5,11 +5,11 @@ import Examples.Paxos
 import Examples.Validators
 import tests.fixtures.small.Fixtures.CallbacksOrder
 import tests.fixtures.small.Fixtures.OptionalFields
-import tests.fixtures.small.Mutate
+import tests.fixtures.small.MutateTree
 /-!
 # The check of generated Python refuses Python that does something else
 
-Each function's text with one word of its body changed, in every way of `mutants`: `fnAgrees`, which the proofs of a file rest
+Each function's tree with one thing in it changed, in every way of `Fun.mutants`: `fnAgrees`, which the proofs of a file rest
 on, has to refuse all of them.
 -/
 open Lean Meta Elab Command Leanto.Core Leanto.Verification Leanto.Verification.ToJS Leanto.Backend Leanto.Backend.Python Leanto.Backend.Tree
@@ -22,7 +22,7 @@ elab "#mutants_py " ids:ident+ : command => liftTermElabM do
   let refused ← IO.mkRef 0
   let kept ← IO.mkRef ([] : List String)
   discard <| moduleText st roots (look := fun w name f item => do
-    let text := "\n".intercalate item.lines
+    let some h := ({ items := [item] } : PyFile).functions.head? | throwError "{name}: no function"
     let some g := w.fns.lookup name | throwError "{name}: no name"
     let some (ts, _) := w.sigs.lookup name | throwError "{name}: no type"
     let w := { w with types := Dyn.Tree.optional w.types, variant := Ruby.constant }
@@ -31,17 +31,12 @@ elab "#mutants_py " ids:ident+ : command => liftTermElabM do
     let u : Unit' := { own := .of [(g, 0)], fns := .of w.fns, used := usedIn w [], no := .of ((Tree.taken [] []).map (·, ())) }
     let u := { u with vars := .of [(name, localsOf w.types (Dyn.Tree.unit sp (.of []) types sigs u name) u.used f ts)] }
     let bad := Tree.badArg (Dyn.Tree.world sp (.of []) types u.fns sigs)
-    let ok (text : String) : Bool := match Read.readFn text with
-      | .ok h => Dyn.Tree.fnAgrees Tree.wr Tree.how bad (Dyn.Tree.unit sp (.of []) types sigs) [h] u name f g
-      | .error _ => false
-    unless ok text do throwError "{name}: refused as it was written\n{text}"
-    let ps := pieces #[] text.toList
-    for (i, what, m) in mutants "python" ps do
-      let new := String.join m.toList
-      if ok new then
-        let near := (m.toList.drop (i - 8)).take 17 |>.map fun s => if s == "\n" then "¶" else s
-        kept.modify ((s!"{name}: {what}: {String.join near}").trimAsciiEnd.toString :: ·)
-      else refused.modify (· + 1))
+    let ok (h : Check.Read.Fun) : Bool := Dyn.Tree.fnAgrees Tree.wr Tree.how bad (Dyn.Tree.unit sp (.of []) types sigs) [h] u name f g
+    let text (h : Check.Read.Fun) : String := "\n".intercalate (h.params.map (·.1) ++ h.body.flatMap S.lines)
+    unless ok h do throwError "{name}: refused as it was written\n{text h}"
+    -- (two equal arguments, one for the other, are the same program)
+    for (what, m) in (Small.Fun.mutants h).filter fun (_, m) => text m != text h do
+      if ok m then kept.modify (s!"{name}: {what}" :: ·) else refused.modify (· + 1))
   if (← refused.get) < 10 * ids.size then throwError "only {← refused.get} refused"
   logInfo ("\n".intercalate (s!"accepted:" :: (← kept.get).reverse))
 
@@ -60,12 +55,6 @@ elab "#mutants_py " ids:ident+ : command => liftTermElabM do
 /-- info: accepted: -/
 #guard_msgs in
 #mutants_py Small.Fixtures.CallbacksOrder.andOrder Small.Fixtures.CallbacksOrder.argOrder Small.Fixtures.CallbacksOrder.letOrder
--- (the names of annotations without a value, which do nothing when the function runs: what is left is the same program)
-/--
-info: accepted:
-text: v to s: : str¶    s: str¶
-text: v2 to s2: : str¶    s2: str¶
-text: v3 to s3: : str¶    s3: str¶
--/
+/-- info: accepted: -/
 #guard_msgs in
 #mutants_py Small.Fixtures.OptionalFields.text
