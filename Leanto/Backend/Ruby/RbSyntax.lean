@@ -252,7 +252,9 @@ def isMethod (x : String) : Bool :=
   isMethodName x || (x.startsWith "Rt." && isMethodName (x.drop 3).toString) ||
     (x.startsWith "::" && match ((x.drop 2).toString.splitOn "::").reverse with | f :: m => !m.isEmpty && m.all isConst && isMethodName f | [] => false)
 /-- Its arguments: those with a name are last. -/
-def argsOk (es : List X) : Bool := (es.dropWhile fun | .kw .. => false | _ => true).all fun | .kw .. => true | _ => false
+def argsOk (es : List X) : Bool :=
+  let named := es.filterMap fun | .kw f _ => some f | _ => none
+  (es.dropWhile fun | .kw .. => false | _ => true).all (fun | .kw .. => true | _ => false) && named.eraseDups.length == named.length
 partial def oddX (e : X) : List String :=
   let need (ok : Bool) (x : String) : List String := if ok then [] else [x]
   -- (what only an argument can be)
@@ -260,7 +262,8 @@ partial def oddX (e : X) : List String :=
   let block : X → List String | .obj "lambda" [(v, q)] => need (isName v) v ++ oddX q | _ => ["a block"]
   match e with
   | .id x => need (["true", "false", "nil"].contains x || isName x) x
-  | .int .. | .str _ => []
+  | .int _ s => need s.isEmpty "a number with a suffix"
+  | .str _ => []
   | .sym s => need (isWord s) s
   | .cls c => need (isClass c) c
   | .un o e => need (["!", "-"].contains o) o ++ oddX e
@@ -270,7 +273,7 @@ partial def oddX (e : X) : List String :=
   | .idx e i => oddX e ++ oddX i
   | .arr es => es.flatMap fun | .dots e => oddX e | e => oddX e
   | .isNull e => oddX e
-  | .isA e [c] _ => need (isClass c) c ++ oddX e
+  | .isA e [c] none => need (isClass c) c ++ oddX e
   | .new c es => need (isClass c) c ++ es.flatMap oddX
   | .call (.id ".tap") [e, f] => oddX e ++ block f
   | .call f es =>
@@ -301,7 +304,8 @@ def need (ok : String → Bool) (xs : List String) : List String := xs.filter fu
 def oddDoc (ls : List String) : List String := if ls.any (·.any fun c => c.toNat < 32 || c.toNat == 127) then ["a comment's line"] else []
 def RbClass.odd (c : RbClass) : List String :=
   oddDoc c.doc ++ need isConst [c.name] ++ need (fun x => isName x && !reserved.contains x) c.fields ++ again c.fields ++
-    (if c.fields.length == c.inits.length then [] else [s!"the fields of {c.name}"]) ++ c.inits.flatMap oddX
+    (if c.fields.length == c.inits.length then [] else [s!"the fields of {c.name}"]) ++ (if c.copies && c.fields.isEmpty then ["copies of no fields"] else []) ++
+    c.inits.flatMap oddX
 def oddFn (g : Fun) : List String := need isMethodName [g.name] ++ need isName g.args ++ again g.args ++ g.body.flatMap oddS ++ if g.body.any stray then ["next in no loop"] else []
 def RbItem.odd : RbItem → List String
   | .enum d n vs => oddDoc d ++ need isConst [n] ++ need isWord vs
