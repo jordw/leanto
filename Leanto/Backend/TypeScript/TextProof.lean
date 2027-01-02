@@ -63,7 +63,7 @@ partial def treeOf (C : ToJS.Cfg) (P : Prog) (lean : List (Name × String)) (f :
   let own := f.functions
   let names := names.filter fun (_, n) => own.any (·.name == n)
   let files := f.imports.filterMap fun (g, p) => match deps.find? (·.path == p) with
-    | some (.mk _ _ ns cs _ ds _ (.ts t)) => some (g, treeOf C P lean t (pairUp P cs (lean.filterMap fun (l, f) => (ns.lookup l).map (f, ·))) ds)
+    | some (.mk _ _ ns cs _ ds (.ts t)) => some (g, treeOf C P lean t (pairUp P cs (lean.filterMap fun (l, f) => (ns.lookup l).map (f, ·))) ds)
     | _ => none
   let theirs : Names' := files.flatMap fun (g, t) => t.names.filterMap fun (f, m) =>
     if t.exports.contains m && (names.lookup f).isNone then some (f, s!"{g}.{m}") else none

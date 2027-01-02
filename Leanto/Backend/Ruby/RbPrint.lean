@@ -101,7 +101,7 @@ def localsOf := Dyn.Layout.localsOf Tree.how snake
 
 /-- A user's type, as the file calls it: with `core`, that which the functions have among themselves. -/
 def userName (L : Links) (c : Name) (core : Bool) : MetaM String := do
-  let n := typeName ((← TypeParams.calledAs) c).getString! ++ if core then "Core" else ""
+  let n := typeName c.getString! ++ if core then "Core" else ""
   return match L.types.lookup c with | some g => g ++ "::" ++ n | none => n
 def dataOf (L : Links) (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
   let e ← whnfR (noId t.lean)

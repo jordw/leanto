@@ -16,7 +16,6 @@ def tsImport (o : Opts) (m dm : List String) : String := relParts m.dropLast (dm
 def tsLinks (o : Opts) (m : List String) (st : St) : MetaM Links := linksOf "ts" cleanModelAlias (tsImport o m) o st
 
 def ts : Target where
-  links := true
   words := "rt" :: TypeScript.globals ++ TypeScript.reservedWords
   code := "ts"; oneExcept := false; name := "TypeScript"; imports := `Leanto.Backend.TypeScript.TextProof; lang := ``Leanto.Verification.jsLang; ok := ``Leanto.Verification.ToJS.jsOK; suffix := `typescript
   trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.TypeScript.TSRead, `Leanto.Backend.TypeScript.Model]
@@ -30,7 +29,6 @@ def ts : Target where
   names _ _ st roots _ := return (TypeScript.fileNames st roots, [])
   refer := tsImport
   qualifier _ dep := cleanModelAlias ((dep.model.components.map toString).getLastD "B") ++ "."
-  coreName pub text := if has text s!"function {pub}Core(" then pub ++ "Core" else pub
   publicName := id
   stack := { checks := (·.anyM Deep.inOthers) }
   typeName := TypeScript.dataTypeName

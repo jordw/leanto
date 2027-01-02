@@ -16,7 +16,6 @@ def pyLinks (o : Opts) (m : List String) (st : St) : MetaM Links :=
   linksOf "py" (fun s => "_" ++ Ruby.snake s) (pyImport m) o st
 
 def py : Target where
-  links := true
   code := "py"; name := "Python"; imports := `Leanto.Backend.Python.PyText; lang := ``Leanto.Backend.Python.pyLang; ok := ``Leanto.Backend.Python.pyOK; suffix := `python
   trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Python.PySyntax, `Leanto.Backend.Python.PyRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Python.PyModel, `Leanto.Backend.Python.PyRtTree, `Leanto.Backend.Python.PyRt]
   files o m st roots := do
@@ -31,11 +30,6 @@ def py : Target where
   refer _ _ dm := pyPath dm
   imported _ := pyImport
   qualifier _ dep := "_" ++ Ruby.snake ((dep.model.components.map toString).getLastD "B") ++ "."
-  coreName pub text := if has text s!"def _{Ruby.snake pub}_core(" then "_" ++ Ruby.snake pub ++ "_core"
-    else if has text s!"def _{Ruby.snake pub}_unchecked(" then "_" ++ Ruby.snake pub ++ "_unchecked" else pub
-  callNames plain := ["_" ++ Ruby.snake plain, plain]
-  variantsNamed := true
-  enumsNamed := false
   publicName := Python.safe
   typeName c := Python.typeName c.getString!
   -- (as a package: a module of its own called `enum` would be taken for Python's)

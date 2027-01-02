@@ -57,7 +57,6 @@ def crateFiles (o : Opts) (mod : Name) (out : System.FilePath) (files : List (St
 def rsLinks (o : Opts) (st : St) : MetaM Links := linksOf "rs" id (fun dm => Rust.joined (rsPath dm)) o st (whole := some "::")
 
 def rust : Target where
-  links := true
   code := "rs"; name := "Rust"; imports := `Leanto.Backend.Rust.RustText; lang := ``Leanto.Backend.Rust.rustLang; ok := ``Leanto.Backend.Rust.rustOK; suffix := `rust; boxesOptions := false; cfg := Rust.cfgOf; cfgKey := `rust
   trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Rust.RustRead, `Leanto.Backend.Rust.RustModel, `Leanto.Backend.Rust.RustRt]; params := .plain
   noModule _ m := match m.map Ruby.snake with
@@ -80,8 +79,6 @@ def rust : Target where
   refer _ _ dm := Rust.joined (rsPath dm)
   imported _ _ dm := Rust.joined (rsPath dm)
   qualifier _ dep := "::".intercalate (rsPath (dep.module.components.map toString)) ++ "::"
-  coreName pub text := if has text s!"fn {Ruby.snake pub}_core(" then Ruby.snake pub ++ "_core" else pub
-  callNames plain := [Ruby.snake plain, plain]
   publicName := Rust.safe
   typeName c := Rust.typeName c.getString!
   coreType := Rust.withCore

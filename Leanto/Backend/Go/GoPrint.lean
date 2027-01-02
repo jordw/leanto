@@ -601,9 +601,8 @@ end
 /-! ## Types -/
 
 /-- What a type of a user's is called. `core`: in its form with Lean's lists, where the host has another. -/
-def userName (L : Links) (calledAs : Name → Name) (c : Name) (core : Bool) : String := L.named c (exported (calledAs c).getString! ++ if core then "Core" else "")
+def userName (L : Links) (c : Name) (core : Bool) : String := L.named c (exported c.getString! ++ if core then "Core" else "")
 partial def goType (L : Links) (t : Expr) (mirrors : List Name := []) : MetaM Ast.Ty := do
-  let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
   let sub (t : Expr) := goType L t mirrors
   if t.isForall then
@@ -621,7 +620,7 @@ partial def goType (L : Links) (t : Expr) (mirrors : List Name := []) : MetaM As
   | some ``Prod => rt "Pair" [args[0]!, args[1]!]
   | some ``Map => return .ptr (← rt "Map" [args[0]!, args[1]!])
   | some ``Set => rt "Set" [args[0]!]
-  | some c => return .app (path (userName L calledAs c (mirrors.contains c))) (← (← typeArgs t).mapM sub)
+  | some c => return .app (path (userName L c (mirrors.contains c))) (← (← typeArgs t).mapM sub)
   | none =>
     if let .fvar x := t then return .name (← TypeParams.name .unused x)
     throwError "no Go type for{indentExpr t}"
@@ -644,13 +643,12 @@ def charsIn (c : Name) (args : Array Expr) : MetaM (Option Name) := do
 
 /-- What the proofs know of a type, and the type in Go. -/
 def dataOf (L : Links) (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM (Data × Ast.Ty) := do
-  let calledAs ← TypeParams.calledAs
   let e ← whnfR (noId t.lean)
   let ofChars ← if e.isAppOf ``List then (do pure ((← whnfR e.appArg!).isConstOf ``Char)) else pure false
   let (base, kind) : String × Kind := match e.getAppFn.constName? with
     | some ``List => ("rt.List", if ofChars then .chars else .list) | some ``Option => ("rt.Some", .opt) | some ``Map => ("rt.Map", .map)
     | some ``Set => ("rt.Set", .set) | some ``Prod => ("rt.Pair", .pair)
-    | some c => (userName L calledAs c (mirrors.contains c), .user) | none => ("?", .user)
+    | some c => (userName L c (mirrors.contains c), .user) | none => ("?", .user)
   if kind == .user then if let some c := e.getAppFn.constName? then
     if let some f ← charsIn c e.getAppArgs then
       throwError "in Go a list of characters is a type of its own, and {c}'s field `{f}` is a list of whatever {c} is of: it can't be of `Char` there. Use a `String`, or a type of your own for the list"
@@ -658,12 +656,11 @@ def dataOf (L : Links) (t : TyInfo) (s : Shape) (mirrors : List Name := []) : Me
 
 /-- The Go declarations of a user's type, which has the comment `doc`. -/
 def declType (L : Links) (st : St) (c : Name) (mirrors : List Name := []) : MetaM (List Ast.Item) := do
-  let calledAs ← TypeParams.calledAs
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
   let doc ← docOf c
   let ps ← TypeParams.params .unused c iv
-  let n := userName L calledAs c (mirrors.contains c)
+  let n := userName L c (mirrors.contains c)
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
       let ts ← (← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do goType L (← inferType y) mirrors

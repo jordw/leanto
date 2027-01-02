@@ -762,7 +762,7 @@ end
 
 /-- What a type of the program is called: its name, or its twin's core's, and with the path of the file that has it, if that is another. -/
 def nameOf (L : Links) (c : Name) (core : Bool) : MetaM (List String) := do
-  let n := typeName ((← TypeParams.calledAs) c).getString!
+  let n := typeName c.getString!
   return (L.types.lookup c).toList ++ [if core then withCore n else n]
 partial def rustType (L : Links) (t : Expr) (mirrors : List Name := []) : MetaM Ast.Ty := do
   let go (t : Expr) := rustType L t mirrors
@@ -987,12 +987,11 @@ abbrev Look := Check.World → String → JFn → RsFn → MetaM Unit
 /-- The module's file, and each exported function's public name with how each parameter
 is passed. `Gen`'s schema uses the same list. `look` sees each function: the tests look at more. -/
 def moduleText (st : St) (roots : List Name) (look : Look := fun _ _ _ _ => pure ()) (L : Links := {}) : MetaM (RsFile × List (String × String × List String)) := do
-  let calledAs ← TypeParams.calledAs
   let plan ← plan st roots "Rust" (cfgOf st)
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
-  distinctTypes ((types.toList.filter (!st.twinTypes.contains ·)).map fun c => (c, [typeName (calledAs c).getString!]))
+  distinctTypes ((types.toList.filter (!st.twinTypes.contains ·)).map fun c => (c, [typeName c.getString!]))
   let known ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf L t d.shape mirrorNamesB)
   let data := known.map fun (l, d, _) => (l, d)
   let tys := known.map fun (l, _, t) => (l, t)

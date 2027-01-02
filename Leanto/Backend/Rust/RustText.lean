@@ -2,7 +2,6 @@ import Leanto.Backend.Rust.RustPrint
 import Leanto.Backend.Rust.RustReal
 import Leanto.Backend.Rust.RustQuote
 import Leanto.Backend.Text
-import Leanto.Backend.Idents
 /-!
 # The theorem of each exported function, from Lean to the Rust file
 

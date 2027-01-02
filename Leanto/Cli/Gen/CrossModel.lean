@@ -1,8 +1,7 @@
 import Leanto.Cli.Gen.Files
 import Leanto.Schema.Schema
-import Leanto.Backend.Idents
 
-/-! A module that uses other models: which they are, and how its file is pointed at theirs. -/
+/-! A module that uses other models: which they are, and what it takes from them. -/
 namespace Leanto.Cli.Gen
 open Lean Meta Leanto.Frontend Leanto.Core Leanto.Verification Leanto.Backend
 
@@ -70,59 +69,13 @@ def computeDeps (mod : Name) (roots : List Name) : MetaM (List DepInfo) := do
 def objStr (j : Lean.Json) (k : String) : Option String :=
   match j.getObjVal? k with | .ok (.str s) => some s | _ => none
 
-/-- The (word, replacement) pairs that point this model's file at its
-dependencies' core layers and types, for target index `idx`. `all`: also of
-types that `mainText` doesn't mention, for the files beside it. -/
-def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String) (all := false) :
-    List (String × String) := Id.run do
-  let has (text word : String) : Bool := all || has text word
-  let mut reps : List (String × String) := []
-  -- what the type is written as in `mainText`
-  let nameOf (c : Name) : String := (objStr (Leanto.Schema.typeNames [t.code] ((o.called.lookup c).getD c)) t.code).getD ""
-  for dep in o.deps do
-    let pfx := t.qualifier o dep
-    let depBuild := o.cross.find? (·.module == dep.module)
-    let built := depBuild.bind (·.results[idx]?)
-    let depText := (built.bind (·.text)).getD ""
-    let depPubs := (built.map (·.pub)).getD []
-    for op in dep.ops do
-      let plain := (st.plain.toList.find? (·.1 == op)).map (·.2)
-      let pub := (depPubs.find? (·.fn == op.toString)).map (·.name)
-      match plain, pub with
-      | some pl, some pb =>
-        -- (as its own gen named it; `f` and `fCore` can both be functions of the user's)
-        let core := ((depBuild.bind fun b => (b.namesIn t.code).fns.lookup op)).getD (t.coreName pb depText)
-        match (t.callNames pl).find? (fun cand => Gen.has mainText (cand ++ "(")) with
-        | some cand => reps := reps ++ [(cand, pfx ++ core)]
-        | none => pure ()
-      | _, _ => pure ()
-    for ty in dep.types do
-      match objStr (Leanto.Schema.typeNames [t.code] ty) t.code with
-      | some host =>
-        let here := nameOf ty
-        if has mainText here then reps := reps ++ [(here, pfx ++ host)]
-        if has mainText (t.coreType here) then reps := reps ++ [(t.coreType here, pfx ++ t.coreType host)]
-      | none => pure ()
-    if t.variantsNamed then
-      for ty in dep.types do
-        match st.types.find? (·.lean.isAppOf ty) with
-        | some ti =>
-          let shapeEnum := ti.ctors.all (fun c => c.2.isEmpty)
-          -- (where an enumeration's values are strings, they are no names: a field can be called as one)
-          for (cn, _) in if shapeEnum && !t.enumsNamed then [] else ti.ctors do
-            match objStr (Leanto.Schema.variantNames [t.code] ty shapeEnum cn) t.code with
-            | some v =>
-              let host := (objStr (Leanto.Schema.typeNames [t.code] ty) t.code).getD ""
-              let v' := (objStr (Leanto.Schema.variantNames [t.code] ((o.called.lookup ty).getD ty) shapeEnum cn) t.code).getD v
-              if has mainText v' then reps := reps ++ [(v', pfx ++ v)]
-              -- (a type with a twin has its constructors twice: `RuleNot` and `RuleCoreNot`)
-              if !host.isEmpty && v.startsWith host then
-                let k := (v.drop host.length).toString
-                let here := t.coreType (nameOf ty) ++ k
-                if has mainText here then reps := reps ++ [(here, pfx ++ t.coreType host ++ k)]
-            | none => pure ()
-        | none => pure ()
-  return reps
+/-- What the type `c` and its constructors are called in its file. -/
+def namesOfType (t : Target) (st : St) (c : Name) : List String :=
+  let of (j : Lean.Json) : List String := (objStr j t.code).toList
+  let host := of (Leanto.Schema.typeNames [t.code] c)
+  host ++ host.map t.coreType ++ match st.types.find? (·.lean.isAppOf c) with
+    | some ti => let enum := ti.ctors.all (·.2.isEmpty); ti.ctors.flatMap fun (k, _) => of (Leanto.Schema.variantNames [t.code] c enum k)
+    | none => []
 
 /-- The models that the dependencies' files import in turn, and that aren't dependencies themselves. -/
 def below (o : Opts) : List DepBuild := (closure o.cross).filter fun b => !o.deps.any (·.module == b.module)
@@ -135,31 +88,5 @@ def homeOf (env : Environment) (c : Name) : Option Name := if ofAll.types.contai
 /-- The program's types that `model` has, those that only a function's body mentions too. -/
 def typesOf (env : Environment) (st : St) (model : Name) : List Name :=
   (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups.filter fun c => homeOf env c == some model
-
-/-- The end of a name of `namesApart`. -/
-def apartMark (m : Name) : String :=
-  let n := toString ((hash m.toString).toNat % 10 ^ 12)
-  "Q" ++ String.ofList (List.replicate (12 - n.length) '0') ++ n ++ "Z"
-/-- Other names for the types of other models that are called as another type of the program is, or as one of its functions, in the language `t`, a type and its twin
-together: the printers write those, and what points the file at the others' puts their own in. They end in a number and a letter that no
-name of a user's has, so that what is left of them can be told from any other text (`printed`). -/
-def namesApart (t : Target) (env : Environment) (st : St) (twins : List (Name × Name)) : List (Name × Name) :=
-  let first (c : Name) : Name := ((twins.find? (·.2 == c)).map (·.1)).getD c
-  let cs := (st.types.toList.filterMap (·.lean.getAppFn.constName?)).eraseDups
-  let fns := st.plain.toList.map fun (f, _) => t.publicName f.getString!
-  cs.filterMap fun c => do
-    let m ← if t.oneExcept then homeOf env (first c) else Leanto.declModel env (first c)
-    unless st.omitTypes.contains c && (fns.contains (t.typeName c) || cs.any fun d => first d != first c && t.typeName d == t.typeName c) do none
-    let part := String.join (m.components.map fun p => String.ofList (p.toString.toList.filter (·.isAlphanum)))
-    some (c, .mkSimple (c.getString! ++ "Of" ++ part ++ apartMark m))
-
-/-- Point a generated main file at its dependencies: rewrite calls to their
-core functions and mentions of their (host and core) types to the imported
-names. The dependency's own file carries those definitions. -/
-def transformFiles (t : Target) (o : Opts) (st : St) (mod : Name) (idx : Nat) (types : Name → List Name)
-    (files : List (String × String)) : List (String × String) :=
-  let mainText := ((files.head?).map (·.2)).getD ""
-  let reps := replacesFor t o st idx mainText
-  files.zipIdx.map fun ((path, text), i) => (path, if i == 0 then applyReplaces t.code text reps (t.ownPath o (mod.components.map toString)) else text)
 
 end Leanto.Cli.Gen

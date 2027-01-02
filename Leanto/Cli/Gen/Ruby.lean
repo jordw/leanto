@@ -38,7 +38,6 @@ def rbTaken (o : Opts) (n : String) : String :=
   s!"the Ruby module {n} would have the name of a {if rbModules.contains n then "module" else "class"} of {if n == "Rt" then "leanto's" else "Ruby's"} own: rename {if o.rbNamespace.isEmpty then "the Lean module, or put it in a module of yours with --rb-namespace <Name>" else "the one that --rb-namespace gives"}"
 
 def rb : Target where
-  links := true
   code := "rb"; name := "Ruby"; imports := `Leanto.Backend.Ruby.RbText; lang := ``Leanto.Backend.Ruby.rbLang; ok := ``Leanto.Backend.Ruby.rbOK; suffix := `ruby
   trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Ruby.RbSyntax, `Leanto.Backend.Ruby.RbRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Ruby.RbModel, `Leanto.Backend.Ruby.RbRtTree, `Leanto.Backend.Ruby.RbRt]; params := .capital
   noModule o m :=
@@ -63,8 +62,6 @@ def rb : Target where
   refer _ _ dm := rbPath dm
   imported _ := rbRequire
   qualifier o dep := rbModule o (dep.module.components.map toString)
-  coreName pub text := if has text s!"def unchecked_{pub}(" then "unchecked_" ++ pub else pub
-  callNames plain := [Ruby.fieldName plain, plain]
   publicName := Ruby.fieldName
   typeName c := Ruby.typeName c.getString!
   usage := "[--rb-namespace <A::B>]"

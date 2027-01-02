@@ -2,7 +2,6 @@ import Leanto.Cli.Main
 import Leanto.Backend.Text
 import Leanto.Backend.Module
 import Leanto.Frontend.Deep
-import Leanto.Backend.Idents
 import Leanto.Backend.TypeScript.TSPrint
 
 /-! What `leanto gen` asks of a language (`Target`), and what its options and the models that a module uses are. -/
@@ -118,11 +117,6 @@ structure Opts where
   dependency models this module uses and what their generation produced. -/
   deps : List DepInfo := []
   cross : List DepBuild := []
-  /-- What the types of the dependencies are printed as before the text is pointed at their files, where another type here has the name
-  (`namesApart`). -/
-  called : List (Name × Name) := []
-
-export Leanto.Backend (identChar applyReplaces)
 
 /-- A file's text, for the proof about it. -/
 structure Printed where
@@ -190,23 +184,10 @@ structure Target where
   names : Opts → List String → St → List Name → List String → MetaM (List (String × String) × List String)
   /-- How the file of the module `m` names that of `dm`: `refer o m dm`. -/
   refer : Opts → List String → List String → String
-  /-- How the file of the module `m` imports that of `dm`, where its printer does (`links`). -/
+  /-- How the file of the module `m` imports that of `dm`, as its printer does. -/
   imported : Opts → List String → List String → String := refer
   /-- What is before a name of the dependency, where a file calls it. -/
   qualifier : Opts → DepInfo → String
-  /-- What the file of this module can write before the name of a type of its own, where a constructor has that name (`applyReplaces`). -/
-  ownPath : Opts → List String → String := fun _ _ => ""
-  /-- The name of a public operation's core in its own file, by its public name and the file's text: the wrapped core when the file
-  defines one, else the public name itself (host and core signatures agree). -/
-  coreName : String → String → String
-  /-- How a dependency's operation can be called in a file before its calls are pointed at the dependency's: the first that is there is it. -/
-  callNames : String → List String := fun plain => [plain]
-  /-- A type's variants have names of their own beside the type's. -/
-  variantsNamed : Bool := false
-  /-- So have the values of an enumeration. -/
-  enumsNamed : Bool := true
-  /-- Its printer names what other models' files have by itself: the text isn't pointed at them afterwards. -/
-  links : Bool := false
   /-- The public name that an exported function's plain name gives: the printer's own transform (what it hands `freeName`, before any
   renaming that would silently give one Lean name another's public name). -/
   publicName : String → String
@@ -258,7 +239,7 @@ partial def Target.deps (t : Target) (o : Opts) (i : Nat) (m : List String) (bs 
   let r ← b.results[i]?
   let text ← r.text
   let names := b.namesIn t.code
-  return .mk (t.refer o m dm) text names.fns names.calls names.used (t.deps o i dm b.subs) [] r.source
+  return .mk (t.refer o m dm) text names.fns names.calls names.used (t.deps o i dm b.subs) r.source
 
 /-- The functions' names in the file that a printer's `world` is of, and what else no variable is called. -/
 def namesOf (world : Option Check.World) (used : Check.World → List String) : List (String × String) × List String :=

@@ -247,7 +247,7 @@ structure Names where
   links : Links := {}
 /-- A user's type, as the file calls it: with `core`, that which the methods have among themselves. -/
 def userName (m : Names) (c : Name) (core : Bool) : MetaM String := do
-  let n := typeName ((← TypeParams.calledAs) c).getString!
+  let n := typeName c.getString!
   let n := n ++ if core then "Core" else ""
   return if (m.links.types.lookup c).isSome then m.links.named c n else if m.hidden.contains n then s!"{m.outer}.{n}" else n
 
@@ -379,12 +379,11 @@ partial def javaHostType (m : Names) (box : Bool) (mirrors : List Name) (t : Exp
 
 /-- The Java declaration of a user's type. -/
 def declType (m : Names) (st : St) (K : Known) (deep : Bool) (c : Name) (mirrors : List Name := []) : MetaM (List Ast.Item) := do
-  let calledAs ← TypeParams.calledAs
   let data := K.types
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
   let params ← TypeParams.params .plain c iv
-  let n := typeName (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
+  let n := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
   -- a type with parameters is written once: a field is checked if every use of the type asks the same, here and in the files that import it
   let all := st.types.toList.filter (·.lean.isAppOf c)
   let open_ ← Dyn.Tree.ofParams c
@@ -463,20 +462,19 @@ def declType (m : Names) (st : St) (K : Known) (deep : Bool) (c : Name) (mirrors
 what other code passes in. -/
 def moduleText (st : St) (roots : List Name) (outer : String) (package : String := "gen") (look : Check.World → String → JFn → Ast.Method → MetaM Unit := fun _ _ _ _ => pure ())
     (L : Links := {}) : MetaM (Ast.File × List (String × String × List String)) := do
-  let calledAs ← TypeParams.calledAs
   -- Except is not mirrored: its generic records hold host values as well as core ones
   let plan ← plan st roots "Java" (cfgOf st) (generic := (· != ``Except))
   let mirrorNamesB := plan.mirrorNames; let wrappedB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
   -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
-  let named := (types.toList.filter (!st.twinTypes.contains ·)).map fun c => (c, typeName (calledAs c).getString!)
+  let named := (types.toList.filter (!st.twinTypes.contains ·)).map fun c => (c, typeName c.getString!)
   if let some (c, _) := named.find? (·.2 == outer) then
     throwError "{c} would be called {outer} in the generated code, as the class that it is in: rename it, or the module"
   distinctTypes (named.map fun (c, n) => (c, [n]))
   let mut hidden := []
   for c in types do
     if let some ti := st.types.find? (·.lean.isAppOf c) then
-      if shapeOf ti == .union then hidden := hidden ++ ti.ctors.map fun (k, _) => ctorName (typeName (calledAs c).getString!) k
+      if shapeOf ti == .union then hidden := hidden ++ ti.ctors.map fun (k, _) => ctorName (typeName c.getString!) k
   if hidden.any reservedTypes.contains then throwError "a constructor is called as one of {reservedTypes}"
   let m : Names := ⟨outer, hidden, L⟩
   let given ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf m t d.shape mirrorNamesB)

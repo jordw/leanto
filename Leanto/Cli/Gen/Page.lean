@@ -188,15 +188,12 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
     coreTypes := (others.flatMap (·.twoForms)).eraseDups.filter core.st.omitTypes.contains }
   let types := st.types.toList.map (·.lean)
   let ways ← if t.boxesOptions then TypeParams.waysOf types x.twinTypes (others.flatMap (·.ways)).eraseDups st.omitTypes else pure []
-  -- (`namesApart` has other names for the types of a model; one that is no model's keeps its own)
   let env ← getEnv
   for c in core.st.omitTypes do
     unless (homeOf env c).isNone && !x.twinTypes.any (·.2 == c) do continue
     if let some r := x.roots.find? fun r => t.publicName r.getString! == t.typeName c then
       throwError "{← place r}{r}: it would be called {t.typeName c} in {t.name}, as the type `{c}` is, which another model's file has; rename the function"
-  let called := if t.links then [] else namesApart t env core.st x.twinTypes
-  let o := { o with called }
-  TypeParams.use ways types (others := st.omitTypes) (taken := o.deps.flatMap (·.types)) (called := called)
+  TypeParams.use ways types (others := st.omitTypes) (taken := o.deps.flatMap (·.types))
   let start ← IO.monoMsNow
   let m := x.parts
   let env ← getEnv
@@ -210,38 +207,25 @@ def printed (t : Target) (i : Nat) (o : Opts) (x : Exports) (core : Core) (contr
   -- the models further down whose types this file names: it imports their files too (and no others: Go refuses an import that isn't used)
   let text := ((files.head?).map (·.2)).getD ""
   -- (TypeScript's types are the same where what they hold is)
-  if t.code != "ts" then
-    -- (of a file that is printed with them: the names after an import's)
-    let text := if !t.links then text else
-      let words := (String.ofList (text.toList.map fun c => if identChar c || c == '.' || c == ':' then c else ' ')).splitOn " "
-      let files := source.imports.flatMap fun (g, _) => [g ++ ".", g ++ "::"]
-      " ".intercalate (words.filterMap fun w => (files.find? fun (g : String) => w.startsWith g).map fun g => (w.drop g.length).toString)
+  if t.code != "ts" && !twice.isEmpty then
+    -- (what each name that begins with an import's has next)
+    let words := (String.ofList (text.toList.map fun c => if c.isAlphanum || "_.:".contains c then c else ' ')).splitOn " "
+    let files := source.imports.flatMap fun (g, _) => [g ++ ".", g ++ "::"]
+    let theirs := words.flatMap fun w => (files.filter fun (g : String) => w.startsWith g).map fun g => ((w.drop g.length).toString.takeWhile fun c => c != '.' && c != ':').toString
     for (d, c) in twice do
-      let o' := { o with deps := [{ d with ops := [], types := [c] }] }
-      if applyReplaces t.code text (replacesFor t o' st i text) (t.ownPath o m) != text then
+      if (namesOfType t st c).any theirs.contains then
         throwError apartWhy t c [toString d.model, "another model that this one uses"]
   let typesIn (model module : Name) : DepInfo := ⟨model, module, [], typesOf env st model⟩
   let linked (module : Name) : Bool := source.imports.any (·.2 == t.imported o m (module.components.map toString))
-  let named := (below o).filter fun b => if t.links then linked b.module else
-    applyReplaces t.code text (replacesFor t { o with deps := [typesIn b.model b.module], cross := [b] } st i text) (t.ownPath o m) != text
+  let named := (below o).filter (linked ·.module)
   let o := { o with
     deps := (o.deps.map fun d => { d with types := (d.types ++ typesOf env st d.model).eraseDups }) ++ named.map fun b => typesIn b.model b.module
     cross := o.cross ++ named }
   -- (a file that this one doesn't name is not imported: that is an error in Go)
-  let names (d : DepInfo) : Bool := if t.links then linked d.module else applyReplaces t.code text (replacesFor t { o with deps := [d] } st i text) (t.ownPath o m) != text
-  let imports := (o.deps.filter names).map fun d => (d.model, d.module)
+  let imports := (o.deps.filter (linked ·.module)).map fun d => (d.model, d.module)
   let reprint := imports != st.deps
   let st := { st with deps := imports }
   let { files, pub, source } ← if reprint then t.files o m st x.roots else pure { files, pub, source }
-  let files := if t.links || o.deps.isEmpty then files else transformFiles t o st x.mod i (typesOf env st) files
-  -- (what is left of the names that `called` gives is in messages and comments)
-  let plainly (s : String) : String := called.foldl (fun s (c, n) => s.replace (t.typeName n) (t.typeName c)) s
-  let files := files.map fun (p, s) => (p, plainly s)
-  for (c, _) in called do
-    if let some m := homeOf (← getEnv) (((x.twinTypes.find? (·.2 == c)).map (·.1)).getD c) then
-      let digits := ((apartMark m).drop 1).dropEnd 1 |>.toString
-      if files.any fun (_, s) => has s digits then
-        throwError "`{c}` is called in {t.name} as another type here is, and the file would have a name for it that no file has. This is a bug of leanto's: please report it; another name for one of the two types gets past it"
   -- the public names by the Lean function they are the code of (`st.plain`)
   let pub := pub.filterMap fun p => (st.plain.toList.find? (·.2 == p.fn)).map fun (l, _) => { p with fn := l.toString }
   smallLog s!"printed {t.name} in {(← IO.monoMsNow) - start} ms"
@@ -270,25 +254,17 @@ def Page.names (p : Page) : MetaM FileNames := do
     takes := (← sharedFrom p) }
 
 /-- What the proof about the page's text is given. -/
-def Page.printed (p : Page) (env : Environment) (text : String) : Printed :=
+def Page.printed (p : Page) (text : String) : Printed :=
   let t := p.target
-  let called (path : String) : List (String × String) := p.o.called.flatMap fun (c, n) =>
-    let own := ((p.x.twinTypes.find? (·.2 == c)).map (·.1)).getD c
-    if (closure p.o.cross).any fun b => some b.model == homeOf env own && t.refer p.o p.x.parts (b.module.components.map toString) == path then
-      let (a, b) := (t.typeName n, t.typeName c); [(a, b), (t.coreType a, t.coreType b)] else []
-  -- (one that is no model's can be in several of the files)
-  let shared (path : String) : List (String × String) := p.o.deps.flatMap fun d =>
-    if t.refer p.o p.x.parts (d.module.components.map toString) != path then [] else
-      (d.types.filter fun c => (Leanto.declModel env c).isNone).map fun c => (t.typeName c, t.typeName c)
   let pub := p.pub.filterMap fun q => (p.st.plain.toList.find? (·.1.toString == q.fn)).map fun (_, f) => (f, q.name)
   { text, source := p.source, m := p.x.parts, o := p.o, cfg := t.cfg p.st, base := p.core.base, key := t.cfgKey, st := p.st, roots := p.x.all, pubRoots := p.x.roots, pub
     -- (a function that nothing here calls is no part of what is proved: of those files there are the types)
-    deps := (t.deps p.o p.i p.x.parts p.o.cross).map fun d => (if p.copies then d.typesOnly else d).withCalled fun path => called path ++ shared path }
+    deps := (t.deps p.o p.i p.x.parts p.o.cross).map fun d => (if p.copies then d.typesOnly else d) }
 
 /-- What of the text is not as the program says. It takes no proof, so that every gen of the module comes to the same. -/
 def Page.differs (p : Page) : MetaM (List String) := do
   let some (_, text) := p.files.head? | return []
-  return (← p.target.prove { p.printed (← getEnv) text with look := true }).2
+  return (← p.target.prove { p.printed text with look := true }).2
 
 /-- The types whose values `e` makes or looks into, by their labels. -/
 partial def opens : E → List String
@@ -387,7 +363,7 @@ def usesExcept (t : Target) (core : Core) : Bool := t.oneExcept && core.st.types
 /-- The file with `Except` in it, and nothing else, in the languages `ts` (`ofAll`). -/
 def exceptFile (ts : List Target) (o : Opts) : MetaM DepBuild := do
   let x : Exports := { mod := ofAll.module, roots := [] }
-  let o := { o with deps := [], cross := [], called := [] }
+  let o := { o with deps := [], cross := [] }
   let mut out : DepBuild := { module := ofAll.module, model := ofAll.model, results := [] }
   for t in ts, i in [0:ts.length] do
     if !t.oneExcept then out := { out with results := out.results ++ [{ size := 0, files := [], pub := [] }] }; continue
@@ -461,7 +437,7 @@ def Page.prove (p : Page) : MetaM (List Name) := do
   let some (_, text) := p.files.head? | throwError "no file"
   -- (the theorems are about the tree)
   if p.source.print.any (· != text) then throwError "the file's text isn't that of its tree, which is a bug in leanto"
-  let (thms, not) ← t.prove (p.printed (← getEnv) text)
+  let (thms, not) ← t.prove (p.printed text)
   smallLog s!"proved {thms.length} of {all} functions to the file's text in {(← IO.monoMsNow) - start} ms; not covered: {", ".intercalate not}"
   let not := not ++ (p.x.roots.filter fun r => !(p.pub.any (·.fn == r.toString))).map (s!"{·}, which isn't exported")
   -- a function that isn't as the proofs say is no code to hand out

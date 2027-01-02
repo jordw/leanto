@@ -13,7 +13,6 @@ def goPackage (o : Opts) (m : List String) : String := s!"{o.goModule}/{path (m.
 def goLinks (o : Opts) (st : St) : MetaM Links := linksOf "go" (fun s => Ruby.snake s ++ "api") (goPackage o) o st
 
 def go : Target where
-  links := true
   code := "go"; name := "Go"; imports := `Leanto.Backend.Go.GoText; forms := false; boxesOptions := false; lang := ``Leanto.Backend.Go.goLang; ok := ``Leanto.Backend.Go.goOK; suffix := `golang; cfg := Go.cfgOf; cfgKey := `go
   trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Go.GoRead, `Leanto.Backend.Go.GoModel, `Leanto.Backend.Go.GoRt]; params := .unused
   noModule o m :=
@@ -37,9 +36,6 @@ def go : Target where
   refer o _ dm := goPackage o dm
   imported o _ dm := goPackage o dm
   qualifier _ dep := Ruby.snake ((dep.model.components.map toString).getLastD "B") ++ "api."
-  coreName pub text := if has text s!"func {pub}Core(" then pub ++ "Core" else pub
-  callNames plain := [Go.uncap (Go.camel plain), plain]
-  variantsNamed := true
   publicName := Go.exported
   typeName c := Go.exported c.getString!
   usage := "[--module <path>] [--no-go-mod]"

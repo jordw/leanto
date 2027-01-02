@@ -26,22 +26,16 @@ Each function and type of an imported file has, there and where it is used, a na
 functions of all of the files are one module's. -/
 
 /-- A file that a file imports, as gen wrote it: its path, its text, the names there of the Lean functions that it has, what each
-function there calls, in order, the names that no variable there was given, what the file imports itself, and what the printer called types
-of it, whose names are those of other types here too, with their own names (`TypeParams.calledAs`); and what its text was printed from. -/
+function there calls, in order, the names that no variable there was given, what the file imports itself, and what its text was printed from. -/
 inductive Dep where
-  | mk (path : String) (text : String) (names : List (Name × String)) (calls : List (String × List String)) (used : List String) (deps : List Dep) (called : List (String × String) := []) (source : Source := .text)
+  | mk (path : String) (text : String) (names : List (Name × String)) (calls : List (String × List String)) (used : List String) (deps : List Dep) (source : Source := .text)
   deriving Inhabited
 def Dep.path : Dep → String | .mk p .. => p
 def Dep.text : Dep → String | .mk _ t .. => t
-def Dep.source : Dep → Source | .mk _ _ _ _ _ _ _ s => s
+def Dep.source : Dep → Source | .mk _ _ _ _ _ _ s => s
 partial def Dep.all (d : Dep) : List Dep := match d with | .mk _ _ _ _ _ ds .. => d :: ds.flatMap Dep.all
 /-- The file, and those that it imports, as ones that no function of the program is in. -/
-partial def Dep.typesOnly : Dep → Dep | .mk p t _ _ used ds c s => .mk p t [] [] used (ds.map typesOnly) c s
-/-- With what the types of each file were called, by its path. -/
-partial def Dep.withCalled (of : String → List (String × String)) : Dep → Dep
-  | .mk p t names calls used ds _ s => .mk p t names calls used (ds.map (withCalled of)) (of p) s
-/-- The file that has the type which the printer called `n`, and its name there. -/
-def calledIn (deps : List Dep) (n : String) : Option (String × String) := deps.findSome? fun | .mk p _ _ _ _ _ c _ => (c.lookup n).map (p, ·)
+partial def Dep.typesOnly : Dep → Dep | .mk p t _ _ used ds s => .mk p t [] [] used (ds.map typesOnly) s
 /-- The files, each once. -/
 def allOf (deps : List Dep) : List Dep := (deps.flatMap Dep.all).foldl (fun ds d => if ds.any (·.path == d.path) then ds else ds ++ [d]) []
 

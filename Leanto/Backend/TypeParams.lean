@@ -31,15 +31,8 @@ structure Now where
   idle : List Bool := []
   /-- The names of other files' types, which are written over those here: no type parameter has one. -/
   apart : List String := []
-  /-- Types of other files whose names are also another type's here: what they are called till the text names those files. -/
-  called : List (Name × Name) := []
   deriving Inhabited
 initialize now : EnvExtension Now ← registerEnvExtension (pure {})
-
-/-- The name that a type is written by in the file that is printed: the last part of its own, but for `called`. -/
-def calledAs : MetaM (Name → Name) := do
-  let s := now.getState (← getEnv)
-  return fun c => (s.called.lookup c).getD c
 
 /-- A field's type, as far as it matters here. -/
 inductive Sh where
@@ -113,15 +106,15 @@ partial def waysOf (types : List Expr) (twins : List (Name × Name)) (theirs : W
   return mine ++ theirs ++ twins.filterMap fun (c, tw) => (mine.lookup c).map (tw, ·)
 
 /-- What the printers go by from here on, in a file with these types, of which those in `others` are in other files, as are those in
-`taken`, which the file may not name. `called`: see `Now`. -/
-def use (w : Ways) (types : List Expr) (others : List Name := []) (taken : List Name := []) (called : List (Name × Name) := []) : MetaM Unit := do
+`taken`, which the file may not name. -/
+def use (w : Ways) (types : List Expr) (others : List Name := []) (taken : List Name := []) : MetaM Unit := do
   let env ← getEnv
   let here := (types.filterMap (·.getAppFn.constName?)).eraseDups
   let names (cs : List Name) := cs.flatMap fun c =>
-    let n := exported ((called.lookup c).getD c).getString!
+    let n := exported c.getString!
     let ctors := match env.find? c with | some (.inductInfo iv) => iv.ctors.map fun k => exported k.getString! | _ => []
     [n, n ++ "Core"] ++ ctors ++ ctors.map (n ++ ·)
-  modifyEnv (now.setState · { ways := w, called, types := names here, apart := names (here.filter others.contains ++ taken).eraseDups })
+  modifyEnv (now.setState · { ways := w, types := names here, apart := names (here.filter others.contains ++ taken).eraseDups })
 partial def Sh.mentions (i : Nat) : Sh → Bool
   | .par j => i == j
   | .opt t => t.mentions i
