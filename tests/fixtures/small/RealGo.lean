@@ -12,9 +12,9 @@ elab "#real_go " id:ident : command => liftTermElabM <| withoutModifyingEnv do
   let root ← realizeGlobalConstNoOverloadWithInfo id.raw
   let base := root ++ `goFile
   let (st, all) ← HostTwin.translateWith base [root] true
-  let (text, pub) ← moduleText st [root] "shop"
+  let (file, pub) ← moduleText st [root] "shop"
   proveAll base st false
-  let (thms, bad) ← proveText text (Leanto.Backend.cfgOf st) base st all [root] (pub.map fun (f, n, _) => (f, n))
+  let (thms, bad) ← proveFile file (Leanto.Backend.cfgOf st) base st all [root] (pub.map fun (f, n, _) => (f, n))
   unless bad.isEmpty && !thms.isEmpty do throwError "not covered: {bad}"
   for t in thms do
     let used := (← getConstInfo t).type.getUsedConstants
@@ -22,5 +22,5 @@ elab "#real_go " id:ident : command => liftTermElabM <| withoutModifyingEnv do
 
 #real_go Examples.Cart.subtotal
 #real_go Examples.Cart.tierPct
--- a function of the runtime that leanto didn't read would have no value here
+-- a function of the runtime that the model has no word for would have no value here
 example : ("NatOf" :: Real.table.map (·.1)).all (fun f => (Rt.rt.find? (·.name == f)).isSome) = true := by decide +kernel

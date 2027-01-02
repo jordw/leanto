@@ -17,7 +17,7 @@ import Examples.Paxos
 /-!
 # The tree that the proofs are about is the file's
 
-For each function of the samples: the tree of GoStmts.lean and the one that GoPrint.lean's text is read as are one, but for types.
+For each function of the samples: the tree of GoStmts.lean and what GoPrint.lean's is to the proofs are one, but for types.
 -/
 open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Go
 
@@ -26,8 +26,9 @@ elab "#tree_go " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let (st, _) ← Leanto.Frontend.HostTwin.translateWith (roots.head! ++ `treeGo) roots false
   let n ← IO.mkRef (0 : Nat)
   let bad ← IO.mkRef ([] : List MessageData)
-  discard <| moduleText st roots "p" (look := fun w name f text => do
-    let g ← Lean.ofExcept (Read.readFn text)
+  discard <| moduleText st roots "p" (look := fun w name f h => do
+    let text := "\n".intercalate h.lines
+    let some g := h.erase | throwError "{name}: a form that the model has no word for\n{text}"
     n.modify (· + 1)
     let some (ts, r) := w.sigs.lookup name | throwError "{name}"
     let names := reserved ++ w.types.flatMap (fun (_, d) => if d.kind == .user then d.base :: d.ctors.map (d.base ++ exported ·.1) else []) ++ w.fns.map (·.2)
@@ -38,7 +39,7 @@ elab "#tree_go " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
     match Tree.fn 1000 c g.name f ts r with
     | none => bad.modify (m!"{name}: no tree\n{text}" :: ·)
     | some t => unless t.params.map (·.1) == g.params.map (·.1) && Model.agreesS t.body g.body do
-        bad.modify (m!"{name}: another tree\n{text}\n{(repr t.body).pretty.replace "Leanto.Backend.Check.Read." ""}\n--- read\n{(repr g.body).pretty.replace "Leanto.Backend.Check.Read." ""}" :: ·))
+        bad.modify (m!"{name}: another tree\n{text}\n{(repr t.body).pretty.replace "Leanto.Backend.Check.Read." ""}\n--- written\n{(repr g.body).pretty.replace "Leanto.Backend.Check.Read." ""}" :: ·))
   let bad ← bad.get
   unless bad.isEmpty do throwError "{bad.length} of {← n.get}\n{MessageData.joinSep (bad.reverse.take 3) "\n"}"
   if (← n.get) < ids.size then throwError "only {← n.get} functions"

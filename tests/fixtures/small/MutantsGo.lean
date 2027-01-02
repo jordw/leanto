@@ -5,12 +5,12 @@ import Examples.Paxos
 import Examples.Validators
 import tests.fixtures.small.Fixtures.CallbacksOrder
 import tests.fixtures.small.Fixtures.OptionalFields
-import tests.fixtures.small.Mutate
+import tests.fixtures.small.MutateGo
 /-!
 # The check of generated Go refuses Go that does something else
 
-Each function's text with one word of its body changed, in every way of `mutants`: `Tree.fnAgrees`, which the proofs of a file rest
-on, has to refuse all of them.
+Each function with one thing in it changed, in every way of `goMutants`: `Tree.fnAgrees`, which the proofs of a file rest on, has to refuse all of
+them.
 -/
 open Lean Meta Elab Command Leanto.Core Leanto.Verification Leanto.Verification.ToJS Leanto.Backend Leanto.Backend.Go Leanto.Backend.Tree
 
@@ -20,23 +20,18 @@ elab "#mutants_go " ids:ident+ : command => liftTermElabM do
   let some js := toJS (Go.cfgOf st) (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Go"
   let refused ← IO.mkRef 0
   let kept ← IO.mkRef ([] : List String)
-  discard <| moduleText st roots "m" (look := fun w name f text => do
+  discard <| moduleText st roots "m" (look := fun w name f h => do
     let some g := w.fns.lookup name | throwError "{name}: no name"
     let some (ts, _) := w.sigs.lookup name | throwError "{name}: no type"
     let u : Unit' := { own := .of [(g, 0)], fns := .of w.fns, used := w.used, vars := .of [(name, localsOf w.used f ts)] }
     let sp := spellingOf w js [u]
     let u := { u with no := .of ((Tree.world sp (.of w.types) u.fns (.of w.sigs)).reserved.eraseDups.map (·, ())) }
-    let ok (text : String) : Bool := match Read.readFn text with
-      | .ok h => Tree.fnAgrees (Tree.unit sp (.of w.types) (.of w.sigs)) [h] u name f g
-      | .error _ => false
-    unless ok text do throwError "{name}: refused as it was written\n{text}"
-    let ps := pieces #[] text.toList
-    for (i, what, m) in mutants "go" ps do
-      let new := String.join m.toList
-      if ok new then
-        let near := (m.toList.drop (i - 8)).take 17 |>.map fun s => if s == "\n" then "¶" else s
-        kept.modify ((s!"{name}: {what}: {String.join near}").trimAsciiEnd.toString :: ·)
-      else refused.modify (· + 1))
+    let ok (h : Ast.Fn) : Bool := match h.erase with
+      | some h => Tree.fnAgrees (Tree.unit sp (.of w.types) (.of w.sigs)) [h] u name f g
+      | none => false
+    unless ok h do throwError "{name}: refused as it was written\n{"\n".intercalate h.lines}"
+    for (what, m) in Small.goMutants h do
+      if ok m then kept.modify (s!"{name}: {what}" :: ·) else refused.modify (· + 1))
   if (← refused.get) < 10 * ids.size then throwError "only {← refused.get} refused"
   logInfo ("\n".intercalate (s!"accepted:" :: (← kept.get).reverse))
 

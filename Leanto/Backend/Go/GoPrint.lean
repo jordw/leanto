@@ -6,11 +6,13 @@ import Leanto.Frontend.TwinRun
 import Leanto.Backend.Go.GoOps
 import Leanto.Backend.Check.World
 import Leanto.Backend.Go.GoRead
+import Leanto.Backend.Go.GoSyntax
+import Leanto.Backend.Links
 /-!
-# The same trees to Go text, and modules
+# The same trees as a Go file
 
-The trees of Leanto/Verification/JS.lean, with Go's operations (Leanto/Backend/Go/GoOps.lean). The text is the Go that
-does what the tree means, which gen proves of every file that it writes (GoText.lean):
+The trees of Leanto/Verification/JS.lean as Go's (GoAst.lean), with Go's operations (GoOps.lean). gen proves of every file that it does what the
+tree means (GoText.lean):
 
 * `null` and an object of fields (`Shape.nul`: a list, a map, an option) are `nil` and a pointer;
 * a list of characters is an `rt.Chars`, whose fields are read with `Head()` and `Tail()`;
@@ -22,6 +24,7 @@ Go needs to know types where JavaScript does not, so the printer works them out 
 -/
 namespace Leanto.Backend.Go
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
+open Check.Read (X)
 
 /-! ## Names -/
 
@@ -36,14 +39,7 @@ partial def freeName (taken : List String) (x : String) (k : Nat := 1) : String 
   let n := if k == 1 then x else s!"{x}{k}"
   if taken.contains n then freeName taken x (k + 1) else n
 
-def quote (s : String) : String :=
-  let hex (n : Nat) : String := let h := String.ofList (Nat.toDigits 16 n); "".pushn '0' (8 - h.length) ++ h
-  "\"" ++ String.join (s.toList.map fun c =>
-    if c == '"' then "\\\"" else if c == '\\' then "\\\\" else if c == '\n' then "\\n" else if c == '\t' then "\\t"
-    else if 32 ≤ c.toNat && c.toNat < 127 then c.toString else "\\U" ++ hex c.toNat) ++ "\""
-def runeLit (n : Nat) : String :=
-  if n == 39 then "'\\''" else if n == 92 then "'\\\\'"
-  else if 32 ≤ n && n < 127 then s!"'{Char.ofNat n}'" else s!"rune({n})"
+def runeLit (n : Nat) : Ast.E := if 32 ≤ n && n < 127 then .chr n else .conv (.name "rune") (.int n)
 
 /-! ## What the printer knows -/
 
@@ -66,12 +62,14 @@ structure Ctx where
   nots : List (String × String) := []
   /-- what is read is read for certain: not after `&&` or `||` -/
   certain : Bool := true
+  /-- what the types with constructors are in Go -/
+  full : List (String × Ast.Ty) := []
 
 structure Out where
-  /-- the variables that the text uses -/
+  /-- the variables that the code uses -/
   used : List String := []
-  /-- lines to go before the statement being written -/
-  before : List String := []
+  /-- what goes before the statement being written -/
+  before : List Ast.S := []
   /-- names given to copies -/
   temps : List String := []
   /-- the variables of the tree that have names -/
@@ -98,14 +96,17 @@ def arrOf : Ty → P Ty | .arr t => pure t | _ => throw "not an array"
 def labelOf : Ty → P String | .data l => pure l | _ => throw "no constructors"
 def Ctx.data (c : Ctx) (l : String) : P Data :=
   match c.types.lookup l with | some d => pure d | none => throw s!"no Go type for {l}"
-partial def Ctx.go (c : Ctx) : Ty → P String
+partial def Ctx.go (c : Ctx) : Ty → P Ast.Ty
   | t@(.fn ..) => do
     let (as, r) := t.uncurry
-    return s!"func({", ".intercalate (← as.mapM c.go)}) {← c.go r}"
-  | .nat => pure "rt.Nat" | .int => pure "rt.Int" | .str => pure "string" | .char => pure "rune"
-  | .u w => pure s!"uint{w}"
-  | .arr t => return "[]" ++ (← c.go t)
-  | .data l => return (← c.data l).text
+    return .func (← as.mapM c.go) [← c.go r]
+  | .nat => pure (.app ["rt", "Nat"] []) | .int => pure (.app ["rt", "Int"] []) | .str => pure (.name "string") | .char => pure (.name "rune")
+  | .u w => pure (.name s!"uint{w}")
+  | .arr t => return .slice (← c.go t)
+  | .data l => match c.full.lookup l with | some t => pure t | none => throw s!"no Go type for {l}"
+/-- The type of what constructor `k` of `d`, the type `l`, makes. -/
+def Ctx.made (c : Ctx) (l : String) (d : Data) (k : String) : Ast.Ty :=
+  .app (path (d.base ++ k)) (match c.full.lookup l with | some (.app _ as) | some (.ptr (.app _ as)) => as | _ => [])
 def Ctx.name (c : Ctx) (x : String) : P String :=
   match c.locals.lookup x with | some y => pure y | none => throw s!"no variable {x}"
 
@@ -210,168 +211,18 @@ def copyOf (fs : List String) (es : List JE) : Option JE :=
       if 2 ≤ n ∧ es.length ≤ 2 * n then some e else none
     | _ => none
 
-/-! ### Spaces around binary operators, as gofmt puts them
-
-gofmt leaves out the spaces around some binary operators, by where the expression is
-(go/printer's `binaryExpr`, `cutoff` and `walkBinary`). Expressions are written with
-markers, which `spaced` replaces once the function is whole: around a binary
-expression and its operator, around the arguments of a call that has more than one,
-around parentheses, and around the elements of a composite literal. A string literal
-has no control characters (`quote`), so no marker is ever part of one. -/
-
-def mBin : Char := '\x01'
-def mOp : Char := '\x02'
-def mRight : Char := '\x03'
-def mEnd : Char := '\x04'
-def mArgs : Char := '\x05'
-def mArgsEnd : Char := '\x06'
-def mParen : Char := '\x0e'
-def mParenEnd : Char := '\x0f'
-def mElems : Char := '\x10'
-def mElemsEnd : Char := '\x11'
-
-/-- `l o r`, the operator's spaces left to `spaced`. -/
-def bin (o l r : String) : String := s!"{mBin}{o}{mOp}{l}{mRight}{r}{mEnd}"
-/-- The arguments of a call: with more than one, the expressions in them are deeper. -/
-def args (as : List String) : String :=
-  if as.length > 1 then s!"{mArgs}{", ".intercalate as}{mArgsEnd}" else ", ".intercalate as
-
-/-- `x`, in parentheses if its precedence is below `want` (the other printers use it too). -/
+/-- `x`, in parentheses if its precedence is below `want` (the other printers use it). -/
 def paren (want : Nat) (x : String × Nat) : String := if x.2 < want then s!"({x.1})" else x.1
-/-- `paren`, marked for `spaced`. -/
-def gparen (want : Nat) (x : String × Nat) : String := if x.2 < want then s!"{mParen}({x.1}){mParenEnd}" else x.1
 
-/-- Text with markers, read. -/
-inductive Marked where
-  | text (s : String)
-  | seq (parts : Array Marked)
-  | bin (o : String) (l r : Marked)
-  | args (x : Marked)
-  | paren (x : Marked)
-  | elems (x : Marked)
-  deriving Inhabited
+/-- `f(es)`, of a function of this file, of another or of rt.go; `ts`: its type arguments. -/
+def fnCall (f : String) (es : List Ast.E) (ts : List Ast.Ty := []) : Ast.E := .call (.name (path f) ts) es false
+/-- `e.f(es)` -/
+def methodOf (e : Ast.E) (f : String) (es : List Ast.E := []) : Ast.E := .call (.mem e f) es false
+def uint (w : Nat) (e : Ast.E) : Ast.E := .conv (.name s!"uint{w}") e
+def intLit (i : Int) : Ast.E := if i < 0 then .un "-" (.int i.natAbs) else .int i.natAbs
+def nil : Ast.E := .id "nil"
 
-/-- The text up to `stop`, and what follows it. -/
-partial def Marked.read (cs : List Char) (stop : Char) : Marked × List Char :=
-  let rec go (cs : List Char) (acc : Array Marked) (txt : String) : Marked × List Char :=
-    let acc := if txt.isEmpty then acc else acc.push (.text txt)
-    let done : Marked := if acc.size == 1 then acc[0]! else .seq acc
-    match cs with
-    | [] => (done, [])
-    | c :: r =>
-      if c == stop then (done, r)
-      else if c == mBin then
-        let (o, r) := (r.takeWhile (· != mOp), (r.dropWhile (· != mOp)).drop 1)
-        let (l, r) := Marked.read r mRight
-        let (x, r) := Marked.read r mEnd
-        go r (acc.push (.bin (String.ofList o) l x)) ""
-      else if c == mArgs then let (x, r) := Marked.read r mArgsEnd; go r (acc.push (.args x)) ""
-      else if c == mParen then let (x, r) := Marked.read r mParenEnd; go r (acc.push (.paren x)) ""
-      else if c == mElems then let (x, r) := Marked.read r mElemsEnd; go r (acc.push (.elems x)) ""
-      else
-        let (t, r) := (cs.takeWhile fun c => !(c == stop || c == mBin || c == mArgs || c == mParen || c == mElems),
-                       cs.dropWhile fun c => !(c == stop || c == mBin || c == mArgs || c == mParen || c == mElems))
-        go r acc (txt ++ String.ofList t)
-  go cs #[] ""
-
-def precOf : String → Nat
-  | "||" => 1 | "&&" => 2
-  | "==" | "!=" | "<" | "<=" | ">" | ">=" => 3
-  | "+" | "-" | "|" | "^" => 4
-  | _ => 5
-
-partial def Marked.first : Marked → Option Char
-  | .text s => s.toList.head?
-  | .seq ps => ps.toList.findSome? Marked.first
-  | .bin _ l _ => l.first
-  | .args x | .elems x => x.first
-  | .paren _ => some '('
-
-/-- go/printer's `walkBinary`: whether there are operators of precedence 4 and 5, and a
-precedence that keeps the spaces (as in `x - -y` or `x / *p`). -/
-partial def walkBinary : Marked → Bool × Bool × Nat
-  | .bin o l r =>
-    let p := precOf o
-    let (h4, h5, m) := (p == 4, p == 5, 0)
-    let (h4, h5, m) := match l with
-      | .bin o' .. => if precOf o' < p then (h4, h5, m) else
-        let (a, b, n) := walkBinary l; (h4 || a, h5 || b, max m n)
-      | _ => (h4, h5, m)
-    match r with
-    | .bin o' .. => if precOf o' ≤ p then (h4, h5, m) else
-      let (a, b, n) := walkBinary r; (h4 || a, h5 || b, max m n)
-    | _ =>
-      match o, r.first with
-      | "/", some '*' | "&", some '&' | "&", some '^' => (h4, h5, 5)
-      | "+", some '+' | "-", some '-' => (h4, h5, max m 4)
-      | _, _ => (h4, h5, m)
-  | _ => (false, false, 0)
-
-def cutoff (e : Marked) (depth : Nat) : Nat :=
-  let (h4, h5, m) := walkBinary e
-  if m > 0 then m + 1
-  else if h4 && h5 then (if depth == 1 then 5 else 4)
-  else if depth == 1 then 6 else 4
-
-/-- The text, spaced as go/printer spaces it at `depth`. -/
-partial def Marked.render (depth : Nat) : Marked → String
-  | .text s => s
-  | .seq ps => String.join (ps.toList.map (Marked.render depth))
-  | .args x => x.render (depth + 1)
-  | .paren x => x.render (if depth > 1 then depth - 1 else 1)
-  | .elems x => x.render 1
-  | e@(.bin o l r) =>
-    let p := precOf o
-    let blank := p < cutoff e depth
-    let ld := match l with | .bin o' .. => if precOf o' == p then depth else depth + 1 | _ => depth + 1
-    let op := if blank then s!" {o} " else o
-    l.render ld ++ op ++ r.render (depth + 1)
-
-/-- Other indented lines of a doc comment as gofmt writes them: a tab before each, and an empty line around them. (`goDocLists` is after it.) -/
-def goDocIndented (ls : List String) : List String :=
-  let inner (l : String) : Bool := l.startsWith " "
-  let rec go (fuel : Nat) (before : List String) (ls : List String) : List String := match fuel, ls with
-    | 0, _ | _, [] => before.reverse ++ ls
-    | fuel + 1, l :: rest =>
-      let list := (before.head?.map fun b => b.startsWith "- " || b.startsWith "* " || b.startsWith "+ " || b.startsWith "  ").getD false
-      if !inner l || list then go fuel (l :: before) rest else
-        let run := ls.takeWhile inner; let rest := ls.drop run.length
-        let n := (run.map fun l => (l.toList.takeWhile (· == ' ')).length).foldl min 1000
-        let before := if (before.head?.getD "").isEmpty then before else "" :: before
-        let out := run.map fun l => "\t" ++ String.ofList (l.toList.drop n)
-        go fuel ((if (rest.head?.getD "").isEmpty then [] else [""]) ++ out.reverse ++ before) rest
-  go (ls.length + 1) [] ls
-/-- A doc comment's bulleted lists as gofmt writes them: `  - item`, its next lines under the
-item's text. -/
-def goDocLists (ls : List String) : List String :=
-  let bullet (l : String) : Bool := l.startsWith "* " || l.startsWith "- " || l.startsWith "+ "
-  (ls.foldl (fun (acc, inList) l =>
-    if bullet l then (acc.push ("  - " ++ (String.ofList ((l.toList.drop 2).dropWhile (· == ' ')))), true)
-    else if inList && l.startsWith " " then (acc.push ("    " ++ String.ofList (l.toList.dropWhile (· == ' '))), true)
-    else (acc.push l, false)) (#[], false)).1.toList
-
-/-- Go text with markers, as gofmt spaces it. -/
-def spaced (s : String) : String := ((Marked.read s.toList '\x00').1).render 1
-def indentMore (s : String) : String := s.replace "\n" "\n\t"
-/-- Rows with their second parts below each other. -/
-def align (rows : List (String × String)) : List String :=
-  let n := (rows.map (·.1.length)).foldl max 0
-  rows.map fun (a, b) => a ++ "".pushn ' ' (n + 1 - a.length) ++ b
-
-/-- The same, where a part of several lines ends what is aligned, as gofmt has it. -/
-def alignRuns (rows : List (String × String)) : List String :=
-  let (out, run) := rows.foldl (init := ([], [])) fun (out, run) (a, b) =>
-    if b.contains '\n' then (out ++ align run ++ align [(a, b)], []) else (out, run ++ [(a, b)])
-  out ++ align run
-
-/-- `head{a, b}`, on one line if that is not long. -/
-def braces (head : String) (parts : List (String × String)) : String :=
-  let one := s!"{head}\{{", ".intercalate (parts.map fun (a, b) => a ++ " " ++ b)}}"
-  if (spaced one).length ≤ 100 && !one.contains '\n' then
-    s!"{head}\{{mElems}{", ".intercalate (parts.map fun (a, b) => a ++ " " ++ b)}{mElemsEnd}}"
-  else head ++ "{\n" ++ String.join ((alignRuns parts).map fun p => "\t" ++ mElems.toString ++ indentMore p ++ mElemsEnd.toString ++ ",\n") ++ "}"
-
-/-- Go cannot tell the type of this text: it is `nil`, or the struct of one constructor. -/
+/-- Go cannot tell the type of what this is: it is `nil`, or the struct of one constructor. -/
 def Ctx.vague (c : Ctx) (t : Ty) (e : JE) : P Bool := do
   match e, t with
   | .null, .data l => return (← c.data l).kind != .chars
@@ -395,31 +246,27 @@ partial def rebuilt : List JE → Option JE
   | _ => none
 
 mutual
-/-- The text of `e`, a value of type `t`, and how tightly it binds: 7 for an operand, 6 for a unary operator. -/
-partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
-  let bool (e : JE) : P (String × Nat) := expr c boolTy e
-  let neg (s : String × Nat) : String × Nat := (s!"!{gparen 6 s}", 6)
+/-- `e`, a value of type `t`. -/
+partial def expr (c : Ctx) (t : Ty) (e : JE) : P Ast.E := do
+  let bool (e : JE) : P Ast.E := expr c boolTy e
   match e with
-  | .var x => use x; return (← c.name x, 7)
-  | .big i true =>
-    if i.toNat < 2 ^ 64 then return (s!"rt.NatOf({i})", 7) else return (s!"rt.NatFromString(\"{i}\")", 7)
-  | .big i false =>
-    if -(2 ^ 63) ≤ i ∧ i < 2 ^ 63 then return (s!"rt.IntOf({i})", 7) else return (s!"rt.IntFromString(\"{i}\")", 7)
-  | .num n _ => return (runeLit n, 7)
+  | .var x => use x; return .id (← c.name x)
+  | .big i true => return if i.toNat < 2 ^ 64 then fnCall "rt.NatOf" [intLit i] else fnCall "rt.NatFromString" [.str (toString i)]
+  | .big i false => return if -(2 ^ 63) ≤ i ∧ i < 2 ^ 63 then fnCall "rt.IntOf" [intLit i] else fnCall "rt.IntFromString" [.str (toString i)]
+  | .num n _ => return runeLit n
   | .str s => match t with
-    | .data l => return ((← c.data l).base ++ exported s, 7)
-    | _ => return (quote s, 7)
-  | .bool b => return (toString b, 7)
-  | .null => return (if ← isChars c t then "rt.Chars{}" else "nil", 7)
+    | .data l => return .name (path ((← c.data l).base ++ exported s)) []
+    | _ => return .str s
+  | .bool b => return .id (toString b)
+  | .null => return if ← isChars c t then .lit (.app ["rt", "Chars"] []) [] else nil
   | .obj fs es => do
     let .data l := t | throw "an object of no type"
     let d ← c.data l
-    let build (head ctor : String) (fs : List String) (es : List JE) : P (String × Nat) := do
+    let build (made ctor : String) (fs : List String) (es : List JE) : P Ast.E := do
       let some ts := d.ctors.lookup ctor | throw s!"{l} has no constructor {ctor}"
-      let parts ← (fs.zip es).mapM fun (f, e) => do
+      return .lit (c.made l d made) (← (fs.zip es).mapM fun (f, e) => do
         let some t := ts.lookup f | throw s!"{l} has no field {f}"
-        return (exported f ++ ":", (← expr c t e).1)
-      return (braces head parts, 7)
+        return (exported f, ← expr c t e))
     if d.kind == .opt then
       -- an option made of what another holds is that one
       if let [.mem o _] := es then if (← try? c o) == some t then return ← expr c t o
@@ -429,18 +276,18 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
           | .mem e'' g => !(f == g && pathKey e == pathKey e'')
           | _ => true
         if new.isEmpty then return ← expr c t e
-        let x := (← expr c t e).1
+        let x ← expr c t e
         let xs ← new.mapM fun (f, e) => do
           let some t := ts.lookup f | throw s!"{l} has no field {f}"
-          return (exported f, (← expr c t e).1)
+          return (exported f, ← expr c t e)
         -- (the copy's name is one that none of these used)
         let y ← c.nameFor e
-        let ls := s!"{y} := {x}" :: xs.flatMap fun (f, x) => (s!"{y}.{f} = {x}").splitOn "\n"
+        let ls : List Ast.S := .decl [y] [x] :: xs.map fun (f, x) => .set [.mem (.id y) f] [x]
         modify fun s => { s with before := s.before ++ ls, temps := y :: s.temps }
-        return (y, 7)
+        return .id y
     match d.shape, d.ctors, es with
-    | .union, _, .str k :: es => build (d.ctor k) k (fs.drop 1) es
-    | .struct, [(k, _)], _ => build (d.base ++ d.args) k fs es
+    | .union, _, .str k :: es => build (exported k) k (fs.drop 1) es
+    | .struct, [(k, _)], _ => build "" k fs es
     | .nul, [_, (_, [(_, t)])], [e] => if d.kind == .opt then func c "rt.Some" [(t, e)] [t] else throw l
     | .nul, [_, (k, ts)], _ =>
       if d.kind == .chars || d.kind == .list then
@@ -457,10 +304,9 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
         | none => return ← func c "rt.ConsChar" [(.char, x), (t, y)] []
       if d.kind == .list then
         match ts, es with
-        | [(_, a), (_, b)], [x, y] =>
-          if y matches .null then func c "rt.Cons" [(a, x), (b, y)] [a] else func c "rt.Cons" [(a, x), (b, y)] [a]
+        | [(_, a), (_, b)], [x, y] => func c "rt.Cons" [(a, x), (b, y)] [a]
         | _, _ => throw l
-      else let (s, _) ← build ("&" ++ d.base ++ d.args) k fs es; return (s, 6)
+      else return .un "&" (← build "" k fs es)
     | _, _, _ => throw s!"an object of type {l}"
   | .arr es => do
     let .data l := t | throw "a pair of no type"
@@ -470,69 +316,57 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
   | .spread .. | .cond .. => throw "a form that Go has not"
   | .mem e f => do
     let (d, ctor, _) ← field c e f
-    if d.kind == .opt then return (s!"*{gparen 6 (← expr c t e)}", 6)
-    if d.kind == .chars then return (s!"{gparen 7 (← operand c e)}.{exported f}()", 7)
+    if d.kind == .opt then return .un "*" (← expr c t e)
+    if d.kind == .chars then return methodOf (← operand c e) (exported f)
     if d.shape == .union then
-      if let some ⟨_, _, some y⟩ := c.known d e then use y; return (s!"{y}.{exported f}", 7)
-      return (s!"{gparen 7 (← operand c e)}.({d.ctor ctor}).{exported f}", 7)
-    return (s!"{gparen 7 (← operand c e)}.{exported f}", 7)
-  | .idx e i => return (s!"{gparen 7 (← operand c e)}.{if i == 0 then "A" else "B"}", 7)
-  | .isNull e => do
-    if ← isChars c (← tyOf c e) then return (s!"{gparen 7 (← operand c e)}.IsEmpty()", 7)
-    return (bin "==" (gparen 4 (← expr c (← tyOf c e) e)) "nil", 3)
+      if let some ⟨_, _, some y⟩ := c.known d e then use y; return .mem (.id y) (exported f)
+      return .mem (.is (← operand c e) (c.made (← labelOf (← tyOf c e)) d (exported ctor))) (exported f)
+    return .mem (← operand c e) (exported f)
+  | .idx e i => return .mem (← operand c e) (if i == 0 then "A" else "B")
+  | .isNull e => isNull c e false
   | .eqs (.mem e "tag") s => do
-    let et ← tyOf c e
-    let .data l := et | throw "tag"
+    let .data l ← tyOf c e | throw "tag"
     let d ← c.data l
-    if let some k := c.known d e then return (toString (k.ctor == s), 7)
-    return (s!"rt.Is[{d.ctor s}]({(← expr c et e).1})", 7)
-  | .eqs e s => do
-    let et ← tyOf c e
-    return (bin "==" (gparen 4 (← expr c et e)) (← expr c et (.str s)).1, 3)
-  | .not (.isNull e) => do
-    if ← isChars c (← tyOf c e) then return neg (← bool (.isNull e))
-    return (bin "!=" (gparen 4 (← expr c (← tyOf c e) e)) "nil", 3)
-  | .not (.eqs (.mem e "tag") s) => return neg (← bool (.eqs (.mem e "tag") s))
-  | .not (.eqs e s) => do
-    let et ← tyOf c e
-    return (bin "!=" (gparen 4 (← expr c et e)) (← expr c et (.str s)).1, 3)
+    if let some k := c.known d e then return .id (toString (k.ctor == s))
+    return fnCall "rt.Is" [← expr c (.data l) e] [c.made l d (exported s)]
+  | .eqs e s => do let et ← tyOf c e; infix' c "==" et e (.str s)
+  | .not (.isNull e) => isNull c e true
+  | .not (.eqs (.mem e "tag") s) => return .un "!" (← bool (.eqs (.mem e "tag") s))
+  | .not (.eqs e s) => do let et ← tyOf c e; infix' c "!=" et e (.str s)
   | .not (.ncmp .eq a b) => compare c "!=" a b
   | .not (.ncmp .lt a b) => compare c ">=" a b
   | .not (.ncmp .le a b) => compare c ">" a b
-  | .not (.prim .natEq [a, b]) => infix' c "!=" 3 .nat a b
-  | .not (.prim .intEq [a, b]) => infix' c "!=" 3 .int a b
-  | .not (.prim .strEq [a, b]) => infix' c "!=" 3 .str a b
+  | .not (.prim .natEq [a, b]) => infix' c "!=" .nat a b
+  | .not (.prim .intEq [a, b]) => infix' c "!=" .int a b
+  | .not (.prim .strEq [a, b]) => infix' c "!=" .str a b
   -- of whole numbers, `<` and `>=` are each other's opposite
   | .not (.prim .natLt [a, b]) => method c "Le" .nat b a
   | .not (.prim .intLt [a, b]) => method c "Le" .int b a
   | .not (.prim .natLe [a, b]) => method c "Lt" .nat b a
   | .not (.prim .intLe [a, b]) => method c "Lt" .int b a
-  | .not e => return neg (← bool e)
-  | .and a b => return (bin "&&" (gparen 2 (← bool a)) (gparen 3 (← expr { c.learn true a with certain := false } boolTy b)), 2)
-  | .or a b => return (bin "||" (gparen 1 (← bool a)) (gparen 2 (← expr { c.learn false a with certain := false } boolTy b)), 1)
+  | .not e => return .un "!" (← bool e)
+  | .and a b => return .bin "&&" (← bool a) (← expr { c.learn true a with certain := false } boolTy b)
+  | .or a b => return .bin "||" (← bool a) (← expr { c.learn false a with certain := false } boolTy b)
   | .ncmp .eq a b => compare c "==" a b
   | .ncmp .lt a b => compare c "<" a b
   | .ncmp .le a b => compare c "<=" a b
   | .call f es => do
     let some (ts, _) := c.sigs.lookup f | throw s!"no function {f}"
     let some g := c.fns.lookup f | throw s!"no function {f}"
-    let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
-    return (s!"{g}({args as})", 7)
+    return fnCall g (← (ts.zip es).mapM fun (t, e) => expr c t e)
   | .host f _ es => do
     let ft ← tyOf c f
     let (ts, _) := ft.uncurry
-    let fs ← expr c ft f
-    let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
-    let r := s!"{gparen 7 fs}({args as})"
+    let r : Ast.E := .call (← expr c ft f) (← (ts.zip es).mapM fun (t, e) => expr c t e) false
     -- what the host returned is checked here: a string is UTF-8, a character is one (the other types hold only their values)
     match ft.uncurry.2 with
-    | .str => return (s!"rt.HostStr({r})", 7)
-    | .char => return (s!"rt.HostChar({r})", 7)
-    | _ => return (r, 7)
+    | .str => return fnCall "rt.HostStr" [r]
+    | .char => return fnCall "rt.HostChar" [r]
+    | _ => return r
   | .prim o es => op c t o es
 
 /-- `e`, whose field is read: a pointer is followed without being told to. -/
-partial def operand (c : Ctx) (e : JE) : P (String × Nat) := do
+partial def operand (c : Ctx) (e : JE) : P Ast.E := do
   if let .mem o _ := e then
     if let .data l ← tyOf c o then
       if (← c.data l).kind == .opt then
@@ -540,43 +374,42 @@ partial def operand (c : Ctx) (e : JE) : P (String × Nat) := do
           if (← c.data l').shape matches .struct | .pair then return ← operand c o
   expr c (← tyOf c e) e
 
-/-- A call of a generic function of rt.go, with its type arguments `ts` if Go cannot find them. -/
-partial def func (c : Ctx) (f : String) (as : List (Ty × JE)) (ts : List Ty) (more := "") : P (String × Nat) := do
+partial def isNull (c : Ctx) (e : JE) (no : Bool) : P Ast.E := do
+  let t ← tyOf c e
+  if ← isChars c t then let x := methodOf (← operand c e) "IsEmpty"; return if no then .un "!" x else x
+  return .bin (if no then "!=" else "==") (← expr c t e) nil
+
+/-- A call of a generic function of rt.go, with its type arguments `ts` if Go cannot find them. `more`: the last argument is all that it holds. -/
+partial def func (c : Ctx) (f : String) (as : List (Ty × JE)) (ts : List Ty) (more := false) : P Ast.E := do
   let vague ← as.anyM fun (t, e) => c.vague t e
   let targs ← if vague then ts.mapM c.go else pure []
-  let targs := if targs.isEmpty then "" else s!"[{", ".intercalate targs}]"
-  let as ← as.mapM fun (t, e) => return (← expr c t e).1
-  return (s!"{f}{targs}({args as}{more})", 7)
+  return .call (.name (path f) targs) (← as.mapM fun (t, e) => expr c t e) more
 
-partial def infix' (c : Ctx) (o : String) (p : Nat) (t : Ty) (a b : JE) : P (String × Nat) :=
-  return (bin o (gparen p (← expr c t a)) (gparen (p + 1) (← expr c t b)), p)
-partial def method (c : Ctx) (m : String) (t : Ty) (a b : JE) : P (String × Nat) :=
-  return (s!"{gparen 7 (← expr c t a)}.{m}({(← expr c t b).1})", 7)
+partial def infix' (c : Ctx) (o : String) (t : Ty) (a b : JE) : P Ast.E := return .bin o (← expr c t a) (← expr c t b)
+partial def method (c : Ctx) (m : String) (t : Ty) (a b : JE) : P Ast.E := return methodOf (← expr c t a) m [← expr c t b]
 
 /-- Two machine numbers, as `uint64` unless they have one type. -/
-partial def compare (c : Ctx) (o : String) (a b : JE) : P (String × Nat) := do
+partial def compare (c : Ctx) (o : String) (a b : JE) : P Ast.E := do
   let isLit (e : JE) : Bool := e matches .num ..
   let lit (e : JE) : Nat := match e with | .num n _ => n | _ => 0
   let max : Ty → Nat | .u w => 2 ^ w | .char => 2 ^ 31 | _ => 0
-  let side (as64 : Bool) (t : Ty) (e : JE) : P (String × Nat) := do
+  let side (as64 : Bool) (t : Ty) (e : JE) : P Ast.E := do
     match e with
-    | .num n _ => return (if !as64 && t == .char then runeLit n else toString n, 7)
-    | _ => let x ← expr c t e; return if as64 && t != .u 64 then (s!"uint64({x.1})", 7) else x
-  if isLit a && isLit b then return (bin o s!"uint64({lit a})" (toString (lit b)), 3)
+    | .num n _ => return if !as64 && t == .char then runeLit n else .int n
+    | _ => let x ← expr c t e; return if as64 && t != .u 64 then uint 64 x else x
+  if isLit a && isLit b then return .bin o (uint 64 (.int (lit a))) (.int (lit b))
   let t ← tyOf c (if isLit a then b else a)
   let same : Bool ← if isLit a then pure (lit a < max t) else if isLit b then pure (lit b < max t) else pure (t == (← tyOf c b))
-  let ta := t
   let tb ← if isLit a || isLit b then pure t else tyOf c b
-  return (bin o (gparen 4 (← side (!same) ta a)) (gparen 4 (← side (!same) tb b)), 3)
+  return .bin o (← side (!same) t a) (← side (!same) tb b)
 
-partial def op (c : Ctx) (t : Ty) (o : Op) (es : List JE) : P (String × Nat) := do
-  let call (f : String) (t : Ty) (e : JE) : P (String × Nat) := return (s!"{f}({(← expr c t e).1})", 7)
-  let post (f : String) (t : Ty) (e : JE) : P (String × Nat) := return (s!"{gparen 7 (← expr c t e)}.{f}()", 7)
+partial def op (c : Ctx) (t : Ty) (o : Op) (es : List JE) : P Ast.E := do
+  let call (f : String) (t : Ty) (e : JE) : P Ast.E := return fnCall f [← expr c t e]
+  let post (f : String) (t : Ty) (e : JE) : P Ast.E := return methodOf (← expr c t e) f
   -- Go works constants out exactly, and refuses one that does not fit
-  let wrap (w : Nat) (s : String) (p : Nat) (a b : JE) : P (String × Nat) := do
-    let x ← expr c (.u w) a
-    let x := if isConst a && isConst b then (s!"rt.Same({x.1})", 7) else x
-    return (bin s (gparen p x) (gparen (p + 1) (← expr c (.u w) b)), p)
+  let same (k : Bool) (x : Ast.E) : Ast.E := if k then fnCall "rt.Same" [x] else x
+  let wrap (w : Nat) (s : String) (a b : JE) : P Ast.E := do
+    return .bin s (same (isConst a && isConst b) (← expr c (.u w) a)) (← expr c (.u w) b)
   match o, es with
   | .natAdd, [a, b] => method c "Add" .nat a b | .intAdd, [a, b] => method c "Add" .int a b
   | .natSub, [a, b] => method c "Sub" .nat a b | .intSub, [a, b] => method c "Sub" .int a b
@@ -585,43 +418,41 @@ partial def op (c : Ctx) (t : Ty) (o : Op) (es : List JE) : P (String × Nat) :=
   | .natMod, [a, b] => method c "Mod" .nat a b | .intMod, [a, b] => method c "Mod" .int a b
   | .natLt, [a, b] => method c "Lt" .nat a b | .intLt, [a, b] => method c "Lt" .int a b
   | .natLe, [a, b] => method c "Le" .nat a b | .intLe, [a, b] => method c "Le" .int a b
-  | .natEq, [a, b] => infix' c "==" 3 .nat a b | .intEq, [a, b] => infix' c "==" 3 .int a b
-  | .strEq, [a, b] => infix' c "==" 3 .str a b
+  | .natEq, [a, b] => infix' c "==" .nat a b | .intEq, [a, b] => infix' c "==" .int a b
+  | .strEq, [a, b] => infix' c "==" .str a b
   | .intOfNat, [a] => post "ToInt" .nat a
   | .intToNat, [a] => post "ToNat" .int a
-  | .uOfNat w, [.big n _] => return (s!"uint{w}({n.toNat % 2 ^ w})", 7)
+  | .uOfNat w, [.big n _] => return uint w (.int (n.toNat % 2 ^ w))
   -- the low bits of a machine number
-  | .uOfNat w, [.prim .charToNat [a]] => call s!"uint{w}" .char a
-  | .uOfNat w, [.prim (.uToNat v) [a]] => call s!"uint{w}" (.u v) a
-  | .uOfNat w, [a] => do
-    let x ← post "Low64" .nat a
-    return if w == 64 then x else (s!"uint{w}({x.1})", 7)
+  | .uOfNat w, [.prim .charToNat [a]] => return uint w (← expr c .char a)
+  | .uOfNat w, [.prim (.uToNat v) [a]] => return uint w (← expr c (.u v) a)
+  | .uOfNat w, [a] => do let x ← post "Low64" .nat a; return if w == 64 then x else uint w x
   | .uToNat 64, [a] => call "rt.NatOf" (.u 64) a
-  | .uToNat w, [a] => return (s!"rt.NatOf(uint64({(← expr c (.u w) a).1}))", 7)
-  | .charToNat, [a] => return (s!"rt.NatOf(uint64({(← expr c .char a).1}))", 7)
-  | .uAdd w, [a, b] => wrap w "+" 4 a b
-  | .uSub w, [a, b] => wrap w "-" 4 a b
-  | .uMul w, [a, b] => wrap w "*" 5 a b
-  | .uXor w, [a, b] => wrap w "^" 4 a b
+  | .uToNat w, [a] => return fnCall "rt.NatOf" [uint 64 (← expr c (.u w) a)]
+  | .charToNat, [a] => return fnCall "rt.NatOf" [uint 64 (← expr c .char a)]
+  | .uAdd w, [a, b] => wrap w "+" a b
+  | .uSub w, [a, b] => wrap w "-" a b
+  | .uMul w, [a, b] => wrap w "*" a b
+  | .uXor w, [a, b] => wrap w "^" a b
   | .uShr w, [a, b] => do
     let x ← expr c (.u w) a
     let y ← match b with
-      | .prim (.uOfNat _) [.big n _] => pure (toString (n.toNat % 2 ^ w % w))
-      | _ => pure (gparen 6 (bin "&" (gparen 5 (← expr c (.u w) b)) (toString (w - 1)), 5))
-    return (bin ">>" (gparen 5 (if isConst a then (s!"rt.Same({x.1})", 7) else x)) y, 5)
+      | .prim (.uOfNat _) [.big n _] => pure (.int (n.toNat % 2 ^ w % w))
+      | _ => return .bin ">>" (same (isConst a) x) (.bin "&" (← expr c (.u w) b) (.int (w - 1)))
+    return .bin ">>" (same (isConst a) x) y
   | .strLt, [a, b] => func c "rt.StrLt" [(.str, a), (.str, b)] []
-  | .strAppend, [a, b] => infix' c "+" 4 .str a b
+  | .strAppend, [a, b] => infix' c "+" .str a b
   | .strChars, [a] => call "rt.StrChars" .str a
   | .strOfChars, [a] => do call "rt.StrOfChars" (← listL c .char) a
   | .natRepr, [a] => post "String" .nat a
   | .charOfNat, [a] => call "rt.CharOfNat" .nat a
-  | .arrEmpty t, [] => return (s!"[]{← c.go t}\{}", 7)
+  | .arrEmpty t, [] => return .lit (.slice (← c.go t)) []
   | .arrSize, [a] => do call "rt.Len" (← tyOf c a) a
   | .arrGet, [a, i] => do
     let i ← match i with
-      | .big n _ => pure (toString n)
-      | i => pure (← post "Int" .nat i).1
-    return (s!"{gparen 7 (← expr c (← tyOf c a) a)}[{i}]", 7)
+      | .big n _ => pure (intLit n)
+      | i => post "Int" .nat i
+    return .idx (← expr c (← tyOf c a) a) i
   | .arrSet, [a, i, x] => do let e ← arrOf t; func c "rt.SetAt" [(t, a), (.nat, i), (e, x)] [e]
   | .arrPush, [a, x] => do let e ← arrOf t; func c "rt.Push" [(t, a), (e, x)] [e]
   | .listRevAppend, [a, b] => do
@@ -630,7 +461,7 @@ partial def op (c : Ctx) (t : Ty) (o : Op) (es : List JE) : P (String × Nat) :=
   | .arrAppend, [a, b] => func c "rt.Append" [(t, a), (t, b)] []
   | .arrSlice, [a, i, j] => func c "rt.Slice" [(t, a), (.nat, i), (.nat, j)] []
   | .arrOfList, [a] => do let e ← arrOf t; if e == .char then func c "rt.SliceOfChars" [(← listL c e, a)] [] else func c "rt.OfList" [(← listL c e, a)] [e]
-  | .arrToList, [a] => do let e ← c.elem (← labelOf t); if e == .char then func c "rt.CharsOf" [(.arr e, a)] [] (more := "...") else func c "rt.ToList" [(.arr e, a)] [e]
+  | .arrToList, [a] => do let e ← c.elem (← labelOf t); if e == .char then func c "rt.CharsOf" [(.arr e, a)] [] (more := true) else func c "rt.ToList" [(.arr e, a)] [e]
   | _, _ => throw s!"operation {opName o}"
 end
 
@@ -644,29 +475,16 @@ partial def decls (b : List JS) : List (String × Ty) := b.flatMap fun
   | .switch _ cs d => cs.flatMap (decls ·.2) ++ decls d
   | _ => []
 
-def lines (s : String) : List String := s.splitOn "\n"
-def inner (b : List String) : List String := b.map ("\t" ++ ·)
-
-/-- The names that some lines declare, not inside anything. -/
-def declared (ls : List String) : List String := ls.flatMap fun l =>
-  if l.startsWith "\t" then [] else
-  if l.startsWith "var " then ((l.splitOn " ")[1]?).toList
-  else match l.splitOn " := " with | x :: _ :: _ => if (x.splitOn " ").length == 1 then [x] else [] | _ => []
-/-- Some lines, then others: a block only if both declare some name. -/
-def sequence (a b : List String) : List String :=
-  if (declared a).any (declared b).contains then ["{"] ++ inner a ++ ["}"] ++ b else a ++ b
-/-- The lines `} else { b }`; when `b` is one `if`, `} else if …`. -/
-def elseLines (b : List String) : List String :=
-  let top := b.filter fun l => !l.startsWith "\t"
-  match b with
-  | h :: r => if h.startsWith "if " && top.getLast? == some "}" && (top.drop 1).all (fun l => l == "}" || l.startsWith "} else") && top.count "}" == 1
-    then ("} else " ++ h) :: r else ["} else {"] ++ inner b ++ ["}"]
-  | [] => ["}"]
+/-- The names that some statements declare, not inside anything. -/
+def declared (ss : List Ast.S) : List String := ss.flatMap fun | .decl xs _ | .var xs _ _ => xs | _ => []
+/-- Some statements, then others: a block only if both declare some name. -/
+def sequence (a b : List Ast.S) : List Ast.S := if (declared a).any (declared b).contains then .block a :: b else a ++ b
+/-- `_ = e` -/
+def unused (e : Ast.E) : Ast.S := .set [.id "_"] [e]
 
 mutual
-/-- The lines of some statements, of a function that returns `r`. `last`: they end the loop's body, where
-`continue` says nothing. -/
-partial def stmts (c : Ctx) (r : Ty) (last : Bool) (b : List JS) : P (List String) := do
+/-- Some statements, of a function that returns `r`. `last`: they end the loop's body, where `continue` says nothing. -/
+partial def stmts (c : Ctx) (r : Ty) (last : Bool) (b : List JS) : P (List Ast.S) := do
   let outer ← get
   modify ({ · with before := [] })
   let ls ← stmts' c r last b
@@ -674,44 +492,44 @@ partial def stmts (c : Ctx) (r : Ty) (last : Bool) (b : List JS) : P (List Strin
   -- (a name that these statements give a copy is free again after them)
   modify ({ · with before := outer.before, temps := outer.temps })
   return mine ++ ls
-partial def stmts' (c : Ctx) (r : Ty) (last : Bool) : List JS → P (List String)
+partial def stmts' (c : Ctx) (r : Ty) (last : Bool) : List JS → P (List Ast.S)
   | [] => return []
   | .const x t e :: rest => do
-    let s := (← expr c t e).1
+    let s ← expr c t e
     let y ← c.name x
     -- two branches may use a name for values of two types
     let (ls, used) ← tracked x (stmts { c with tys := (x, t) :: c.tys } r last rest)
-    if !used then return lines s!"_ = {s}" ++ ls
-    let typed ← c.vague t e
-    let ty ← c.go t
-    return lines (if typed then s!"var {y} {ty} = {s}" else s!"{y} := {s}") ++ ls
+    if !used then return unused s :: ls
+    let first : Ast.S ← if ← c.vague t e then pure (.var [y] (← c.go t) (some s)) else pure (.decl [y] [s])
+    return first :: ls
   | .decl x t :: .block b :: rest => do
     let y ← c.name x
     let c := { c with tys := (x, t) :: c.tys }
     -- nothing follows the block that could be taken for what it declares
     let b ← stmts c r false b
     let (ls, used) ← tracked x (stmts c r last rest)
-    return s!"var {y} {← c.go t}" :: sequence b ((if used then [] else [s!"_ = {y}"]) ++ ls)
+    return .var [y] (← c.go t) none :: sequence b ((if used then [] else [unused (.id y)]) ++ ls)
   | .decl .. :: _ => throw "a variable without its block"
   | .set x e :: rest => do
     let some t := c.tys.lookup x | throw x
-    let s := (← expr c t e).1
+    let s ← expr c t e
+    let y : Ast.E := .id (← c.name x)
     -- `a = a` (go vet says so) is nothing: a list taken apart and put together again
-    if s == (← c.name x) then return ← stmts c r last rest
-    return lines s!"{← c.name x} = {s}" ++ (← stmts (c.forget x) r last rest)
-  | .ret e :: _ => return lines s!"return {(← expr c r e).1}"
-  | .cont :: _ => return if last then [] else ["continue"]
+    if s == y then return ← stmts c r last rest
+    return .set [y] [s] :: (← stmts (c.forget x) r last rest)
+  | .ret e :: _ => return [.ret [← expr c r e]]
+  | .cont :: _ => return if last then [] else [.cont]
   | .block b :: rest => do
     let ls ← stmts c r false b
     return sequence ls (← stmts c r last rest)
   | .ifS q a [] :: rest => do
-    let (head, a) ← ifThen c r q a
-    let more ← if Tree.leaves a.1 then assuming c r last [(false, q)] rest else stmts c r last rest
-    return [head] ++ inner a.2 ++ ["}"] ++ more
+    let (i, p, ls) ← ifThen c r q a
+    let more ← if Tree.leaves a then assuming c r last [(false, q)] rest else stmts c r last rest
+    return .ifS i p ls [] :: more
   | .ifS q a b :: rest => do
-    let (head, a) ← ifThen c r q a
+    let (i, p, a) ← ifThen c r q a
     let b ← assuming c r false [(false, q)] b
-    return [head] ++ inner a.2 ++ elseLines b ++ (← stmts c r last rest)
+    return .ifS i p a b :: (← stmts c r last rest)
   | .switch k cs d :: rest => do
     let (tagOf, kt) ← match k with
       | .mem e "tag" => do let t ← tyOf c e; pure (some e, t)
@@ -721,7 +539,7 @@ partial def stmts' (c : Ctx) (r : Ty) (last : Bool) : List JS → P (List String
     let binder ← tagOf.mapM c.nameFor
     let eq (n : String) : JE := .eqs k n
     let dl ← assuming { c with taken := binder.toList ++ c.taken } r false (cs.map fun (n, _) => (false, eq n)) d
-    -- each case, its text, and whether it uses the value as its own constructor's
+    -- each case, its statements, and whether it uses the value as its own constructor's
     let arms ← cs.mapM fun (n, b) => do
       match tagOf, binder with
       | some e, some y =>
@@ -735,41 +553,36 @@ partial def stmts' (c : Ctx) (r : Ty) (last : Bool) : List JS → P (List String
     match arms with
     | [] => return sequence dl more
     | [(n, b, _, _)] =>
-      let (head, _, ls) ← ifThen c r (eq n) b
-      if Tree.leaves b && rest.isEmpty then return [head] ++ inner ls ++ ["}"] ++ dl
-      return [head] ++ inner ls ++ elseLines dl ++ more
+      let (i, p, ls) ← ifThen c r (eq n) b
+      if Tree.leaves b && rest.isEmpty then return .ifS i p ls [] :: dl
+      return .ifS i p ls dl :: more
     | _ =>
-      let groups := arms.foldl (init := ([] : List (List String × List String × Bool))) fun gs (n, _, ls, used) =>
+      let groups := arms.foldl (init := ([] : List (List String × List Ast.S × Bool))) fun gs (n, _, ls, used) =>
         if !used && gs.any (fun g => !g.2.2 && g.2.1 == ls) then gs.map fun g => if !g.2.2 && g.2.1 == ls then (g.1 ++ [n], g.2) else g
         else gs ++ [([n], ls, used)]
-      let label (n : String) : String := if tagOf.isSome then dt.ctor n else dt.base ++ exported n
-      let head ← match tagOf, binder with
-        | some e, some y => do
-          let s := gparen 7 (← expr c kt e)
-          pure (if arms.any (·.2.2.2) then s!"switch {y} := {s}.(type) \{" else s!"switch {s}.(type) \{")
-        | _, _ => pure s!"switch {(← expr c kt k).1} \{"
-      return [head] ++ (groups.flatMap fun (ns, ls, _) => [s!"case {", ".intercalate (ns.map label)}:"] ++ inner ls) ++
-        ["default:"] ++ inner dl ++ ["}"] ++ more
+      let sw : Ast.S ← match tagOf, binder with
+        | some e, some y => return .typeSwitch (if arms.any (·.2.2.2) then some y else none) (← expr c kt e) (groups.map fun (ns, ls, _) => (ns.map (c.made l dt <| exported ·), ls)) (some dl) :: more
+        | _, _ => pure (.switch (some (← expr c kt k)) (groups.map fun (ns, ls, _) => (ns.map fun n => .name (path (dt.base ++ exported n)) [], ls)) (some dl))
+      return sw :: more
 
-/-- `if q {` and the lines of `a`; a value whose constructor `q` tests is named as that constructor's. -/
-partial def ifThen (c : Ctx) (r : Ty) (q : JE) (a : List JS) : P (String × List JS × List String) := do
+/-- What `if` has before its `{`, and `a`; a value whose constructor `q` tests is named as that constructor's. -/
+partial def ifThen (c : Ctx) (r : Ty) (q : JE) (a : List JS) : P (Option Ast.S × Ast.E × List Ast.S) := do
   if let .eqs (.mem e "tag") n := q then
     let .data l ← tyOf c e | throw "tag"
     let d ← c.data l
     if (c.known d e).isNone then
       let y ← c.nameFor e
       let some p := pathKey e | throw "tag"
-      let s := gparen 7 (← expr c (.data l) e)
+      let s ← expr c (.data l) e
       let (ls, used) ← tracked y (stmts { c with facts := ⟨p, n, some y⟩ :: c.facts, taken := y :: c.taken } r false a)
-      return (s!"if {if used then y else "_"}, ok := {s}.({d.ctor n}); ok \{", a, ls)
-  let s := (← expr c boolTy q).1
-  return (s!"if {s} \{", a, ← assuming c r false [(true, q)] a)
+      return (some (.decl [if used then y else "_", "ok"] [.is s (c.made l d (exported n))]), .id "ok", ls)
+  return (none, ← expr c boolTy q, ← assuming c r false [(true, q)] a)
 
-/-- The lines of `b` where each of `qs` is what it says: values whose constructors that settles get a name first. -/
-partial def assuming (c : Ctx) (r : Ty) (last : Bool) (qs : List (Bool × JE)) (b : List JS) : P (List String) := do
+/-- `b`, where each of `qs` is what it says: values whose constructors that settles get a name first. -/
+partial def assuming (c : Ctx) (r : Ty) (last : Bool) (qs : List (Bool × JE)) (b : List JS) : P (List Ast.S) := do
   let c' := qs.foldl (fun c (v, q) => c.learn v q) c
   let paths := (qs.flatMap fun (v, q) => let s := says v q; s.1 ++ s.2).map (·.1)
-  let rec go (c' : Ctx) (seen : List String) : List JE → P (List String)
+  let rec go (c' : Ctx) (seen : List String) : List JE → P (List Ast.S)
     | [] => stmts c' r last b
     | e :: es => do
       let some p := pathKey e | go c' seen es
@@ -781,39 +594,37 @@ partial def assuming (c : Ctx) (r : Ty) (last : Bool) (qs : List (Bool × JE)) (
       let y ← c'.nameFor e
       let (ls, used) ← tracked y (go { c' with facts := ⟨p, k.ctor, some y⟩ :: c'.facts, taken := y :: c'.taken } (p :: seen) es)
       if !used then return ls
-      return [s!"{y} := {gparen 7 (← expr c (.data l) e)}.({d.ctor k.ctor})"] ++ ls
+      return .decl [y] [.is (← expr c (.data l) e) (c.made l d (exported k.ctor))] :: ls
   go c' [] paths
 end
 
 /-! ## Types -/
 
-/-- A type of a user's: its Go name and its type arguments' text. -/
-partial def goType (t : Expr) (mirrors : List Name := []) : MetaM String := do
+/-- What a type of a user's is called. `core`: in its form with Lean's lists, where the host has another. -/
+def userName (L : Links) (calledAs : Name → Name) (c : Name) (core : Bool) : String := L.named c (exported (calledAs c).getString! ++ if core then "Core" else "")
+partial def goType (L : Links) (t : Expr) (mirrors : List Name := []) : MetaM Ast.Ty := do
   let calledAs ← TypeParams.calledAs
   let t ← whnfR (noId t)
+  let sub (t : Expr) := goType L t mirrors
   if t.isForall then
-    return ← forallTelescope t fun xs b => do
-      return s!"func({", ".intercalate (← xs.toList.mapM fun x => do goType (← inferType x) mirrors)}) {← goType b mirrors}"
+    return ← forallTelescope t fun xs b => do return .func (← xs.toList.mapM fun x => do sub (← inferType x)) [← sub b]
   let args := t.getAppArgs
+  let rt (n : String) (as : List Expr) : MetaM Ast.Ty := return .app ["rt", n] (← as.mapM sub)
   match t.getAppFn.constName? with
-  | some ``Nat => return "rt.Nat" | some ``Int => return "rt.Int"
-  | some ``UInt64 => return "uint64" | some ``UInt32 => return "uint32"
-  | some ``UInt16 => return "uint16" | some ``UInt8 => return "uint8"
-  | some ``Char => return "rune" | some ``String => return "string" | some ``Bool => return "bool"
-  | some ``List => if (← whnfR args[0]!).isConstOf ``Char then return "rt.Chars" else return s!"*rt.List[{← goType args[0]! mirrors}]"
-  | some ``Array => return s!"[]{← goType args[0]! mirrors}"
-  | some ``Option => return s!"*{← goType args[0]! mirrors}"
-  | some ``Prod => return s!"rt.Pair[{← goType args[0]! mirrors}, {← goType args[1]! mirrors}]"
-  | some ``Map => return s!"*rt.Map[{← goType args[0]! mirrors}, {← goType args[1]! mirrors}]"
-  | some ``Set => return s!"rt.Set[{← goType args[0]! mirrors}]"
-  | some c => return exported (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "") ++ (← targs t mirrors)
+  | some ``Nat => rt "Nat" [] | some ``Int => rt "Int" []
+  | some ``UInt64 => return .name "uint64" | some ``UInt32 => return .name "uint32"
+  | some ``UInt16 => return .name "uint16" | some ``UInt8 => return .name "uint8"
+  | some ``Char => return .name "rune" | some ``String => return .name "string" | some ``Bool => return .name "bool"
+  | some ``List => if (← whnfR args[0]!).isConstOf ``Char then rt "Chars" [] else return .ptr (← rt "List" [args[0]!])
+  | some ``Array => return .slice (← sub args[0]!)
+  | some ``Option => return .ptr (← sub args[0]!)
+  | some ``Prod => rt "Pair" [args[0]!, args[1]!]
+  | some ``Map => return .ptr (← rt "Map" [args[0]!, args[1]!])
+  | some ``Set => rt "Set" [args[0]!]
+  | some c => return .app (path (userName L calledAs c (mirrors.contains c))) (← (← typeArgs t).mapM sub)
   | none =>
-    if let .fvar x := t then return ← TypeParams.name .unused x
+    if let .fvar x := t then return .name (← TypeParams.name .unused x)
     throwError "no Go type for{indentExpr t}"
-where
-  targs (t : Expr) (mirrors : List Name := []) : MetaM String := do
-    let args ← typeArgs t
-    if args.isEmpty then return "" else return s!"[{", ".intercalate (← args.mapM fun a => goType a mirrors)}]"
 
 /-- As `Leanto.Backend.cfgOf`; every option is `nil` or a pointer, and Go has neither `c ? a : b` nor a copy with changes. -/
 def cfgOf (st : St) (wrapped : List String := []) : Cfg where
@@ -831,49 +642,41 @@ def charsIn (c : Name) (args : Array Expr) : MetaM (Option Name) := do
       let has := ((← inferType y).find? fun s => s.isAppOfArity ``List 1 && (ys.toList.zip chars.toList).any fun (p, is) => is && s.appArg! == p).isSome
       if has then return some (← y.fvarId!.getUserName) else return none
 
-def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
+/-- What the proofs know of a type, and the type in Go. -/
+def dataOf (L : Links) (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM (Data × Ast.Ty) := do
   let calledAs ← TypeParams.calledAs
   let e ← whnfR (noId t.lean)
-  let args ← goType.targs e mirrors
-  let base := match e.getAppFn.constName? with
-    | some ``List => "rt.List" | some ``Map => "rt.Map" | some ``Set => "rt.Set" | some ``Prod => "rt.Pair"
-    | some c => exported (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "") | none => "?"
   let ofChars ← if e.isAppOf ``List then (do pure ((← whnfR e.appArg!).isConstOf ``Char)) else pure false
-  let kind : Kind := if ofChars then .chars else if e.isAppOf ``List then .list else if e.isAppOf ``Option then .opt else if e.isAppOf ``Map then .map
-    else if e.isAppOf ``Set then .set else if e.isAppOf ``Prod then .pair else .user
+  let (base, kind) : String × Kind := match e.getAppFn.constName? with
+    | some ``List => ("rt.List", if ofChars then .chars else .list) | some ``Option => ("rt.Some", .opt) | some ``Map => ("rt.Map", .map)
+    | some ``Set => ("rt.Set", .set) | some ``Prod => ("rt.Pair", .pair)
+    | some c => (userName L calledAs c (mirrors.contains c), .user) | none => ("?", .user)
   if kind == .user then if let some c := e.getAppFn.constName? then
     if let some f ← charsIn c e.getAppArgs then
       throwError "in Go a list of characters is a type of its own, and {c}'s field `{f}` is a list of whatever {c} is of: it can't be of `Char` there. Use a `String`, or a type of your own for the list"
-  if kind == .opt then return { kind, shape := s, base := ← goType e.getAppArgs[0]! mirrors, args := "", ctors := t.ctors }
-  return { kind, shape := s, base, args, ctors := t.ctors }
+  return ({ kind, shape := s, base, args := "", ctors := t.ctors }, ← goType L e mirrors)
 
-/-- The Go declarations of a user's type, and the names they declare. -/
-def declType (st : St) (c : Name) (mirrors : List Name := []) : MetaM (String × List String) := do
+/-- The Go declarations of a user's type, which has the comment `doc`. -/
+def declType (L : Links) (st : St) (c : Name) (mirrors : List Name := []) : MetaM (List Ast.Item) := do
   let calledAs ← TypeParams.calledAs
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
-  let some ti := st.types.find? (·.lean.isAppOf c) | return ("", [])
-  let params ← TypeParams.params .unused c iv
-  let ps := ", ".intercalate params
-  let n := exported (calledAs c).getString! ++ (if mirrors.contains c then "Core" else "")
-  let decl := if params.isEmpty then "" else s!"[{ps} any]"
-  let here := if params.isEmpty then "" else s!"[{ps}]"
+  let some ti := st.types.find? (·.lean.isAppOf c) | return []
+  let doc ← docOf c
+  let ps ← TypeParams.params .unused c iv
+  let n := userName L calledAs c (mirrors.contains c)
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
-      let ts ← (← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do goType (← inferType y) mirrors
+      let ts ← (← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do goType L (← inferType y) mirrors
       distinct s!"{n}.{name}" (fs.map (exported ·.1))
-      return (exported name, (align ((fs.zip ts).map fun ((f, _), t) => (exported f, t))).map (s!"\t{·}\n"))
-  let struct (n decl : String) (fs : List String) : String :=
-    if fs.isEmpty then s!"type {n}{decl} struct\{}\n" else s!"type {n}{decl} struct \{\n{String.join fs}}\n"
+      return (exported name, (fs.zip ts).map fun ((f, _), t) => ({ name := exported f, type := t } : Ast.Field))
   match shapeOf ti with
-  | .enum =>
-    let cs := ctors.map fun (c, _) => n ++ c
-    let first := cs.head!
-    return (s!"type {n} uint8\n\nconst (\n\t{first} {n} = iota\n{String.join (cs.tail.map (s!"\t{·}\n"))})\n", n :: cs)
-  | .struct => return (struct n decl ctors.head!.2, [n])
+  | .enum => return [.enum doc n (ctors.map (n ++ ·.1))]
+  | .struct => return [.struct doc n ps ctors.head!.2]
   | _ =>
-    let head := s!"// {n} is one of {", ".intercalate (ctors.map (n ++ ·.1))}.\ntype {n}{decl} interface\{ is{n}({ps}) }\n"
-    return (head ++ String.join (ctors.map fun (c, fs) => "\n" ++ struct (n ++ c) decl fs) ++ "\n" ++
-      String.join ((align (ctors.map fun (c, _) => (s!"func ({n ++ c}{here}) is{n}({ps})", "{}"))).map (· ++ "\n")), n :: ctors.map (n ++ ·.1))
+    let is := "is" ++ n
+    let args := ps.map Ast.Ty.name
+    return .iface (doc ++ [s!"{n} is one of {", ".intercalate (ctors.map (n ++ ·.1))}."]) n ps is :: ctors.map (fun (c, fs) => .struct [] (n ++ c) ps fs) ++
+      ctors.map fun (c, _) => .fn { recv := some ("", .app [n ++ c] args), name := is, params := args.map (("", ·)), rets := [], body := [] }
 
 /-! ## Host-shaped boundaries (see Backend/Boundary.lean) -/
 
@@ -909,87 +712,86 @@ partial def mirrorLabelsGo (st : St) (all : List Ty) (sigs : List Ty) : List Str
       if add.isEmpty then mirrors else fix (fuel - 1) (mirrors ++ add)
   fix (reach.length + 1) []
 
-/-- The module's text, and each exported function's public name. `Gen`'s schema uses the same list. `look` sees each function's text. -/
-def moduleText (st : St) (roots : List Name) (package : String) (goModule : String := "leanto") (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
-  let calledAs ← TypeParams.calledAs
+/-- What is done with each function, given its proved tree. -/
+abbrev Look := Check.World → String → JFn → Ast.Fn → MetaM Unit
+/-- The module's file, and each exported function's public name. `Gen`'s schema uses the same list. `look` sees each function. -/
+def moduleText (st : St) (roots : List Name) (package : String) (goModule : String := "leanto") (look : Look := fun _ _ _ _ => pure ()) (L : Links := {}) :
+    MetaM (GoFile × List (String × String × List String)) := do
   -- Except is not mirrored: its generic types hold host values as well as core ones
   let plan ← plan st roots "Go" (cfgOf st) (generic := (· != ``Except)) (labels := mirrorLabelsGo) (converts := needsConvGo)
   let mirrorNamesB := plan.mirrorNames; let convB := plan.wrapped; let cfg := plan.cfg; let js := plan.js
   let types ← usedTypes st
-  let comment (ls : List String) : String := String.join ((goDocLists (goDocIndented ls)).map fun l => if l.isEmpty then "//\n" else if l.startsWith "\t" then s!"//{l}\n" else s!"// {l}\n")
-  let ds ← types.toList.mapM fun c => do
-    let (d, ns) ← declType st c mirrorNamesB
-    if d.isEmpty then return (d, ns)
-    return (comment (← docOf c) ++ d, ns)
-  let typeNames := ds.flatMap (·.2)
-  distinctTypes (types.toList.zip (ds.map (·.2)))
-  -- (those of other models' files are written like the file's own at first: no variable is called so either)
-  let notVars := typeNames ++ (st.omitTypes.filter fun c => st.types.any (·.lean.isAppOf c)).flatMap fun c => let n := exported (calledAs c).getString!; [n, n ++ "Core"]
-  let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
+  let ds ← types.toList.mapM fun c => declType L st c mirrorNamesB
+  let names := ds.map fun is => is.flatMap (·.declares)
+  let typeNames := names.flatten
+  distinctTypes (types.toList.zip names)
+  let notVars := typeNames ++ L.imports.map (·.1)
+  let words := reserved ++ notVars
+  let known ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf L t d.shape mirrorNamesB)
+  let data := ("Bool", ({ kind := .bool, shape := .bool, base := "bool", args := "", ctors := boolDef.ctors } : Data)) :: known.map fun (l, d, _) => (l, d)
+  let full := ("Bool", Ast.Ty.name "bool") :: known.map fun (l, _, t) => (l, t)
   let isRoot := isRoot st roots
   -- what the host's arguments have to be asked about; a function with such an argument gets a wrapper that asks
   let hostFn (f : Fn) : Fn := ((st.twins.lookup f.name).bind fun tw => st.fns.toList.find? (·.name == tw)).getD f
   let hostSig (f : Fn) : List Ty := (hostFn f).sig.1
-  let known : Tree.W := ⟨.of (data.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d)), exported, exported, .of [], .of []⟩
-  let checked := Tree.toCheck known (walkTysB st ((st.fns.toList.filter fun f => isRoot f && !st.omitFns.contains f.name).flatMap fun f => hostSig f))
+  let W : Tree.W := ⟨.of data, exported, exported, .of [], .of []⟩
+  let checked := Tree.toCheck W (walkTysB st ((st.fns.toList.filter fun f => isRoot f && !st.omitFns.contains f.name).flatMap fun f => hostSig f))
   let wrappedB : List String := (st.fns.toList.filter fun f => convB.contains f.name ||
     isRoot f && (hostSig f).any fun t => (Tree.ask (checked.map (·, "")) t Tree.vX).isSome).map (·.name)
   let mut fns : List (String × String) := []
   for f in st.fns do
     let n := if isRoot f && !wrappedB.contains f.name then exported f.name else if wrappedB.contains f.name then exported f.name ++ "Core" else uncap (camel f.name)
     -- (`v` and `i`: the variables of the functions that check the arguments)
-    fns := fns ++ [(f.name, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ (if checked.isEmpty then [] else ["v", "i"])) n)]
+    fns := fns ++ [(f.name, (L.fns.lookup f.name).getD (freeName (words ++ fns.map (·.2) ++ (if checked.isEmpty then [] else ["v", "i"])) n))]
   let pubB := (st.fns.toList.filter fun f => wrappedB.contains f.name).foldl (fun acc f =>
-    acc ++ [(f.name, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ acc.map (·.2)) (exported f.name))]) []
+    acc ++ [(f.name, freeName (words ++ fns.map (·.2) ++ acc.map (·.2)) (exported f.name))]) []
   let checkers : Tree.Checkers := checked.foldl (init := []) fun (T : List (Ty × String)) t =>
-    T ++ [(t, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ pubB.map (·.2) ++ T.map (·.2) ++ ["v", "i"]) ("is" ++ TypeScript.checkedName t.key))]
-  let mut out := ""
-  -- a twin whose function Go does not wrap (a list of characters is `rt.Chars` on both sides)
-  let types' := ("Bool", ({ kind := .bool, shape := .bool, base := "bool", args := "", ctors := boolDef.ctors } : Data)) :: data
-  let goText (t : Ty) : String := match (Ctx.go { types := types', sigs := cfg.S, fns } t).run {} with | .ok (s, _) => s | .error _ => "?"
-  -- (an option's name is that of what it holds)
-  let world : Check.World := { types := types'.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d), sigs := cfg.S, fns, field := exported,
-                               used := reserved ++ notVars ++ fns.map (·.2) ++ checkers.map (·.2), checkers
+    T ++ [(t, freeName (words ++ fns.map (·.2) ++ pubB.map (·.2) ++ T.map (·.2) ++ ["v", "i"]) ("is" ++ TypeScript.checkedName t.key))]
+  let goTy (t : Ty) : MetaM Ast.Ty := match (Ctx.go { types := data, sigs := cfg.S, fns, full } t).run {} with | .ok (t, _) => pure t | .error e => throwError e
+  let inText (t : Ty) : String := match (Ctx.go { types := data, sigs := cfg.S, fns, full } t).run {} with | .ok (t, _) => t.text | .error _ => "?"
+  let globals := notVars ++ fns.map (·.2) ++ checkers.map (·.2)
+  let world : Check.World := { types := data, sigs := cfg.S, fns, field := exported, used := reserved ++ globals, checkers
                                wraps := st.fns.toList.filterMap fun f => do
                                  return (← pubB.lookup f.name, ← fns.lookup ((st.twins.lookup f.name).getD f.name), hostSig f) }
+  let mut out : List Ast.Item := ds.flatten
+  -- a twin whose function Go does not wrap (a list of characters is `rt.Chars` on both sides)
   let idle := st.twins.filterMap fun (o, tw) => if wrappedB.contains o then none else some tw
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name && !idle.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
+    let some n := fns.lookup f.name | throwError f.name
     let tys := fn.params.zip ts ++ decls fn.body
     let mut locals : List (String × String) := []
     for (x, _) in tys do
       unless locals.any (·.1 == x) do
-        locals := locals ++ [(x, freeName (reserved ++ notVars ++ fns.map (·.2) ++ checkers.map (·.2) ++ locals.map (·.2)) x)]
-    let c : Ctx := { types := ("Bool", { kind := .bool, shape := .bool, base := "bool", args := "", ctors := boolDef.ctors }) :: data, sigs := cfg.S, fns, tys, locals
-                     taken := notVars ++ fns.map (·.2) ++ checkers.map (·.2) ++ locals.map (·.2) }
-    let text : P String := do
+        locals := locals ++ [(x, freeName (reserved ++ globals ++ locals.map (·.2)) x)]
+    let c : Ctx := { types := data, sigs := cfg.S, fns, tys, locals, full, taken := globals ++ locals.map (·.2) }
+    let whole : P Ast.Fn := do
       let body ← stmts c r fn.loop fn.body
-      let body := if fn.loop then ["for {"] ++ inner body ++ ["}"] else body
-      let ps ← (fn.params.zip ts).mapM fun (p, t) => return s!"{← c.name p} {← c.go t}"
-      return s!"func {(fns.lookup f.name).get!}({", ".intercalate ps}) {← c.go r} \{\n{"\n".intercalate (inner body)}\n}\n"
-    match text.run {} with
-    | .ok (t, _) =>
-      look world f.name fn (spaced t)
-      if !wrappedB.contains f.name then out := out ++ "\n" ++ comment (← fnDoc st roots f) ++ t
-      if wrappedB.contains f.name then
-        let coreN := (fns.lookup f.name).get!
+      return { name := n, params := ← (fn.params.zip ts).mapM fun (p, t) => return (← c.name p, ← c.go t), rets := [← c.go r]
+               body := if fn.loop then [.forS none none none body] else body }
+    match whole.run {} with
+    | .ok (g, _) =>
+      look world f.name fn g
+      match pubB.lookup f.name with
+      | none => out := out ++ [.fn { g with doc := ← fnDoc st roots f }]
+      | some pubN =>
         -- a function with a host twin (proved, over slices) is called by way of it
-        let ret := s!"{((st.twins.lookup f.name).bind (fns.lookup ·)).getD coreN}({", ".intercalate (fn.params.map fun p => (locals.lookup p).getD p)})"
-        let pubN := (pubB.lookup f.name).getD coreN
-        -- (the types are those of the function that it calls: a list of characters is `[]rune` there, and `rt.Chars` in the core)
-        let psH := (fn.params.zip (hostSig f)).map fun (p, t) => s!"{(locals.lookup p).getD p} {goText t}"
-        let body := Tree.guarded checkers (.ret (.id ret)) (fun p t => s!"{pubN}: {p}: expected {Tree.inWords known goText 4 t}")
-          (fn.params.map (fun p => (locals.lookup p).getD p) |>.zip (hostSig f))
-        out := out ++ "\n" ++ comment [if body.length > 1 then s!"{coreN} is {pubN}, without the checks of its arguments." else s!"{coreN} is {pubN}, on rt's lists."] ++ t
-        out := out ++ "\n" ++ comment (← fnDoc st roots f) ++ s!"func {pubN}({", ".intercalate psH}) {goText (hostFn f).sig.2} \{\n{Tree.showBody body}}\n"
+        let ps := fn.params.map fun p => (locals.lookup p).getD p
+        let ret : X := .call (.id (((st.twins.lookup f.name).bind (fns.lookup ·)).getD n)) (ps.map .id)
+        let body := Tree.guarded checkers (.ret ret) (fun p t => s!"{pubN}: {p}: expected {Tree.inWords W inText 4 t}") (ps.zip (hostSig f))
+        out := out ++ [.fn { g with doc := [if body.length > 1 then s!"{n} is {pubN}, without the checks of its arguments." else s!"{n} is {pubN}, on rt's lists."] },
+          -- (the types are those of the function that it calls: a list of characters is `[]rune` there, and `rt.Chars` in the core)
+          .fn { doc := ← fnDoc st roots f, name := pubN, params := ← (ps.zip (hostSig f)).mapM fun (p, t) => return (p, ← goTy t), rets := [← goTy (hostFn f).sig.2]
+                body := body.map (Ast.S.ofX []) }]
     | .error e => throwError "{f.name}: {e}"
   for (t, n) in checkers do
-    let some b := Tree.checkBody known checkers t | throwError "leanto can't check that something is a {t.key}"
-    out := out ++ "\n" ++ comment [s!"{n} tells whether v is {Tree.inWords known goText 4 t}."] ++ s!"func {n}(v {goText t}) bool \{\n{Tree.showBody b (((known.data t).map (·.args)).getD "")}}\n"
-  out := String.join (ds.map ("\n" ++ ·.1)) ++ out
-  let imp := if (out.splitOn "rt.").length > 1 then s!"\nimport \"{goModule}/rt\"\n" else ""
+    let some b := Tree.checkBody W checkers t | throwError "leanto can't check that something is a {t.key}"
+    let ty ← goTy t
+    out := out ++ [.fn { doc := [s!"{n} tells whether v is {Tree.inWords W inText 4 t}."], name := n, params := [("v", ty)], rets := [.name "bool"]
+                         body := b.map (Ast.S.ofX (match ty with | .app _ as | .ptr (.app _ as) => as | _ => [])) }]
+  let named := (Ast.namesOf out).paths
   let pub := (st.fns.toList.filter isRoot).map fun f => (f.name, ((pubB.lookup f.name) <|> (fns.lookup f.name)).get!, List.replicate f.sig.1.length "value")
-  return (s!"// Code generated by leanto. DO NOT EDIT.\n\n// Package {package} is generated by leanto from Lean.\npackage {package}\n{imp}{spaced out}", pub)
+  return ({ package, rt := goModule ++ "/rt", imports := L.imports.filter fun (g, _) => named.any (·.head? == some g), items := out }, pub)
 
 open Elab Command in
 /-- `#small_go "file.go" f g`: prove `f`, `g` and what they call, Lean to Go, and write the Go. -/
@@ -998,11 +800,11 @@ elab "#small_go " file:str ids:ident+ : command => liftTermElabM <| (withTheRead
   let base := roots.head! ++ `goModule
   let (st, all) ← HostTwin.translateWith base roots false
   let path : System.FilePath := file.getString
-  let (text, _) ← moduleText st roots (path.fileStem.getD "generated")
+  let (file, _) ← moduleText st roots (path.fileStem.getD "generated")
   proveAll base st false
   let thms ← proveLang ``goLang ``goOK `golang (cfgOf st) base st all
   if let some d := path.parent then IO.FS.createDirAll d
-  IO.FS.writeFile path text
+  IO.FS.writeFile path file.text
   logInfo m!"proved from Lean to Go, {st.fns.size} functions: {thms}"
 
 end Leanto.Backend.Go

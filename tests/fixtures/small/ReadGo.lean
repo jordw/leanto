@@ -106,6 +106,13 @@ def function (i : Nat) : G String := do
 
 def line (text : String) : IO Unit :=
   IO.println (Json.mkObj [("text", .str text), ("tree", match Read.readFn text with | .ok f => fj f | .error _ => .null)]).compress
+/-- The functions of a file: each from its line to the next that is `}`. -/
+partial def functions : List String → List String
+  | [] => []
+  | l :: ls => if l.startsWith "func " && !l.startsWith "func (" then
+      let n := (ls.takeWhile (· != "}")).length + 1
+      "\n".intercalate (l :: ls.take n) :: functions (ls.drop n)
+    else functions ls
 def main : List String → IO UInt32
   | ["random", n] => do
     let mut g := mkStdGen 1
@@ -116,6 +123,6 @@ def main : List String → IO UInt32
     return 0
   | "files" :: files => do
     for file in files do
-      for p in parts (← IO.FS.readFile file) do if let .function t := p then line t
+      for t in functions ((← IO.FS.readFile file).splitOn "\n") do line t
     return 0
   | _ => do IO.eprintln "random <n>, or files <file>…"; return 1

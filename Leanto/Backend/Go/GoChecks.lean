@@ -59,36 +59,6 @@ def checkBody (W : Tree.W) (T : Checkers) (t : Ty) : Option (List S) := match t 
       | _ => none
     | _ => plainBody W T d
 
-/-! ## Their text -/
-
-/-- The text of what is above, and how tightly it binds. -/
-partial def showX : X → String × Nat
-  | .id x => (x, 7)
-  | .int n _ => (toString n, 7)
-  | .un o e => (o ++ at_ 6 e, 6)
-  | .bin o a b => let n := if o == "||" then 1 else if o == "&&" then 2 else 3; (s!"{at_ n a} {o} {at_ (n + 1) b}", n)
-  | .mem e f => (s!"{at_ 7 e}.{f}", 7)
-  | .idx a i => (s!"{at_ 7 a}[{(showX i).1}]", 7)
-  | .call f es => (s!"{at_ 7 f}({", ".intercalate (es.map (showX · |>.1))})", 7)
-  | .str s => (TypeScript.quote s, 7)
-  | _ => ("?", 7)
-where at_ (n : Nat) (e : X) : String := let (s, m) := showX e; if m < n then s!"({s})" else s
-/-- … and of statements; `args`: the type arguments of a `switch`'s types. -/
-partial def showS (args : String) : S → List String
-  | .decl x _ (some e) => [s!"{x} := {(showX e).1}"]
-  | .set x e => [s!"{x} = {(showX e).1}"]
-  | .ret e => [s!"return {(showX e).1}"]
-  | .run e => [(showX e).1]
-  | .ifS q a _ => s!"if {(showX q).1} \{" :: inside a ++ ["}"]
-  | .loop b => "for {" :: inside b ++ ["}"]
-  | .switch e cs d =>
-    let as := cs.map (fun (ls, _, b) => (s!"case {", ".intercalate (ls.map fun l => (showX l).1 ++ args)}:", b)) ++ d.toList.map ("default:", ·)
-    let named := as.any fun (_, b) => b matches .decl .. :: _
-    s!"switch {if named then "v := " else ""}{(showX e).1}.(type) \{" :: as.flatMap (fun (l, b) => l :: inside (if named then b.drop 1 else b)) ++ ["}"]
-  | _ => ["?"]
-where inside (b : List S) : List String := (b.flatMap (showS args)).map ("\t" ++ ·)
-def showBody (b : List S) (args : String := "") : String := String.join ((b.flatMap (showS args)).map fun l => s!"\t{l}\n")
-
 /-! ## The functions that a host calls -/
 
 /-- Of `ts`, those of which it has to be asked whether a value is one: which hold a type of which it has to. -/

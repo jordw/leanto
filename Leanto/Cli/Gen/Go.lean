@@ -1,5 +1,4 @@
-import LeantoFiles.Go
-import Leanto.Cli.Gen.Target
+import Leanto.Cli.Gen.Linked
 import Leanto.Backend.Go.GoText
 import Leanto.Backend.Ruby.RbText
 
@@ -10,7 +9,11 @@ open Lean Meta Leanto.Frontend Leanto.Core Leanto.Verification Leanto.Backend
 /-- The package that the file of the module `m` is. -/
 def goPackage (o : Opts) (m : List String) : String := s!"{o.goModule}/{path (m.map fun s => s.toLower.replace "_" "")}"
 
+/-- How a file names what is in those of other models. -/
+def goLinks (o : Opts) (st : St) : MetaM Links := linksOf "go" (fun s => Ruby.snake s ++ "api") (goPackage o) o st
+
 def go : Target where
+  links := true
   code := "go"; name := "Go"; imports := `Leanto.Backend.Go.GoText; forms := false; boxesOptions := false; lang := ``Leanto.Backend.Go.goLang; ok := ``Leanto.Backend.Go.goOK; suffix := `golang; cfg := Go.cfgOf; cfgKey := `go
   trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Go.GoRead, `Leanto.Backend.Go.GoModel, `Leanto.Backend.Go.GoRt]; params := .unused
   noModule o m :=
@@ -22,22 +25,17 @@ def go : Target where
     let m := m.map fun s => s.toLower.replace "_" ""
     let p := m.getLastD "x"
     let p := if Go.reserved.contains p || p == "main" || p == "rt" then p ++ "_" else p
-    let (text, pub) ← Go.moduleText st roots p o.goModule
-    let depImports : List String := st.deps.map fun (model, dm) =>
-      let alias := Ruby.snake ((model.components.map toString).getLastD "B") ++ "api"
-      s!"import {alias} \"{goPackage o (dm.components.map toString)}\""
-    let text := if depImports.isEmpty then text else
-      let ls := text.splitOn "\n"
-      let idx := (ls.findIdx? fun l => l.startsWith "package ").getD 0
-      "\n".intercalate (ls.take (idx + 1) ++ [""] ++ depImports ++ ls.drop (idx + 1))
-    return .of ([(path (m ++ [p]) ++ ".go", text), ("rt/rt.go", LeantoFiles.Go.rt),
-      ("rt/num.go", LeantoFiles.Go.num), ("rt/chars.go", LeantoFiles.Go.chars)] ++
-      if o.noGoMod then [] else [("go.mod", s!"module {o.goModule}\n\ngo 1.24\n")], pub.map fun (fn, name, passes) => { fn, name, passes })
-  prove f := Go.proveText f.text f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (runtime := f.o.goModule ++ "/rt") (look := f.look)
+    let (file, pub) ← Go.moduleText st roots p o.goModule (L := ← goLinks o st)
+    return { files := (path (m ++ [p]) ++ ".go", file.text) :: Go.rtFiles.map (fun (n, t) => ("rt/" ++ n, t)) ++
+      if o.noGoMod then [] else [("go.mod", s!"module {o.goModule}\n\ngo 1.24\n")], pub := pub.map fun (fn, name, passes) => { fn, name, passes }, source := .go file }
+  prove f := do
+    let .go file := f.source | throwError "no tree of the file"
+    Go.proveFile file f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (runtime := f.o.goModule ++ "/rt") (look := f.look) (L := ← goLinks f.o f.st)
   leavesOutTwins := true
   stack := { checks := fun _ => pure true, endsProcess := true }
-  names _ _ st roots _ := return namesOf (← Go.worldOf st roots) (·.used)
+  names o _ st roots _ := return namesOf (← Go.worldOf st roots (← goLinks o st)) (·.used)
   refer o _ dm := goPackage o dm
+  imported o _ dm := goPackage o dm
   qualifier _ dep := Ruby.snake ((dep.model.components.map toString).getLastD "B") ++ "api."
   coreName pub text := if has text s!"func {pub}Core(" then pub ++ "Core" else pub
   callNames plain := [Go.uncap (Go.camel plain), plain]

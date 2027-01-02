@@ -7,16 +7,16 @@ set_option linter.unusedSectionVars false
 /-!
 # Go runtime: the slice, option, string and number-to-text functions equal Lean's
 
-Model-based proofs about `Leanto/Backend/Go/rt/` (continued from `Go.lean`): the
+Model-based proofs about the runtime, GoRtTree.lean (continued from `Go.lean`): the
 generic slice functions the generated Go calls for the list and array
 primitives (`Map`, `Foldl`, `Filter`, `Any`, `All`, `Head`, `Last`, `HeadD`,
 `Reverse`, `Take`, `Drop`, `Range`, `EraseIdx`, `GetD`, `Extract`, `Push`,
 `SumNat`, `SumInt`), `OptionMap`, `Ok` and `Err`, `StrLength`, `CharOfNat`, and
 `Nat.String`, `Int.String`.
 
-Method (as `Go.lean`): each function is quoted verbatim in a source block
-(tests/fixtures/small/quotes.py checks the quote against rt.go) and transcribed
-statement by statement. A Go slice is Lean's `List` (its elements in order), a
+Method (as `Go.lean`): each function is transcribed statement by statement;
+that the function of num.go gives what the transcription says is proved of its
+tree (GoRtNat.lean, GoRtInt.lean, GoRtChars.lean). A Go slice is Lean's `List` (its elements in order), a
 `for i, x := range xs` loop is `goRange` below (a left fold over the elements
 with their indices), a loop that returns early is `goRangeRet`, and the
 statements `make`, `out[i] = v`, `append` and slicing are the `-- model:`
@@ -41,25 +41,12 @@ open HostGo
 
 /-! ## Indices: `clampIndex` -/
 
-/- source: Leanto/Backend/Go/rt/num.go
-func (n Nat) Uint64() (uint64, bool) { return n.small, n.big == "" }
--/
+/-! `func (n Nat) Uint64() (uint64, bool)` of num.go -/
 def natUint64 (n : GoNat) : Nat × Bool := (n.small, n.big.isNone)
 
 /-! ## Strings, characters and numbers as text -/
 
-/- source: Leanto/Backend/Go/rt/num.go
-func CharOfNat(n Nat) rune {
-	v, ok := n.Uint64()
-	if !ok {
-		return 0
-	}
-	if v < 0xD800 || (v > 0xDFFF && v <= 0x10FFFF) {
-		return rune(v)
-	}
-	return 0
-}
--/
+/-! `func CharOfNat(n Nat) rune` of num.go -/
 def goCharOfNat (n : GoNat) : Nat :=
   let r := natUint64 n
   if !r.2 then 0
@@ -94,15 +81,7 @@ theorem goCharOfNat_spec {n : GoNat} (hn : n.Ok) : Char.ofNat (goCharOfNat n) = 
 def goFormatUint (x : Nat) : String := Nat.repr x
 def goBigString (x : Int) : String := Int.repr x
 
-/- source: Leanto/Backend/Go/rt/num.go
-func (n Nat) String() string {
-	if n.big == "" {
-		return strconv.FormatUint(n.small, 10)
-	}
-	var x big.Int
-	return n.view(&x).String()
-}
--/
+/-! `func (n Nat) String() string` of num.go -/
 def goNatString (n : GoNat) : String :=
   if n.big.isNone then goFormatUint n.small else goBigString n.view
 

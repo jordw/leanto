@@ -1,5 +1,6 @@
 import Leanto.Cli.Gen
 import tests.fixtures.small.Fixtures.Models.A.Api
+import tests.fixtures.small.MutateGo
 /-!
 # A Go file that calls another model's file is proved with that file
 
@@ -25,15 +26,20 @@ elab "#imports" : command => do
   let genA (b : DepBuild) : TermElabM Unit := do discard <| build [Leanto.Cli.Gen.go] { deps, cross := [b] } { mod, roots, twinOf, twinTypes } .all (calls := true)
   let refused (what : String) (b : DepBuild) : CommandElabM Unit := liftTermElabM <| withoutModifyingEnv do
     let ok ← try genA b; pure true catch e =>
-      unless ((← e.toMessageData.toString).splitOn "the file isn't what was proved").length > 1 do throw e
+      let said ← e.toMessageData.toString
+      unless ["the file isn't what was proved", "Api's file has no function for it"].any fun w => (said.splitOn w).length > 1 do throw e
       pure false
     if ok then throwError "accepted: {what}"
-  let edit (was new : String) : CommandElabM DepBuild := do
-    let [{ size, files := (at_, text) :: files, pub, .. }] := b.results | throwError "expected one file"
-    unless (text.splitOn was).length == 2 do throwError "not once in B's file: {was}\n{text}"
-    return { b with results := [{ size, files := (at_, text.replace was new) :: files, pub }] }
-  refused "B's total starts from 1" (← edit "totalFoldl(rt.NatOf(0), " "totalFoldl(rt.NatOf(1), ")
-  refused "what B's total calls doesn't add" (← edit "init2.Add(a.Head)" "init2.Mul(a.Head)")
+  -- B's file with its function `n` changed
+  let edit (n what : String) : CommandElabM DepBuild := do
+    let [r] := b.results | throwError "expected one file"
+    let .go t := r.source | throwError "expected a tree"
+    let some t' := t.items.zipIdx.findSome? (fun (x, i) => match x with
+      | .fn g => if g.name != n then none else ((Small.goMutants g).lookup what).map fun h => ({ t with items := t.items.set i (.fn h) } : GoFile)
+      | _ => none) | throwError "no `{what}` in {n} of B's file:\n{t.text}"
+    return { b with results := [{ r with files := r.files.map fun (at_, s) => (at_, if s == t.text then t'.text else s), source := .go t' }] }
+  refused "B's total starts from 1" (← edit "TotalCore" "0 + 1")
+  refused "what B's total calls doesn't add" (← edit "totalFoldl" ".Add renamed")
   refused "A calls another file" { b with module := `tests.fixtures.small.Fixtures.Models.C.Api }
   refused "there is no such file" { b with results := [] }
   liftTermElabM <| genA b

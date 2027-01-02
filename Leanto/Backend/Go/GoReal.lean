@@ -4,7 +4,7 @@ import Leanto.Backend.Go.GoHost
 /-!
 # Generated Go, with the files in rt/ as they are
 
-`real`: Go as GoModel.lean has it, but a call of a function of the runtime gives what the function that was read from rt/*.go returns
+`real`: Go as GoModel.lean has it, but a call of a function of the runtime gives what the function in rt/*.go returns
 (GoRt.lean), and nothing if it wasn't read. `real_ok`: what the theorem of a file says of its functions, it says of them so.
 
 A string, a slice or a list of 2 ^ 60 bytes or elements isn't made, and an index is Go's `int` (`Fits`). A call that is given more, would

@@ -1,14 +1,14 @@
-import LeantoFiles.Go
 import Leanto.Backend.Check.Quote
 import Leanto.Backend.Go.GoRead
 import Leanto.Verification.Digits
 import Leanto.Backend.Go.GoModel
+import Leanto.Backend.Go.GoRtTree
 /-!
-# rt/*.go, read, and what it does
+# What rt/*.go do
 
-`rt` is the functions of the runtime that gen writes beside generated code, as `functions` reads them from those files when this file is
-built. The theorems are about `rt`. `eval` and `run` say what they do. Trusted: that Go does this. What has no meaning here (`none`) is
-a panic, or code that the runtime doesn't have.
+`rt` is the functions of the runtime that gen writes beside generated code, as `ofItems` makes them of its trees (GoRtTree.lean) when this file is
+built: without types' arguments, and with a qualified name as one. The theorems are about `rt`. `eval` and `run` say what they do. Trusted: that Go
+does this. What has no meaning here (`none`) is a panic, or code that the runtime doesn't have.
 
 * Memory is a list of cells, each made by `new`, `&T{…}`, `make` or a `var` whose address is taken; nothing is ever freed. The elements of
   a slice are cells one after another, so `&c[i]` is a cell's address.
@@ -20,7 +20,8 @@ a panic, or code that the runtime doesn't have.
   is any answer (`Mod.more`).
 -/
 namespace Leanto.Backend.Go.Rt
-open Lean Check.Read
+open Lean
+open Check.Read (X)
 
 /-- A function's code. -/
 inductive G where
@@ -44,206 +45,57 @@ structure Func where
   body : List G
   deriving Repr, Inhabited
 
-/-! ## Reading -/
+/-! ## From the trees -/
 
-def lang : Lang := { Read.lang with unused := ["<<=", ">>=", "&^=", "<-", "/=", "%=", "&=", "|=", "^=", "&^", "~"], escapes := ['x', 'U'] }
-/-- A type, by the text that it has here. -/
-partial def type : R String := do
-  match ← peek with
-  | .sym "*" => skip1; return "*" ++ (← type)
-  | .sym "[" => skip1; if let .int n _ ← peek then (do skip1; eat "]"; return s!"[{n}]" ++ (← type)) else (do eat "]"; return "[]" ++ (← type))
-  | .sym "..." => skip1; return "[]" ++ (← type)
-  | .word "func" => skip1; discard <| parts type ")"; (do if ← isSym "(" then discard <| parts type ")" else discard type); return "func"
-  | .word x =>
-    skip1
-    let x ← if ← isSym "." then (do skip1; return x ++ "." ++ (← anyName)) else pure x
-    if ← isSym "[" then discard <| parts type "]"
-    return x
-  | _ => fail "expected a type"
 /-- The types that a conversion is to. -/
 def numbers : List String := ["uint64", "int64", "int", "rune", "byte"]
-def grammar : Grammar := { Read.grammar with
-  level
-    | .sym s => match s with
-      | "||" => some (s, 1) | "&&" => some (s, 2) | "==" | "!=" | "<" | "<=" | ">" | ">=" => some (s, 3)
-      | "+" | "-" | "^" | "|" => some (s, 4) | "*" | "/" | "%" | ">>" | "<<" | "&" => some (s, 5) | _ => none
-    | _ => none
-  primary self := do
-    let literal : R Bool := do let s ← get; return (← isSym "{") && (s.deep > 0 || !s.bare)
-    let fields (t : String) : R X := do
-      let es ← parts (do if (← peek) matches .word _ && (← isSym ":" 1) then (do let f ← anyName; skip1; return (f, ← self 0)) else return ("", ← self 0)) "}"
-      return .obj t es
-    match ← peek with
-    | .int n _ => skip1; return .int n
-    | .chr n => skip1; return .chr n
-    | .str s => skip1; return .str s
-    | .sym "(" =>
-      -- `(*T)(e)`
-      if ← isSym "*" 1 then
-        let s ← get
-        try skip1; let t ← type; eat ")"; eat "("; let e ← self 0; eat ")"; return .cast t e catch _ => set s
-      match ← parts (self 0) ")" with | [e] => return e | _ => fail "expected one value"
-    | .sym "[" => let t ← type; if ← isSym "(" then (do skip1; let e ← self 0; eat ")"; return .cast t e) else fields t
-    | .word x =>
-      if x == "make" || x == "new" then
-        skip1; eat "("; let t ← type
-        let es ← if ← isSym "," then parts (self 0) ")" else (do eat ")"; return [])
-        return .call (.id s!"{x} {t}") es
-      if Read.keywords.contains x then fail "expected a value"
-      skip1
-      if numbers.contains x && (← isSym "(") then skip1; let e ← self 0; eat ")"; return .cast x e
-      -- a type's arguments, which Go checks
-      if (← isSym "[") && ["List", "Pair", "cells"].contains x then discard <| parts type "]"
-      if ← literal then return ← fields x
-      return .id x
-    | _ => fail "expected an expression"
-  suffix self a := do
-    match ← peek with
-    | .sym "." =>
-      skip1
-      let f ← anyName
-      return some (match a with
-        | .id x => if ["big", "bits", "math", "strconv", "utf8", "unsafe", "slices", "fmt"].contains x then .id s!"{x}.{f}" else .mem a f
-        | a => .mem a f)
-    | .sym "(" => return some (.call a (← parts (do let e ← self 0; if ← isSym "..." then skip1; return .dots e else return e) ")"))
-    | .sym "[" =>
-      skip1
-      let deep (p : R X) : R X := do modify ({ · with deep := (← get).deep + 1 }); let e ← p; modify fun s => { s with deep := s.deep - 1 }; return e
-      let i ← if ← isSym ":" then pure (X.int 0) else deep (self 0)
-      if ← isSym "]" then skip1; return some (.idx a i)
-      eat ":"
-      if ← isSym "]" then skip1; return some (.slice a i (.id "end"))
-      let j ← deep (self 0)
-      if ← isSym ":" then skip1; let k ← deep (self 0); eat "]"; return some (.call (.id "slice3") [a, i, j, k])
-      eat "]"
-      return some (.slice a i j)
-    | _ => return none }
-
-/-- An expression before a block. -/
-def header : R X := do
-  modify ({ · with bare := true })
-  let e ← expr grammar
-  modify ({ · with bare := false })
-  return e
 def one : X := .int 1
-partial def commas {α} (p : R α) : R (List α) := do let e ← p; if ← isSym "," then skip1; return e :: (← commas p) else return [e]
-def newName : R String := do let x ← anyName; if Read.keywords.contains x then fail "expected a name" else return x
-/-- `x := e`, `x = e`, `x++`, `x += e`, `f(e)` -/
-def simple (e : R X := expr grammar) : R G := do
-  let ls ← commas e
-  let on (o : String) (r : X) : R G := match ls with | [l] => return .set [l] [.bin o l r] | _ => fail "expected one"
-  match ← peek with
-  | .sym ":=" => skip1; return .decl (← ls.mapM fun | .id x => pure x | _ => fail "expected names") (← commas e)
-  | .sym "=" => skip1; return .set ls (← commas e)
-  | .sym "++" => skip1; on "+" one
-  | .sym "--" => skip1; on "-" one
-  | .sym "+=" => skip1; on "+" (← e)
-  | .sym "-=" => skip1; on "-" (← e)
-  | .sym "*=" => skip1; on "*" (← e)
-  | _ => match ls with | [e] => return .run e | _ => fail "expected one value"
 def yes : X := .id "true"
-mutual
-partial def block : R (List G) := do
-  eat "{"
-  let b ← lines
-  line; eat "}"
-  return b
-partial def lines (acc : List G := []) : R (List G) := do
-  if [Word.sym "}", .word "case", .word "default", .eof].contains (← tok).w then return acc
-  line
-  lines (acc ++ (← statement))
-partial def statement : R (List G) := do
-  match ← peek with
-  | .word "return" => skip1; return [.ret (← commas (expr grammar))]
-  | .word "break" => skip1; return [.brk]
-  | .word "var" =>
-    skip1
-    let xs ← commas newName
-    let t ← type
-    return xs.map fun x => .decl [x] [.call (.id s!"var {t}") []]
-  | .word "if" => skip1; return [← ifS]
-  | .word "switch" =>
-    skip1; eat "{"
-    return ← cases
-  | .word "for" =>
-    skip1
-    if ← isSym "{" then return [.forS [] yes [] (← block)]
-    -- `for i := range e`, `for i, x := range e`
-    let s ← get
-    if let some (i, x) ← Read.try? (do
-      let xs ← commas newName; eat ":="; eatWord "range"
-      match xs with | [i] => return (i, "_") | [i, x] => return (i, x) | _ => fail "expected two") then
-      let e ← header
-      return [.range i x e (← block)]
-    set s
-    let init ← if ← isSym ";" then pure [] else (do return [← simple header])
-    unless ← isSym ";" do match init with
-      | [.run q] => return [.forS [] q [] (← block)]
-      | _ => fail "expected ;"
-    skip1
-    let q ← if ← isSym ";" then pure yes else header
-    eat ";"
-    let post ← if ← isSym "{" then pure [] else (do return [← simple header])
-    return [.forS init q post (← block)]
-  | _ => return [← simple]
-partial def ifS : R G := do
-  let first ← simple header
-  let (init, q) ← if ← isSym ";" then (do skip1; return ([first], ← header)) else match first with | .run q => pure ([], q) | _ => fail "expected a test"
-  let a ← block
-  let b ← if ← isWord "else" then (do skip1; if ← isWord "if" then (do skip1; return [← ifS]) else block) else pure []
-  return .ifS init q a b
-/-- `case q: b`, which each end without going on to the next. -/
-partial def cases : R (List G) := do
-  line
-  if ← isSym "}" then skip1; return []
-  if ← isWord "default" then
-    skip1; eat ":"; let b ← lines; line; eat "}"; return b
-  eatWord "case"; let q ← expr grammar; eat ":"
-  let b ← lines
-  return [.ifS [] q b (← cases)]
-end
 
-def func : R Func := do
-  line; eatWord "func"
-  let recv ← if ← isSym "(" then (do skip1; let x ← newName; let t ← type; eat ")"; return [(x, t)]) else pure []
-  let name ← newName
-  if ← isSym "[" then
-    skip1
-    discard <| commas newName; discard type; eat "]"
-  -- `a, b T`: the names without a type have the next one's
-  let ps ← parts (do
-    let x ← newName
-    if (← isSym ",") || (← isSym ")") then return (x, "") else return (x, ← type)) ")"
-  let ps := ps.foldr (fun (x, t) ps => (x, if t == "" then ((ps.head?.map (·.2)).getD "") else t) :: ps) []
-  let rets ← if ← isSym "(" then parts type ")" else if ← isSym "{" then pure [] else (do return [← type])
-  let b ← block
-  unless (← tok).w == .eof do fail "expected the end"
-  return ⟨String.join (recv.map fun (_, t) => (t.dropWhile (· == '*')).toString ++ ".") ++ name, recv ++ ps, rets, b⟩
-
-/-- The functions of a file, each on its own. -/
-partial def texts (text : String) : List String :=
-  let rec go : List String → List String
-    | [] => []
-    | l :: ls => if l.startsWith "func " then
-        if l.endsWith "}" then (match l.splitOn " { return " with
-          | [a, b] => a ++ " {\n\treturn " ++ (b.dropEnd 2).toString ++ "\n}" | _ => l) :: go ls else let more := ls.takeWhile (· != "}"); "\n".intercalate (l :: more ++ ["}"]) :: go (ls.drop (more.length + 1))
-      else go ls
-  go (text.splitOn "\n")
-/-- A line without its comment. -/
-def uncomment (l : String) : String :=
-  -- `inside`: a literal that `q` ends
-  let rec go (inside : Bool) (q : Char) : List Char → List Char
-    | [] => []
-    | '\\' :: c :: r => '\\' :: c :: go inside q r
-    | '/' :: '/' :: r => if inside then '/' :: '/' :: go inside q r else []
-    | c :: r => c :: (if inside then go (c != q) q r else go (c == '"' || c == '\'') c r)
-  (String.ofList (go false '"' l.toList)).trimAsciiEnd.toString
-/-- `const x = e` -/
-def constants (text : String) : List (String × X) := (text.splitOn "\n").filterMap fun l => match (uncomment l).splitOn " = " with
-  | [a, e] => if a.startsWith "const " then match Check.Read.run lang (do line; expr grammar) e with | .ok e => some ((a.drop 6).toString, e) | .error _ => none else none
-  | _ => none
-def functions (text : String) : List Func × List String :=
-  (texts ("\n".intercalate (((text.splitOn "\n").map uncomment).filter (!·.trimAscii.isEmpty)))).foldr (fun t (fs, no) => match Check.Read.run lang func t with | .ok f => (f :: fs, no) | .error e => (fs, s!"{(t.splitOn "\n").headD ""}: {e}" :: no)) ([], [])
+/-- A type, by the text that it has here: without its arguments. -/
+partial def tyText : Ast.Ty → String
+  | .app p _ => ".".intercalate p | .ptr t => "*" ++ tyText t | .slice t | .dots t => "[]" ++ tyText t | .array n t => s!"[{n}]" ++ tyText t | .func .. => "func"
+/-- `none`: what the model has no word for. -/
+partial def ofE : Ast.E → Option X
+  | .name p _ => some (.id (".".intercalate p)) | .int n => some (.int n) | .chr n => some (.chr n) | .str s => some (.str s)
+  | .un o e => return .un o (← ofE e) | .bin o a b => return .bin o (← ofE a) (← ofE b)
+  | .call (.id f) (.type t :: es) false => return .call (.id s!"{f} {tyText t}") (← es.mapM ofE)
+  | .call f es dots => do
+    let es ← es.mapM ofE
+    return .call (← ofE f) (match dots, es.getLast? with | true, some e => es.dropLast ++ [.dots e] | _, _ => es)
+  | .conv t e => do
+    let e ← ofE e; let t' := tyText t
+    return if (t matches .app ..) && !numbers.contains t' then .call (.id t') [e] else .cast t' e
+  | .mem e f => return .mem (← ofE e) f | .idx e i => return .idx (← ofE e) (← ofE i)
+  | .slice e i j none => return .slice (← ofE e) ((← i.mapM ofE).getD (.int 0)) ((← j.mapM ofE).getD (.id "end"))
+  | .slice e i (some j) (some k) => return .call (.id "slice3") [← ofE e, (← i.mapM ofE).getD (.int 0), ← ofE j, ← ofE k]
+  | .lit t fs => return .obj (tyText t) (← fs.mapM fun (f, e) => return (f, ← ofE e))
+  | .slice .. | .type _ | .is .. => none
+partial def ofS : Ast.S → Option (List G)
+  | .decl xs es => return [.decl xs (← es.mapM ofE)] | .var xs t none => some (xs.map fun x => .decl [x] [.call (.id s!"var {tyText t}") []])
+  | .set ls es => return [.set (← ls.mapM ofE) (← es.mapM ofE)]
+  | .setOp o l e => do let l ← ofE l; return [.set [l] [.bin o l (← ofE e)]] | .inc o l => do let l ← ofE l; return [.set [l] [.bin o l one]]
+  | .ret es => return [.ret (← es.mapM ofE)] | .run e => return [.run (← ofE e)] | .brk => some [.brk]
+  | .ifS init q a b => return [.ifS (← opt init) (← ofE q) (← all a) (← all b)]
+  | .forS init q post b => return [.forS (← opt init) ((← q.mapM ofE).getD yes) (← opt post) (← all b)]
+  | .range i x e b => return [.range i (if x.isEmpty then "_" else x) (← ofE e) (← all b)]
+  -- (a case ends without going on to the next)
+  | .switch none cs d => do
+    let cs ← cs.mapM fun | ([q], b) => return (← ofE q, ← all b) | _ => none
+    return cs.foldr (fun (q, b) r => [.ifS [] q b r]) (← all (d.getD []))
+  | .var _ _ (some _) | .cont | .block _ | .switch .. | .typeSwitch .. => none
+where
+  all (b : List Ast.S) : Option (List G) := return (← b.mapM ofS).flatten
+  opt (s : Option Ast.S) : Option (List G) := match s with | some s => ofS s | none => some []
+def ofFn (f : Ast.Fn) : Option Func := do
+  let recv := f.recv.toList.map fun (x, t) => (x, tyText t)
+  return ⟨String.join (recv.map fun (_, t) => (t.dropWhile (· == '*')).toString ++ ".") ++ f.name, recv ++ f.params.map (fun (x, t) => (x, tyText t)), f.rets.map tyText, ← ofS.all f.body⟩
+/-- Functions, constants, and the names of those that the model has no word for. -/
+def ofItems (items : List Ast.Item) : List Func × List (String × X) × List String :=
+  items.foldr (fun i (fs, cs, no) => match i with
+    | .fn f => match ofFn f with | some f => (f :: fs, cs, no) | none => (fs, cs, f.name :: no)
+    | .const _ x e => match ofE e with | some e => (fs, (x, e) :: cs, no) | none => (fs, cs, x :: no)
+    | _ => (fs, cs, no)) ([], [], [])
 
 /-! ## Values and memory -/
 
@@ -618,13 +470,12 @@ end
 
 deriving instance ToExpr for G
 deriving instance ToExpr for Func
-def rtText : List String := [LeantoFiles.Go.num, LeantoFiles.Go.rt, LeantoFiles.Go.chars]
-def readRt : List Func × List String := let rs := rtText.map functions; (rs.flatMap (·.1), rs.flatMap (·.2))
-elab "go_rt_functions" : term => return toExpr readRt.1
-elab "go_rt_constants" : term => return toExpr (rtText.flatMap constants)
+def ofRt : List Func × List (String × X) × List String := ofItems (numItems ++ rtItems ++ charsItems)
+elab "go_rt_functions" : term => return toExpr ofRt.1
+elab "go_rt_constants" : term => return toExpr ofRt.2.1
 /-- `go_rt_function "f"`: the function `f` of rt/*.go, written out. -/
 elab "go_rt_function " n:str : term => do
-  let some f := readRt.1.find? (·.name == n.getString) | throwError "rt/*.go have no function {n.getString} that can be read: {readRt.2}"
+  let some f := ofRt.1.find? (·.name == n.getString) | throwError "rt/*.go have no function {n.getString} that the model has words for: {ofRt.2.2}"
   return toExpr f
 def rt : List Func := go_rt_functions
 def rtConsts : List (String × X) := go_rt_constants

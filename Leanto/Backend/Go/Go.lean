@@ -9,15 +9,14 @@ set_option linter.unusedSectionVars false
 /-!
 # Go runtime arithmetic equals Lean's (M4, proofs-0.8)
 
-Model-based proofs about `Leanto/Backend/Go/rt/`: the `Nat` and `Int` arithmetic
-core (the dual small/big representation, `Nat` at rt.go:278, `Int` at rt.go:617),
+Model-based proofs about the runtime, GoRtTree.lean: the `Nat` and `Int` arithmetic
+core (the dual small/big representation, `Nat`, `Int`),
 the shifts and `Pow`, the fixed-width division helpers `UDiv`/`UMod`/`SDiv`/`SMod`,
 and the int64 conversions `SintOfNat`/`SintOfInt`.
 
 Method:
-* Each runtime function is transcribed and quoted verbatim in a source
-  block, inserted from rt.go by line range. tests/fixtures/small/quotes.py fails if a
-  quote is no longer a substring of rt.go, so the model cannot drift silently.
+* Each runtime function is transcribed. That the function of num.go gives what the transcription says is proved of its tree (GoRtNat.lean,
+  GoRtInt.lean).
 * The representation invariant (`GoNat.Ok`, `GoInt.Ok`) says what the runtime
   keeps: a value is in `small` when it fits, and otherwise in `big`, with
   canonical form (Nat: `small = 0` when big is set; Int: `small` is the sign).
@@ -40,10 +39,10 @@ stands for.
   `bigQuo`, `bigRem` (truncated, as `big.Int.Quo`/`Rem`), `bigDiv`, `bigMod`
   (Euclidean, as `big.Int.Div`/`Mod`), `bigShl`, `bigRsh`, `bigCmp`.
 * H-words: `GoNat.view` and `GoInt.view` read a value's big field as its
-  mathematical value. That is the step where the word string (rt.go:278, 617)
+  mathematical value. That is the step where the word string
   is trusted to denote the magnitude it was built from. It is not proved here.
 
-Not trusted: the transcriptions (checked by run.sh) and Lean's own `Nat`, `Int`,
+Not trusted: the transcriptions and Lean's own `Nat`, `Int`,
 `BitVec` and `Int64` definitions and lemmas.
 
 ## Results
@@ -62,151 +61,67 @@ Refused, not wrong: `natShl` returns `none` where Go panics (a shift above
 2^32-1 or a big shift count), and `natPow` returns `none` where Go panics (a big
 exponent for a base above 1). The theorems on `some` results say what the value is.
 
-Fixed (rt.go:549, `Nat.Shr`): a shift count above 2^32-1 of a big value
+Fixed (`Nat.Shr`): a shift count above 2^32-1 of a big value
 returned 0 whatever the value, but Lean's `n / 2^m` is not 0 when n has more
 than 2^32 bits. `Shr` now returns 0 only when the shift count is at least the
 value's bit length (`BitLen`), and shifts otherwise. `natShr_correct` holds
 for every input the runtime can hold: its hypothesis is only that a big
 value's `BitLen` is below 2^63 (H-size: BitLen is an int).
 
-Not covered: `And`, `Or`, `Xor` (rt.go:576-594), `UNat`, `SIntAbs`,
-`SIntToNat` and `SPow` (rt.go:850-915), the `Panic` helpers, and the
-`Int`/`Nat` conversions to Go `int` and string (rt.go:403-434).
+Not covered: `And`, `Or`, `Xor`, `UNat`, `SIntAbs`,
+`SIntToNat` and `SPow`, the `Panic` helpers, and the
+`Int`/`Nat` conversions to Go `int` and string.
 -/
 
 namespace RuntimeGo
 open HostGo
 
-/-! ## Nat (rt.go:278): `small` is the uint64 value; `big` the value when ≥ 2^64 -/
+/-! ## Nat: `small` is the uint64 value; `big` the value when ≥ 2^64 -/
 
-/-- rt.go:326 `Nat.view`: the value as a big.Int (SetUint64 or SetBits, H-big). -/
+/-- `Nat.view`: the value as a big.Int (SetUint64 or SetBits, H-big). -/
 def GoNat.view (n : GoNat) : Int := (n.val : Int)
 
-/-- rt.go:335 `natOwned`: a (not negative) big.Int result as a canonical Nat. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func natOwned(z *big.Int) Nat {
-	if z.IsUint64() {
-		return Nat{small: z.Uint64()}
-	}
-	return Nat{big: ownedWords(z)}
-}
--/
+/-- `natOwned`: a (not negative) big.Int result as a canonical Nat. -/
 def natOwned (z : Int) : GoNat :=
   if z < 2 ^ 64 then ⟨z.toNat, none⟩ else ⟨0, some z.toNat⟩
 
-/-- rt.go:442 `IsZero`: `n == Nat{}`. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (n Nat) IsZero() bool { return n == Nat{} }
--/
+/-- `IsZero`: `n == Nat{}`. -/
 def natIsZero (n : GoNat) : Bool := n.small == 0 && n.big == none
 
-/-- rt.go:444 `Add`. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (n Nat) Add(m Nat) Nat {
-	if n.big == "" && m.big == "" {
-		if s, c := bits.Add64(n.small, m.small, 0); c == 0 {
-			return Nat{small: s}
-		}
-	}
-	var x, y, z big.Int
-	return natOwned(z.Add(n.view(&x), m.view(&y)))
-}
--/
+/-- `Add`. -/
 def natAdd (n m : GoNat) : GoNat :=
   if n.big = none ∧ m.big = none then
     let (s, c) := bitsAdd64 n.small m.small 0
     if c = 0 then ⟨s, none⟩ else natOwned (bigAdd n.view m.view)
   else natOwned (bigAdd n.view m.view)
 
-/-- rt.go:500 `Cmp`, as the sign of the ordering. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (n Nat) Cmp(m Nat) int {
-	if n.big == "" && m.big == "" {
-		switch {
-		case n.small < m.small:
-			return -1
-		case n.small > m.small:
-			return 1
-		}
-		return 0
-	}
-	var x, y big.Int
-	return n.view(&x).Cmp(m.view(&y))
-}
--/
+/-- `Cmp`, as the sign of the ordering. -/
 def natCmp (n m : GoNat) : Int :=
   if n.big = none ∧ m.big = none then
     if n.small < m.small then -1 else if n.small > m.small then 1 else 0
   else bigCmp n.view m.view
 
-/-- rt.go:455 `Sub`: truncates at zero. `!m.Lt(n)` is `natCmp m n ≥ 0`. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (n Nat) Sub(m Nat) Nat {
-	if !m.Lt(n) {
-		return Nat{}
-	}
-	if n.big == "" {
-		return Nat{small: n.small - m.small}
-	}
-	var x, y, z big.Int
-	return natOwned(z.Sub(n.view(&x), m.view(&y)))
-}
--/
+/-- `Sub`: truncates at zero. `!m.Lt(n)` is `natCmp m n ≥ 0`. -/
 def natSub (n m : GoNat) : GoNat :=
   if natCmp m n < 0 then
     if n.big = none then ⟨n.small - m.small, none⟩
     else natOwned (bigSub n.view m.view)
   else ⟨0, none⟩
 
-/-- rt.go:466 `Mul`. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (n Nat) Mul(m Nat) Nat {
-	if n.big == "" && m.big == "" {
-		if hi, lo := bits.Mul64(n.small, m.small); hi == 0 {
-			return Nat{small: lo}
-		}
-	}
-	var x, y, z big.Int
-	return natOwned(z.Mul(n.view(&x), m.view(&y)))
-}
--/
+/-- `Mul`. -/
 def natMul (n m : GoNat) : GoNat :=
   if n.big = none ∧ m.big = none then
     let (hi, lo) := bitsMul64 n.small m.small
     if hi = 0 then ⟨lo, none⟩ else natOwned (bigMul n.view m.view)
   else natOwned (bigMul n.view m.view)
 
-/-- rt.go:477 `Div`: 0 when m is 0. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (n Nat) Div(m Nat) Nat {
-	if m.IsZero() {
-		return Nat{}
-	}
-	if n.big == "" && m.big == "" {
-		return Nat{small: n.small / m.small}
-	}
-	var x, y, z big.Int
-	return natOwned(z.Quo(n.view(&x), m.view(&y)))
-}
--/
+/-- `Div`: 0 when m is 0. -/
 def natDiv (n m : GoNat) : GoNat :=
   if natIsZero m then ⟨0, none⟩
   else if n.big = none ∧ m.big = none then ⟨n.small / m.small, none⟩
   else natOwned (bigQuo n.view m.view)
 
-/-- rt.go:489 `Mod`: n when m is 0. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (n Nat) Mod(m Nat) Nat {
-	if m.IsZero() {
-		return n
-	}
-	if n.big == "" && m.big == "" {
-		return Nat{small: n.small % m.small}
-	}
-	var x, y, z big.Int
-	return natOwned(z.Rem(n.view(&x), m.view(&y)))
-}
--/
+/-- `Mod`: n when m is 0. -/
 def natMod (n m : GoNat) : GoNat :=
   if natIsZero m then n
   else if n.big = none ∧ m.big = none then ⟨n.small % m.small, none⟩
@@ -274,7 +189,7 @@ theorem natCmp_lt_iff (n m : GoNat) : natCmp n m < 0 ↔ n.val < m.val := by
   · intro h; repeat' split at h <;> omega
   · intro h; repeat' split <;> omega
 
-/-- rt.go:444. Lean's primitive: `Nat.add`. -/
+/-- Lean's primitive: `Nat.add`. -/
 theorem natAdd_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
     (natAdd n m).Ok ∧ (natAdd n m).val = n.val + m.val := by
   unfold natAdd
@@ -298,7 +213,7 @@ theorem natAdd_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
       unfold bigAdd GoNat.view; push_cast; rfl
     rw [e, natOwned_nat]; exact natOf_spec _
 
-/-- rt.go:455. Lean's primitive: `Nat.sub` (truncated at zero). -/
+/-- Lean's primitive: `Nat.sub` (truncated at zero). -/
 theorem natSub_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
     (natSub n m).Ok ∧ (natSub n m).val = n.val - m.val := by
   unfold natSub
@@ -353,7 +268,7 @@ theorem natMul_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
       unfold bigMul GoNat.view; push_cast; rfl
     rw [e, natOwned_nat]; exact natOf_spec _
 
-/-- rt.go:477. Lean's primitive: `Nat.div`, which is 0 when the divisor is 0. -/
+/-- Lean's primitive: `Nat.div`, which is 0 when the divisor is 0. -/
 theorem natDiv_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
     (natDiv n m).Ok ∧ (natDiv n m).val = n.val / m.val := by
   unfold natDiv
@@ -375,7 +290,7 @@ theorem natDiv_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
         unfold bigQuo GoNat.view; exact (Int.ofNat_tdiv _ _).symm
       rw [e, natOwned_nat]; exact natOf_spec _
 
-/-- rt.go:489. Lean's primitive: `Nat.mod`, which is the dividend when the divisor is 0. -/
+/-- Lean's primitive: `Nat.mod`, which is the dividend when the divisor is 0. -/
 theorem natMod_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
     (natMod n m).Ok ∧ (natMod n m).val = n.val % m.val := by
   unfold natMod
@@ -397,77 +312,25 @@ theorem natMod_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
         unfold bigRem GoNat.view; exact (Int.ofNat_tmod _ _).symm
       rw [e, natOwned_nat]; exact natOf_spec _
 
-/-! ## Int (rt.go:617): `small` is the int64 value, or the sign (1 or -1) when `big` holds it -/
+/-! ## Int: `small` is the int64 value, or the sign (1 or -1) when `big` holds it -/
 
-/-- rt.go:653 `Int.view`: the value as a big.Int (H-big). -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (a Int) view(z *big.Int) *big.Int {
-	if a.big == "" {
-		return z.SetInt64(a.small)
-	}
-	z.SetBits(stringWords(a.big))
-	if a.small < 0 {
-		z.Neg(z)
-	}
-	return z
-}
--/
+/-- `Int.view`: the value as a big.Int (H-big). -/
 def GoInt.view (a : GoInt) : Int := a.val
 
-/-- rt.go:644 `intOwned`: a big.Int result as a canonical Int. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func intOwned(z *big.Int) Int {
-	if z.IsInt64() {
-		return Int{small: z.Int64()}
-	}
-	return Int{small: int64(z.Sign()), big: ownedWords(z)}
-}
--/
+/-- `intOwned`: a big.Int result as a canonical Int. -/
 def intOwned (z : Int) : GoInt :=
   if -2 ^ 63 ≤ z ∧ z < 2 ^ 63 then ⟨z, none⟩ else ⟨if 0 < z then 1 else -1, some z⟩
 
-/-- rt.go:603 `Nat.ToInt` (Lean's `Int.ofNat`). -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (n Nat) ToInt() Int {
-	if n.big != "" {
-		return Int{small: 1, big: n.big} // the same magnitude, shared
-	}
-	if n.small <= math.MaxInt64 {
-		return Int{small: int64(n.small)}
-	}
-	var z big.Int
-	return Int{small: 1, big: ownedWords(z.SetUint64(n.small))}
-}
--/
+/-- `Nat.ToInt` (Lean's `Int.ofNat`). -/
 def natToInt (n : GoNat) : GoInt :=
   match n.big with
   | some m => ⟨1, some (m : Int)⟩
   | none => if n.small ≤ 2 ^ 63 - 1 then ⟨(n.small : Int), none⟩ else ⟨1, some (n.small : Int)⟩
 
-/-- rt.go:728 `absU`: |x| as a uint64; for MinInt64 the negation wraps to 2^63. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func absU(x int64) uint64 {
-	if x < 0 {
-		return uint64(-x)
-	}
-	return uint64(x)
-}
--/
+/-- `absU`: |x| as a uint64; for MinInt64 the negation wraps to 2^63. -/
 def absU (x : Int) : Nat := if x < 0 then (-x).toNat else x.toNat
 
-/-- rt.go:692 `Int.Add`. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (a Int) Add(b Int) Int {
-	if a.big == "" && b.big == "" {
-		s := a.small + b.small
-		if (s > a.small) == (b.small > 0) {
-			return Int{small: s}
-		}
-	}
-	var x, y, z big.Int
-	return intOwned(z.Add(a.view(&x), b.view(&y)))
-}
--/
+/-- `Int.Add`. -/
 def intAdd (a b : GoInt) : GoInt :=
   if a.big = none ∧ b.big = none then
     let s := wrap64 (a.small + b.small)
@@ -475,19 +338,7 @@ def intAdd (a b : GoInt) : GoInt :=
     else intOwned (bigAdd a.view b.view)
   else intOwned (bigAdd a.view b.view)
 
-/-- rt.go:703 `Int.Sub`. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (a Int) Sub(b Int) Int {
-	if a.big == "" && b.big == "" {
-		s := a.small - b.small
-		if (s < a.small) == (b.small > 0) {
-			return Int{small: s}
-		}
-	}
-	var x, y, z big.Int
-	return intOwned(z.Sub(a.view(&x), b.view(&y)))
-}
--/
+/-- `Int.Sub`. -/
 def intSub (a b : GoInt) : GoInt :=
   if a.big = none ∧ b.big = none then
     let s := wrap64 (a.small - b.small)
@@ -495,22 +346,7 @@ def intSub (a b : GoInt) : GoInt :=
     else intOwned (bigSub a.view b.view)
   else intOwned (bigSub a.view b.view)
 
-/-- rt.go:714 `Int.Mul`. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (a Int) Mul(b Int) Int {
-	if a.big == "" && b.big == "" && a.small != math.MinInt64 && b.small != math.MinInt64 {
-		hi, lo := bits.Mul64(absU(a.small), absU(b.small))
-		if hi == 0 && lo <= math.MaxInt64 {
-			if (a.small < 0) != (b.small < 0) {
-				return Int{small: -int64(lo)}
-			}
-			return Int{small: int64(lo)}
-		}
-	}
-	var x, y, z big.Int
-	return intOwned(z.Mul(a.view(&x), b.view(&y)))
-}
--/
+/-- `Int.Mul`. -/
 def intMul (a b : GoInt) : GoInt :=
   if a.big = none ∧ b.big = none ∧ a.small ≠ -2 ^ 63 ∧ b.small ≠ -2 ^ 63 then
     let (hi, lo) := bitsMul64 (absU a.small) (absU b.small)
@@ -520,30 +356,10 @@ def intMul (a b : GoInt) : GoInt :=
     else intOwned (bigMul a.view b.view)
   else intOwned (bigMul a.view b.view)
 
-/-- rt.go:745 `b == (Int{})`. -/
+/-- `b == (Int{})`. -/
 def intIsZero (b : GoInt) : Bool := b.small == 0 && b.big == none
 
-/-- rt.go:745 `Int.Div`: Euclidean (Lean's `/`), 0 when b is 0. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (a Int) Div(b Int) Int {
-	if b == (Int{}) {
-		return Int{}
-	}
-	if a.big == "" && b.big == "" && !(a.small == math.MinInt64 && b.small == -1) {
-		q, r := a.small/b.small, a.small%b.small
-		if r < 0 {
-			if b.small > 0 {
-				q--
-			} else {
-				q++
-			}
-		}
-		return Int{small: q}
-	}
-	var x, y, z big.Int
-	return intOwned(z.Div(a.view(&x), b.view(&y))) // big.Int.Div is Euclidean
-}
--/
+/-- `Int.Div`: Euclidean (Lean's `/`), 0 when b is 0. -/
 def intDiv (a b : GoInt) : GoInt :=
   if intIsZero b then ⟨0, none⟩
   else if a.big = none ∧ b.big = none ∧ ¬(a.small = -2 ^ 63 ∧ b.small = -1) then
@@ -552,27 +368,7 @@ def intDiv (a b : GoInt) : GoInt :=
     else ⟨goQuo a.small b.small, none⟩
   else intOwned (bigDiv a.view b.view)
 
-/-- rt.go:765 `Int.Mod`: Euclidean (Lean's `%`), a when b is 0. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (a Int) Mod(b Int) Int {
-	if b == (Int{}) {
-		return a
-	}
-	if a.big == "" && b.big == "" && b.small != -1 {
-		r := a.small % b.small
-		if r < 0 {
-			if b.small > 0 {
-				r += b.small
-			} else {
-				r -= b.small
-			}
-		}
-		return Int{small: r}
-	}
-	var x, y, z big.Int
-	return intOwned(z.Mod(a.view(&x), b.view(&y))) // big.Int.Mod is Euclidean
-}
--/
+/-- `Int.Mod`: Euclidean (Lean's `%`), a when b is 0. -/
 def intMod (a b : GoInt) : GoInt :=
   if intIsZero b then a
   else if a.big = none ∧ b.big = none ∧ b.small ≠ -1 then
@@ -582,53 +378,18 @@ def intMod (a b : GoInt) : GoInt :=
     else ⟨goRem a.small b.small, none⟩
   else intOwned (bigMod a.view b.view)
 
-/-- rt.go:784 `Int.Cmp`, as the sign of the ordering. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (a Int) Cmp(b Int) int {
-	if a.big == "" && b.big == "" {
-		switch {
-		case a.small < b.small:
-			return -1
-		case a.small > b.small:
-			return 1
-		}
-		return 0
-	}
-	var x, y big.Int
-	return a.view(&x).Cmp(b.view(&y))
-}
--/
+/-- `Int.Cmp`, as the sign of the ordering. -/
 def intCmp (a b : GoInt) : Int :=
   if a.big = none ∧ b.big = none then
     if a.small < b.small then -1 else if a.small > b.small then 1 else 0
   else bigCmp a.view b.view
 
-/-- rt.go:812 `Int.NatAbs`. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (a Int) NatAbs() Nat {
-	if a.big == "" {
-		return Nat{small: absU(a.small)}
-	}
-	var x big.Int
-	if m := x.SetBits(stringWords(a.big)); m.IsUint64() {
-		return Nat{small: m.Uint64()} // 2^63 ≤ |a| < 2^64
-	}
-	return Nat{big: a.big} // the same magnitude, shared
-}
--/
+/-- `Int.NatAbs`. -/
 def intNatAbs (a : GoInt) : GoNat :=
   if a.big = none then ⟨absU a.small, none⟩
   else if a.view.natAbs < 2 ^ 64 then ⟨a.view.natAbs, none⟩ else ⟨0, some a.view.natAbs⟩
 
-/-- rt.go:804 `Int.ToNat`: negative values become 0. -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (a Int) ToNat() Nat {
-	if a.small < 0 { // a negative value, or the sign of one
-		return Nat{}
-	}
-	return a.NatAbs()
-}
--/
+/-- `Int.ToNat`: negative values become 0. -/
 def intToNat (a : GoInt) : GoNat :=
   if a.small < 0 then ⟨0, none⟩ else intNatAbs a
 
@@ -1057,21 +818,9 @@ theorem natToInt_correct (n : GoNat) (hn : n.Ok) :
       dsimp only
       exact ⟨⟨Or.inr (by omega), by rw [if_pos (show (0 : Int) < (n.small : Int) by omega)]⟩, rfl⟩
 
-/-! ## Fixed width (rt.go:834-868) and int64 conversions (rt.go:892-904) -/
+/-! ## Fixed width and int64 conversions -/
 
-/-- rt.go:415 `Low64`: the value modulo 2^64 (for a big Nat, the low word of its magnitude). -/
-/- source: Leanto/Backend/Go/rt/num.go
-func (n Nat) Low64() uint64 {
-	if n.big == "" {
-		return n.small
-	}
-	w := stringWords(n.big) // at least 64 bits
-	if bits.UintSize == 32 {
-		return uint64(w[1])<<32 | uint64(w[0])
-	}
-	return uint64(w[0])
-}
--/
+/-- `Low64`: the value modulo 2^64 (for a big Nat, the low word of its magnitude). -/
 def natLow64 (n : GoNat) : Nat := if n.big = none then n.small else n.val % 2 ^ 64
 
 theorem natLow64_eq {n : GoNat} (hn : n.Ok) : natLow64 n = n.val % 2 ^ 64 := by
