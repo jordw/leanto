@@ -36,7 +36,7 @@ const wrong = (l: any): string | undefined => {
 };
 
 let lines = 0, end: number | undefined, failed = 0;
-const counts: Record<string, number> = {}, known: Record<string, number> = {}, refusals: Record<string, number> = {};
+const counts: Record<string, number> = {}, refusals: Record<string, number> = {};
 let faults: string[] = [], harmless: Record<string, string> = {};
 const found = new Map<string, string>();
 const fail = (message: string) => { if (failed++ < 12) console.error(message.slice(0, 1500)); };
@@ -65,10 +65,7 @@ for await (const s of input()) {
   else if (l.expect === "refused") continue;
   else if (l.expect === "unrefused") fail(`${l.id}: the printer has no text for this, and gen does not refuse it:\n${l.text}`);
   else if (l.expect === "unexpected") fail(`${l.id}: refused for what it should not be (${l.why ?? "nothing"}):\n${l.text}`);
-  else if (l.expect === "known") {
-    known[l.why] = (known[l.why] ?? 0) + 1;
-    if (wrong(l) === undefined) fail(`${l.id}: listed as written wrongly (${l.why}), and it is not; put the list in TS.lean right:\n${l.text}`);
-  } else {
+  else {
     const why = wrong(l);
     if (why !== undefined) fail(`${l.id}: ${why}\n${l.text}\nthe tree: ${JSON.stringify(l.tree)}`);
   }
@@ -84,8 +81,7 @@ if (part === "faults") {
   console.log(`printer ${part}: ${found.size} of ${faults.length} faults found; not found, and harmless: ${Object.keys(harmless).join(", ")}; ${lines - 1} faulty texts`);
 } else {
   const each = Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(", ");
-  const listed = Object.entries(known).map(([k, n]) => `${k} ${n}`).join(", ");
   const refused = Object.entries(refusals).map(([k, n]) => `${k}: ${n}`).join("; ");
-  console.log(`printer ${part}: ${lines} trees: ${each}${listed ? ` (${listed})` : ""}${refused ? ` (file: ${refused})` : ""}; ${failed} failures`);
+  console.log(`printer ${part}: ${lines} trees: ${each}${refused ? ` (file: ${refused})` : ""}; ${failed} failures`);
 }
 if (failed) process.exit(1);

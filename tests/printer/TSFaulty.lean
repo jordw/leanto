@@ -20,7 +20,7 @@ def sites : List String :=
 def faults : List String :=
   sites.map ("no parentheses: " ++ ·) ++
   ["no parentheses: a number before . [ (", "no parentheses: a character before . [ (", "no parentheses: an object before . [ (",
-   "no parentheses: array of", "no parentheses: in a union",
+   "no parentheses: array of", "no parentheses: in a union", "no parentheses: line of a union",
    "no escape: quote", "no escape: backslash", "no escape: line feed", "no escape: carriage return", "no escape: other controls",
    "escape too short", "no escape: literal type", "no escape: import path", "no escape: end of comment",
    "swapped: operands", "swapped: branches of ?:", "swapped: index", "swapped: arguments", "swapped: elements", "swapped: fields",
@@ -66,7 +66,7 @@ partial def text (e : X) : String :=
   | .obj _ fs =>
     let field : String × X → String
       | (_, .dots e) => s!"...{inner "spread" e}"
-      | (f, e) => let v := part "field" e; if f == v || F == "always shorthand" then f else s!"{f}: {v}"
+      | (f, e) => let v := part "field" e; if (e matches .id _ && f == v) || F == "always shorthand" then f else s!"{f}: {v}"
     let body := ", ".intercalate ((less (F == "dropped: field") (swap (F == "swapped: fields") fs)).map field)
     if F == "no braces: object" then body else if fs.isEmpty then "{}" else s!"\{ {body} }"
   | .arr es => s!"[{", ".intercalate ((less (F == "dropped: element") (swap (F == "swapped: elements") es)).map (part "element"))}]"
@@ -163,8 +163,9 @@ def item : Item → List String
     doc F d ++ match t with
       | .union ts@(.obj _ :: _) =>
         let ts := swap (F == "swapped: union") ts
-        head :: (ts.dropLast.map fun t => s!"  | {ty F t}") ++
-          (if F == "dropped: last of a union's lines" then [";"] else [s!"  | {ty F (ts.getLastD default)};"])
+        let line (t : TsTy) : String := if t.isAtom || F == "no parentheses: line of a union" then ty F t else s!"({ty F t})"
+        head :: (ts.dropLast.map fun t => s!"  | {line t}") ++
+          (if F == "dropped: last of a union's lines" then [";"] else [s!"  | {line (ts.getLastD default)};"])
       | .obj _ => [head, s!"  | {ty F t};"]
       | t => [s!"{head} {ty F t};"]
   | .record d n ps fs =>

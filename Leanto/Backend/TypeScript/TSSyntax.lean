@@ -83,6 +83,10 @@ def X.endsTypes (e : X) : Bool :=
 /-- After a `<`, TypeScript looks for the `>` of a type's arguments before it takes `<` for a comparison, and doesn't mind a parenthesis that is
 still open: `a < ((b > (c)) ? d : e)` is an error to it. So no `>` that could be that one is written there: `b > c` is `!(b <= c)`. -/
 def unlikeTypes : X → X := mapX fun | .bin ">" a b => if X.endsTypes b then .un "!" (.bin "<=" a b) else .bin ">" a b | e => e
+/-- That a `>>` in it could be two such `>`. (Generated code has none, and nothing is written for it.) -/
+def shiftTypes (e : X) : Bool :=
+  let e' := mapX (fun | .bin o a b => if (o == ">>" || o == ">>>") && X.endsTypes b then .sym "" else .bin o a b | e => e) e
+  e' != e
 def clear : X → X := mapX fun | .bin "<" a b => .bin "<" a (unlikeTypes b) | e => e
 
 partial def S.lines (s : S) : List String :=

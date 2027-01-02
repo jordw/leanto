@@ -32,16 +32,18 @@ def TsTy.orNull (t : TsTy) : TsTy := .union [t, .simple "null"]
 
 /-- A type of several words is in parentheses inside of another. -/
 def TsTy.isAtom : TsTy → Bool | .name .. | .lit _ | .obj _ => true | _ => false
+mutual
+partial def TsTy.inner (t : TsTy) : String := if t.isAtom then t.text else s!"({t.text})"
 partial def TsTy.text (t : TsTy) : String :=
-  let inner (t : TsTy) : String := if t.isAtom then t.text else s!"({t.text})"
   match t with
   | .name ps as => ".".intercalate ps ++ if as.isEmpty then "" else s!"<{", ".intercalate (as.map TsTy.text)}>"
   | .lit s => quote s
-  | .arr t => s!"readonly {inner t}[]"
+  | .arr t => s!"readonly {t.inner}[]"
   | .tup ts => s!"readonly [{", ".intercalate (ts.map TsTy.text)}]"
-  | .union ts => " | ".intercalate (ts.map inner)
+  | .union ts => " | ".intercalate (ts.map TsTy.inner)
   | .obj fs => if fs.isEmpty then "{}" else s!"\{ {"; ".intercalate (fs.map fun (f, t) => s!"readonly {f}: {t.text}")} }"
   | .fn ps r => s!"({", ".intercalate (ps.zipIdx.map fun (p, i) => s!"a{i}: {p.text}")}) => {r.text}"
+end
 
 /-! ## Files -/
 
@@ -78,7 +80,7 @@ def Item.lines : Item → List String
   | .alias d n ps t =>
     let head := s!"export type {TsTy.text (.name [n] (ps.map .simple))} ="
     docText d ++ match t with
-      | .union ts@(.obj _ :: _) => head :: (ts.dropLast.map fun t => s!"  | {t.text}") ++ [s!"  | {(ts.getLastD default).text};"]
+      | .union ts@(.obj _ :: _) => head :: (ts.dropLast.map fun t => s!"  | {t.inner}") ++ [s!"  | {(ts.getLastD default).inner};"]
       | .obj _ => [head, s!"  | {t.text};"]
       | t => [s!"{head} {t.text};"]
   | .record d n ps fs => docText d ++ [s!"export interface {TsTy.text (.name [n] (ps.map .simple))} \{"] ++ (fs.map fun (f, t) => s!"  readonly {f}: {t.text};") ++ ["}"]
@@ -166,7 +168,8 @@ partial def oddX (casts : List String) (e : X) : List String :=
   | .int n s => (if ["", "n"].contains s then [] else [s]) ++ if s.isEmpty && n > 2 ^ 53 then [s!"{n} as a number"] else []
   | .chr _ | .str _ => []
   | .un o e => (if ["!", "-", "typeof"].contains o then [] else [o]) ++ go e
-  | .bin o a b => (if o == "<" && unlikeTypes b != b then ["a comparison that TypeScript takes for types"] else []) ++ (if (prec o).isSome then [] else [o]) ++ go a ++ go b
+  | .bin o a b => (if o == "<" && unlikeTypes b != b then ["a comparison that TypeScript takes for types"] else []) ++
+      (if o == "<" && shiftTypes b then ["a shift that TypeScript takes for types"] else []) ++ (if (prec o).isSome then [] else [o]) ++ go a ++ go b
   | .cond c a b => go c ++ go a ++ go b
   | .call f es => go f ++ parts es
   | .arr es => parts es
@@ -203,7 +206,7 @@ def TsFile.odd (f : TsFile) : List String :=
   let casts := f.casts.map TsTy.text
   repeated fns ++ repeated types ++ repeated imports ++
     ((imports.filter (fns ++ types).contains).map fun g => s!"{g}, which is the name of a function and of an import; rename the function") ++
-    (fns ++ types ++ imports).filter (!isName ·) ++ f.casts.flatMap TsTy.odd ++
+    (fns ++ types ++ imports).filter (!isName ·) ++ types.filter (· == "as") ++ f.casts.flatMap TsTy.odd ++
     f.items.flatMap fun
       | .alias _ _ ps t => ps.filter (!isName ·) ++ repeated ps ++ t.odd
       | .record _ _ ps fs => ps.filter (!isName ·) ++ repeated ps ++ repeated (fs.map (·.1)) ++ fs.flatMap fun (f, t) => (if isField f then [] else [f]) ++ t.odd
