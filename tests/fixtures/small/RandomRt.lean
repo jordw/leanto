@@ -38,12 +38,12 @@ def args : List (String × List T) := [("nat_sub", [.nat, .nat]), ("nat_div", [.
 /-- What raises, changes a class, or remembers something (tests/genout/held-maps.sh), and is said nothing of. -/
 def notRead : List String := ["record", "refused", "from_host", "bad_map"]
 
-def quote (s : String) := "\"" ++ String.join (s.toList.map fun c => if c == '"' || c == '\\' then s!"\\{c}" else if c.toNat < 32 then s!"\\{String.ofList ((Nat.toDigits 8 (512 + c.toNat)).drop 1)}" else c.toString) ++ "\""
+def quoted (s : String) := "\"" ++ String.join (s.toList.map fun c => if c == '"' || c == '\\' then s!"\\{c}" else if c.toNat < 32 then s!"\\{String.ofList ((Nat.toDigits 8 (512 + c.toNat)).drop 1)}" else c.toString) ++ "\""
 /-- Python that gives a value; `cls`: a string is a class's name. -/
 partial def shown (cls : Bool := false) : Val → Option String
   -- (Python doesn't read a number of so many digits, but in hexadecimal)
   | .int i => some (if i < 0 then s!"-0x{String.ofList (Nat.toDigits 16 i.natAbs)}" else s!"0x{String.ofList (Nat.toDigits 16 i.natAbs)}")
-  | .bool b => some (if b then "True" else "False") | .str s => some (if cls then s else quote s) | .nil => some "None" | .fn k => some s!"hosts[{k}]"
+  | .bool b => some (if b then "True" else "False") | .str s => some (if cls then s else quoted s) | .nil => some "None" | .fn k => some s!"hosts[{k}]"
   | .tup vs => return s!"({String.join ((← vs.mapM (shown false)).map (· ++ ", "))})"
   | _ => none
 
@@ -70,9 +70,9 @@ def is_(name, want, call):
 "
 def main (as : List String) : IO UInt32 := do
   let n := (as.head?.bind String.toNat?).getD 60
-  let names := (startsOf "def " rtText).map fun t => String.ofList (((t.drop 4).toString.toList).takeWhile fun c => c.isAlphanum || c == '_')
+  let names := rtItems.filterMap fun | .fn f => some f.name | _ => none
   for f in names do
-    unless (rt.any (·.name == f) && args.any (·.1 == f)) || notRead.contains f do IO.eprintln s!"rt.py's {f} isn't read, or isn't called here: {(functions rtText).2}"; return 1
+    unless (rt.any (·.name == f) && args.any (·.1 == f)) || notRead.contains f do IO.eprintln s!"rt.py's {f} isn't in the model, or isn't called here: {(modelled rtItems).2}"; return 1
   let mut g := mkStdGen 1
   let mut known := 0
   IO.println start

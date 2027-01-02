@@ -64,7 +64,7 @@ def ofType : List String := ["int", "bool", "str", "tuple"]
 def leftmost : List String := ["||", "&&", "+"]
 def word : String → String | "||" => "or" | "&&" => "and" | o => o
 def X.closed : X → Bool
-  | .id _ | .int .. | .str _ | .mem .. | .idx .. | .slice .. | .tup _ | .new .. => true
+  | .id _ | .int .. | .str _ | .mem .. | .idx .. | .slice .. | .tup _ | .arr _ | .new .. => true
   | .call (.id "in") (_ :: _) => false
   | .call .. => true
   | .isA _ [t] _ => !ofType.contains t
@@ -98,6 +98,9 @@ partial def X.text (e : X) : String :=
   | .slice e i j => s!"{X.head e}[{X.inner i} : {X.inner j}]"
   | .tup [e] => s!"({X.text e},)"
   | .tup es => s!"({args es})"
+  | .arr es => s!"[{args es}]"
+  -- (of arguments, in the runtime)
+  | .kw f e => s!"{f}={X.text e}"
   | .obj "lambda" [(y, q)] => s!"lambda {y}: {X.text q}"
   | .new c es => s!"{c}({args es})"
   | .call f es => s!"{X.head f}({args es})"

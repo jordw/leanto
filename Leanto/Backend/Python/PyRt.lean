@@ -1,12 +1,12 @@
-import LeantoFiles.Python
 import Leanto.Backend.Dyn.Rt
+import Leanto.Backend.Check.Quote
 import Leanto.Backend.Python.PyModel
-import Leanto.Backend.Python.PyRead
+import Leanto.Backend.Python.PyRtTree
 /-!
-# rt.py, read, and what it does
+# What rt.py does
 
-`rtText` is the runtime that gen writes beside generated code, and `rt` its functions, as `functions` reads them from that text
-when this file is built. The theorems (PyRtProof.lean) are about `rt`, so a change to a function in rt.py is a change to what they say.
+`rt` is the functions of the runtime that gen writes beside generated code, as `modelled` makes them of its tree (PyRtTree.lean) when this file is
+built: without their types. The theorems (PyRtProof.lean) are about `rt`.
 
 What those do is Dyn/Rt.lean's to say, with what is Python's own (`pyLib`). Trusted: that Python does this.
 -/
@@ -15,129 +15,25 @@ open Lean Check.Read
 open Leanto.Backend.Dyn (Val Env)
 open Leanto.Backend.Dyn.Rt
 
-/-- The runtime, as gen writes it. -/
-def rtText : String := LeantoFiles.Python.rt
+/-! ## The functions and classes -/
 
-/-! ## Reading -/
-
-def lang : Lang := { Read.lang with unused := Read.lang.unused.filter (· != "**") }
-def grammar : Grammar := { Read.grammar with
-  level w := if w == .sym "**" then some ("**", 11) else Read.grammar.level w
-  -- (`a ** b ** c` is grouped from the right: not read)
-  once := 11 :: Read.grammar.once
-  prefixes w := if w == .sym "*" then some ("*", 5) else Read.grammar.prefixes w
-  more self p a := do
-    -- `a < x <= b`: both are asked
-    if p ≤ 4 then if let .sym o ← peek then if o == "<" || o == "<=" then
-      let start ← get
-      skip1
-      let e ← self 5
-      if let .sym o' ← peek then if (o' == "<" || o' == "<=") && e matches .id _ then
-        skip1
-        let b ← self 5
-        if ["==", "!=", "<", "<=", ">", ">="].any ((← peek) == .sym ·) then fail "expected no other comparison"
-        return some (.bin "&&" (.bin o a e) (.bin o' e b))
-      set start
-    Read.grammar.more self p a
-  primary self := do if ← isSym "[" then return .arr (← parts (self 0) "]") else Read.grammar.primary self }
-
-mutual
-partial def block : R (List St) := do
-  let t ← tok
-  let rec go (acc : List St) : R (List St) := do
-    let u ← tok
-    if u.w == .eof || u.col < t.col then return acc.reverse
-    if u.col > t.col then fail "expected no more space"
-    line
-    go ((← stmt u.col) :: acc)
-  go []
-partial def inner : R (List St) := do
-  let outer := (← get).free
-  eat ":"
-  let t ← tok
-  unless t.first && t.w != .eof && t.col > (((← get).toks[outer]?.map (·.col)).getD 0) do fail "expected statements inside"
-  block
-partial def stmt (col : Nat) : R St := do
-  match ← peek with
-  | .word "return" => skip1; return .ret (← expr grammar)
-  | .word "raise" => skip1; return .raise (← expr grammar)
-  | .word "while" => skip1; return .whileS (← expr grammar) (← inner)
-  | .word "for" => skip1; let x ← ident grammar; eatWord "in"; return .forS x (← expr grammar) (← inner)
-  | .word "if" => skip1; return .ifS (← expr grammar) (← inner) []
-  | .word "try" =>
-    skip1
-    let b ← inner
-    let t ← tok
-    unless t.first && t.col == col do fail "expected except"
-    line; eatWord "except"
-    let c ← ident grammar
-    return .tryS b c (← inner)
-  | .word _ =>
-    let x ← ident grammar
-    match ← peek with
-    | .sym ":" => skip1; discard Read.type; eat "="; return .set x (← expr grammar)
-    | .sym "," =>
-      let mut xs := [x]
-      while ← isSym "," do skip1; xs := xs ++ [← ident grammar]
-      eat "="; return .unpack xs (← expr grammar)
-    | .sym "." =>
-      modify fun s => { s with at_ := s.at_ - 1 }
-      match ← expr grammar with
-      | .call (.mem (.id y) "append") [e] => return .push y e
-      | e => return .run e
-    | .sym "[" =>
-      match ← parts (expr grammar) "]" with | [i] => eat "="; return .setAt x i (← expr grammar) | _ => fail "expected one index"
-    | _ => eat "="; return .set x (← expr grammar)
-  | _ => fail "expected a statement"
-end
-def func : R Func := do
-  line
-  eatWord "def"
-  let name ← ident grammar
-  if ← isSym "[" then discard <| parts (ident grammar) "]"
-  let ps ← Read.among (do let all ← isSym "*"; if all then skip1
-                          let x ← ident grammar; eat ":"; discard Read.type; return (x, all))
-  eat "->"; discard Read.type
-  modify fun s => { s with free := 0 }
-  let b ← inner
-  unless (← tok).w == .eof do fail "expected the end"
-  let plain := ps.filter (!·.2)
-  match ps.drop plain.length with
-  | [] => return ⟨name, plain.map (·.1), none, b⟩
-  | [(x, true)] => return ⟨name, plain.map (·.1), some x, b⟩
-  | _ => fail "expected one * at the end"
-
-/-- A line without the comment at its end. (A `#` after an even number of quotes is in no string: rt.py writes strings with `"`, on one line.) -/
-def noComment (l : String) : String := match l.splitOn "  # " with
-  | a :: _ :: _ => if (a.splitOn "\"").length % 2 == 1 then a else l
-  | _ => l
-/-- The text without comments, and without the lines that only say what a function does. -/
-def plainText (text : String) : String :=
-  let ls := (text.splitOn "\n").map noComment
-  "\n".intercalate (ls.filter fun l => !(l.startsWith "    \"\"\"" && l.endsWith "\"\"\"" && (l.splitOn "\"").length == 7))
-/-- The functions of a file that can be read, and why the others can't. -/
-def functions (text : String) : List Func × List String :=
-  (startsOf "def " (plainText text)).foldr (fun t (fs, no) => match Check.Read.run lang func t with
-    | .ok f => (f :: fs, no) | .error e => (fs, s!"{(t.splitOn "\n").headD ""}: {e}" :: no)) ([], [])
-
-/-- The classes of a file, by their names in generated code, and why others can't be read. (`@record` is trusted to make them classes whose objects have those fields.) -/
-def classesIn (text : String) : List Dyn.Cls × List String :=
-  -- (`Checked` gives a class a place that only `bad_map` reads)
-  ((((plainText text).replace "](Checked):" "]:").splitOn "@record\n").drop 1).foldr (fun t (cs, no) => match Check.Read.run Read.lang Read.cls ((startsOf "class " t).headD "") with
-    | .ok c => ({ c with name := "rt." ++ c.name } :: cs, no) | .error e => (cs, s!"{(t.splitOn "\n").headD ""}: {e}" :: no)) ([], [])
-
-/-! ## As a term -/
+/-- Those that the proofs have words for, and the others' names. -/
+def modelled (is : List RtItem) : List Func × List String := is.foldr (fun i (fs, no) => match i with
+  | .fn f => match f.erase with | some g => (g :: fs, no) | none => (fs, f.name :: no)
+  | _ => (fs, no)) ([], [])
+/-- By their names in generated code. (`record` is trusted to make them classes whose objects have those fields; `Checked` gives a class a place
+that only `bad_map` reads.) -/
+def classesOf (is : List RtItem) : List Dyn.Cls := is.filterMap fun
+  | .record _ n _ _ fs => some { name := "rt." ++ n, params := fs.map (·.1), inits := fs.map fun (f, _) => (f, .id f) }
+  | _ => none
 
 deriving instance ToExpr for Dyn.Cls
 
-elab "rt_classes" : term => do
-  let (cs, no) := classesIn rtText
-  unless no.isEmpty do throwError "rt.py has classes that can't be read: {no}"
-  return toExpr cs
-elab "rt_functions" : term => return toExpr (functions rtText).1
+elab "rt_classes" : term => return toExpr (classesOf rtItems)
+elab "rt_functions" : term => return toExpr (modelled rtItems).1
 /-- `rt_function "f"`: the function `f` of rt.py, written out. -/
 elab "rt_function " n:str : term => do
-  let some f := (functions rtText).1.find? (·.name == n.getString) | throwError "rt.py has no function {n.getString} that can be read: {(functions rtText).2}"
+  let some f := (modelled rtItems).1.find? (·.name == n.getString) | throwError "rt.py has no function {n.getString} that the model has words for: {(modelled rtItems).2}"
   return toExpr f
 
 /-- The functions of rt.py. -/

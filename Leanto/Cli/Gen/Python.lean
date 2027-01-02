@@ -1,4 +1,3 @@
-import LeantoFiles.Python
 import Leanto.Cli.Gen.Linked
 import Leanto.Backend.Python.PyText
 import Leanto.Backend.Ruby.RbText
@@ -19,12 +18,12 @@ def pyLinks (o : Opts) (m : List String) (st : St) : MetaM Links :=
 def py : Target where
   links := true
   code := "py"; name := "Python"; imports := `Leanto.Backend.Python.PyText; lang := ``Leanto.Backend.Python.pyLang; ok := ``Leanto.Backend.Python.pyOK; suffix := `python
-  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Python.PySyntax, `Leanto.Backend.Python.PyRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Python.PyModel, `Leanto.Backend.Python.PyRt]
+  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Python.PySyntax, `Leanto.Backend.Python.PyRead, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Python.PyModel, `Leanto.Backend.Python.PyRtTree, `Leanto.Backend.Python.PyRt]
   files o m st roots := do
     let (file, pub) ← Python.moduleText st roots (Python.runtimeOf (pyPath m)) (L := ← pyLinks o m st)
     let m := m.map (Python.safe ∘ Ruby.snake)
     let packages := (List.range m.length).map fun n => (path (m.take n ++ ["__init__.py"]), "")
-    return { files := [(path m ++ ".py", file.text), ("rt.py", LeantoFiles.Python.rt), ("py.typed", "")] ++ packages, pub := pub.map fun (fn, name, passes) => { fn, name, passes }, source := .py file }
+    return { files := [(path m ++ ".py", file.text), ("rt.py", Python.rtText), ("py.typed", "")] ++ packages, pub := pub.map fun (fn, name, passes) => { fn, name, passes }, source := .py file }
   prove f := do
     let .py file := f.source | throwError "no tree of the file"
     Python.proveFile file f.cfg f.base f.st f.roots f.pubRoots f.pub (key := f.key) (deps := f.deps) (at_ := pyPath f.m) (look := f.look) (L := ← pyLinks f.o f.m f.st)

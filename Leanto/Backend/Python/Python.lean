@@ -1,15 +1,14 @@
 import Leanto.Backend.Dyn.Floor
 
 /-!
-# Runtime/Python: the arithmetic core of `Leanto/Backend/Python/rt.py` equals Lean's
+# Runtime/Python: the arithmetic core of rt.py (PyRtTree.lean) equals Lean's
 
 Model-based: the host's
 operations are explicit *trusted* definitions (`HostPy*`, each marked
 `-- model:` and justified against the Python reference); every runtime
-function is transcribed line by line over them, its source quoted verbatim in
-a source block (tests/fixtures/small/quotes.py fails if the quote leaves the
-file); and a theorem says the transcription equals the Lean primitive it
-stands for (Lean's own operation).
+function is written over them, and a theorem says that this equals the Lean
+primitive it stands for (Lean's own operation). PyRtProof.lean proves that
+the runtime's own tree gives the same.
 Nothing is an axiom, `sorry` or `native_decide`.
 
 ## H-clauses (the trusted host model)
@@ -60,22 +59,13 @@ def HostPyNulChar : Nat := 0
 
 /-! ## Nat: `nat_sub`, `nat_pow`, `nat_div`, `nat_mod` -/
 
-/- source: Leanto/Backend/Python/rt.py
-def nat_sub(a: int, b: int) -> int:
-    return a - b if a > b else 0
--/
+/-! `def nat_sub(a: int, b: int) -> int` -/
 def rt_nat_sub (a b : Int) : Int := if a > b then a - b else 0
 
-/- source: Leanto/Backend/Python/rt.py
-def nat_div(a: int, b: int) -> int:
-    return 0 if b == 0 else a // b
--/
+/-! `def nat_div(a: int, b: int) -> int` -/
 def rt_nat_div (a b : Int) : Int := if b = 0 then 0 else HostPyFloorDiv a b
 
-/- source: Leanto/Backend/Python/rt.py
-def nat_mod(a: int, b: int) -> int:
-    return a if b == 0 else a % b
--/
+/-! `def nat_mod(a: int, b: int) -> int` -/
 def rt_nat_mod (a b : Int) : Int := if b = 0 then a else HostPyFloorMod a b
 
 theorem rt_nat_sub_eq (a b : Nat) : rt_nat_sub a b = ((a - b : Nat) : Int) := Floor.nat_sub_eq a b
@@ -86,24 +76,13 @@ theorem rt_nat_mod_eq (a b : Nat) : rt_nat_mod a b = ((a % b : Nat) : Int) := Fl
 
 /-! ## Int: `int_div` (Lean's `/` is `Int.ediv`), `int_mod` (`Int.emod`) -/
 
-/- source: Leanto/Backend/Python/rt.py
-def int_div(a: int, b: int) -> int:
-    """The remainder is never negative. By zero: zero."""
-    if b == 0:
-        return 0
-    q = a // b  # floors
-    return q if a - b * q >= 0 else q + 1  # only when b < 0 is the floored remainder negative
--/
+/-! `def int_div(a: int, b: int) -> int` -/
 def rt_int_div (a b : Int) : Int :=
   if b = 0 then 0 else
     let q := HostPyFloorDiv a b
     if a - b * q ≥ 0 then q else q + 1
 
-/- source: Leanto/Backend/Python/rt.py
-def int_mod(a: int, b: int) -> int:
-    """By zero: the dividend."""
-    return a if b == 0 else a % abs(b)
--/
+/-! `def int_mod(a: int, b: int) -> int` -/
 def rt_int_mod (a b : Int) : Int := if b = 0 then a else HostPyFloorMod a (HostPyAbs b)
 
 /-- `int_div` is `Int.ediv`, Lean's `/` on `Int`. -/
@@ -114,11 +93,7 @@ theorem rt_int_mod_eq (a b : Int) : rt_int_mod a b = a % b := Floor.int_mod_eq a
 
 /-! ## Characters: `char_of_nat` (`Char.ofNat`) -/
 
-/- source: Leanto/Backend/Python/rt.py
-def char_of_nat(n: int) -> int:
-    """Not a character: the character 0."""
-    return n if n < 0xD800 or 0xDFFF < n <= 0x10FFFF else 0
--/
+/-! `def char_of_nat(n: int) -> int` -/
 def rt_char_of_nat (n : Nat) : Nat :=
   if n < 0xD800 ∨ (0xDFFF < n ∧ n ≤ 0x10FFFF) then HostPyChr n else HostPyNulChar
 

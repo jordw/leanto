@@ -13,7 +13,7 @@ if [ "$part" = refused ]; then
   for n in 0 1 55 56 63 64 65 1000; do
     head -c $n Leanto/Cli/Gen.lean > "$d/f$n"
   done
-  cp Leanto/Backend/Python/rt.py "$d/frt"
+  cp CHANGELOG.md "$d/frt"
   for f in "$d"/f*; do
     [ "$(cd dev && lake env lean --run ../tests/fixtures/small/Independent.lean sha256 "$f")" = "$(sha256sum "$f" | cut -d' ' -f1)" ] || fail "the SHA-256 of $f"
   done
