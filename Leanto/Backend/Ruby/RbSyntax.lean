@@ -55,7 +55,9 @@ partial def X.text (e : X) : String :=
   | .int n _ => toString n
   | .str s => quote s
   | .sym s => ":" ++ s
-  | .un o e => s!"{o}{X.inner e}"
+  | .un o e =>
+    let t := X.inner e
+    if o == "-" && t.front.isDigit && !(e matches .int ..) then s!"-({t})" else s!"{o}{t}"
   -- (the bits of a number, as they are)
   | .bin "&" a (.int n _) => s!"{X.inner a} & 0x{hex n}"
   | .bin o a b => s!"{X.inner a} {o} {X.inner b}"
