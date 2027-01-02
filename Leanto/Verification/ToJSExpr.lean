@@ -147,16 +147,44 @@ theorem isB_eq {b e} (h : isB b e = true) : e = .bool b := by
   · simp at h; rw [h]
   · cases h
 
-/-- A condition that is written as its value is that. -/
-theorem isB_ev {P ρ b e t} (h : isB b e = true) (he : JEv P ρ e (.bool t)) : t = b := by
-  rw [isB_eq h] at he; cases he; rfl
+theorem always_ok {P ρ b e t} (h : always b e = true) (he : JEv P ρ e (.bool t)) : t = b := by
+  fun_induction always b e generalizing t with
+  | case1 b c => cases he; exact (eq_of_beq h).symm
+  | case2 b e ih => cases he with | not h1 => rw [ih h h1]; simp
+  | case3 x y ihx ihy =>
+    simp only [Bool.and_eq_true] at h
+    cases he with
+    | andF h1 => exact ihx h.1 h1
+    | andT _ h2 => exact ihy h.2 h2
+  | case4 b x y hb ihx ihy =>
+    simp only [Bool.or_eq_true] at h
+    cases he with
+    | andF _ => simpa using hb
+    | andT h1 h2 =>
+      rcases h with h | h
+      · exact absurd (ihx h h1) (by decide)
+      · simpa [ihy h h2] using hb
+  | case5 x y ihx ihy =>
+    simp only [Bool.or_eq_true] at h
+    cases he with
+    | orT _ => rfl
+    | orF h1 h2 =>
+      rcases h with h | h
+      · exact absurd (ihx h h1) (by decide)
+      · exact ihy h h2
+  | case6 b x y hb ihx ihy =>
+    simp only [Bool.and_eq_true] at h
+    cases he with
+    | orT h1 => exact absurd (ihx h.1 h1) (by decide)
+    | orF _ h2 => simpa [ihy h.2 h2] using hb
+  | case7 => cases h
 
 theorem mkCond_ok {P ρ c a b t w} (hc : JEv P ρ c (.bool t)) (h : JEv P ρ (if t then a else b) w) : JEv P ρ (mkCond c a b) w := by
   unfold mkCond
   split
-  · rename_i hh; rw [isB_ev hh hc] at h; simpa using h
+  · rename_i hh; rw [always_ok hh hc] at h; simpa using h
   split
-  · rename_i hh; rw [isB_ev hh hc] at h; simpa using h
+  · rename_i hh; rw [always_ok hh hc] at h; simpa using h
   split
   · rename_i hh; simp only [Bool.and_eq_true] at hh; rw [isB_eq hh.1, isB_eq hh.2] at h
     cases t <;> (simp at h; cases h; exact hc)

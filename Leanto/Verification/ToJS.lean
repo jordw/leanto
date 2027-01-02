@@ -145,10 +145,17 @@ def mkPrim (o : Op) (js : List JE) : JE :=
 
 def isCond : JE → Bool | .cond .. => true | _ => false
 def isB (b : Bool) : JE → Bool | .bool c => b == c | _ => false
+/-- Whether `e` is `b` whatever its variables are, as `x > 3 && false` is false. -/
+def always (b : Bool) : JE → Bool
+  | .bool c => b == c
+  | .not e => always (!b) e
+  | .and x y => if b then always true x && always true y else always false x || always false y
+  | .or x y => if b then always true x || always true y else always false x && always false y
+  | _ => false
 /-- `c ? a : b`, or something shorter. -/
 def mkCond (c a b : JE) : JE :=
-  if isB true c then a
-  else if isB false c then b
+  if always true c then a
+  else if always false c then b
   else if isB true a && isB false b then c
   else if isB false a && isB true b then mkNot c
   else if isB false b then .and c a
@@ -412,7 +419,7 @@ def st (C : Cfg) : Nat → K → List String → Sub → E → Option (List JS �
               let c ← isFirst d.shape c0 j
               if t0 = t1 then
                 -- (one of them is never run)
-                if isB true c then some (a0, t0) else if isB false c then some (a1, t0) else
+                if always true c then some (a0, t0) else if always false c then some (a1, t0) else
                 match k with
                 | .ret _ => if a0.length ≤ a1.length then some (.ifS c a0 [] :: a1, t0) else some (.ifS (mkNot c) a1 [] :: a0, t0)
                 | .asg _ => some ([.ifS c a0 a1], t0)
