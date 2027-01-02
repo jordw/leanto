@@ -195,7 +195,7 @@ Options:
 | `--require-spec[=one\|any\|all]` | with `--proofs`: refuse unless every exported function has a proved spec (`one`, the default), any spec (`any`), or all its specs proved (`all`) |
 | `--check` | with `--proofs`: write nothing; fail if the spec comments in `--out` are out of date |
 | `--compile` | before anything is written, the language's own compiler or checker reads the code, and the code of the models it uses (`tsc`, `mypy` or `pyright`, `ruby` and `rbs`, `go vet`, `javac`, `cargo check`, which needs the crates `num-bigint`, `num-integer` and `num-traits`), from your project or `PATH`. The proofs say what the code computes; that a compiler takes it is not proved, so run this in CI if nothing else there compiles it. `leanto models check` and `update`, and `bin/logic gen`, take it too |
-| `--certificate <dir>` | also write the proofs to `<dir>`: `LeantoCert.olean`, a compiled Lean module, and `certificate.json`, which names the theorem of each function and has the SHA-256 of each generated file, the options, and which model and reader of each language the theorems are in terms of, with the SHA-256 of their compiled modules |
+| `--certificate <dir>` | also write the proofs to `<dir>`: `LeantoCert.olean`, a compiled Lean module, and `certificate.json`, which names the theorem of each function and has the SHA-256 of each generated file, the options, and which model and printer of each language the theorems are in terms of, with the SHA-256 of their compiled modules |
 
 The output directory gets the code, the small runtime it calls (no package to
 install) and `.leanto-files`, the list of files leanto wrote. A later run

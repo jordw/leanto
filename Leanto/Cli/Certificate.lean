@@ -47,12 +47,36 @@ def sha256 (data : ByteArray) : String := Id.run do
 
 /-! ## What is kept -/
 
+/-- Leanto's modules that say what the theorems `thms` say: those of every definition that the statements are in terms of, and of what these are
+in terms of. What is only in a proof isn't among them. -/
+def statedIn (env : Environment) (thms : List Name) : List Name := Id.run do
+  let mut todo := thms.filterMap fun t => (env.find? t).map (·.type)
+  let mut seen : NameSet := {}
+  let mut mods : List Name := []
+  while !todo.isEmpty do
+    let e :: rest := todo | break
+    todo := rest
+    for c in e.getUsedConstants do
+      if seen.contains c then continue
+      seen := seen.insert c
+      let some i := env.find? c | continue
+      if let some m := env.getModuleIdxFor? c then
+        let m := env.header.moduleNames[m.toNat]!
+        if m.getRoot == `Leanto && !mods.contains m then mods := m :: mods
+      todo := match i with
+        | .thmInfo _ => todo
+        | .defnInfo d => d.type :: d.value :: todo
+        | .opaqueInfo d => d.type :: d.value :: todo
+        | .inductInfo d => d.type :: (d.ctors.map fun k => mkConst k) ++ todo
+        | i => i.type :: todo
+  return mods.toArray.qsort (·.toString < ·.toString) |>.toList
+
 def module : Name := `LeantoCert
 /-- The proofs of an environment, as a compiled module in `dir`. -/
 def saveProofs (env : Environment) (dir : System.FilePath) : IO Unit := do
   IO.FS.createDirAll dir
   writeModule (env.setMainModule module) (dir / "LeantoCert.olean") (writeIR := false)
-/-- `kernel`: whether Lean's kernel checked the proofs. `trusted`, by language: the compiled modules with its model, which the theorems are in terms of, and with what writes a file's tree (or reads its text), and their SHA-256. `theorems`: by language. `files`: by language, their paths in its `--out`. -/
+/-- `kernel`: whether Lean's kernel checked the proofs. `trusted`, by language: the compiled modules with its model, which the theorems are in terms of, and with what writes a file's tree, and their SHA-256. `theorems`: by language. `files`: by language, their paths in its `--out`. -/
 def describe (mod leanto : String) (options : List String) (kernel : Bool) (trusted : List (String × List (Name × String))) (theorems : List (String × List Name)) (files : List (String × String × String)) (proofs : ByteArray) : String :=
   let obj := Json.mkObj
   (obj [("module", mod), ("leanto", leanto), ("lean", Lean.versionString), ("options", toJson options), ("kernel", toJson kernel),

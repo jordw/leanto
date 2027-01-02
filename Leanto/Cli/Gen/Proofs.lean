@@ -30,7 +30,9 @@ def writeCertificate (j : Job) (k : Kept) (dirs : Array (System.FilePath × File
       Certificate.saveProofs env dir
       let files := j.targets.flatMap fun (t, out) => ((dirs.toList.lookup out).getD []).map fun (p, text) => (t.code, p, text)
       let trusted ← j.targets.mapM fun (t, _) => do
-        return (t.code, ← t.trusted.mapM fun m => do return (m, Certificate.sha256 (← IO.FS.readBinFile (← findOLean m))))
+        -- (those that write the files, which no theorem is about, and those that the theorems are in terms of)
+        let ms := (t.trusted ++ Certificate.statedIn env ((k.theorems.lookup t.code).getD [])).eraseDups
+        return (t.code, ← ms.mapM fun m => do return (m, Certificate.sha256 (← IO.FS.readBinFile (← findOLean m))))
       IO.FS.writeFile (dir / "certificate.json")
         (Certificate.describe j.mod.toString Leanto.Host.version args (!(← unchecked)) trusted k.theorems files (← IO.FS.readBinFile (dir / "LeantoCert.olean")))
       return .ok ()
