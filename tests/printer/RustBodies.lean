@@ -93,11 +93,19 @@ def bodies (ids : Array (TSyntax `ident)) : TermElabM Nat := withoutModifyingEnv
   if (← n.get) < 10 * ids.size then throwError "only {← n.get} functions"
   n.get
 
+/-- What the samples have none of: `_` for what a constructor holds, a value that several have, and a method of two arguments. -/
+def more : List Read.Fn :=
+  let x := RE.path ["x"]; let y := RE.path ["y"]
+  let of (e : RE) : Read.Fn := ⟨"more", ["x", "y"], false, .mk [] (some e)⟩
+  [of (.isMatch x [.tuple ["Some"] none]), of (.matchE x [([.tuple ["Some"] none], y), ([.wild], x)]), of (.ifLet (.tuple ["Some"] none) x (.mk [] (some y)) (some (.mk [] (some x)))),
+    of (.un arcNew x), of (.tuple [.un arcNew (.tuple [x, y]), y]), of (.method x "set" [y, .int 1 none]), of (.method (.un arcNew x) "set" [.un "&" x, y, x])]
+
 syntax bodyGroup := "(" ident+ ")"
 /-- All in one command: the last line says how many there were. -/
 elab "#rust_bodies " groups:bodyGroup+ : command => do
   if (← IO.getEnv "PRINTER_BODIES").isNone then return
-  let mut all := 0
+  let mut all := more.length
+  for (f, i) in more.zipIdx do line s!"more {i}" f false
   for g in groups do
     let `(bodyGroup| ($ids*)) := g | throwUnsupportedSyntax
     all := all + (← liftTermElabM (bodies ids))
