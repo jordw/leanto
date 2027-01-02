@@ -18,6 +18,9 @@ def userError (s : String) : String :=
    |>.replace "_unsafeDbg_" "the dump"
    |>.replace "✝" ""
    |>.replace "casesOn" "match"
+   -- (what Lean says to do about it nobody can, of gen)
+   |>.replace "maximum recursion depth has been reached\nuse `set_option maxRecDepth <num>` to increase limit\nuse `set_option diagnostics true` to get diagnostic information"
+     "it goes too deep for Lean to follow, in expressions inside one another or in a large number that is taken apart: make parts of it functions of their own"
 
 def refuse {α : Type} (mod : Name) (why : String) : Step α := do IO.eprintln s!"error: {mod}: {why}"; throw 1
 /-- What `x` gives, or `other` if it can't be read. (A `try` in a `Step` catches the step's own refusals, not what `IO` throws.) -/

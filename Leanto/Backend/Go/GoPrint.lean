@@ -92,10 +92,13 @@ partial def pathKey : JE → Option String
   | .idx e i => (pathKey e).map (s!"{·}.{i}")
   | _ => none
 
+/-- (`?` is what `typeOf` makes of `none` and `[]` by themselves.) -/
+def noType (l : String) : String :=
+  if l == "?" then "leanto can't tell the type of a part of it: a `none` or an empty list that is taken apart where it is made" else s!"no type for {l}"
 def arrOf : Ty → P Ty | .arr t => pure t | _ => throw "not an array"
 def labelOf : Ty → P String | .data l => pure l | _ => throw "no constructors"
 def Ctx.data (c : Ctx) (l : String) : P Data :=
-  match c.types.lookup l with | some d => pure d | none => throw s!"no Go type for {l}"
+  match c.types.lookup l with | some d => pure d | none => throw (noType l)
 partial def Ctx.go (c : Ctx) : Ty → P Ast.Ty
   | t@(.fn ..) => do
     let (as, r) := t.uncurry
@@ -103,7 +106,7 @@ partial def Ctx.go (c : Ctx) : Ty → P Ast.Ty
   | .nat => pure (.app ["rt", "Nat"] []) | .int => pure (.app ["rt", "Int"] []) | .str => pure (.name "string") | .char => pure (.name "rune")
   | .u w => pure (.name s!"uint{w}")
   | .arr t => return .slice (← c.go t)
-  | .data l => match c.full.lookup l with | some t => pure t | none => throw s!"no Go type for {l}"
+  | .data l => match c.full.lookup l with | some t => pure t | none => throw (noType l)
 /-- The type of what constructor `k` of `d`, the type `l`, makes. -/
 def Ctx.made (c : Ctx) (l : String) (d : Data) (k : String) : Ast.Ty :=
   .app (path (d.base ++ k)) (match c.full.lookup l with | some (.app _ as) | some (.ptr (.app _ as)) => as | _ => [])
@@ -154,7 +157,7 @@ partial def tyOf (c : Ctx) : JE → P Ty
     | .arrToList, a :: _ => do listL c (← arrOf (← tyOf c a))
     | _, _ => pure boolTy
   | .bool _ | .not _ | .and .. | .or .. | .isNull _ | .eqs .. | .ncmp .. => pure boolTy
-  | _ => throw "no type"
+  | _ => throw (noType "?")
 /-- The type of `e`, the constructor that has field `f`, and the field's type. -/
 partial def field (c : Ctx) (e : JE) (f : String) : P (Data × String × Ty) := do
   let .data l ← tyOf c e | throw s!"field {f} of no structure"

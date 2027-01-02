@@ -99,6 +99,8 @@ def coreOf (forms : Bool) (words : List String) (o : Opts) (x : Exports) (depth 
   -- (the languages share one translation unless a variable has a name that this one can't have)
   let words := if words.any (plain.used.contains ·.toName) then words else []
   let st := forPrinters (← getEnv) o x (← if words.isEmpty then pure plain else translateAll x.all forms words)
+  -- (before the proofs, which take very long of one)
+  notTooDeep (Backend.cfgOf st) st
   let t1 ← IO.monoMsNow
   smallLog s!"translated in {t1 - t0} ms"
   progress s!"translated in {secs (t1 - t0)}; proving to the core..."

@@ -8,10 +8,12 @@ open Lean Meta
 namespace Leanto.Frontend
 
 def run1 (env : Environment) (x : MetaM α) : IO (Except String α) := do
-  let ctx : Core.Context := { fileName := "<leanto>", fileMap := default, maxRecDepth := 50000, maxHeartbeats := 0 }
+  let ctx : Core.Context := { fileName := "<leanto>", fileMap := default, maxRecDepth := 50000, maxHeartbeats := 0,
+                              -- (`withOptions` takes the depth from here)
+                              options := maxRecDepth.set {} 50000 }
   let go : MetaM (Except String α) := do
-    try return .ok (← x)
-    catch e => return .error (← e.toMessageData.toString)
+    -- (too deep a recursion too, which `try` lets through)
+    tryCatchRuntimeEx (return .ok (← x)) fun e => return .error (← e.toMessageData.toString)
   return (← (go.run' {}).toIO ctx { env }).1
 
 def runCommands (env : Environment) (x : Elab.Command.CommandElabM α) : IO (Except String (Environment × α)) := do
