@@ -119,9 +119,9 @@ def _split_core(cents: int, people: int) -> rt.List[int]:
 
 def split(cents: int, people: int) -> tuple[int, ...]:
     """Split `cents` between `people`. Each pays an equal part of what is left."""
-    if type(cents) is not int or cents < 0:
+    if (type(cents) is not int) or (cents < 0):
         raise rt.refused("split: cents", "an int, not negative", cents)
-    if type(people) is not int or people < 0:
+    if (type(people) is not int) or (people < 0):
         raise rt.refused("split: people", "an int, not negative", people)
     return _split_host(cents, people)
 
@@ -137,22 +137,28 @@ def _split_host(x0: int, x1: int) -> tuple[int, ...]:
 
 ```ruby
 # Split `cents` between `people`. Each pays an equal part of what is left.
-def unchecked_split(cents, people) = split_onto(cents, people, nil)
+def unchecked_split(cents, people)
+  return split_onto(cents, people, nil)
+end
 
 # Split `cents` between `people`. Each pays an equal part of what is left.
 def split(cents, people)
   Rt.nat(cents, "cents")
   Rt.nat(people, "people")
-  split_host(cents, people)
+  return split_host(cents, people)
 end
 
 private
 
-def list_reverse(as) = Rt.reverse(as)
+def list_reverse(as)
+  return Rt.reverse(as)
+end
 
 def split_onto(cents, people, acc)
   while true
-    return list_reverse(acc) if people == 0
+    if people == 0
+      return list_reverse(acc)
+    end
     share = Rt.nat_div(cents, people)
     cents = Rt.nat_sub(cents, share)
     people = Rt.nat_sub(people, 1)
@@ -160,7 +166,9 @@ def split_onto(cents, people, acc)
   end
 end
 
-def split_host(x0, x1) = Rt.array(unchecked_split(x0, x1))
+def split_host(x0, x1)
+  return Rt.array(unchecked_split(x0, x1))
+end
 ```
 
 </details>
@@ -224,8 +232,12 @@ private static Rt.List<BigInteger> splitOnto(BigInteger cents, BigInteger people
 
 /** Split `cents` between `people`. Each pays an equal part of what is left. */
 public static List<BigInteger> split(BigInteger cents, BigInteger people) {
-  if (Rt.badNat(cents)) throw Rt.refused("split: cents", "a number, not negative", cents);
-  if (Rt.badNat(people)) throw Rt.refused("split: people", "a number, not negative", people);
+  if (Rt.badNat(cents)) {
+    throw Rt.refused("split: cents", "a number, not negative", cents);
+  }
+  if (Rt.badNat(people)) {
+    throw Rt.refused("split: people", "a number, not negative", people);
+  }
   return splitHost(cents, people);
 }
 
@@ -253,9 +265,9 @@ fn split_onto(mut cents: Nat, mut people: Nat, mut acc: rt::List<Nat>) -> rt::Li
         if people == 0 {
             return list_reverse(acc);
         }
-        let share = &cents / &people;
-        cents = &cents - &share;
-        people = &people - 1;
+        let share = (&cents) / (&people);
+        cents = (&cents) - (&share);
+        people = (&people) - 1;
         acc = rt::cons(share, acc);
     }
 }
@@ -377,19 +389,14 @@ code-point string order and sorted maps).
                     │   Shared imperative IR    │  statements, loops, shapes;
                     │                           │  parameterized by language
                     └─────────────┬─────────────┘
-                                  │  3. print
+                                  │  3. one syntax tree per language,
+                                  │     proved, then printed
      ┌──────────┬──────────┬──────┴───┬──────────┬──────────┐
      ▼          ▼          ▼          ▼          ▼          ▼
 ┌─────────┐┌─────────┐┌─────────┐┌─────────┐┌─────────┐┌─────────┐
 │  .ts    ││  .py    ││  .rb    ││  .go    ││  .java  ││  .rs    │
 │ + rt.ts ││ + rt.py ││ + rt.rb ││ + rt/   ││ + Rt    ││ + rt.rs │
 └─────────┘└─────────┘└─────────┘└─────────┘└─────────┘└─────────┘
-                                  │  4. read back and prove
-                                  ▼
-                    ┌───────────────────────────┐
-                    │   Per-language model &    │  parsed source + parsed
-                    │     verified runtime      │  runtime files (in Lean)
-                    └───────────────────────────┘
 ```
 
 1. **Rewrite and translate to Core.** Before codegen, Lean rewrites eligible
@@ -405,25 +412,26 @@ code-point string order and sorted maps).
    loops and data shapes, parameterized over how a target represents numbers
    and operations. [One general proof](Leanto/Verification/ToJSProof.lean)
    covers every program and every target language at once.
-3. **Print native code.** Each backend prints idiomatic syntax calling native
-   operators or a small shipped runtime (`rt`). Python, Ruby and Java share one
+3. **Build each language's syntax tree, and prove it.** Each backend builds the
+   tree of the file, which calls native operators or a small shipped runtime
+   (`rt`), and Lean's kernel checks that the tree means what the IR does. Python, Ruby and Java share one
    [parameterized language model](Leanto/Backend/Dyn/Model.lean); TypeScript,
    [Go](Leanto/Backend/Go/GoModel.lean) and
    [Rust](Leanto/Backend/Rust/RustModel.lean) have dedicated models for their
-   own type and memory rules. Each runtime is parsed from its real source files
-   into Lean and proved against Core once per language.
-4. **Read back the emitted text.** Before writing a file, `leanto gen` parses
-   the generated text back and proves the parsed AST matches the lowered IR.
-   Neither the frontend nor the pretty-printers are trusted: a printer bug
-   fails the build instead of emitting wrong code.
+   own type and memory rules. Each runtime is such a tree too, proved against
+   Core once per language.
+4. **Print the tree.** A small printer per language writes the tree that was
+   proved, with parentheses wherever an operand isn't closed by itself. Nothing
+   in Lean reads the text. The printers are trusted, and
+   [tested](tests/printer/) against each language's official parser.
 
 Lean's kernel checks every function's proof on every `leanto gen`; if anything
 cannot be translated or proved, nothing is written. `leanto verify` re-proves
 from scratch and compares every file on disk to the byte; `--independent`
 re-checks the proofs with two independent checkers shipped with Lean (`con-ron`
 and `nanoda`). Negative tests check that [swapping `if`
-branches](tests/fixtures/small/Reject.lean) and [mutating generated
-text](tests/fixtures/small/MutantsGo.lean) fail verification.
+branches](tests/fixtures/small/Reject.lean) and [changing one
+thing in the tree](tests/fixtures/small/MutantsGo.lean) fail verification.
 
 ### What you still have to trust
 
@@ -431,7 +439,9 @@ text](tests/fixtures/small/MutantsGo.lean) fail verification.
 - **Each language's semantic model** (~1,000 lines of Lean, e.g.
   [Go](Leanto/Backend/Go/GoModel.lean) and [its runtime](Leanto/Backend/Go/GoRt.lean)),
   validated by running random programs in the real compilers and comparing results.
-- **Each language's read-back parser**, cross-checked against the real compiler.
+- **Each language's printer**, which writes the proved tree as text: tested on
+  every pair of operators, the edges of names, strings and numbers, and random
+  trees, which the language's official parser has to read as the same tree.
 
 Bugs in this boundary are possible: up to 0.11.1, a user type named `Pair` could
 collide with Lean's built-in pair and emit wrong code despite passing proofs

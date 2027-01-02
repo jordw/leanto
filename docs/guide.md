@@ -901,12 +901,12 @@ model of each target language. They trust Lean's kernel, and the language to
 behave as modeled; the project tests the generated code against Lean's answers
 in all six languages to check that.
 
-The runtime is proved from its own files, in all six languages: the functions
-that generated code calls are read from the text that gen writes, and proved to
-give Lean's answers.
+The proofs are about syntax trees of the target language, and each file is
+printed from the tree that was proved. The runtime is such a tree too, in all
+six languages: the functions that generated code calls are proved to give
+Lean's answers.
 
-The proofs reach the file. gen reads the text it is about to write back as
-syntax trees, and the kernel compares each function with the one the proofs
+The kernel compares each function of the file's tree with the one the proofs
 are about; in Python, Ruby and Java, the classes of the values too. The theorem is about the
 function your code calls. If a function isn't as the proofs say, gen writes
 nothing. A file that calls another model's is proved together with it. Where
@@ -919,8 +919,9 @@ What stays trusted, for each language:
   `GoModel.lean`, `JavaModel.lean`, `RustModel.lean`) in its folder of
   [Leanto/Backend/](../Leanto/Backend/); the tests run programs made at random
   on the real engine and compare;
-- the reader of the text; the tests compare it with the language's own parser
-  (for Rust with `syn`, which Rust's macros use);
+- the printer, which writes the tree as text, and the step from the tree that is written to
+  the plainer one that the proofs are about (in Java it also works out which class each name stands for, and the types). Nothing in Lean reads the text: the tests have the language's own parser
+  read it (for Rust `syn`, which Rust's macros use), and compare the trees;
 - what the runtime is written in. TypeScript's `rt.ts` needs no more than the
   model above, but for `made` and `asked`, which remember what a function
   returned; Go's `Asked` remembers which maps were checked. That they remember
@@ -940,7 +941,7 @@ What stays trusted, for each language:
 - that freeing a value ends and changes no answer, which in Rust includes leanto's own
   code for it: the `impl Drop` of each type that is made of itself, the lists of
   parts that it takes apart, and the functions of `rt.rs` that only it calls.
-  gen reads each back and accepts it only as it writes it for that type, but no
+  No
   theorem is about what it does; tests free values a million deep, shared parts
   included;
 - the declarations of types in TypeScript, Rust and Go, and Python's `type`
