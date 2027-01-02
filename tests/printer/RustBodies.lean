@@ -93,12 +93,15 @@ def bodies (ids : Array (TSyntax `ident)) : TermElabM Nat := withoutModifyingEnv
   if (← n.get) < 10 * ids.size then throwError "only {← n.get} functions"
   n.get
 
-/-- What the samples have none of: `_` for what a constructor holds, a value that several have, and a method of two arguments. -/
+/-- What the samples have none of: `_` for what a constructor holds, a value that several have, a method of two arguments, casts to each
+size of number, and a variable whose type is said. -/
 def more : List Read.Fn :=
   let x := RE.path ["x"]; let y := RE.path ["y"]
   let of (e : RE) : Read.Fn := ⟨"more", ["x", "y"], false, .mk [] (some e)⟩
   [of (.isMatch x [.tuple ["Some"] none]), of (.matchE x [([.tuple ["Some"] none], y), ([.wild], x)]), of (.ifLet (.tuple ["Some"] none) x (.mk [] (some y)) (some (.mk [] (some x)))),
-    of (.un arcNew x), of (.tuple [.un arcNew (.tuple [x, y]), y]), of (.method x "set" [y, .int 1 none]), of (.method (.un arcNew x) "set" [.un "&" x, y, x])]
+    of (.un arcNew x), of (.tuple [.un arcNew (.tuple [x, y]), y]), of (.method x "set" [y, .int 1 none]), of (.method (.un arcNew x) "set" [.un "&" x, y, x])] ++
+    ["u8", "u16", "u32", "u64"].map (fun t => of (.cast x t)) ++
+    [⟨"more", ["x", "y"], false, .mk [.letS "z" (some (.app ["Option"] [.path ["Nat"]])) (some x), .letS "w" (some (.path ["u8"])) none] (some y)⟩]
 
 syntax bodyGroup := "(" ident+ ")"
 /-- All in one command: the last line says how many there were. -/
