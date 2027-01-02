@@ -1,10 +1,10 @@
-import Leanto.Backend.Check.Read
+import Leanto.Backend.Check.Code
 /-!
 # Whether two trees of generated code are one
 
 By structural recursion, so that the kernel can work it out.
 -/
-namespace Leanto.Backend.Check.Read
+namespace Leanto.Backend.Check.Code
 
 mutual
 def sameX : X → X → Bool
@@ -156,4 +156,4 @@ theorem oneCs_eq : ∀ {a b : List (List X × Option String × List S)}, oneCs a
     rw [sameL_eq h.1.1.1, h.1.1.2, oneSs_eq h.1.2, oneCs_eq h.2]
 end
 
-end Leanto.Backend.Check.Read
+end Leanto.Backend.Check.Code

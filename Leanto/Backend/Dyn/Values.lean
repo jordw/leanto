@@ -7,7 +7,7 @@ What the values of a type are, in the proved tree and in the code; and lists, wh
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read
+open Check.Code
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 
 variable [Hold] {W : W} {t : Ty} {d : Data} {w : J} {v : Val} {c : Cx}

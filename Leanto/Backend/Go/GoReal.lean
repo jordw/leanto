@@ -13,7 +13,7 @@ make more, or is given what no memory holds as the function's types do, is as Go
 namespace Leanto.Backend.Go.Real
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree Leanto.Backend.Go.Model
-open Check.Read (Fun X S)
+open Check.Code (Fun X S)
 open Rt (T Rep Reps Yields)
 open Classical
 attribute [local instance] goLang

@@ -1,5 +1,5 @@
 import Leanto.Backend.Check.Quote
-import Leanto.Backend.Check.Read
+import Leanto.Backend.Check.Code
 import Leanto.Verification.Digits
 import Leanto.Backend.Go.GoModel
 import Leanto.Backend.Go.GoRtTree
@@ -21,7 +21,7 @@ does this. What has no meaning here (`none`) is a panic, or code that the runtim
 -/
 namespace Leanto.Backend.Go.Rt
 open Lean
-open Check.Read (X)
+open Check.Code (X)
 
 /-- A function's code. -/
 inductive G where

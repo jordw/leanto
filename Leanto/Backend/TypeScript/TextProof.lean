@@ -9,7 +9,7 @@ proofs are about (FileProof.lean). The theorem `f.typescript.file` is then about
 printer is that the text is the tree; its tests are for that (tests/printer/TS.lean).
 -/
 namespace Leanto.Backend.TypeScript
-open Check.Read (Fun)
+open Check.Code (Fun)
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Backend.Text
 
 /-- Those of `N` that are written as the proofs say, and call no others. -/

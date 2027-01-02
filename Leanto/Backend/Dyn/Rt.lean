@@ -14,7 +14,7 @@ here (`none`) is code that no runtime has, or a call that nothing is proved of.
 * A name that is no variable, function of the file or one of the language's has no value.
 -/
 namespace Leanto.Backend.Dyn.Rt
-open Lean Check.Read
+open Lean Check.Code
 open Leanto.Backend.Dyn (Val Env clsVal)
 
 inductive St where

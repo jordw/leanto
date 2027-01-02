@@ -10,7 +10,7 @@ module or method each name in it stands for, as Ruby finds it: in the module of 
 namespace Leanto.Backend.Ruby
 open Leanto.Backend.Text
 open Leanto.Backend.Dyn (Cls)
-open Check.Read (X S Fun mapX mapS)
+open Check.Code (X S Fun mapX mapS)
 namespace File
 
 /-! ## What the names are -/

@@ -5,7 +5,7 @@ import Leanto.Backend.TypeScript.TSSyntax
 import Leanto.Frontend.TwinRun
 import Leanto.Backend.Go.GoOps
 import Leanto.Backend.Check.World
-import Leanto.Backend.Check.Read
+import Leanto.Backend.Check.Code
 import Leanto.Backend.Go.GoSyntax
 import Leanto.Backend.Links
 /-!
@@ -24,7 +24,7 @@ Go needs to know types where JavaScript does not, so the printer works them out 
 -/
 namespace Leanto.Backend.Go
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
-open Check.Read (X)
+open Check.Code (X)
 
 /-! ## Names -/
 

@@ -13,7 +13,7 @@ its elements, `Nat` and `Int` their numbers (Rust.lean).
 `n`, the fuel, bounds how deep a run goes.
 -/
 namespace Leanto.Backend.Rust.Model
-open Read Leanto.Verification
+open Code Leanto.Verification
 
 inductive Val where
   | nat (n : Nat) | int (i : Int)

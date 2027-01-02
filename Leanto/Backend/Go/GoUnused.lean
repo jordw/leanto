@@ -6,7 +6,7 @@ import Leanto.Backend.Go.GoEvals
 Go refuses a variable that nothing uses, so none is written. Statements that don't mention one do the same without it.
 -/
 namespace Leanto.Backend.Go.Tree
-open Check.Read Model
+open Check.Code Model
 
 /-- `σ'` is `σ` without one `y`, below which there are `m` variables. -/
 inductive Skip (y : String) (m : Nat) : Model.Env → Model.Env → Prop where

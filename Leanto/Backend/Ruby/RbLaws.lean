@@ -10,7 +10,7 @@ import Leanto.Backend.Ruby.RbTree
 namespace Leanto.Backend.Ruby.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read
+open Check.Code
 open Leanto.Backend.Tree Leanto.Backend.Dyn Leanto.Backend.Dyn.Tree Leanto.Backend.Ruby.Model
 open Correctness.Runtime.Ruby
 open Correctness.Runtime.Floor (isMask mask_ok)

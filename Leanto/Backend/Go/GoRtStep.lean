@@ -5,7 +5,7 @@ import Leanto.Backend.Go.GoRt
 What `eval`, `stmt` and `call` give of each form of code (GoRt.lean), as lemmas to run code with, and where the names of the runtime are.
 -/
 namespace Leanto.Backend.Go.Rt
-open Check.Read (X)
+open Check.Code (X)
 
 theorem get0 {H T : Heap} {v} : (H ++ v :: T)[H.length]? = some v := by simp
 theorem get1 {H T : Heap} {u v} : (H ++ u :: v :: T)[H.length + 1]? = some v := by simp

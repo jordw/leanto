@@ -13,7 +13,7 @@ These are total functions, so that what they write can be proved to mean what th
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Read Leanto.Backend.Tree
+open Code Leanto.Backend.Tree
 
 /-- What is known: of a value whose constructor is, the names that a pattern gave its fields. -/
 abbrev Cx := Backend.Tree.Cx (List (String × String))

@@ -10,7 +10,7 @@ namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
 open Leanto.Backend.Tree
-open Read Model
+open Code Model
 
 /-- `x` gives `v`, and leaves the variables as they are. -/
 def Evals (M : Module) (σ : Model.Env) (x : RE) (v : Val) : Prop := Gives (eval · M σ x) (.val v σ)

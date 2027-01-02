@@ -9,7 +9,7 @@ not an answer: that is for the host's sake, and nothing here needs it.)
 -/
 namespace Leanto.Backend.TypeScript
 open Correctness.Runtime Leanto.Verification
-open Check.Read (X S)
+open Check.Code (X S)
 attribute [local instance] jsLang
 variable {h : Nat → List Val → Option Val}
 

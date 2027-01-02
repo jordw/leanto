@@ -27,7 +27,7 @@ namespace Leanto.Backend.Rust
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind Fact freeName cap uncap camel labelOf arrOf paren pathKey says)
 open Leanto.Backend.Ruby (snake held unknown typeOf called)
-open Read (RE B Pat)
+open Code (RE B Pat)
 
 /-! ## Names -/
 
@@ -313,7 +313,7 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
       let as ← args c ((ts.zip es).map fun ((_, t), e) => (t, e, true))
       let as ← (ts.zip (es.zip as)).mapM fun ((f, _), e, a) => do
         if !boxed d ctor f then return a
-        match ← pointer c e with | some y => return method y "clone" | none => return .un Read.arcNew a
+        match ← pointer c e with | some y => return method y "clone" | none => return .un Code.arcNew a
       return { e := k ((ts.map (·.1)).zip as) }
     let struct (n : String) (fs : List (String × RE)) : RE :=
       if fs.isEmpty then path n else .struct (n.splitOn "::") (fs.map fun (f, a) => (safe f, a)) none
@@ -333,7 +333,7 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
     let (.struct, [(_, ts)]) := (d.shape, d.ctors) | throw "a copy of no structure"
     let new := ts.filterMap fun (f, t) => ((fs.zip es).lookup f).map fun e => (f, t, e)
     let as ← args c (new.map (fun (_, t, e) => (t, e, true)) ++ [(t, e, true)])
-    let parts := (new.zip as).map fun ((f, _), a) => (safe f, if d.ctors.any fun (k, _) => boxed d k f then .un Read.arcNew a else a)
+    let parts := (new.zip as).map fun ((f, _), a) => (safe f, if d.ctors.any fun (k, _) => boxed d k f then .un Code.arcNew a else a)
     return { e := .struct (d.base.splitOn "::") parts (if new.length == ts.length then none else as.getLast?) }
   | .mem e f => do
     let t ← c.type e
@@ -565,17 +565,17 @@ def declare (c : Env) (x : String) (t : Ty) (ref : Bool) (roots : List String :=
 def past (c : Env) (s : JS) : Env := { c with go := (sets [s]).foldl (fun g p => g.forget p.1) c.go }
 
 /-- `ss`, and the value `last`. An `if` or a `match` at the end is the value. -/
-def block (ss : List Read.St) (last : Option RE := none) : B :=
+def block (ss : List Code.St) (last : Option RE := none) : B :=
   match last, ss.getLast? with
-  | none, some (.run e) => if Read.blockLike e then .mk ss.dropLast (some e) else .mk ss none
+  | none, some (.run e) => if Code.blockLike e then .mk ss.dropLast (some e) else .mk ss none
   | _, _ => .mk ss last
 def isEmpty : B → Bool | .mk [] none => true | _ => false
 /-- `a`, and then `b`. -/
 def andThen (a b : B) : B :=
   if isEmpty b then a else
   let .mk ss e := a; let .mk ss' e' := b
-  block (ss ++ (e.map Read.St.run).toList ++ ss') e'
-def after (s : Read.St) (b : B) : B := andThen (block [s]) b
+  block (ss ++ (e.map Code.St.run).toList ++ ss') e'
+def after (s : Code.St) (b : B) : B := andThen (block [s]) b
 def gives (e : RE) : B := .mk [] (some e)
 /-- What `if` has for `else`. -/
 def orElse (b : B) : Option B := if isEmpty b then none else some b
@@ -676,7 +676,7 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
       let x := (← expr c' (← c.type e) e).ref
       if yes then
         let (a, p, names) ← named c e k fun c => stmts f c (la.no on) reads a
-        let t (b : Option B) : Read.St := .run (if names then .ifLet p x a b else .ifE test a b)
+        let t (b : Option B) : Code.St := .run (if names then .ifLet p x a b else .ifE test a b)
         if on then return after (t none) (← assuming f c last later [(false, q)] rest)
         return after (t (orElse (← assuming f c la reads [(false, q)] b))) (← more c)
       let a ← assuming f c (la.no on) reads [(true, q)] a

@@ -160,7 +160,7 @@ theorem evals_cons {n M ρ e es v vs} (he : ∀ x, e ≠ .un "*" x) (h1 : eval n
   · rw [h1]; simp only [andThen, h2]
   · exact fun x => he x
 /-- `for y in …: r = (q, r)`, where `q` gives `f` of `y` in all of the environments `P` -/
-theorem cons_each {M : Mod} {y : String} {q : Check.Read.X} {f : Val → Val} {P : Env → Prop} (hq : ∀ x, q ≠ .un "*" x) (hy : y ≠ "r") (hP : ∀ (ρ : Env) (u v), P ρ → P (("r", u) :: (y, v) :: ρ)) (vs : List Val) :
+theorem cons_each {M : Mod} {y : String} {q : Check.Code.X} {f : Val → Val} {P : Env → Prop} (hq : ∀ x, q ≠ .un "*" x) (hy : y ≠ "r") (hP : ∀ (ρ : Env) (u v), P ρ → P (("r", u) :: (y, v) :: ρ)) (vs : List Val) :
     ∀ (r : Val) (ρ : Env), (∀ v ∈ vs, ∀ (σ : Env), P σ → ∀ n, 5 ≤ n → eval n M ((y, v) :: σ) q = some (.ok (f v))) → P ρ → ρ.lookup "r" = some r →
     ∃ ρ', (∀ n, vs.length + 15 ≤ n → each n M ρ y vs [.set "r" (.tup [q, .id "r"])] = some (.ok (.next ρ'))) ∧ ρ'.lookup "r" = some (ofItems (vs.reverse.map f) r) := by
   induction vs with

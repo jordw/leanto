@@ -383,7 +383,7 @@ def typeCases : List Case :=
 
 /-- Words of Rust's, strict, reserved and weak, and what is near to being a name. -/
 def words : List String :=
-  Read.keywords ++ ["union", "raw", "safe", "macro_rules", "auto", "default", "_", "__", "r#type", "r#a", "'a", "a b", "1a", "a-b", "",
+  Code.keywords ++ ["union", "raw", "safe", "macro_rules", "auto", "default", "_", "__", "r#type", "r#a", "'a", "a b", "1a", "a-b", "",
     "naïve", "é", "Σ", "ǅ", "名", "x₁", "x¹", "a′", "a\u00a0b", "a\u2028", "😀", "a\u200d", "\u0301"]
 /-- Every place that a tree has for a name. -/
 def nameUses : List (String × (String → Of)) :=
@@ -586,8 +586,8 @@ def random (seed count : Nat) (each : Case → IO Unit) : IO Unit := do
 
 /-! ## Whole files -/
 
-def gfn : Read.Fn := { name := "g", params := ["y", "z"], loop := false, body := .mk [] (some (.path ["y"])) }
-def rsFn (f : Read.Fn) (ps : List String) (doc : List String := []) (pub : Bool := true) : RsItem :=
+def gfn : Code.Fn := { name := "g", params := ["y", "z"], loop := false, body := .mk [] (some (.path ["y"])) }
+def rsFn (f : Code.Fn) (ps : List String) (doc : List String := []) (pub : Bool := true) : RsItem :=
   .fn { doc, pub, params := ps.map fun p => (pv p, .path ["Nat"]), ret := .app ["Vec"] [.path ["Int"]], fn := f }
 
 def full : Ast.Fn :=
@@ -671,7 +671,7 @@ def refusedCases : List Case :=
     ("a lint that is no name", item (.struct [] [] ["a b"] false "S" [] .none)),
     ("a derived trait that is no name", item (.enum [] ["a)"] [] false "En" [] [])),
     ("a comment's line with a line's end", item (.comment ["a\nb"]))] ++
-   (Read.keywords.filter (!["self", "Self", "true", "false"].contains ·)).map (fun w => (s!"a binding {w}", st (.letV (pv w) b)))).map
+   (Code.keywords.filter (!["self", "Self", "true", "false"].contains ·)).map (fun w => (s!"a binding {w}", st (.letV (pv w) b)))).map
     fun (n, o) => { id := n, of := o, refused := true }
 
 def all : List (String × List Case) :=

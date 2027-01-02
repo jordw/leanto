@@ -27,7 +27,7 @@ namespace Leanto.Backend.Java
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind Fact P freeName cap uncap camel labelOf arrOf paren pathKey use tracked says)
 open Leanto.Backend.Ruby (snake held called)
-open Check.Read (X S)
+open Check.Code (X S)
 
 /-! ## Names -/
 
@@ -156,7 +156,7 @@ partial def expr (T : Types) (N : Named) (e : X) : P Ast.E := do
   -- (Java does this without saying so)
   | .cast "there" e => expr T N e
   | .cast c e => do
-    if let some (_, _, y) := N.find? fun (c', x, _) => c' == c && Check.Read.sameX x e then use y; return .id y
+    if let some (_, _, y) := N.find? fun (c', x, _) => c' == c && Check.Code.sameX x e then use y; return .id y
     return .cast (T.of c) (← expr T N e)
   | .isA e [c] _ => return .is (← expr T N e) (T.of c) none
   | .mem e "size()" => return .call (.id "BigInteger.valueOf") [.call (.mem (← expr T N e) "size") []]

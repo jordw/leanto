@@ -20,7 +20,7 @@ import Examples.Paxos
 For each function of the samples: the tree of Dyn/Stmts.lean and what JavaFile.lean says that the file's means are one, but for types.
 -/
 open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Java Leanto.Backend.Dyn.Tree
-open Leanto.Backend.Check.Read (oneSs)
+open Leanto.Backend.Check.Code (oneSs)
 open Leanto.Backend.Go (freeName)
 
 elab "#tree_java " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
@@ -32,7 +32,7 @@ elab "#tree_java " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv 
   let some js := Leanto.Verification.ToJS.toJS cfg (st.fns.toList.map fun f => (f.name, f.params, f.code)) | throwError "no Java"
   let found := lookAt "gen.Sample" file cfg st w js (pub.map fun (f, n, _) => (f, n))
   if found.not.isEmpty then return
-  let show_ (b : List Leanto.Backend.Check.Read.S) := (repr b).pretty.replace "Leanto.Backend.Check.Read." ""
+  let show_ (b : List Leanto.Backend.Check.Code.S) := (repr b).pretty.replace "Leanto.Backend.Check.Code." ""
   let w := found.world
   let mut out : List MessageData := []
   for u in found.units.take 1 do for (f, fn') in js do

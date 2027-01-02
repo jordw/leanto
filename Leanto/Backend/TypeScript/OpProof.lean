@@ -9,7 +9,7 @@ import Leanto.Backend.TypeScript.RuntimeProof
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification Correctness.Runtime
-open Check.Read (X)
+open Check.Code (X)
 
 mutual
 inductive Same : J → Val → Prop where

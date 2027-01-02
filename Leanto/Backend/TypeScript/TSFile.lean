@@ -2,11 +2,11 @@ import Leanto.Backend.TypeScript.TSSyntax
 /-!
 # A whole TypeScript file as a tree, and how it is written
 
-What `leanto gen` writes is the text of a `TsFile`. Its functions' bodies are the trees of Check/Read.lean (TSSyntax.lean writes those); here are
+What `leanto gen` writes is the text of a `TsFile`. Its functions' bodies are the trees of Check/Code.lean (TSSyntax.lean writes those); here are
 the types, the declarations and the imports around them.
 -/
 namespace Leanto.Backend.TypeScript
-open Check.Read (X S Fun mapS)
+open Check.Code (X S Fun mapS)
 
 /-! ## Types -/
 

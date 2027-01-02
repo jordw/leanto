@@ -1,9 +1,9 @@
-import Leanto.Backend.Check.Read
+import Leanto.Backend.Check.Code
 import Leanto.Verification.Digits
 /-!
 # What Go means: the part of it that leanto writes
 
-Trusted: that what Go's compiler makes does what `eval` says. A tree (Check/Read.lean; GoSyntax.lean says of which Go) runs here on values. What has no meaning
+Trusted: that what Go's compiler makes does what `eval` says. A tree (Check/Code.lean; GoSyntax.lean says of which Go) runs here on values. What has no meaning
 here (`none`) is a panic, or code that leanto doesn't write; nothing can be proved of it.
 
 An expression changes nothing, so it is a value alone. Memory isn't here, for no memory changes that two values share:
@@ -19,7 +19,7 @@ rt.go's `Nat`, `Int` and `Chars` are what they hold: numbers (Go.lean) and chara
 `n`, the fuel, bounds how deep a run goes.
 -/
 namespace Leanto.Backend.Go.Model
-open Check.Read Leanto.Verification
+open Check.Code Leanto.Verification
 
 inductive Val where
   | nat (n : Nat) | int (i : Int)

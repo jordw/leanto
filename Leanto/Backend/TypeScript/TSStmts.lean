@@ -11,7 +11,7 @@ namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification
 open Leanto.Backend.Tree (key freeFrom)
 open ToJS (boolTy)
-open Check.Read (X S Fun)
+open Check.Code (X S Fun)
 attribute [local instance high] Names.dec
 
 /-- What is known where a statement is. Of the text at a path, `(n, true)` says that it is `n`, and `(n, false)` that it isn't. -/

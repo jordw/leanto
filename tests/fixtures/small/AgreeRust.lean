@@ -12,7 +12,7 @@ import Examples.Paxos
 RustAgree.lean's check, run on the samples: each function agrees with itself without its references and copies, and with
 nothing else that is changed in it.
 -/
-open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Rust Read
+open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Rust Code
 
 /-- `e` without references and copies; the `k`th other thing that can be changed is, if there is one. -/
 abbrev Edit := StateM Nat

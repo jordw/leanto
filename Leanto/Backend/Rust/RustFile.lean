@@ -28,14 +28,14 @@ theorem unit_bases {s : Spelling} {types fns sigs} (h : (world s types fns sigs)
   plain := ⟨rfl, rfl, rfl⟩
 
 /-- `find?`, by the names' numbers (Leanto/Core/Names.lean). -/
-abbrev findN (M : List Read.Fn) (n : String) : Option Read.Fn := Typed.findN Read.Fn.name M n
-theorem findN_eq (M n) : findN M n = M.find? (·.name == n) := Typed.findN_eq Read.Fn.name M n
+abbrev findN (M : List Code.Fn) (n : String) : Option Code.Fn := Typed.findN Code.Fn.name M n
+theorem findN_eq (M n) : findN M n = M.find? (·.name == n) := Typed.findN_eq Code.Fn.name M n
 /-- What is asked of a function of the proved program that a file has: it agrees with the tree that `fn` writes. -/
-def fnAgrees (cx : Unit' → Cx) (M : List Read.Fn) : Agrees :=
-  Typed.fnAgrees Read.Fn.name fn agreesFn (fun u _ => cx u) M
+def fnAgrees (cx : Unit' → Cx) (M : List Code.Fn) : Agrees :=
+  Typed.fnAgrees Code.Fn.name fn agreesFn (fun u _ => cx u) M
 
 theorem file_of {C : ToJS.Cfg} {P : Prog} {JP : JProg} {cx : Unit' → Cx} {files} {W : Tree.W} {M : Module} (hB : ∀ u, Base (W.names u.fns) (cx u)) (hJ : ToJS.toJS C P = some JP)
-    (hS : (["Some"] ++ M.fns.map Read.Fn.name).Nodup) (H : ∀ p ∈ P, fnWritten C (fnAgrees cx M.fns) files p = true) : File W (files.map (·.fns)) JP M :=
+    (hS : (["Some"] ++ M.fns.map Code.Fn.name).Nodup) (H : ∀ p ∈ P, fnWritten C (fnAgrees cx M.fns) files p = true) : File W (files.map (·.fns)) JP M :=
   Typed.file_of (cx := fun u _ => cx u) (fun u _ => hB u) hJ hS H
 
 /-- From Lean to Rust: what `f` gives in the core language, a call of it in the file gives. -/

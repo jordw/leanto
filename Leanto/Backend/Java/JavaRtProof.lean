@@ -12,7 +12,7 @@ open Leanto.Backend.Java.Model (ofItems items signed cons heads bools?)
 open Leanto.Backend.Java.Model.Runtime (bitLength bits_le)
 open Correctness.Runtime.Java Correctness.Runtime.HostJava Correctness.Runtime.TSString
 open Leanto.Verification
-open Check.Read (X)
+open Check.Code (X)
 
 variable {mine : Bool} {h : Nat → List Val → Option Val}
 

@@ -1,15 +1,15 @@
 import Lean.Data.Json
-import Leanto.Backend.Check.Read
+import Leanto.Backend.Check.Code
 /-!
 # TypeScript syntax: how a tree is written
 
-`X.text` and `S.lines` write the trees of Check/Read.lean, adding only layout and parentheses. That TypeScript reads the text as
+`X.text` and `S.lines` write the trees of Check/Code.lean, adding only layout and parentheses. That TypeScript reads the text as
 the tree is for the printer's test to say (tests/printer/TS.lean).
 -/
 namespace Leanto.Backend.TypeScript
-open Leanto.Backend.Check.Read (X S mapX mapS)
+open Leanto.Backend.Check.Code (X S mapX mapS)
 
-/-- An expression is the tree that the other languages have (Check/Read.lean). Of TypeScript, `123n` is `.int 123 "n"`; a number that
+/-- An expression is the tree that the other languages have (Check/Code.lean). Of TypeScript, `123n` is `.int 123 "n"`; a number that
 stands for a character, which a comment shows, is a `.chr`; `true`, `false` and `null` are `.sym`; `e as T` is `.cast "T" e`, and `e!`,
 which is for `tsc` too, `.cast "" e`. In an object, `...e` is a field without a name whose value is `.dots e`. -/
 def X.bool (b : Bool) : X := .sym (if b then "true" else "false")

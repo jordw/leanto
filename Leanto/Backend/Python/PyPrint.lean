@@ -24,7 +24,7 @@ namespace Leanto.Backend.Python
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind freeName)
 open Leanto.Backend.Ruby (snake constant called)
-open Check.Read (X S Fun mapX mapS)
+open Check.Code (X S Fun mapX mapS)
 
 /-! ## Names -/
 
@@ -300,7 +300,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
     let all := (Dyn.Tree.scan Tree.how typesT { cx with vars := (fn.params.zip ts).map fun (x, t) => (x, x, t) } fn.body).map fun (x, t) => ((match locals.lookup x with | some (y, _) => y | none => x), ofTy t)
     let all := (all.map (·.1)).eraseDups.map fun x => (x, ((all.filter (·.1 == x)).map (·.2)).eraseDups)
     let body : List S := Id.run <| (annotated all (flat tree.body)).run' (tree.params.map (·.1))
-    let noted := body.flatMap (Check.Read.S.all (fun | .decl _ t _ => [t] | _ => []) fun _ => [])
+    let noted := body.flatMap (Check.Code.S.all (fun | .decl _ t _ => [t] | _ => []) fun _ => [])
     notes := (notes ++ (all.flatMap fun (_, ts) => if ts.length > 1 then .union ts :: ts else ts).filter fun t => noted.contains t.text).eraseDups
     let ps := tree.params.map (·.1)
     let func (doc : List String) (n : String) (body : List S) : PyItem := .func doc ⟨n, tree.params, body⟩ (ts.map ofTy) (ofTy r)

@@ -6,7 +6,7 @@ What a form gives, from what its parts give, without the fuel.
 -/
 namespace Leanto.Backend.TypeScript
 open Correctness.Runtime
-open Check.Read (X S Fun)
+open Check.Code (X S Fun)
 
 theorem Soon.and {p q : Nat → Prop} : Soon p → Soon q → Soon fun n => p n ∧ q n := fun ⟨n, h⟩ ⟨n', h'⟩ =>
   ⟨n + n', fun m => ⟨by have := h (m + n'); rwa [show m + n' + n = m + (n + n') by omega] at this,

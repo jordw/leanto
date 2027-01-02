@@ -14,7 +14,7 @@ would make more, or is given a literal that its type doesn't hold, which rustc r
 namespace Leanto.Backend.Rust.Real
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree Leanto.Backend.Rust.Model
-open Read (Fn RE)
+open Code (Fn RE)
 open Rt (T Rep Reps Yields Run named oper meths written const sides)
 open Classical
 open Correctness.Runtime.Rust (natAdd_spec natSub_spec natMul_spec natDiv_spec natRem_spec intAdd_spec intSub_spec intMul_spec intDiv_spec intRem_spec)

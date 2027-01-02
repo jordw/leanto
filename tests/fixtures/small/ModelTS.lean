@@ -7,7 +7,7 @@ Functions made at random, that call rt.ts, with what the model says that a call 
 writes them as a module that fails, when it is run beside rt.ts, if one gives anything else.
 -/
 open Leanto.Backend.TypeScript
-open Leanto.Backend.Check.Read (X S Fun mapS)
+open Leanto.Backend.Check.Code (X S Fun mapS)
 
 cover_model "../../../Leanto/Backend/TypeScript/Model.lean" as CoveredTS broken dots X.keeps 1, X.isNew 1, Fun.ok 1, Val.type 0
 

@@ -8,7 +8,7 @@ A value whose constructor a test tells gets a name, if what follows uses it. `sp
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree
-open Check.Read Model
+open Check.Code Model
 open Flow.Body (Left After Then)
 open Flow (chosen merge merge_mem Alike chosen_cons chosen_filter chosen_merge chosen_in arms_ok Single)
 attribute [local instance] goLang

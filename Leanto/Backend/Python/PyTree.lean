@@ -7,7 +7,7 @@ How Python writes what Dyn/Tree.lean leaves to each language. PyPrint.lean write
 namespace Leanto.Backend.Python.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read Leanto.Backend.Tree Leanto.Backend.Dyn.Tree
+open Check.Code Leanto.Backend.Tree Leanto.Backend.Dyn.Tree
 
 def rt (f : String) (es : List X) : X := .call (.id ("rt." ++ f)) es
 /-- That `e` is no `t`, of a type that has no other type in it. -/

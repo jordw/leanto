@@ -9,7 +9,7 @@ checks this, and code that agrees gives the same.
 -/
 namespace Leanto.Backend.TypeScript
 open Correctness.Runtime
-open Check.Read (X S sameL sameL_eq sameL_refl Fun)
+open Check.Code (X S sameL sameL_eq sameL_refl Fun)
 attribute [local instance high] Leanto.Core.Names.dec
 
 def X.isId : X → Bool | .id _ => true | _ => false

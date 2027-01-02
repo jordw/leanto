@@ -9,7 +9,7 @@ then holds of the file: a call of a function in it gives what the core program g
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree
-open Check.Read Model
+open Check.Code Model
 attribute [local instance] goLang
 
 abbrev world (s : Spelling) (types : Table Data) (fns : Table String) (sigs : Table (List Ty × Ty)) : W :=

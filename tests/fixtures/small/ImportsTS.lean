@@ -6,7 +6,7 @@ import tests.fixtures.small.Fixtures.Models.A.Api
 `scoreOf` of model A calls `total` of model B, in B's file. Its theorem is about both files as the trees that they are printed from, so it is refused
 when B's file has another function than the one that was proved, doesn't export it, or isn't the file that A's imports.
 -/
-open Leanto.Backend.Check.Read (X Fun mapX mapS)
+open Leanto.Backend.Check.Code (X Fun mapX mapS)
 open Lean Meta Elab Command Leanto.Cli.Gen Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Backend.TypeScript
 
 namespace Small.ImportsTS

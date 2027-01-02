@@ -8,7 +8,7 @@ import Leanto.Backend.Dyn.OpProof
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read
+open Check.Code
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 
 /-- The classes that a type's values are of, with their fields. -/

@@ -7,7 +7,7 @@ Trees of what JavaScript doesn't load, or takes for something else than it looks
 open. None of it is anything that gen writes.
 -/
 open Lean Meta Elab Command Leanto.Core Leanto.Frontend Leanto.Backend Leanto.Backend.TypeScript
-open Leanto.Backend.Check.Read (X S Fun)
+open Leanto.Backend.Check.Code (X S Fun)
 
 namespace Small.LooseTS
 -- `x₁` is no name in JavaScript

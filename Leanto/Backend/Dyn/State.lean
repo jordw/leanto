@@ -10,7 +10,7 @@ so. `learn` keeps it, and `narrow_ok`: what an option holds, where it is known n
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read
+open Check.Code
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 
 def Cx.w (c : Cx) : W := ⟨c.types, c.field, c.variant, c.word, c.fns, c.sigs⟩

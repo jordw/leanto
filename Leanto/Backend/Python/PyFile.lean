@@ -7,7 +7,7 @@ import Leanto.Backend.Dyn.Stmts
 namespace Leanto.Backend.Python.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read Leanto.Backend.Tree Leanto.Backend.Dyn.Tree
+open Check.Code Leanto.Backend.Tree Leanto.Backend.Dyn.Tree
 
 /-- Python has no `switch` that the versions it is written for know: a chain of tests. -/
 def how : How where

@@ -7,7 +7,7 @@ that they are written of. `agrees` checks that a tree is another one with them, 
 long has braces, too.)
 -/
 namespace Leanto.Backend.Rust.Model
-open Read
+open Code
 
 def kept (m : String) : Bool := decide (m = "clone" ∨ m = "as_ref" ∨ m = "to_owned")
 /-- (`..` says nothing about a value: rustc wants it where a field isn't named.) -/

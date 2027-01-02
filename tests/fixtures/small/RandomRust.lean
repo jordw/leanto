@@ -10,7 +10,7 @@ chosen, so that every branch of the model is taken (Cover.lean).
 the function, a tree that is written as gen writes one (RustSyntax.lean).
 -/
 open Leanto.Backend.Rust Leanto.Backend.Rust.Model
-open Read (RE St B Pat arcNew)
+open Code (RE St B Pat arcNew)
 
 cover_model "../../../Leanto/Backend/Rust/RustModel.lean" as Covered broken dots Ctl.leave 1
 
@@ -61,13 +61,13 @@ def v (x : String) : RE := .path [x]
 def pa (p : String) : RE := .path (p.splitOn "::")
 def call_ (f : String) (es : List RE) : RE := .call (pa f) es
 /-- `e.m(es)` -/
-def _root_.Leanto.Backend.Rust.Read.RE.dot (e : RE) (m : String) (es : List RE := []) : RE := .method e m es
+def _root_.Leanto.Backend.Rust.Code.RE.dot (e : RE) (m : String) (es : List RE := []) : RE := .method e m es
 def own (e : RE) : RE := e.dot "clone"
 def ref (e : RE) : RE := .un "&" e
 def int (n : Nat) (w : Option Nat := none) : RE := .int n w
 def natLit (n : Nat) : RE := call_ "Nat::lit" [.str s!"{n}"]
 def gives (e : RE) : B := .mk [] (some e)
-def _root_.Leanto.Backend.Rust.Read.B.after (b : B) (ss : List St) : B := match b with | .mk ts e => .mk (ss ++ ts) e
+def _root_.Leanto.Backend.Rust.Code.B.after (b : B) (ss : List St) : B := match b with | .mk ts e => .mk (ss ++ ts) e
 def ifE (q a b : RE) : RE := .ifE q (gives a) (some (gives b))
 def letS (x : String) (t : Ast.Ty) (e : RE) : St := .letS x (some t) (some e)
 

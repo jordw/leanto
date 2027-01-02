@@ -11,7 +11,7 @@ namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
 open Leanto.Backend.Tree
-open Read Model
+open Code Model
 open Correctness.Runtime.Rust (Z.ofNat_spec natAdd_spec natSub_spec natMul_spec natDiv_spec natRem_spec intAdd_spec intSub_spec intMul_spec
   intDiv_spec intRem_spec)
 
@@ -22,8 +22,8 @@ variable [JHost] {W : W} {K : Calls} {M : Module}
 /-- Rust's `ModSpec` for `Typed.File` / `Typed.Build`. -/
 @[reducible] def rustModSpec : Typed.ModSpec Val (List String) (List (String × String)) where
   state := rustStateSpec
-  Fn := Read.Fn
-  fnName := Read.Fn.name
+  Fn := Code.Fn
+  fnName := Code.Fn.name
   Mod := Module
   modFns := Module.fns
   modHost := Module.host

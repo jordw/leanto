@@ -20,7 +20,7 @@ Types are only for `tsc`: JavaScript ignores them.
 -/
 namespace Leanto.Backend.TypeScript
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
-open Check.Read (X S Fun)
+open Check.Code (X S Fun)
 
 /-! ## Types -/
 
@@ -220,7 +220,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : String â
       | none => sig f.lean true
     let some g := funcOf namesB (proved namesB several) reservedB ((cfg.S.lookup f.name).map (Â·.1) |>.getD []) f.name fn |
       throwError "{f.name}: leanto can't write this function in TypeScript in a way that its proofs cover"
-    let g := { g with body := g.body.map (Check.Read.mapS clear) }
+    let g := { g with body := g.body.map (Check.Code.mapS clear) }
     let func (doc : List String) (exported : Bool) (g : Fun) (ps : List TsTy) (r : TsTy) : MetaM Item := do
       return .func doc exported [] g ps r
     let shown (i : Item) : String := "\n".intercalate i.lines

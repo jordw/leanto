@@ -26,7 +26,7 @@ A Ruby method has one scope, so no two of its variables have one name.
 namespace Leanto.Backend.Ruby
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind P tyOf try? freeName cap uncap camel labelOf arrOf)
-open Check.Read (X S Fun)
+open Check.Code (X S Fun)
 
 /-! ## Names -/
 

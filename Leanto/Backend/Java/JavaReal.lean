@@ -14,7 +14,7 @@ namespace Leanto.Backend.Java.Real
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree Leanto.Backend.Dyn Leanto.Backend.Java.Rt Leanto.Backend.Java.Model
 open Dyn.Rt (the the_eq Returns)
-open Check.Read (Fun)
+open Check.Code (Fun)
 open Classical
 attribute [local instance] javaLang javaHold
 

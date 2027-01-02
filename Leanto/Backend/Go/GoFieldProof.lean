@@ -10,7 +10,7 @@ open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
 open Leanto.Backend.Tree
 open RuntimeGo
-open Check.Read Model
+open Check.Code Model
 attribute [local instance] goLang
 
 variable [JHost] {W : W} {K : Calls} {M : Module} {r : Rec} {c : Cx} {ρ : JEnv} {σ : Model.Env} {t u : Ty} {d : Data} {e : JE} {w : J} {v : Val}

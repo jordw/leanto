@@ -14,7 +14,7 @@ which nothing else sees), and `faults` (the printer with one fault at a time, ea
 A tree that `PyFile.odd` takes has to be a text that Python also compiles, which `ast.parse` alone doesn't say.
 -/
 open Lean Leanto.Backend.Python PrinterTest
-open Leanto.Backend.Check.Read (X S Fun)
+open Leanto.Backend.Check.Code (X S Fun)
 open Leanto.Backend (Dyn.Rt.Stm)
 
 namespace PrinterTest.Python

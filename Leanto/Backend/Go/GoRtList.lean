@@ -8,7 +8,7 @@ What each function of rt.go returns, of lists and slices whose elements it knows
 namespace Leanto.Backend.Go.Rt
 open RuntimeGo HostGo
 open Model (Val)
-open Check.Read (X)
+open Check.Code (X)
 attribute [local congr] c_bind c_map
 
 theorem at_cons : rt.find? (·.name == "Cons") = some (go_rt_function "Cons") := by rfl

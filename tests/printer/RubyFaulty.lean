@@ -8,7 +8,7 @@ Ruby.lean checks of every tree: the copy can't come to differ from them unnotice
 namespace PrinterTest.RubyFaulty
 open Leanto.Backend.Ruby
 open Leanto.Backend (Dyn.Rt.Stm)
-open Leanto.Backend.Check.Read (X S Fun)
+open Leanto.Backend.Check.Code (X S Fun)
 
 class Fault where
   name : String

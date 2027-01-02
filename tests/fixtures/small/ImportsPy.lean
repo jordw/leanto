@@ -5,7 +5,7 @@ import tests.fixtures.small.Fixtures.Models.A.Api
 
 As ImportsTS.lean, for two modules.
 -/
-open Lean Meta Elab Command Leanto.Cli.Gen Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Backend.Python Leanto.Backend.Check.Read
+open Lean Meta Elab Command Leanto.Cli.Gen Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Backend.Python Leanto.Backend.Check.Code
 
 namespace Small.ImportsPy
 

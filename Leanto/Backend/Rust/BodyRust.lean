@@ -5,7 +5,7 @@ import Leanto.Backend.Rust.RustBranchProof
 -/
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Backend.Flow (Body.Lang Body.Then)
-open Read (RE St B Pat blockLike)
+open Code (RE St B Pat blockLike)
 open Model
 
 def asTold : Ctl → Flow.Body.Ctl Val | .val v σ => .val v σ | .ret v => .ret v | .cont σ => .cont σ

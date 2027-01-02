@@ -13,7 +13,7 @@ refused here. A name for a value whose class is known (`x instanceof C y`) is `(
 namespace Leanto.Backend.Java
 open Leanto.Backend.Text
 open Leanto.Backend.Dyn (Cls)
-open Check.Read (X S Fun)
+open Check.Code (X S Fun)
 namespace File
 
 /-! ## What is in a file -/

@@ -12,7 +12,7 @@ namespace Leanto.Backend.Dyn.Text
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data)
 open Leanto.Backend.Tree Leanto.Backend.Text
-open Check.Read (X S Fun)
+open Check.Code (X S Fun)
 
 deriving instance ToExpr for Cls
 

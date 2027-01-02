@@ -9,7 +9,7 @@ import Leanto.Backend.Go.GoAgree
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree
-open Check.Read Model
+open Check.Code Model
 open Flow.Body (Left)
 attribute [local instance] goLang
 

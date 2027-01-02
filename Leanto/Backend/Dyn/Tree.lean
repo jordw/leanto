@@ -10,7 +10,7 @@ write in ways of their own. `n` is fuel: more than a tree's depth is enough.
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read Leanto.Backend.Tree Leanto.Backend.Dyn
+open Check.Code Leanto.Backend.Tree Leanto.Backend.Dyn
 
 abbrev Cx := Backend.Tree.Cx String
 

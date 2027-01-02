@@ -12,7 +12,7 @@ the function, a tree that is written as gen writes one (GoAst.lean) and that the
 open Leanto.Backend.Go Leanto.Backend.Go.Model
 
 section
-open Leanto.Backend.Check.Read
+open Leanto.Backend.Check.Code
 cover_model "../../../Leanto/Backend/Go/GoModel.lean" as Covered broken dots Ctl.leave 1
 end
 open Ast (E Ty)
@@ -478,7 +478,7 @@ def main (args : List String) : IO UInt32 := do
   let mut calls : Array String := #[]
   let mut asked : Array (Small.Cover.Call String) := #[]
   IO.println start
-  let write (f : Ast.Fn) : IO Leanto.Backend.Check.Read.Fun := do
+  let write (f : Ast.Fn) : IO Leanto.Backend.Check.Code.Fun := do
     let wrong := GoFile.odd { items := [.fn f] }
     unless wrong.isEmpty do throw (.userError s!"not written, for {wrong}:\n{"\n".intercalate f.lines}")
     let some g := f.erase | throw (.userError s!"{f.name}: the model has no word for a part of it")

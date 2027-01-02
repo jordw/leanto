@@ -91,7 +91,7 @@ elab "#rust_runs " id:ident wrong:(" mistaken " str)? " on " xss:term,+ : comman
     | none => pure none
   let root ← realizeGlobalConstNoOverloadWithInfo id.raw
   let (st, _) ← Leanto.Frontend.HostTwin.translateWith (root ++ `modelRust) [root] true
-  let fns ← IO.mkRef ([] : List Read.Fn)
+  let fns ← IO.mkRef ([] : List Code.Fn)
   let world ← IO.mkRef (none : Option World)
   discard <| moduleText st [root] fun w _ _ f => do fns.modify (f.fn :: ·); world.set (some w)
   let some w ← world.get | throwError "no function"

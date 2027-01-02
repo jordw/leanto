@@ -29,7 +29,7 @@ def resolve (files : List (List String)) (at_ : List String) (own : List String)
   | [] => match p with
     | x :: rest => if !at_.isEmpty && own.contains x then joined (at_ ++ [x]) :: rest else p
     | [] => []
-namespace Read
+namespace Code
 section
 variable (g : List String → List String)
 def Pat.rename : Pat → Pat
@@ -65,9 +65,9 @@ partial def St.names : St → List String
   | .letS x _ e => x :: ((e.map (·.names)).getD []) | .letElse p e b => p.names ++ e.names ++ b.names | .assign _ e | .run e => e.names
 partial def B.names : B → List String | .mk ss e => ss.flatMap (·.names) ++ ((e.map (·.names)).getD [])
 end
-end Read
+end Code
 /-- The functions of a file, by their paths, and those with a variable that has the name of a function of the file. -/
-def linked (files : List (List String)) (at_ : List String) (f : RsFile) : List Read.Fn × List String :=
+def linked (files : List (List String)) (at_ : List String) (f : RsFile) : List Code.Fn × List String :=
   let own := f.functions
   let names := own.map (·.name)
   let g := resolve files at_ (names ++ f.types)
@@ -78,7 +78,7 @@ def linked (files : List (List String)) (at_ : List String) (f : RsFile) : List 
 
 /-- What a file was found to be, against the program that it is the code of. -/
 structure Found where
-  own : List Read.Fn
+  own : List Code.Fn
   /-- what the names in the file are, those of what it imports by their paths -/
   world : Check.World
   /-- the file, and those that it imports -/
@@ -140,7 +140,7 @@ def proveFile (f : RsFile) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRo
   if look || !found.not.isEmpty then return ([], found.not)
   let sp := toExpr found.spelling; let types := toExpr (Table.of w.types); let sigs := toExpr (Table.of w.sigs); let fns := toExpr (Table.of w.fns)
   let thms ← Text.prove
-    { code := `rust, lang := ``rustLang, val := ``Model.Val, holds := ``Tree.holds, world := ``Tree.W, worldOk := ``Tree.W.ok, fn := mkConst ``Read.Fn
+    { code := `rust, lang := ``rustLang, val := ``Model.Val, holds := ``Tree.holds, world := ``Tree.W, worldOk := ``Tree.W.ok, fn := mkConst ``Code.Fn
       textOk := ``Tree.text_ok, wrapped := (``Tree.areWrappers, ``Tree.areWrappers.head, ``Tree.areWrappers.tail, ``Tree.wrapped_ok), real := some ``Real.real_ok }
     { fns := .of w.fns, world := mkAppN (mkConst ``Tree.world) #[sp, types, fns, sigs], sigs := .of w.sigs
       known := [(`cx, mkForall `u .default (mkConst ``Unit') (mkConst ``Tree.Cx), mkAppN (mkConst ``Tree.unit) #[sp, types, sigs])]
@@ -148,7 +148,7 @@ def proveFile (f : RsFile) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pubRo
       files := found.units, functions := toExpr found.own
       calls := found.calls.map fun (p, n, ts, r) => (n, p, toExpr (p, n, ts, r), #[mkStrLit p, mkStrLit n, toExpr ts, toExpr r]), callsT := toTypeExpr (String × String × List Ty × Ty)
       facts := fun _ hW => [(`hB, mkAppN (mkConst ``Tree.unit_bases) #[sp, types, fns, sigs, hW]),
-        (`hN, differ (["Some"] ++ found.own.map (·.name)) (toExpr ["Some"]) (mkConst ``Read.Fn.name) (toExpr found.own))] }
+        (`hN, differ (["Some"] ++ found.own.map (·.name)) (toExpr ["Some"]) (mkConst ``Code.Fn.name) (toExpr found.own))] }
     cfg base (base ++ key) st roots
   return (thms, [])
 

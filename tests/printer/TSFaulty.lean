@@ -7,7 +7,7 @@ what they write, which TS.lean checks of every tree: the copy can't come to diff
 -/
 namespace PrinterTest.TSFaulty
 open Leanto.Backend.TypeScript
-open Leanto.Backend.Check.Read (X S)
+open Leanto.Backend.Check.Code (X S)
 
 /-- The operators that the printer is given: any, since it writes all alike. -/
 def ops : List String := ["||", "&&", "^", "&", "===", "!==", "<", "<=", ">", ">=", ">>", ">>>", "+", "-", "*", "/", "%"]

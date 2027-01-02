@@ -14,7 +14,7 @@ open Leanto.Backend.Go (Data freeName)
 open Leanto.Backend.Tree Leanto.Backend.Text
 open Leanto.Backend.Dyn (Cls)
 open Leanto.Backend.Dyn.Text (Found)
-open Check.Read (X S Fun mapX mapS)
+open Check.Code (X S Fun mapX mapS)
 
 /-- What a file is: its functions and classes, the names that it declares, and what isn't as gen writes it. -/
 structure FileOf extends Dyn.Text.Part where

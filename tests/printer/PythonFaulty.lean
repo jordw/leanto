@@ -8,7 +8,7 @@ Python.lean checks of every tree: the copy can't come to differ from them unnoti
 namespace PrinterTest.PythonFaulty
 open Leanto.Backend.Python
 open Leanto.Backend (Dyn.Rt.Stm)
-open Leanto.Backend.Check.Read (X S)
+open Leanto.Backend.Check.Code (X S)
 
 class Fault where
   name : String

@@ -12,7 +12,7 @@ by hand, and trusted: what it does with an object's mark, and the message of an 
 functions their meaning (`eval`).
 -/
 namespace Leanto.Backend.TypeScript
-open Check.Read (Fun)
+open Check.Code (Fun)
 open Lean
 
 /-- The runtime, as gen writes it. -/

@@ -8,7 +8,7 @@ A function's parameters, its loop, and the calls of a file's functions to each o
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree
-open Read (RE St B Pat blockLike)
+open Code (RE St B Pat blockLike)
 open Model
 attribute [local instance] rustLang
 
@@ -18,7 +18,7 @@ abbrev Base (W : Tree.W) (c : Cx) : Prop := Typed.Base rustStateSpec W c
 /-- The body of a function that gives a `T`, or some statements of it. -/
 def write (n : Nat) (T : Ty) : Body.GoOf (List (String × String)) code := Body.sts T ex (Body.branches (fun _ => splits) ex Body.nothing) n
 /-- A function of type `ts → r`. -/
-def fn (fuel : Nat) (c : Cx) (name : String) (f : JFn) (ts : List Ty) (r : Ty) : Option Read.Fn :=
+def fn (fuel : Nat) (c : Cx) (name : String) (f : JFn) (ts : List Ty) (r : Ty) : Option Code.Fn :=
   (Body.fnBody (write fuel r) c f ts).map fun (ps, b) => ⟨name, ps, f.loop, b⟩
 
 variable [JHost] {W : W} {K : Calls} {M : Module} {c : Cx} {ρ : JEnv} {σ : Model.Env} {t : Ty} {w : J}
@@ -66,7 +66,7 @@ theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c n
     rcases hq.imp told.1 (Exists.imp fun _ => told.2.2) with rfl | ⟨_, rfl⟩ <;> rfl
 
 /-- Whether a read Rust function agrees with the proved tree's `fn`. -/
-def agreesFn (tr gf : Read.Fn) : Bool :=
+def agreesFn (tr gf : Code.Fn) : Bool :=
   decide (gf.params = tr.params) && gf.loop == tr.loop && agreesB tr.body gf.body
 
 abbrev File (W : Tree.W) (Fs : List (Table String)) (P : JProg) (M : Module) : Prop :=

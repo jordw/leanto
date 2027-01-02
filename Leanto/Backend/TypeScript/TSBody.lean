@@ -12,7 +12,7 @@ open Leanto.Core Leanto.Verification Correctness.Runtime
 open Flow.Body (Ctl Left Then)
 open Leanto.Backend.Tree (Is key_look look key)
 open Tree (Cx.data)
-open Check.Read (S)
+open Check.Code (S)
 attribute [local instance] jsLang
 
 variable {M : Module} {σ τ : Env} {a b : List S} {e : End} {P Q : Ctl Val → Prop}

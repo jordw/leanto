@@ -9,7 +9,7 @@ was, and changes nothing of that.
 -/
 namespace Leanto.Backend.Go.Rt
 open RuntimeGo HostGo
-open Check.Read (X)
+open Check.Code (X)
 attribute [local congr] c_bind c_map
 
 /-- A call of `f` in the memory `H` returns `vs`, and leaves `H'`. -/

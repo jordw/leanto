@@ -11,7 +11,7 @@ that a value which holds one of Lean's is let through.
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification
 open Leanto.Backend.Go (Data)
-open Check.Read Leanto.Backend.Tree
+open Check.Code Leanto.Backend.Tree
 open TypeScript (Ty.same)
 
 /-- The function that asks it of a type. -/

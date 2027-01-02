@@ -2,10 +2,10 @@ import Leanto.Backend.Rust.RustFn
 /-!
 # A generated Rust file, as a tree
 
-The functions are the trees that the model of Rust is about (`Read.Fn`); `Read.Fn.ast` is what they are in the syntax that is written
+The functions are the trees that the model of Rust is about (`Code.Fn`); `Code.Fn.ast` is what they are in the syntax that is written
 (RustAst.lean), and `RsFile.text` is the file's text. A name of another file is written with its path, `crate::a::b::f`.
 -/
-namespace Leanto.Backend.Rust.Read
+namespace Leanto.Backend.Rust.Code
 
 def Pat.ast : Pat → Ast.P
   | .wild => .wild
@@ -47,14 +47,14 @@ end
 def Fn.ast (f : Fn) : Ast.B := if f.loop then .mk [.loop f.body.ast] none else f.body.ast
 def B.lines (b : B) : List String := b.ast.lines
 
-end Leanto.Backend.Rust.Read
+end Leanto.Backend.Rust.Code
 
 namespace Leanto.Backend.Rust
 
 /-! ## What is in a tree: its paths, and what is wrong in it -/
 
 def isName (x : String) : Bool :=
-  !x.isEmpty && x.all (fun c => c.isAlphanum || c == '_') && !x.front.isDigit && x != "_" && !Read.keywords.contains x
+  !x.isEmpty && x.all (fun c => c.isAlphanum || c == '_') && !x.front.isDigit && x != "_" && !Code.keywords.contains x
 /-- A path's names: some of those in a tree are several. -/
 def parts (p : List String) : List String := p.flatMap (·.splitOn "::")
 
@@ -208,7 +208,7 @@ structure RsFn where
   pub : Bool
   params : List (Ast.P × Ast.Ty)
   ret : Ast.Ty
-  fn : Read.Fn
+  fn : Code.Fn
 def RsFn.ast (f : RsFn) : Ast.Fn := { doc := f.doc, pub := f.pub, name := f.fn.name, params := f.params, ret := some f.ret, body := f.fn.ast }
 def RsFn.text (f : RsFn) : String := "\n".intercalate f.ast.lines
 
@@ -226,7 +226,7 @@ structure RsFile where
   imports : List String := []
 instance : Inhabited RsFile := ⟨{}⟩
 
-def RsFile.functions (f : RsFile) : List Read.Fn := f.items.filterMap fun | .fn g => some g.fn | _ => none
+def RsFile.functions (f : RsFile) : List Code.Fn := f.items.filterMap fun | .fn g => some g.fn | _ => none
 /-- The names of the types that it declares. -/
 def RsFile.types (f : RsFile) : List String := f.items.filterMap fun | .type (.struct _ _ _ _ n ..) | .type (.enum _ _ _ _ n ..) => some n | _ => none
 /-- What it takes from rt.rs. -/

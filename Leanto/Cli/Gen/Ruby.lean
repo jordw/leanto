@@ -39,7 +39,7 @@ def rbTaken (o : Opts) (n : String) : String :=
 
 def rb : Target where
   code := "rb"; name := "Ruby"; imports := `Leanto.Backend.Ruby.RbText; lang := ``Leanto.Backend.Ruby.rbLang; ok := ``Leanto.Backend.Ruby.rbOK; suffix := `ruby
-  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.Ruby.RbSyntax, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Ruby.RbModel, `Leanto.Backend.Ruby.RbRtTree, `Leanto.Backend.Ruby.RbRt]; params := .capital
+  trusted := [`Leanto.Backend.Check.Code, `Leanto.Backend.Ruby.RbSyntax, `Leanto.Backend.Dyn.Model, `Leanto.Backend.Ruby.RbModel, `Leanto.Backend.Ruby.RbRtTree, `Leanto.Backend.Ruby.RbRt]; params := .capital
   noModule o m :=
     match o.rbNamespace.find? fun n => !(n.front.isUpper && n.all fun c => c.isAlphanum || c == '_') with
     | some _ => some s!"--rb-namespace {"::".intercalate o.rbNamespace}: a Ruby module's name is of constants, as in Billing::Logic"

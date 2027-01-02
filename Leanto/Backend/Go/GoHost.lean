@@ -9,7 +9,7 @@ import Leanto.Backend.Typed.Host
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree
-open Check.Read Model
+open Check.Code Model
 attribute [local instance] goLang
 
 mutual

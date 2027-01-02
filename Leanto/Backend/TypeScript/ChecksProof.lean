@@ -10,7 +10,7 @@ what the one that it calls gives. (That other values are refused is for the test
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification Correctness.Runtime
-open Check.Read (X S Fun)
+open Check.Code (X S Fun)
 attribute [local instance] jsLang
 attribute [local instance high] Names.dec
 
@@ -697,7 +697,7 @@ theorem runs_guarded (H : Checked D T M) {ρ r} (hρ : Apart T ρ) {last : S →
       · exact runs_ifF (ev_not (b := true) (H.asked r1 s1 h1 hρ (hp (x, _) (.head _)))) (ih h2 hr hs fun p hp' => hp p (.tail _ hp'))
       split at h1
       · rename_i p hq
-        rw [Check.Read.sameX_eq h1] at hq
+        rw [Check.Code.sameX_eq h1] at hq
         exact runs_ifF (ev_not (b := true) (H.passes r1 s1 hq hρ (ev_id (hp (x, _) (.head _))))) (ih h2 hr hs fun p hp' => hp p (.tail _ hp'))
       · cases h1
     · cases h

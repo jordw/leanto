@@ -8,7 +8,7 @@ gives back (`chk_ok`), so that no check refuses what the theorem is about. That 
 namespace Leanto.Backend.Ruby.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read
+open Check.Code
 open Leanto.Backend.Tree Leanto.Backend.Dyn Leanto.Backend.Dyn.Tree Leanto.Backend.Ruby.Model
 attribute [local instance] rbLang rbDy rbHold
 

@@ -16,7 +16,7 @@ What a line expects: `same`, that the parser finds the tree; `file`, nothing, si
 may be refused for; `refused`, that it does refuse, of what the printer has no text for.
 -/
 open Lean Leanto.Backend.TypeScript Small.JsonTS PrinterTest
-open Leanto.Backend.Check.Read (X S Fun mapS)
+open Leanto.Backend.Check.Code (X S Fun mapS)
 
 namespace PrinterTest.TS
 

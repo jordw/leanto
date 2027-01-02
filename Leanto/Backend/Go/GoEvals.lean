@@ -11,7 +11,7 @@ namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree
 open RuntimeGo
-open Check.Read Model
+open Check.Code Model
 
 /-- `x` gives `v`. -/
 def Evals (M : Module) (σ : Model.Env) (x : X) (v : Val) : Prop := Gives (eval · M σ x) v

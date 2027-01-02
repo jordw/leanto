@@ -12,7 +12,7 @@ which code that is proved of. With the general proof of statements that is so of
 a module does (`calls_ok`).
 -/
 namespace Leanto.Backend.TypeScript
-open Check.Read (Fun)
+open Check.Code (Fun)
 open Leanto.Core Leanto.Verification Correctness.Runtime
 attribute [local instance] jsLang
 

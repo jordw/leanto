@@ -6,7 +6,7 @@ import Leanto.Backend.Dyn.Rt
 types (`T`) among them, and with the statements that the proofs have no word for.
 -/
 namespace Leanto.Backend.Dyn.Rt
-open Check.Read
+open Check.Code
 
 inductive Stm (T : Type) where
   /-- with the type of a variable that is new -/

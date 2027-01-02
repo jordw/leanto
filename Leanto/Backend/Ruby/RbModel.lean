@@ -15,7 +15,7 @@ proves this of its text, and RbReal.lean puts what was read from it in the place
 namespace Leanto.Backend.Ruby.Model
 open Leanto.Verification Correctness.Runtime.Ruby
 open Correctness.Runtime.Floor (isMask)
-open Check.Read
+open Check.Code
 open Leanto.Backend.Dyn
 
 def cons (h t : Val) : Val := .data "Rt::Cons" [("head", h), ("tail", t)]

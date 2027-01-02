@@ -2,7 +2,7 @@ import tests.fixtures.small.MutateTree
 import Leanto.Backend.Rust.RustText
 /-! # Trees of Rust with one thing changed: as MutateTree.lean, of the trees that the model of Rust is about -/
 namespace Small
-open Leanto.Backend.Rust Read
+open Leanto.Backend.Rust Code
 
 /-- What a path can be another for: of those in the function, the next two. -/
 def nexts (all : List String) (x : String) : List String := ((all.dropWhile (· != x)).drop 1 ++ all.takeWhile (· != x)).take 2
@@ -64,7 +64,7 @@ partial def bMutants (w : Words) : B → List (String × B)
       (List.range ss.length).map fun i => (s!"statement {i} left out", .mk (ss.eraseIdx i) e)
 end
 /-- A function with one thing changed. -/
-def rustMutants (f : Read.Fn) : List (String × Read.Fn) :=
+def rustMutants (f : Code.Fn) : List (String × Code.Fn) :=
   let n := Ast.namesOf [.fn { name := "f", params := [], ret := none, body := f.ast }]
   let ends := n.paths.toList.filterMap fun p => p.getLast?
   let w : Words := { vars := (f.params ++ f.body.names).eraseDups, ctors := (ends.filter fun x => x.front.isUpper).eraseDups }

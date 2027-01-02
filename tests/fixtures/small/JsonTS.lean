@@ -6,7 +6,7 @@ What TypeScript's parser finds is put in the same form (ts/tree.mts): for tests/
 -/
 namespace Small.JsonTS
 open Lean Leanto.Backend.TypeScript
-open Leanto.Backend.Check.Read (X S Fun)
+open Leanto.Backend.Check.Code (X S Fun)
 
 partial def xj : X → Json
   | .id x => .arr #["id", x]

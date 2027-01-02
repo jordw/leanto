@@ -9,7 +9,7 @@ namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
 open Leanto.Backend.Tree
-open Read Model
+open Code Model
 open Correctness.Runtime.Rust (Z.ofNat_spec Z.toNat_spec)
 attribute [local instance] rustLang rustOps
 

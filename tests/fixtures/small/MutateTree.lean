@@ -6,7 +6,7 @@ For the tests that the comparison of a generated file with the proved program re
 `X.mutants` have the tree with one operator, number, name or part changed, for each place where there is one.
 -/
 namespace Small
-open Leanto.Backend.Check.Read
+open Leanto.Backend.Check.Code
 
 /-- Each list that has one of `xs` changed as `f` does. -/
 def oneOf {α} (f : α → List (String × α)) (xs : List α) : List (String × List α) :=

@@ -8,7 +8,7 @@ How Ruby writes what Dyn/Tree.lean leaves to each language. RbPrint.lean writes 
 namespace Leanto.Backend.Ruby.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read Leanto.Backend.Tree Leanto.Backend.Dyn.Tree
+open Check.Code Leanto.Backend.Tree Leanto.Backend.Dyn.Tree
 
 def rt (f : String) (es : List X) : X := .call (.id ("Rt." ++ f)) es
 /-- `e`, checked to be a `t`, of a type that has no other type in it. `place`: what the error says it was given for. -/

@@ -6,7 +6,7 @@ import Leanto.Backend.Rust.RustFrame
 What `after` and `andThen` (RustTree.lean) write does what their parts do, in order.
 -/
 namespace Leanto.Backend.Rust.Tree
-open Read (RE St B Pat blockLike)
+open Code (RE St B Pat blockLike)
 open Model
 
 variable {M : Module} {σ σ1 : Model.Env} {Q : Ctl → Prop}

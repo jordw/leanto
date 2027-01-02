@@ -1,11 +1,11 @@
-import Leanto.Backend.Check.Read
+import Leanto.Backend.Check.Code
 import Lean.ToExpr
 /-!
 # A tree, as a term
 
 What a file has, for the theorems about it.
 -/
-namespace Leanto.Backend.Check.Read
+namespace Leanto.Backend.Check.Code
 open Lean
 
 private def list (t : Expr) (es : List Expr) : Expr := es.foldr (mkApp3 (mkConst ``List.cons [0]) t) (mkApp (mkConst ``List.nil [0]) t)
@@ -61,4 +61,4 @@ def Fun.quote (f : Fun) : Expr := mkApp3 (mkConst ``Fun.mk) (toExpr f.name) (toE
 instance : ToExpr X := ⟨X.quote, xT⟩
 instance : ToExpr S := ⟨S.quote, mkConst ``S⟩
 instance : ToExpr Fun := ⟨Fun.quote, mkConst ``Fun⟩
-end Leanto.Backend.Check.Read
+end Leanto.Backend.Check.Code

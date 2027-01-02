@@ -22,8 +22,8 @@ elab "#mutants " ids:ident+ : command => liftTermElabM do
   discard <| moduleText st roots fun w name fn f => do
     let cx := Tree.unit (Leanto.Backend.Text.spelling w js safe ["value"]) (.of w.types) (.of w.sigs)
     let some g := w.fns.lookup name | throwError "{name}: no name"
-    let u : Leanto.Backend.Tree.Unit' := { own := .of [(g, 0)], fns := .of w.fns, used := Read.keywords ++ w.fns.map (·.2) }
-    let ok (h : Read.Fn) := Tree.fnAgrees cx [h] u name fn g
+    let u : Leanto.Backend.Tree.Unit' := { own := .of [(g, 0)], fns := .of w.fns, used := Code.keywords ++ w.fns.map (·.2) }
+    let ok (h : Code.Fn) := Tree.fnAgrees cx [h] u name fn g
     unless ok f.fn do throwError "{name}: refused as it was written"
     for (what, h) in Small.rustMutants f.fn do
       if ok h then kept.modify (s!"{name}: {what}" :: ·) else refused.modify (· + 1)

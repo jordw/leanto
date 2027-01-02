@@ -5,7 +5,7 @@ import Leanto.Frontend.Translate
 
 What is in a file, for the theorems about it.
 -/
-namespace Leanto.Backend.Rust.Read
+namespace Leanto.Backend.Rust.Code
 open Lean
 
 deriving instance ToExpr for Pat
@@ -51,4 +51,4 @@ partial def B.quote : B → Expr
 end
 def Fn.quote (f : Fn) : Expr := mkApp4 (mkConst ``Fn.mk) (toExpr f.name) (toExpr f.params) (toExpr f.loop) f.body.quote
 instance : ToExpr Fn := ⟨Fn.quote, mkConst ``Fn⟩
-end Leanto.Backend.Rust.Read
+end Leanto.Backend.Rust.Code

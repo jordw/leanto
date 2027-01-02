@@ -9,7 +9,7 @@ Functions and classes made at random, of what gen writes, that call rt.py, each 
 functions and classes that `partOf` (PyText.lean) has of the file's tree, as for the theorems.
 -/
 open Leanto.Backend.Python hiding quote inner
-open Leanto.Backend.Python.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
+open Leanto.Backend.Python.Model Leanto.Backend.Dyn Leanto.Backend.Check.Code
 attribute [local instance] pyDy pyHold
 
 cover_model "../../../Leanto/Backend/Dyn/Model.lean" as CoveredRun broken

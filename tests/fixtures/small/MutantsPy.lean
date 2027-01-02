@@ -31,8 +31,8 @@ elab "#mutants_py " ids:ident+ : command => liftTermElabM do
     let u : Unit' := { own := .of [(g, 0)], fns := .of w.fns, used := usedIn w [], no := .of ((Tree.taken [] []).map (·, ())) }
     let u := { u with vars := .of [(name, localsOf w.types (Dyn.Tree.unit sp (.of []) types sigs u name) u.used f ts)] }
     let bad := Tree.badArg (Dyn.Tree.world sp (.of []) types u.fns sigs)
-    let ok (h : Check.Read.Fun) : Bool := Dyn.Tree.fnAgrees Tree.wr Tree.how bad (Dyn.Tree.unit sp (.of []) types sigs) [h] u name f g
-    let text (h : Check.Read.Fun) : String := "\n".intercalate (h.params.map (·.1) ++ h.body.flatMap S.lines)
+    let ok (h : Check.Code.Fun) : Bool := Dyn.Tree.fnAgrees Tree.wr Tree.how bad (Dyn.Tree.unit sp (.of []) types sigs) [h] u name f g
+    let text (h : Check.Code.Fun) : String := "\n".intercalate (h.params.map (·.1) ++ h.body.flatMap S.lines)
     unless ok h do throwError "{name}: refused as it was written\n{text h}"
     -- (two equal arguments, one for the other, are the same program)
     for (what, m) in (Small.Fun.mutants h).filter fun (_, m) => text m != text h do

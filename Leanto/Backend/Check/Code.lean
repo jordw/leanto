@@ -5,7 +5,7 @@ import Leanto.Core.Core
 What function bodies are to the models, the proofs and, for TypeScript, Python and Ruby, the printers. Rust has a tree of its own; the files of
 Go and Java are trees with more in them, of which these are made (Go/GoSyntax.lean, Java/JavaFile.lean).
 -/
-namespace Leanto.Backend.Check.Read
+namespace Leanto.Backend.Check.Code
 open Leanto.Core
 
 inductive X where
@@ -86,4 +86,4 @@ partial def mapS (f : X → X) : S → S
   | .ifS q a b => .ifS (f q) (a.map (mapS f)) (b.map (mapS f))
   | .switch e cs d => .switch (f e) (cs.map fun (ls, y, b) => (ls.map f, y, b.map (mapS f))) (d.map (·.map (mapS f)))
 
-end Leanto.Backend.Check.Read
+end Leanto.Backend.Check.Code

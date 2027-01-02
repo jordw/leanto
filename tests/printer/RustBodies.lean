@@ -16,11 +16,11 @@ import Examples.Paxos
 /-!
 # The functions that the proofs are about, against `syn`
 
-The proofs are about a smaller tree than the one that is written (`Read.Fn`; `Read.Fn.ast` makes the other). Here the JSON is the smaller
+The proofs are about a smaller tree than the one that is written (`Code.Fn`; `Code.Fn.ast` makes the other). Here the JSON is the smaller
 one's own, so a mistake on the way from it to the text is found: for each function of the samples, and for what it is with one
 thing changed (MutateRust.lean), some of each. `tests/printer/rust.sh bodies` has it write its lines; as a module it only compiles.
 -/
-open Lean Meta Elab Command Leanto.Frontend Leanto.Backend.Rust Leanto.Backend.Rust.Read PrinterTest PrinterTest.Rust
+open Lean Meta Elab Command Leanto.Frontend Leanto.Backend.Rust Leanto.Backend.Rust.Code PrinterTest PrinterTest.Rust
 
 namespace PrinterTest.RustBodies
 
@@ -56,23 +56,23 @@ partial def exprOf : RE → Json
   | .block b => blockOf b
   | .ret e => ja ["return", exprOf e]
   | .cont => ja ["continue"]
-partial def statementOf : Read.St → Json
+partial def statementOf : Code.St → Json
   | .letS x t e => ja ["let", ja ["bind", false, x], opt tj t, opt exprOf e]
   | .letElse p e b => ja ["letElse", pat p, exprOf e, blockOf b]
   | .assign x e => ja ["set", ja ["path", strs [x]], exprOf e]
   | .run e => ja ["run", exprOf e]
-partial def blockOf : Read.B → Json
+partial def blockOf : Code.B → Json
   | .mk ss last =>
     let (ss, last) := match last, ss.getLast? with
       | none, some (.run e) => if blockLike e then (ss.dropLast, some e) else (ss, last)
       | _, _ => (ss, last)
     ja ["block", ja (ss.map statementOf), opt exprOf last]
 end
-def bodyOf (f : Read.Fn) : Json := if f.loop then ja ["block", ja [ja ["loop", blockOf f.body]], .null] else blockOf f.body
+def bodyOf (f : Code.Fn) : Json := if f.loop then ja ["block", ja [ja ["loop", blockOf f.body]], .null] else blockOf f.body
 
 /-- How many changed functions there are of one, at most. -/
 def most : Nat := 150
-def line (id : String) (f : Read.Fn) (changed : Bool) : IO Unit := do
+def line (id : String) (f : Code.Fn) (changed : Bool) : IO Unit := do
   let w := odd (.block f.ast)
   let expect := if w.isEmpty then "same" else if changed then "file" else "unexpected"
   emit ([("id", Json.str id), ("kind", "block"), ("text", "\n".intercalate f.ast.lines), ("tree", bodyOf f), ("expect", expect)] ++
@@ -95,9 +95,9 @@ def bodies (ids : Array (TSyntax `ident)) : TermElabM Nat := withoutModifyingEnv
 
 /-- What the samples have none of: `_` for what a constructor holds, a value that several have, a method of two arguments, casts to each
 size of number, and a variable whose type is said. -/
-def more : List Read.Fn :=
+def more : List Code.Fn :=
   let x := RE.path ["x"]; let y := RE.path ["y"]
-  let of (e : RE) : Read.Fn := ⟨"more", ["x", "y"], false, .mk [] (some e)⟩
+  let of (e : RE) : Code.Fn := ⟨"more", ["x", "y"], false, .mk [] (some e)⟩
   [of (.isMatch x [.tuple ["Some"] none]), of (.matchE x [([.tuple ["Some"] none], y), ([.wild], x)]), of (.ifLet (.tuple ["Some"] none) x (.mk [] (some y)) (some (.mk [] (some x)))),
     of (.un arcNew x), of (.tuple [.un arcNew (.tuple [x, y]), y]), of (.method x "set" [y, .int 1 none]), of (.method (.un arcNew x) "set" [.un "&" x, y, x])] ++
     ["u8", "u16", "u32", "u64"].map (fun t => of (.cast x t)) ++

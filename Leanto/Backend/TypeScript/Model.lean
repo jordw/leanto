@@ -17,7 +17,7 @@ before anything else can see it (`Fun.ok`).
 -/
 namespace Leanto.Backend.TypeScript
 open Correctness.Runtime (TSString.Units)
-open Check.Read (X S Fun)
+open Check.Code (X S Fun)
 open Correctness.Runtime
 
 inductive Val where

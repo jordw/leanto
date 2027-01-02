@@ -15,7 +15,7 @@ about a whole file rest on (Leanto/Backend/TypeScript/TextProof.lean): `examine`
 something in it isn't as the proofs say. The files are the trees that gen writes, with the functions that the host calls.
 -/
 open Lean Meta Elab Command Leanto.Core Leanto.Frontend Leanto.Backend Leanto.Backend.TypeScript
-open Leanto.Backend.Check.Read (Fun mapS mapX)
+open Leanto.Backend.Check.Code (Fun mapS mapX)
 
 elab "#file_mutants " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
@@ -42,7 +42,7 @@ elab "#file_mutants " ids:ident+ : command => liftTermElabM <| withoutModifyingE
       -- Its own function decides most; what that lets through, and one in 50, is put to the check of the whole file.
       let m' : Fun := { m with body := m.body.map (mapS erase) }
       -- (to an engine it is the same function: another type, or one left out)
-      if own.any (fun f => f.name == g.name && f.params == m'.params && Check.Read.oneSs (quiet f).body (quiet m').body) then continue
+      if own.any (fun f => f.name == g.name && f.params == m'.params && Check.Code.oneSs (quiet f).body (quiet m').body) then continue
       let alone := match st.fns.toList.find? fun f => found.names.lookup f.name == some g.name with
         | some f => !fnWritten (cfgOf st) found.names [] (File.mk (found.own.map fun f => if f.name == g.name then m' else f) found.file.exports []) R (f.name, f.params, f.code)
         | none => false

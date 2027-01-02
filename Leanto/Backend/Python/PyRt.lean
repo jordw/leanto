@@ -11,7 +11,7 @@ built: without their types. The theorems (PyRtProof.lean) are about `rt`.
 What those do is Dyn/Rt.lean's to say, with what is Python's own (`pyLib`). Trusted: that Python does this.
 -/
 namespace Leanto.Backend.Python.Rt
-open Lean Check.Read
+open Lean Check.Code
 open Leanto.Backend.Dyn (Val Env)
 open Leanto.Backend.Dyn.Rt
 

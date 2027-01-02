@@ -10,7 +10,7 @@ namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification
 open Leanto.Backend.Go (Data)
 open Leanto.Backend.Tree
-open Check.Read Model
+open Check.Code Model
 open TypeScript (Ty.same Ty.same_eq)
 
 structure Checked (W : Tree.W) (T : Checkers) (M : Module) : Prop where

@@ -4,7 +4,7 @@ import Leanto.Backend.Go.GoRtInt
 -/
 namespace Leanto.Backend.Go.Rt
 open RuntimeGo HostGo Leanto.Verification
-open Check.Read (X)
+open Check.Code (X)
 attribute [local congr] c_bind c_map
 
 theorem at_natFromString : rt.find? (·.name == "NatFromString") = some (go_rt_function "NatFromString") := by rfl

@@ -7,7 +7,7 @@ import Leanto.Backend.Dyn.State
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read
+open Check.Code
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 
 /-- The classes of a type, and the fields of each. -/

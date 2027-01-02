@@ -75,7 +75,7 @@ def unitsOf (P : Prog) (st : St) (deps : List Dep) (fns : List (String × String
 
 /-! A file calls another file's function `f` as `alias.f`: in the proofs' trees that is the file's path, `.` and `f`. -/
 
-open Check.Read (X S mapX mapS)
+open Check.Code (X S mapX mapS)
 def pathed (path x : String) : String := if path.isEmpty then x else path ++ "." ++ x
 /-- `g` of the names of functions and types. -/
 def renameX (g : String → String) : X → X := mapX fun

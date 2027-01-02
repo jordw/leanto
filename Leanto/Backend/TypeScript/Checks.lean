@@ -9,7 +9,7 @@ shows that a value which holds one of Lean's is let through.
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification
-open Check.Read (X S sameX)
+open Check.Code (X S sameX)
 attribute [local instance high] Names.dec
 
 def Ty.same : Ty → Ty → Bool

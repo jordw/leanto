@@ -11,7 +11,7 @@ namespace Leanto.Backend.Ruby.Real
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree Leanto.Backend.Dyn Leanto.Backend.Ruby.Rt Leanto.Backend.Ruby.Model
 open Dyn.Rt (the the_eq Returns)
-open Check.Read (Fun)
+open Check.Code (Fun)
 attribute [local instance] rbLang rbHold
 
 /-- A call of `f`: of rt.rb's, what it returns, whatever the functions of the host answer. -/

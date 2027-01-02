@@ -11,7 +11,7 @@ functions do is Dyn/Rt.lean's to say, with what is Ruby's own (`rbLib`). Trusted
 * A block is a function that is given last, as `&`; `yield` calls it.
 -/
 namespace Leanto.Backend.Ruby.Rt
-open Lean Check.Read
+open Lean Check.Code
 open Leanto.Backend.Dyn (Val Env clsVal)
 open Leanto.Backend.Dyn.Rt
 

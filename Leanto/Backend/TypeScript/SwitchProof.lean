@@ -6,7 +6,7 @@ import Leanto.Backend.TypeScript.OpProof
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Core Leanto.Verification Correctness.Runtime
-open Check.Read (X S oneSs oneSs_eq)
+open Check.Code (X S oneSs oneSs_eq)
 
 /-! ## Statements among others -/
 

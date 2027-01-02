@@ -37,8 +37,8 @@ elab "#tree_rb " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
       if ls.any (·.1 == x) then ls else ls ++ [(x, freeName (notVars (w.fns.map (·.2)) ++ (ls.map (·.2.1)).reverse) (snake x), t)]
     match fn Tree.wr Tree.how 1000 { c with free := naming .empty locals } g.name f ts r with
     | none => bad.modify (m!"{name}: no tree\n{text}" :: ·)
-    | some t => unless t.params.map (·.1) == g.params.map (·.1) && Leanto.Backend.Check.Read.oneSs t.body (bareS g.body) do
-        bad.modify (m!"{name}: another tree\n{text}\n{(repr t.body).pretty.replace "Leanto.Backend.Check.Read." ""}\n--- written\n{(repr (bareS g.body)).pretty.replace "Leanto.Backend.Check.Read." ""}" :: ·))
+    | some t => unless t.params.map (·.1) == g.params.map (·.1) && Leanto.Backend.Check.Code.oneSs t.body (bareS g.body) do
+        bad.modify (m!"{name}: another tree\n{text}\n{(repr t.body).pretty.replace "Leanto.Backend.Check.Code." ""}\n--- written\n{(repr (bareS g.body)).pretty.replace "Leanto.Backend.Check.Code." ""}" :: ·))
   let bad ← bad.get
   unless bad.isEmpty do throwError "{bad.length} of {← n.get}\n{MessageData.joinSep (bad.reverse.take 3) "\n"}"
   if (← n.get) < ids.size then throwError "only {← n.get} functions"

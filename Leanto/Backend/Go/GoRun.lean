@@ -9,7 +9,7 @@ What each statement does, for the proof of Go's own way to write them (GoBody.le
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree
-open Check.Read Model
+open Check.Code Model
 attribute [local instance] goLang
 
 /-- Go's statements. -/
@@ -67,7 +67,7 @@ theorem gives_stop {b : List S} (hr : ∀ σ1, r ≠ .next σ1) (h : Gives (stmt
         | ret => exact h
         | cont => exact h
         | next σ2 => exact ih _ h
-theorem gives_one {s : Check.Read.S} (h : Gives (stmt · M σ s) r) : Gives (stmts · M σ [s]) r := by
+theorem gives_one {s : Check.Code.S} (h : Gives (stmt · M σ s) r) : Gives (stmts · M σ [s]) r := by
   obtain ⟨n, h⟩ := h
   refine ⟨n + 2, fun m hm => ?_⟩
   obtain ⟨m, rfl⟩ : ∃ k, m = k + 2 := ⟨m - 2, by omega⟩

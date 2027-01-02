@@ -14,7 +14,7 @@ which nothing else sees), and `faults` (the printer with one fault at a time, ea
 A tree that `RbFile.odd` takes has to be a text that Ruby also compiles, in a thread, which parsing alone doesn't say.
 -/
 open Lean Leanto.Backend.Ruby PrinterTest
-open Leanto.Backend.Check.Read (X S Fun)
+open Leanto.Backend.Check.Code (X S Fun)
 open Leanto.Backend (Dyn.Rt.Stm)
 
 namespace PrinterTest.Ruby

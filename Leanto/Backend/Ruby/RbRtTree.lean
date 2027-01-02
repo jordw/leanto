@@ -8,7 +8,7 @@ generated file writes them (RbSyntax.lean), with the statements that only the ru
 (RbRt.lean).
 -/
 namespace Leanto.Backend.Ruby
-open Check.Read
+open Check.Code
 
 /-- (Ruby has no types.) -/
 abbrev RtS := Dyn.Rt.Stm Empty

@@ -7,7 +7,7 @@ What each function of chars.go returns. None of them changes what was in memory.
 -/
 namespace Leanto.Backend.Go.Rt
 open RuntimeGo HostGo
-open Check.Read (X)
+open Check.Code (X)
 attribute [local congr] c_bind c_map
 
 theorem at_isEmpty : rt.find? (·.name == "Chars.IsEmpty") = some (go_rt_function "Chars.IsEmpty") := by rfl

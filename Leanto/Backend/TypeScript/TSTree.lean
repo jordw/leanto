@@ -10,7 +10,7 @@ function, so that what it writes can be proved to mean what the tree of Leanto/V
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Frontend Leanto.Verification Leanto.Core
-open Check.Read (X S oneSs)
+open Check.Code (X S oneSs)
 attribute [local instance high] Names.dec
 
 /-- A function's own name, or `g.f` for the function `f` of the file `g`. -/

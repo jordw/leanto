@@ -16,7 +16,7 @@ expression comes with the statements that go before it (`G`).
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read Leanto.Backend.Tree
+open Check.Code Leanto.Backend.Tree
 
 /-- What is known: of a value whose constructor is, the variable that holds it as that constructor's structure. -/
 abbrev Cx := Backend.Tree.Cx String

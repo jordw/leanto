@@ -1,6 +1,6 @@
-import Leanto.Backend.Check.Read
+import Leanto.Backend.Check.Code
 /-! What is in a tree. -/
-namespace Leanto.Backend.Check.Read
+namespace Leanto.Backend.Check.Code
 
 /-- The expressions that one is made of. -/
 def X.kids : X → List X
@@ -28,4 +28,4 @@ def S.kids : S → List X × List S
   | .switch e cs d => (e :: cs.flatMap (·.1), cs.flatMap (·.2.2) ++ d.getD [])
 partial def S.all {α} (f : S → List α) (g : X → List α) (s : S) : List α := f s ++ s.kids.1.flatMap (X.all g) ++ s.kids.2.flatMap (S.all f g)
 
-end Leanto.Backend.Check.Read
+end Leanto.Backend.Check.Code

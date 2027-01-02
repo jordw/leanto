@@ -6,7 +6,7 @@ import Leanto.Backend.Go.GoEvals
 Cases of a `switch` that do the same are written once.
 -/
 namespace Leanto.Backend.Go.Tree
-open Check.Read Model
+open Check.Code Model
 
 variable {M : Module}
 /-- What is asked of two cases' bodies. -/

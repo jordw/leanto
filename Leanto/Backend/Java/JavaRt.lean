@@ -15,7 +15,7 @@ this, and that it reads Rt.java as the tree.
 * One is cast to `Array<A>` that is an `Array`.
 -/
 namespace Leanto.Backend.Java.Rt
-open Lean Check.Read
+open Lean Check.Code
 open Leanto.Backend.Dyn (Val Env clsVal)
 open Leanto.Backend.Dyn.Rt
 open Correctness.Runtime.TSString (enc codePointAt)

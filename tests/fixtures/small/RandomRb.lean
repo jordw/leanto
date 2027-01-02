@@ -7,7 +7,7 @@ Methods made at random, of what gen writes, that call rt.rb, each other and func
 `lean --run RandomRb.lean [<n> [<seed>]]` writes them as a program that fails if a call of one gives anything but what the model says of the
 method that `File.read` makes of its tree.
 -/
-open Leanto.Backend.Ruby Leanto.Backend.Ruby.Model Leanto.Backend.Dyn Leanto.Backend.Check.Read
+open Leanto.Backend.Ruby Leanto.Backend.Ruby.Model Leanto.Backend.Dyn Leanto.Backend.Check.Code
 attribute [local instance] rbDy rbHold
 
 cover_model "../../../Leanto/Backend/Dyn/Model.lean" as CoveredRun broken

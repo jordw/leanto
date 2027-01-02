@@ -8,7 +8,7 @@ generated file writes them (PySyntax.lean), with the statements that only the ru
 (PyRt.lean): a function without its types.
 -/
 namespace Leanto.Backend.Python
-open Check.Read
+open Check.Code
 
 abbrev RtS := Dyn.Rt.Stm PyTy
 structure RtFn where

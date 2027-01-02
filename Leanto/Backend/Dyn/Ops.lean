@@ -7,7 +7,7 @@ Ruby, whose numbers are all of one kind. OpsProof.lean and WholeProof.lean have 
 -/
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
-open Check.Read Leanto.Backend.Tree Leanto.Backend.Dyn
+open Check.Code Leanto.Backend.Tree Leanto.Backend.Dyn
 
 /-- How a language writes what `common` has. -/
 structure Words where

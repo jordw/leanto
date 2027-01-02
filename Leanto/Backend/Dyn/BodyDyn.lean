@@ -8,7 +8,7 @@ A function's variables are in one place there: they hold at least what they woul
 -/
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Backend.Flow (Body.Lang Body.Then)
-open Check.Read
+open Check.Code
 open Leanto.Verification Leanto.Backend.Tree Leanto.Backend.Dyn
 
 variable [Hold] [Dy]

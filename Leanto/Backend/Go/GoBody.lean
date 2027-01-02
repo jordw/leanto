@@ -9,7 +9,7 @@ fewer variables than the proof tells of: `Near`.
 -/
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core
-open Check.Read Model
+open Check.Code Model
 open Leanto.Backend.Tree
 open Flow.Body (Left After Then)
 
@@ -289,7 +289,7 @@ def body (R : String → Prop) (h_ : R "_") (M : Module) : Flow.Body.Lang Val wh
     refine .after h1 ?_
     split
     · rename_i e
-      rw [Leanto.Backend.Check.Read.sameX_eq e] at h2
+      rw [Leanto.Backend.Check.Code.sameX_eq e] at h2
       rw [set_back (id_value h2 hs)] at hb; exact hb
     · exact .cons (run_set h2 h3 hs) hb
   run_ret := by

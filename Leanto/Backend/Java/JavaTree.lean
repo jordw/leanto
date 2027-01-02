@@ -9,7 +9,7 @@ what Java does without saying so (JavaFile.lean).
 namespace Leanto.Backend.Java.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read Leanto.Backend.Tree Leanto.Backend.Dyn.Tree
+open Check.Code Leanto.Backend.Tree Leanto.Backend.Dyn.Tree
 
 def rt (f : String) (es : List X) : X := .call (.id ("Rt." ++ f)) es
 /-- `x.m(…)` -/

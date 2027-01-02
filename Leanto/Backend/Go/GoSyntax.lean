@@ -1,13 +1,13 @@
 import Leanto.Backend.Go.GoAst
-import Leanto.Backend.Check.Read
+import Leanto.Backend.Check.Code
 /-!
 # A generated Go file, as a tree
 
-`GoFile.text` is its text (GoAst.lean). `Ast.Fn.erase` is what a function of it is to the proofs (Check/Read.lean): without types, which only
+`GoFile.text` is its text (GoAst.lean). `Ast.Fn.erase` is what a function of it is to the proofs (Check/Code.lean): without types, which only
 Go's compiler looks at. `GoFile.odd` is what in it can't be written so that Go reads the same tree, or has no meaning there.
 -/
 namespace Leanto.Backend.Go
-open Check.Read (X Fun)
+open Check.Code (X Fun)
 
 /-- The parts of a name: `a.B`. -/
 def path (x : String) : List String := x.splitOn "."
@@ -34,7 +34,7 @@ partial def E.erase : E → Option X
   | .lit t fs => return .obj t.base (← fs.mapM fun (f, e) => return (f, ← e.erase))
   | .is e t => return .cast t.base (← e.erase)
   | .conv .. | .type _ | .slice .. => none
-partial def S.erase : S → Option Check.Read.S
+partial def S.erase : S → Option Check.Code.S
   | .decl [x] [e] | .var [x] _ (some e) => return .decl x "" (some (← e.erase))
   | .var [x] _ none => some (.decl x "" none)
   | .set [.name ["_"] _] [e] => return .decl "_" "" (some (← e.erase))
@@ -54,7 +54,7 @@ partial def S.erase : S → Option Check.Read.S
   | .typeSwitch y e cs (some d) => do
     let e ← e.erase
     -- in each case the name is the value
-    let named (b : List Check.Read.S) : List Check.Read.S := match y with | some y => .decl y "" (some e) :: b | none => b
+    let named (b : List Check.Code.S) : List Check.Code.S := match y with | some y => .decl y "" (some e) :: b | none => b
     return .switch e (← cs.mapM fun (ts, b) => return (ts.map fun t => .id t.base, none, named (← b.mapM S.erase))) (some (named (← d.mapM S.erase)))
   | _ => none
 def Fn.erase (f : Fn) : Option Fun := do
@@ -75,7 +75,7 @@ partial def E.ofX : X → E
   | .call f es => .call (ofX f) (es.map ofX) false
   | _ => .id "?"
 /-- `args`: the type arguments of a `switch`'s types. -/
-partial def S.ofX (args : List Ty) : Check.Read.S → S
+partial def S.ofX (args : List Ty) : Check.Code.S → S
   | .decl x _ (some e) => .decl [x] [E.ofX e]
   | .set x e => .set [.id x] [E.ofX e]
   | .ret e => .ret [E.ofX e]
@@ -84,7 +84,7 @@ partial def S.ofX (args : List Ty) : Check.Read.S → S
   | .loop b => .forS none none none (b.map (S.ofX args))
   | .switch e cs d =>
     let y := match d with | some (.decl y _ _ :: _) => some y | _ => none
-    let body (b : List Check.Read.S) : List S := (if y.isSome then b.drop 1 else b).map (S.ofX args)
+    let body (b : List Check.Code.S) : List S := (if y.isSome then b.drop 1 else b).map (S.ofX args)
     .typeSwitch y (E.ofX e) (cs.map fun (ls, _, b) => (ls.map fun | .id x => .app (path x) args | _ => .name "?", body b)) (d.map body)
   | _ => .run (.id "?")
 

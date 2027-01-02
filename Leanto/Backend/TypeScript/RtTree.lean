@@ -6,7 +6,7 @@ What generated TypeScript calls: a function for each operation that has no opera
 each does; RuntimeProof.lean proves that these do it. rt.ts is the text of this (Runtime.lean) and, after it, marks.ts, which is written by hand.
 -/
 namespace Leanto.Backend.TypeScript
-open Check.Read (X S Fun)
+open Check.Code (X S Fun)
 
 def rtItems : List Item := [
   .alias ["A list: `null` is empty."] "List" ["A"] (.union [.simple "null", .obj [("head", .simple "A"), ("tail", .name ["List"] [.simple "A"])]]),

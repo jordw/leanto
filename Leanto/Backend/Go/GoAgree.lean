@@ -6,7 +6,7 @@ A file says types that Go's compiler wants: a variable's, and a slice's elements
 with them, and a tree that agrees does the same.
 -/
 namespace Leanto.Backend.Go.Model
-open Check.Read
+open Check.Code
 
 mutual
 def agrees (x y : X) : Bool :=

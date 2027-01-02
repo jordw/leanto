@@ -2,11 +2,11 @@ import Leanto.Backend.Check.Kids
 /-!
 # A Python file as a tree, and how it is written
 
-What `leanto gen` writes is the text of a `PyFile`. The bodies of its functions are the trees of Check/Read.lean. `X.text` and `S.lines` add
+What `leanto gen` writes is the text of a `PyFile`. The bodies of its functions are the trees of Check/Code.lean. `X.text` and `S.lines` add
 only layout and parentheses: an operand that isn't closed by itself is in parentheses, whatever the operators.
 -/
 namespace Leanto.Backend.Python
-open Check.Read
+open Check.Code
 
 /-! ## Words -/
 

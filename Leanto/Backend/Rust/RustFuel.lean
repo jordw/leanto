@@ -6,7 +6,7 @@ import Leanto.Backend.Fuel
 What code gives with some fuel, it gives with more.
 -/
 namespace Leanto.Backend.Rust.Model
-open Read
+open Code
 
 theorem _root_.Leanto.Backend.Le.next {a b : Option Ctl} {f g : Val → Env → Option Ctl} (h : Le a b) (hf : ∀ v ρ, Le (f v ρ) (g v ρ)) : Le (next a f) (next b g) := by
   intro r hr

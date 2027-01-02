@@ -10,7 +10,7 @@ namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
 open Leanto.Backend.Tree
-open Read Model
+open Code Model
 
 abbrev W := Backend.Tree.W
 def W.ctor (W : W) (d : Data) (k : String) : List String := base d ++ [W.variant k]

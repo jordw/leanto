@@ -18,7 +18,7 @@ def tsLinks (o : Opts) (m : List String) (st : St) : MetaM Links := linksOf "ts"
 def ts : Target where
   words := "rt" :: TypeScript.globals ++ TypeScript.reservedWords
   code := "ts"; oneExcept := false; name := "TypeScript"; imports := `Leanto.Backend.TypeScript.TextProof; lang := ``Leanto.Verification.jsLang; ok := ``Leanto.Verification.ToJS.jsOK; suffix := `typescript
-  trusted := [`Leanto.Backend.Check.Read, `Leanto.Backend.TypeScript.TSSyntax, `Leanto.Backend.TypeScript.TSFile, `Leanto.Backend.TypeScript.Model,
+  trusted := [`Leanto.Backend.Check.Code, `Leanto.Backend.TypeScript.TSSyntax, `Leanto.Backend.TypeScript.TSFile, `Leanto.Backend.TypeScript.Model,
     `Leanto.Backend.TypeScript.RtTree, `Leanto.Backend.TypeScript.Runtime, `LeantoFiles.TypeScript]
   files o m st roots := do
     let rt := tsRt o m

@@ -6,7 +6,7 @@ import Leanto.Backend.Rust.RustAst
 The Rust that function bodies are written in (RustPrint.lean), as the tree that the model (RustModel.lean) and the proofs are about.
 RustSyntax.lean says how it is written.
 -/
-namespace Leanto.Backend.Rust.Read
+namespace Leanto.Backend.Rust.Code
 
 inductive Pat where
   | wild
@@ -75,4 +75,4 @@ def keywords : List String :=
    "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while",
    "abstract", "become", "box", "do", "final", "macro", "override", "priv", "try", "typeof", "unsized", "virtual", "yield", "Self"]
 
-end Leanto.Backend.Rust.Read
+end Leanto.Backend.Rust.Code

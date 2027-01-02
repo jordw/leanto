@@ -6,7 +6,7 @@ What a run gives where a model says what the runtime's functions give, it gives 
 that were read from the runtime's file.
 -/
 namespace Leanto.Backend.Dyn
-open Check.Read
+open Check.Code
 
 /-- `D`, but for the functions that code calls, and what becomes of a check's answers. -/
 @[reducible] def Dy.over (D : Dy) (fn : (Val → String → Bool) → String → List Val → Option Val) (whole : String → Val → List Val → Option Val) : Dy := { D with fn, whole }

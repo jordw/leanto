@@ -7,7 +7,7 @@ import Leanto.Backend.TypeScript.FileProof
 with the code of rt.ts: a call of one gives what the Lean function gives.
 -/
 namespace Small.Custody
-open Leanto.Backend.Check.Read (Fun)
+open Leanto.Backend.Check.Code (Fun)
 open Lean Meta Leanto.Core Leanto.Frontend Leanto.Verification Leanto.Backend.TypeScript
 attribute [local instance] jsLang
 

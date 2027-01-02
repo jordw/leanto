@@ -10,7 +10,7 @@ How Go puts code together (`code`), and how it writes a test and a `switch` (`sp
 namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read Leanto.Backend.Tree
+open Check.Code Leanto.Backend.Tree
 
 mutual
 /-- Whether `e` mentions the variable `x`. -/

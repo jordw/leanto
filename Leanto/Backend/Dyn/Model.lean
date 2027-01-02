@@ -1,9 +1,9 @@
-import Leanto.Backend.Check.Read
+import Leanto.Backend.Check.Code
 /-!
 # What generated code means, in the languages whose variables have one scope
 
 One model for the languages that read alike and whose expressions change nothing (Python, Ruby, Java): `eval` runs a tree of
-Check/Read.lean on values. What differs, the operators and the functions of each runtime library, is a `Dy`, which each
+Check/Code.lean on values. What differs, the operators and the functions of each runtime library, is a `Dy`, which each
 language's own model gives.
 
 Trusted: that a language's implementation does with the code what this says. What has no meaning here (`none`) is an exception, or
@@ -17,7 +17,7 @@ code that leanto doesn't write; nothing can be proved of it.
 `n`, the fuel, bounds how deep a run goes.
 -/
 namespace Leanto.Backend.Dyn
-open Check.Read
+open Check.Code
 
 inductive Val where
   /-- a whole number of any size -/

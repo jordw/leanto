@@ -6,7 +6,7 @@ What each method of `Int` of num.go returns: what Go.lean proves right.
 -/
 namespace Leanto.Backend.Go.Rt
 open RuntimeGo HostGo
-open Check.Read (X)
+open Check.Code (X)
 attribute [local congr] c_bind c_map
 attribute [local irreducible] rt rtConsts words
 set_option maxRecDepth 4000

@@ -28,8 +28,8 @@ def holds (W : Tree.W) : Holds Val := Typed.holds isData W
 
 /-- A call in a file of the core program's functions, with host functions that are as `HostFns` says: `core_to_rs`, where nothing
 is left of the proved tree. -/
-theorem text_ok [J0 : JHost] [O : Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → Cx} {files} {W : Tree.W} {fns : List Read.Fn} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D (holds W) h)
-    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u, Base (W.names u.fns) (cx u)) (hM : W.fns ∈ files.map (·.fns)) (hN : (["Some"] ++ fns.map Read.Fn.name).Nodup)
+theorem text_ok [J0 : JHost] [O : Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → Cx} {files} {W : Tree.W} {fns : List Code.Fn} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D (holds W) h)
+    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u, Base (W.names u.fns) (cx u)) (hM : W.fns ∈ files.map (·.fns)) (hN : (["Some"] ++ fns.map Code.Fn.name).Nodup)
     (H : ∀ p ∈ P, fnWritten C (fnAgrees cx fns) files p = true)
     {f g ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, r)) (hv : Ev P (ps.zip vs) b v) :
     ∀ us, AreHeld C.D (holds W) ts vs us → ∃ u, IsHeld C.D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ g us) u :=
@@ -40,7 +40,7 @@ theorem text_ok [J0 : JHost] [O : Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' 
 An exported function that takes or gives lists is written twice more: as the host's twin, which Lean has too
 (Leanto/Frontend/HostTwin.lean), and under its own name as a call of the twin, where vectors become arrays. -/
 
-open Read (RE)
+open Code (RE)
 /-- The variable that is passed on, and whether it has to be an array. -/
 def passed : RE → Option (String × Bool)
   | .path [x] => some (x, false)
@@ -54,7 +54,7 @@ def passedAll : List String → List Ty → List RE → Bool
   | x :: xs, t :: ts, e :: es => (match passed e with | some (y, a) => Names.same y x && (!a || isArr t) | none => false) && passedAll xs ts es
   | _, _, _ => false
 /-- `f` takes arguments of the types `ts` and gives `t(…)` of them, which is of type `r`. -/
-def isWrapper (fns : List Read.Fn) (ts : List Ty) (r : Ty) (f t : String) : Bool :=
+def isWrapper (fns : List Code.Fn) (ts : List Ty) (r : Ty) (f t : String) : Bool :=
   match findN fns f, findN fns t with
   | some g, some _ => !g.loop && decide g.params.Nodup && !g.params.contains t && match g.body with
     | .mk [] (some (.call (.path ["rt", "into_vec"]) [.call (.path [t']) es])) => isArr r && Names.same t' t && passedAll g.params ts es
@@ -62,7 +62,7 @@ def isWrapper (fns : List Read.Fn) (ts : List Ty) (r : Ty) (f t : String) : Bool
     | _ => false
   | _, _ => false
 /-- Each of the wrappers `l` is one: its name, its twin's, and their types. -/
-def areWrappers (fns : List Read.Fn) : List (String × String × List Ty × Ty) → Bool
+def areWrappers (fns : List Code.Fn) : List (String × String × List Ty × Ty) → Bool
   | [] => true
   | (f, t, ts, r) :: l => isWrapper fns ts r f t && areWrappers fns l
 theorem areWrappers.head {fns f t ts r l} (h : areWrappers fns ((f, t, ts, r) :: l) = true) : isWrapper fns ts r f t = true := (Bool.and_eq_true _ _ ▸ h : _ ∧ _).1
@@ -127,7 +127,7 @@ theorem passedAll_length : ∀ {ps : List String} {ts es}, passedAll ps ts es = 
   | _ :: _, _ :: _, _ :: _, h => by simp only [passedAll, Bool.and_eq_true] at h; simp [passedAll_length h.2]
   | [], _ :: _, _, h | [], [], _ :: _, h | _ :: _, [], _, h | _ :: _, _ :: _, [], h => by simp [passedAll] at h
 /-- What the twin `t` gives, `f` gives. -/
-theorem wrapped_ok {D : Types} {fns : List Read.Fn} {h : Nat → List Val → Option Val} {ts r vs v f t} (hw : isWrapper fns ts r f t = true)
+theorem wrapped_ok {D : Types} {fns : List Code.Fn} {h : Nat → List Val → Option Val} {ts r vs v f t} (hw : isWrapper fns ts r f t = true)
     (H : ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ t us) u) :
     ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ f us) u := by
   intro us hu

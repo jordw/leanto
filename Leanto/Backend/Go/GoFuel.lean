@@ -5,7 +5,7 @@ import Leanto.Backend.Go.GoEvals
 What the model gives with some fuel, it gives with more.
 -/
 namespace Leanto.Backend.Go.Model
-open Check.Read
+open Check.Code
 
 
 /-- One more is enough for all that `n` was. -/

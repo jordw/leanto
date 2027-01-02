@@ -12,7 +12,7 @@ import tests.fixtures.small.MutateTree
 As FilePy.lean: the kernel proves of the file that has `f` and `g` that a call of each, under the name that the host calls, gives what Lean gives.
 And a file that was changed is refused.
 -/
-open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Ruby Leanto.Backend.Check.Read
+open Lean Meta Elab Command Term Leanto.Frontend Leanto.Backend.Ruby Leanto.Backend.Check.Code
 
 namespace Small.FileRb
 

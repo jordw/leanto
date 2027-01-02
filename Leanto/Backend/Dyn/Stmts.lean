@@ -10,7 +10,7 @@ What the printers write for the statements of the proved tree; a variable's type
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Go (Data Kind)
-open Check.Read Leanto.Backend.Tree Leanto.Backend.Dyn
+open Check.Code Leanto.Backend.Tree Leanto.Backend.Dyn
 
 /-- What a case is for, and what it does. -/
 abbrev Arm := List String × List S

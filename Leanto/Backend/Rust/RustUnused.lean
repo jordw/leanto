@@ -6,7 +6,7 @@ A pattern names only the fields that are used. What code gives doesn't depend on
 `Rel D σ σ'` says that `σ` and `σ'` are the same but for those in `D`.
 -/
 namespace Leanto.Backend.Rust.Model
-open Read
+open Code
 open Leanto.Backend.Rust.Tree (uses usesL usesF usesO usesE usesA usesB usesS uses1)
 
 def keep (D : List String) (σ : Env) : Env := σ.filter fun p => !D.contains p.1

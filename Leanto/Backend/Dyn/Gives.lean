@@ -6,7 +6,7 @@ import Leanto.Backend.Fuel
 What the model gives with some fuel, it gives with more; and what a form of a tree gives, from what the expressions in it give.
 -/
 namespace Leanto.Backend.Dyn
-open Check.Read
+open Check.Code
 
 /-- What is done with how code ends. -/
 theorem _root_.Leanto.Backend.Le.ctl {β} {a b : Option Ctl} {f g : Option Ctl → Option β} (h : Le a b) (h0 : f Option.none = Option.none) (h' : ∀ r, Le (f (some r)) (g (some r))) : Le (f a) (g b) := by

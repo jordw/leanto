@@ -8,7 +8,7 @@ From that the theorems of its files follow, of the functions (`Says.text_ok`) an
 -/
 namespace Leanto.Backend.Dyn.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
-open Check.Read
+open Check.Code
 open Leanto.Backend.Go (Data)
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 

@@ -7,7 +7,7 @@ writes a new string in are its own.
 -/
 namespace Leanto.Backend.Go.Rt
 open RuntimeGo HostGo
-open Check.Read (X)
+open Check.Code (X)
 
 /-! ## Texts by their bytes -/
 

@@ -10,7 +10,7 @@ namespace Leanto.Backend.Go.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 open Leanto.Backend.Tree
 open RuntimeGo
-open Check.Read Model
+open Check.Code Model
 
 attribute [local instance] goLang
 
