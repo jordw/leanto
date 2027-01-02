@@ -348,6 +348,10 @@ def chosen : List (T × List S) :=
    (.arr, [.decl "ys" (.app "Rt.Array" [big]) (some (rt "Array.copyOf" [.id "xs"])), .ret (.id "ys")]),
    (.bool, [map, .ret (rt "badMap" [.id "m", each fun x => rt "badString" [dot x "val"], .str "m"])]),
    (.bool, [map, .ret (rt "badMap" [.id "m", each fun x => isNull (dot x "left"), .str "m"])]),
+   -- (the numbers that Java has names for, and a `null` where Java wants a number or a constant)
+   (.nat, ret (["ZERO", "ONE", "TWO", "TEN"].foldl (fun e n => .call (.mem (.call (.mem e "multiply") [.id "a"]) "add") [.id ("BigInteger." ++ n)]) (.id "b"))),
+   (.u, ret (.id "ol")),
+   (.nat, [.decl "p" (.name "Plain") (some null), .switch (.id "p") [(.consts (plains.take 1), ret (.id "a"))] (some (ret (.id "b")))]),
    -- (numbers of two sizes, the first of them less than 0, and a sum that is too large)
    (.u, ret (.bin "+" (.bin "-" (.int 0) (.int 1)) (.id "u"))),
    (.u, ret (.bin "+" (.id "u") (.bin "-" (.int 0) (.int 1)))),
