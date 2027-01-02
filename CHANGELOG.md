@@ -32,14 +32,21 @@ generate it again.
   `go/parser`, `javac`, `syn`) on every pair of forms, on the edges of names, strings and numbers, and on random trees; and again with one fault at
   a time put into the printer. `leanto verify` checks that the files are, byte for byte, what is printed of the proved trees.
 - The runtimes (`rt.*`) are printed from trees as well, and look different for that.
-- An expression can be much deeper in others than before: some 300 additions in one another, and it was 66. One that is too deep is refused
+- An expression can be much deeper in others than before: a sum of some 290 terms, where it was under 100. One that is too deep is refused
   with a message that says so.
+- A condition whose answer leanto knows (`if true || a`, a setting that is a constant) is left out, and only the branch that is taken is written.
+- `gen --certificate` lists every module of leanto's that the theorems are in terms of, worked out from the theorems themselves.
 
 ### Fixed
 
 - A file that the target language would refuse, or read as something else, is refused with the reason: names that the language keeps for itself
-  (`__debug__` in Python, `__LINE__` and `_1` in Ruby), code nested deeper than Python or Ruby load, and a constant condition in a loop, on which
-  Ruby 3.4's compiler may never end.
+  (`__debug__` in Python, `__LINE__` and `_1` in Ruby), and code nested deeper than Python or Ruby load.
+- Code that didn't compile. TypeScript: types called `number`, `string`, `object` or `any`, and some constant conditions. Go: a type of more than
+  256 constructors without fields. Rust: a variable that is `none` whichever way it is made. In each, a comment with a line that is an order to a
+  tool (`+build`, `type: ignore`, `@ts-nocheck`), or with characters that turn the text around.
+- Ruby: a constant condition in a loop, on which Ruby 3.4's compiler may never end; and a constructor called `rt`, which was refused. Rust: a
+  parameter called `bool`, which was refused.
+- A function that is too deep for Lean to go through is named in the refusal.
 - Python: a number of more than 640 digits is written in hexadecimal, since Python refuses to load long decimals.
 - Ruby: a number before a member is negated as Lean says: `-5.bit_length` is `(-5).bit_length` to Ruby.
 
