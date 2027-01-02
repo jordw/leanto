@@ -37,7 +37,7 @@ own() {
     rb) echo "tests/fixtures/small/rb tests/lanes/rb.sh" ;;
     go) echo "tests/fixtures/small/go tests/printer/go tests/lanes/go.sh" ;;
     java) echo "tests/fixtures/small/java tests/lanes/java.sh" ;;
-    rs) echo "tests/fixtures/small/rust tests/lanes/rs.sh" ;;
+    rs) echo "tests/fixtures/small/rust tests/printer/Rust.lean tests/printer/RustFaulty.lean tests/printer/rust tests/printer/rust.sh tests/lanes/rs.sh" ;;
     host) echo "tests/host tests/machine/hardening tests/lanes/host.sh" ;;
     # tests/init, but for upgrade.sh, which is lane upgrade's
     init) echo "tests/init/bootstrap.sh tests/init/existing.sh tests/init/first-run.sh tests/init/machines-discovery.sh tests/init/nested.sh tests/init/npm.sh tests/init/path.sh tests/init/run.sh tests/init/smoke-go.sh tests/init/smoke-py.sh tests/init/smoke-ts.sh tests/init/workflow.sh npm tests/lanes/init.sh" ;;

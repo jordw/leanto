@@ -191,7 +191,7 @@ partial def E.lines (e : E) : List String :=
   | .un o e => around (if o == "&mut" then "&mut " else o) e.inner ""
   | .bin o a b => glue (around "" a.inner s!" {o} ") b.inner
   | .cast e t => around "" e.inner s!" as {t.text}"
-  | .call f es => list (around "" f.inner "(") es ")"
+  | .call f es => list (around "" f.callee "(") es ")"
   | .method e m ts es => list (around "" e.head s!".{m}{turbofish ts}(") es ")"
   | .field e f => around "" e.head s!".{f}"
   | .index e i => glue (around "" e.head "[") (around "" i.lines "]")
@@ -205,7 +205,11 @@ partial def E.lines (e : E) : List String :=
     let field : String × E → List String := fun (f, e) => match e with
       | .path [x] => if x == f then [f] else [s!"{f}: {x}"]
       | e => around s!"{f}: " e.lines ""
-    around1 [join p ++ " { "] (between (fs.map field ++ (base.map fun e => around ".." e.lines "").toList)) " }"
+    -- (`....c` would be read as `...` and `.c`)
+    let rest (e : E) : List String := match e with
+      | .range none _ => around "..(" e.lines ")"
+      | e => around ".." e.lines ""
+    around1 [join p ++ " { "] (between (fs.map field ++ (base.map rest).toList)) " }"
   | .isMatch e ps => around "matches!(" e.lines s!", {anyOf ps})"
   | .unreachable => ["unreachable!()"]
   | .fn ps e => around s!"|{commas (ps.map P.text)}| " e.lines ""
@@ -226,6 +230,10 @@ partial def E.lines (e : E) : List String :=
 partial def E.inner (e : E) : List String := if e.closed then e.lines else around "(" e.lines ")"
 /-- Before `.f`, `[i]` or `?`: `5.f` is no field of 5. -/
 partial def E.head (e : E) : List String := match e with | .int .. => around "(" e.lines ")" | e => e.inner
+/-- Before `(`: `x.f()` calls the method `f`, not the field. (A pair's fields are numbers, and no method is.) -/
+partial def E.callee (e : E) : List String := match e with
+  | .field _ f => if f.all Char.isDigit then e.inner else around "(" e.lines ")"
+  | e => e.inner
 /-- An operator, and what begins with a word and ends in `}`: rustc would rather have no parentheses around one where nothing else is. An
 operator's operands are in parentheses, so that no `{` in it is bare. -/
 partial def E.alone : E → Bool | .bin .. | .un .. | .cast .. | .ifE .. | .matchE .. => true | _ => false

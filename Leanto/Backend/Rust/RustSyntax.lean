@@ -50,41 +50,85 @@ def B.lines (b : B) : List String := b.ast.lines
 end Leanto.Backend.Rust.Read
 
 namespace Leanto.Backend.Rust
-open Read (inWord)
 
-/-! ## The names in a tree -/
+/-! ## What is in a tree: its paths, and what is wrong in it -/
+
+def isName (x : String) : Bool :=
+  !x.isEmpty && x.all (fun c => c.isAlphanum || c == '_') && !x.front.isDigit && x != "_" && !Read.keywords.contains x
+/-- A path's names: some of those in a tree are several. -/
+def parts (p : List String) : List String := p.flatMap (·.splitOn "::")
+
 namespace Ast
 structure Names where
   /-- of functions, types, constants and variables that are used -/
   paths : Array (List String) := #[]
-  /-- what is declared, and fields -/
-  names : Array String := #[]
+  /-- what keeps the tree from being written -/
+  wrong : Array String := #[]
 abbrev Look := StateM Names
-def saw (p : List String) : Look Unit := modify fun s => { s with paths := s.paths.push p }
-def noted (x : String) : Look Unit := modify fun s => { s with names := s.names.push x }
+def bad (what : String) : Look Unit := modify fun s => { s with wrong := s.wrong.push what }
+/-- A name that is declared, or of a field or a method. -/
+def noted (x : String) : Look Unit := unless isName x do bad x
+def lifetime (x : String) : Look Unit := unless isName x || x == "static" || x == "_" do bad s!"'{x}"
+/-- Where a path stands: for a value, in a pattern, or for a type, a structure or a constructor. -/
+inductive Place where | value | pattern | named deriving BEq
+/-- `crate`, `self` and `Self` can begin a path; by themselves only `Self` is a name anywhere, `self` a value, and `true` and `false` values
+and patterns. -/
+def saw (p : List String) (at_ : Place) : Look Unit := do
+  modify fun s => { s with paths := s.paths.push p }
+  let good : Bool := match parts p with
+    | [] => false
+    | [x] => isName x || x == "Self" || x == "self" && at_ == .value || (x == "true" || x == "false") && at_ != .named
+    | x :: more => (isName x || ["crate", "self", "Self"].contains x) && more.all isName
+  unless good do bad (join p)
+mutual
 partial def Ty.look : Ty → Look Unit
-  | .app p as => do saw p; as.forM Ty.look
-  | .ref _ _ t | .slice t => t.look
-  | .bind x t => do noted x; t.look
+  | .app p as => do saw p .named; as.forM Ty.lookArgument
+  | .ref l _ t => do l.forM lifetime; t.look
+  | .slice t => t.look
   | .tup ts => ts.forM Ty.look
-  | .life _ => pure ()
+  | .life x => bad s!"a lifetime where a type is: '{x}"
+  | .bind x _ => bad s!"a binding where a type is: {x}"
   | .dynFn as r => do as.forM Ty.look; r.look
+/-- Between `<` and `>` of a type or a trait, a lifetime and `Item = T` can stand too. -/
+partial def Ty.lookArgument : Ty → Look Unit
+  | .life x => lifetime x
+  | .bind x t => do noted x; t.look
+  | t => t.look
+end
+/-- After `impl` and `:`, a trait. -/
+def Ty.lookTrait : Ty → Look Unit
+  | t@(.app ..) => t.look
+  | _ => bad "what is no trait where a trait is"
 partial def P.look : P → Look Unit
   | .wild => pure ()
   | .bind _ x => noted x
-  | .path p => saw p
-  | .con p ps => do saw p; ps.forM P.look
-  | .struct p fs _ => do saw p; fs.forM fun (f, q) => do noted f; q.look
+  | .path p => saw p .pattern
+  | .con p ps => do saw p .named; ps.forM P.look
+  | .struct p fs _ => do saw p .named; fs.forM fun (f, q) => do noted f; q.look
   | .tup ps => ps.forM P.look
+/-- What can be assigned to. -/
+def E.isPlace : E → Bool | .path _ | .field .. | .index .. | .un "*" _ => true | _ => false
+def binOps : List String := ["||", "&&", "==", "!=", "<", "<=", ">", ">=", "|", "^", "&", "<<", ">>", "+", "-", "*", "/", "%"]
+def assignOps : List String := ["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>"]
+def suffixes : List String := ["", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize"]
+def patterns (ps : List P) : Look Unit := do
+  if ps.isEmpty then bad "no pattern"
+  ps.forM P.look
 mutual
 partial def E.look (e : E) : Look Unit := do
   let all (es : List E) : Look Unit := es.forM E.look
   match e with
-  | .path p => saw p
+  | .path p => saw p .value
   | .of t f => t.look; noted f
-  | .int .. | .chr _ | .str _ | .unreachable | .cont | .ret none => pure ()
-  | .un _ e | .ret (some e) | .ask e => e.look
-  | .bin _ a b | .index a b => a.look; b.look
+  | .int _ s => unless suffixes.contains s do bad s!"the suffix {s}"
+  | .chr n => unless n.isValidChar do bad s!"the character {n}"
+  | .str _ | .unreachable | .cont | .ret none => pure ()
+  | .un o e => unless ["!", "-", "*", "&", "&mut"].contains o do bad s!"the operator {o}"
+               e.look
+  | .ret (some e) | .ask e => e.look
+  | .bin o a b => unless binOps.contains o do bad s!"the operator {o}"
+                  a.look; b.look
+  | .index a b => a.look; b.look
   | .cast e t => e.look; t.look
   | .call f es => f.look; all es
   | .method e m ts es => e.look; noted m; ts.forM Ty.look; all es
@@ -92,11 +136,11 @@ partial def E.look (e : E) : Look Unit := do
   | .field e f => do e.look; unless f.toNat?.map toString == some f do noted f
   | .range a b => all a.toList; all b.toList
   | .tup es | .vec es | .arr es => all es
-  | .struct p fs b => saw p; fs.forM (fun (f, e) => do noted f; e.look); all b.toList
-  | .isMatch e ps => e.look; ps.forM P.look
+  | .struct p fs b => saw p .named; fs.forM (fun (f, e) => do noted f; e.look); all b.toList
+  | .isMatch e ps => e.look; patterns ps
   | .fn ps e => ps.forM P.look; e.look
   | .ifE qs a b => qs.forM Q.look; a.look; b.toList.forM B.look
-  | .matchE e as => e.look; as.forM fun (ps, g, e) => do ps.forM P.look; all g.toList; e.look
+  | .matchE e as => e.look; as.forM fun (ps, g, e) => do patterns ps; all g.toList; e.look
   | .block b => b.look
 partial def Q.look : Q → Look Unit
   | .is e => e.look
@@ -104,16 +148,32 @@ partial def Q.look : Q → Look Unit
 partial def S.look : S → Look Unit
   | .letS p t e => do p.look; t.toList.forM Ty.look; e.toList.forM E.look
   | .letElse p e b => do p.look; e.look; b.look
-  | .set l e | .setOp _ l e => do l.look; e.look
+  | .set l e => do
+    unless l.isPlace do bad "an assignment to what is no place"
+    l.look; e.look
+  | .setOp o l e => do
+    unless l.isPlace do bad "an assignment to what is no place"
+    unless assignOps.contains o do bad s!"the operator {o}="
+    l.look; e.look
   | .run e => e.look
   | .whileS qs b => do qs.forM Q.look; b.look
   | .loop b => b.look
 partial def B.look : B → Look Unit
   | .mk ss e => do ss.forM S.look; e.toList.forM E.look
 end
-def Param.look (p : Param) : Look Unit := do noted p.name; p.bounds.forM Ty.look
+/-- `'a` is a lifetime, which only lifetimes bound. -/
+def Param.look (p : Param) : Look Unit := do
+  if p.name.startsWith "'" then
+    lifetime (p.name.drop 1).toString
+    if ["'static", "'_"].contains p.name then bad p.name
+    p.bounds.forM fun | .life x => lifetime x | _ => bad s!"a bound of {p.name} that is no lifetime"
+  else
+    noted p.name
+    p.bounds.forM fun | .life x => lifetime x | t => t.lookTrait
+/-- The names of a lint or of a derived trait. -/
+def attributeName (x : String) : Look Unit := unless (x.splitOn "::").all isName do bad x
 def Fn.look (f : Fn) : Look Unit := do
-  noted f.name; f.generics.forM Param.look; f.params.forM fun (p, t) => do p.look; t.look
+  noted f.name; f.allow.forM attributeName; f.generics.forM Param.look; f.params.forM fun (p, t) => do p.look; t.look
   f.ret.toList.forM Ty.look; f.body.look
 def Fields.look : Fields → Look Unit
   | .none => pure ()
@@ -121,11 +181,12 @@ def Fields.look : Fields → Look Unit
   | .tuple ts => ts.forM Ty.look
 def Item.look : Item → Look Unit
   | .comment _ | .use .. => pure ()
-  | .struct _ _ _ _ n gs fs => do noted n; gs.forM Param.look; fs.look
-  | .enum _ _ _ _ n gs cs => do noted n; gs.forM Param.look; cs.forM fun (_, c, fs) => do noted c; fs.look
+  | .struct _ derive allow _ n gs fs => do derive.forM attributeName; allow.forM attributeName; noted n; gs.forM Param.look; fs.look
+  | .enum _ derive allow _ n gs cs => do
+    derive.forM attributeName; allow.forM attributeName; noted n; gs.forM Param.look; cs.forM fun (_, c, fs) => do noted c; fs.look
   | .fn f => f.look
-  | .impl _ _ gs tr t types consts fns => do
-    gs.forM Param.look; tr.toList.forM Ty.look; t.look
+  | .impl _ allow gs tr t types consts fns => do
+    allow.forM attributeName; gs.forM Param.look; tr.toList.forM Ty.lookTrait; t.look
     types.forM fun (x, t) => do noted x; t.look
     consts.forM fun (x, t, e) => do noted x; t.look; e.look
     fns.forM Fn.look
@@ -168,8 +229,6 @@ instance : Inhabited RsFile := ⟨{}⟩
 def RsFile.functions (f : RsFile) : List Read.Fn := f.items.filterMap fun | .fn g => some g.fn | _ => none
 /-- The names of the types that it declares. -/
 def RsFile.types (f : RsFile) : List String := f.items.filterMap fun | .type (.struct _ _ _ _ n ..) | .type (.enum _ _ _ _ n ..) => some n | _ => none
-/-- A path's names: some of those in a tree are several. -/
-def parts (p : List String) : List String := p.flatMap (·.splitOn "::")
 /-- What it takes from rt.rs. -/
 def RsFile.uses (names : Ast.Names) : List Ast.Item :=
   let has (p : List String → Bool) : Bool := names.paths.any fun q => p (parts q)
@@ -179,14 +238,12 @@ def RsFile.text (f : RsFile) : String :=
   let items := f.items.map (·.ast)
   Ast.file ["// Generated by leanto. Do not edit."] (RsFile.uses (Ast.namesOf items) ++ items)
 
-def isName (x : String) : Bool := !x.isEmpty && x.all inWord && !x.front.isDigit && x != "_" && !Read.keywords.contains x
-/-- What keeps the file from being written: a name that is none, or a word of the language; a comment of two lines in one; a function that
-says other parameters than its tree has; and an item that is none of a generated file. -/
+/-- What keeps the file from being written: a tree that would be read as another one or not at all (`Look`: a name that is none or a word of
+the language, an assignment to what is no place, and the like); a comment of two lines in one; a function that says other parameters than its
+tree has; and an item that is none of a generated file. -/
 def RsFile.odd (f : RsFile) : List String :=
   let items := f.items.map (·.ast)
-  let n := Ast.namesOf items
-  let pathOk (p : List String) : Bool := !p.isEmpty && (parts p).zipIdx.all fun (x, i) => isName x || i == 0 && ["crate", "self", "Self", "true", "false"].contains x
-  n.names.toList.filter (fun x => !isName x && x != "self") ++ (n.paths.toList.filter (!pathOk ·)).map Ast.join ++
+  (Ast.namesOf items).wrong.toList ++
     (if items.any (·.docs.any (·.any (['\n', '\r'].contains ·))) then ["a comment's line"] else []) ++
     f.items.flatMap fun
       | .type (.struct ..) | .type (.enum ..) | .free (.enum ..) | .free (.impl ..) => []
